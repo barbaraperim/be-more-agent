@@ -1,6 +1,6 @@
 # Be More Affection
 
-A physical, interactive BMO (from *Adventure Time*) built on a **Raspberry Pi 4 (2 GB)**:
+A physical, interactive BMO (from _Adventure Time_) built on a **Raspberry Pi 4 (2 GB)**:
 an expressive face, voice conversations with an AI agent, physical buttons, and small 2D
 games.
 
@@ -46,13 +46,13 @@ flowchart LR
 
 **Boundaries**
 
-| Piece | Knows about | Doesn't know about |
-| ----- | ----------- | ------------------ |
-| Frontend | The event protocol | AI providers, GPIO, API keys |
-| Games (Phaser scenes) | `GameBridge` (buttons in, `end()` out) | WebSocket, backend, agent |
-| `DeviceController` | BMO state, protocol events, an `emit` function | WebSockets, GPIO, HTTP |
-| `Hardware` adapters | gpiozero / mock | Everything else (they just call `on_button`) |
-| Agent & voice (future) | Provider interfaces, controller | Screen, GPIO details |
+| Piece                  | Knows about                                    | Doesn't know about                           |
+| ---------------------- | ---------------------------------------------- | -------------------------------------------- |
+| Frontend               | The event protocol                             | AI providers, GPIO, API keys                 |
+| Games (Phaser scenes)  | `GameBridge` (buttons in, `end()` out)         | WebSocket, backend, agent                    |
+| `DeviceController`     | BMO state, protocol events, an `emit` function | WebSockets, GPIO, HTTP                       |
+| `Hardware` adapters    | gpiozero / mock                                | Everything else (they just call `on_button`) |
+| Agent & voice (future) | Provider interfaces, controller                | Screen, GPIO details                         |
 
 ## Technology choices
 
@@ -100,6 +100,17 @@ scripts/dev.sh         starts both apps
 Modules for `agent/`, `voice/`, `memory/` and `personality/` will be added when there is code
 to put in them, not before.
 
+## Play in the browser
+
+The game is published on GitHub Pages: **https://barbaraperim.github.io/be-more-agent/**
+
+It opens straight into the game (standalone mode, `frontend/src/standalone.ts`). Controls:
+arrows or WASD move, **Z / Space** = A (confirm, interact), **X / Esc** = B (back),
+**Enter** = START (pause), **Q / M** = SELECT. It needs a keyboard. Saves stay in the
+browser. There is no backend there, so the assistant and Spotify are off, and the owner's
+commercial songs are not included. Every push to `main` redeploys it
+(`.github/workflows/pages.yml`).
+
 ## Getting started
 
 Requirements: **Python ≥ 3.10** with `venv` (`sudo apt install python3-venv` on Debian/Ubuntu),
@@ -114,28 +125,28 @@ make dev           # backend :8000 (reload) + frontend http://localhost:5173
 Open http://localhost:5173. The dot in the top-right corner shows the connection
 (green = online, orange = connecting, red = offline and retrying).
 
-| Command | What it does |
-| ------- | ------------ |
-| `make dev` | Both apps with live reload |
-| `make test` | pytest + vitest |
-| `make lint` | ruff, ESLint, Prettier check, `tsc` |
-| `make format` | Auto-format both sides |
-| `make build` | Production frontend build → `frontend/dist` |
-| `make map` | Regenerate the overworld art + Tiled map ([docs/overworld.md](docs/overworld.md#the-generator-bootstrap-only)) |
-| `make cooking` | Regenerate the cooking minigame art and sounds ([docs/cooking.md](docs/cooking.md)) |
-| `make start` | Production-style single process at http://localhost:8000 |
+| Command        | What it does                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------- |
+| `make dev`     | Both apps with live reload                                                                                     |
+| `make test`    | pytest + vitest                                                                                                |
+| `make lint`    | ruff, ESLint, Prettier check, `tsc`                                                                            |
+| `make format`  | Auto-format both sides                                                                                         |
+| `make build`   | Production frontend build → `frontend/dist`                                                                    |
+| `make map`     | Regenerate the overworld art + Tiled map ([docs/overworld.md](docs/overworld.md#the-generator-bootstrap-only)) |
+| `make cooking` | Regenerate the cooking minigame art and sounds ([docs/cooking.md](docs/cooking.md))                            |
+| `make start`   | Production-style single process at http://localhost:8000                                                       |
 
 ## Trying it out
 
 **Keyboard = BMO's physical buttons** (development):
 
-| Key | Button | Face screen (handled by the backend) | In a game |
-| --- | ------ | --------------------------- | --------- |
-| Arrows / WASD | `up down left right` | – | Move |
-| Z / Space | `a` | Happy + "Hi, friend!" | Interact / next line |
-| X / Esc | `b` | – | **Exit game** (works offline) |
-| Enter | `start` | Open the overworld | – |
-| Q | `select` | Toggle sleepy | Overworld: debug view |
+| Key           | Button               | Face screen (handled by the backend) | In a game                     |
+| ------------- | -------------------- | ------------------------------------ | ----------------------------- |
+| Arrows / WASD | `up down left right` | –                                    | Move                          |
+| Z / Space     | `a`                  | Happy + "Hi, friend!"                | Interact / next line          |
+| X / Esc       | `b`                  | –                                    | **Exit game** (works offline) |
+| Enter         | `start`              | Open the overworld                   | –                             |
+| Q             | `select`             | Toggle sleepy                        | Overworld: debug view         |
 
 Tap or click the face to surprise BMO.
 
@@ -198,10 +209,14 @@ add `"gpio"` to `Settings.hardware` and `create_hardware()`, and install with
 2. Create a scene in `frontend/src/features/games/scenes/MyGameScene.ts`:
    ```ts
    export class MyGameScene extends Phaser.Scene {
-     constructor() { super('my-game'); }
-     preload() { preloadTiledMap(this, MAP); }
+     constructor() {
+       super("my-game");
+     }
+     preload() {
+       preloadTiledMap(this, MAP);
+     }
      create() {
-       const bridge = getBridge(this);           // bridge.input.isDown('a'), bridge.end('completed', score)
+       const bridge = getBridge(this); // bridge.input.isDown('a'), bridge.end('completed', score)
        const tiled = createTiledMap(this, MAP);
        // ...
      }
@@ -266,4 +281,4 @@ flaky real network.
 - Original project: [be-more-agent](https://github.com/brenpoly/be-more-agent) © brenpoly, MIT.
 - Overworld art, the Luís sprite and the pixel font are original, generated by
   `frontend/game-design/generator/`. No assets from commercial games are used.
-- BMO and *Adventure Time* © Cartoon Network. This is a non-commercial fan project.
+- BMO and _Adventure Time_ © Cartoon Network. This is a non-commercial fan project.

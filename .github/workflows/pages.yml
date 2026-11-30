@@ -33,6 +33,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          VITE_STANDALONE: "1"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/dist
