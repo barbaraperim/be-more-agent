@@ -1,0 +1,1733 @@
+import Phaser from 'phaser';
+import type { ButtonName } from '../../../protocol/events';
+import { createCharacterAnimations, preloadCharacters } from '../characters/assets';
+import type { AccessoryId } from '../characters/types';
+import { getBridge, getSession } from '../core/createGame';
+import { COOKING_SCENE, type CookingInput, type CookingOutcome } from '../cooking/launch';
+import { PAGE_TEXT, pageAt } from '../cooking/pages';
+import { SHARED_MEAL } from '../cooking/content';
+import { KITCHENS, type KitchenId } from '../cooking/kitchens';
+import { collectRecipePage, preparedMeals, shareMeal, takeFromSource } from '../cooking/service';
+import { getMinigames, type MinigameResult } from '../core/minigame';
+import type { RhythmInput, RhythmOutcome } from '../rhythm/launch';
+import { RHYTHM_TEXT } from '../rhythm/content';
+import { runRhythm } from '../rhythm/lifecycle';
+import { announceRecord, pendingAnnouncements, recordById } from '../rhythm/records';
+import { itemName, pageById, recipeById } from '../peru/recipes';
+import {
+  createTiledMap,
+  preloadTiledMap,
+  type LoadedTiledMap,
+  type TileLayer,
+  type TiledMapAsset,
+} from '../core/tiled';
+import type { GameBridge } from '../core/types';
+import { Character } from '../entities/Character';
+import {
+  ACTION_BUTTONS,
+  INTERACT_REACH,
+  LANDMARK_RADIUS,
+  OVERWORLD_MAP,
+  PLAYER_CHARACTER,
+  UI_FONT,
+} from '../overworld/config';
+import { DebugOverlay } from '../overworld/debug';
+import { DirectionTracker, isDirection } from '../overworld/directions';
+import {
+  ChoiceMenu,
+  DialogueBox,
+  HintLabel,
+  InteractPrompt,
+  LocationBanner,
+  OutfitMenu,
+  Toast,
+  UI_DEPTH,
+  type ChoiceItem,
+  type MenuPlacement,
+} from '../overworld/ui';
+import {
+  DIRECTIONS,
+  DIRECTION_VECTORS,
+  containsPoint,
+  distanceToShape,
+  interactionAt,
+  locationAt,
+  parseOverworld,
+  pickSpawn,
+  readLaunchOptions,
+  type Interaction,
+  type LaunchOptions,
+  type OverworldData,
+  type Point,
+} from '../overworld/world';
+import { MemoryViewer, type MemoryViewerOptions } from '../memories/MemoryViewer';
+import { markMemoryNotified, markMemoryViewed } from '../state/actions';
+import { positionIsSafe, resolveRestore } from '../state/checkpoint';
+import { MEMORIES, revisitableMemories } from '../state/memories';
+import { SaveStore, type MemoryId } from '../state/save';
+import { MESSAGES, type GameSession } from '../state/session';
+import { SettingsStore, TEXT_SPEEDS } from '../state/settings';
+import { applySettingsChoice, settingsItems } from '../overworld/settingsMenu';
+import { SaveIndicator } from '../overworld/saveIndicator';
+import { createWorldMapAnimations, preloadWorldMap } from '../worldmap/assets';
+import { GameAudio } from '../worldmap/audio';
+import { DiscoveryService } from '../worldmap/discovery';
+import { DiscoveryNotification, MapHudIcon } from '../worldmap/hud';
+import {
+  STARTING_LOCATION,
+  allLocations,
+  discoverySoundIds,
+  locationOfScene,
+  type LocationDefinition,
+} from '../worldmap/locations';
+import {
+  checkTravel,
+  discoveryAt,
+  nearestOpenTile,
+  parseDiscoveryZones,
+  parseWorldMapData,
+  type DiscoveryZone,
+  type RawTiledMap,
+  type TravelCheck,
+  type WorldMapData,
+} from '../worldmap/model';
+import { teleportById, teleportFor } from '../worldmap/teleport';
+import { WorldMapOverlay } from '../worldmap/WorldMapOverlay';
+import { NavGrid } from '../apartment/nav';
+import type { Companionable } from '../entities/Companionable';
+import type { NpcSpot } from '../babi/model';
+import { CompanionManager } from '../companions/CompanionManager';
+import { CompanionController } from '../companions/CompanionController';
+import { transitionOutcome } from '../companions/state';
+import {
+  activityById,
+  availableActivities,
+  completeActivity,
+  type ActivityDefinition,
+} from '../companions/activities';
+import { markHookSaid, pickHook, type DialogueContext } from '../companions/dialogue';
+import { catById, type CatId } from '../cats/definitions';
+import { CatedexView, pawTrail } from '../catedex/CatedexView';
+import { CATEDEX_TEXT, markCatNotified, markProfileViewed, registerCat } from '../catedex/model';
+import type { GameplayEvent } from '../state/actions';
+
+export interface ExplorationConfig {
+  /** Scene key; also the `targetScene` doors use to come here. */
+  key: string;
+  map: TiledMapAsset;
+  layers: { collisions: string; belowPlayer: string };
+  objectLayers: {
+    locations: string;
+    interactive: string;
+    entrances: string;
+    transitions: string;
+    spawns: string;
+    /** Mapa de Aventuras discovery zones (overworld only). */
+    discovery?: string;
+  };
+  defaultSpawn: string;
+  /** This map is the one drawn on the world map: exploring it clears the fog. */
+  fogOfWar?: boolean;
+  /** Big name banners for town areas, small ones for rooms. */
+  bigBanners: boolean;
+  /** Show landmark names when walking past them. */
+  landmarks: boolean;
+}
+
+/** Passed to `scene.start()` when changing maps. */
+export interface SceneEntry {
+  spawn?: string;
+  /** Arrived by fast travel: the teleport animation to play (see worldmap/teleport.ts). */
+  arrival?: string;
+  /** Continue from the saved position (game reopened). */
+  resume?: boolean;
+}
+
+/** A shared activity's handler in a scene ("Fazer algo juntos"). */
+export type BabiActivityHandler = (babi: Companionable) => Promise<void>;
+
+/** Anything that walks around on its own: overworld NPCs, cats, Babi. */
+export interface Actor {
+  readonly sprite: Character;
+  update(delta: number): void;
+}
+
+type ModalHandler = (button: ButtonName) => void;
+
+/** Max distance (px) between the point in front of the player and an interaction zone. */
+const INTERACT_TOLERANCE = 6;
+
+function nearestWithin(interactions: Interaction[], p: Point, max: number): Interaction | null {
+  let best: Interaction | null = null;
+  let bestDistance = max;
+  for (const i of interactions) {
+    const d = distanceToShape(i.shape, p.x, p.y);
+    if (d <= bestDistance) {
+      best = i;
+      bestDistance = d;
+    }
+  }
+  return best;
+}
+
+const SAVE_KEY = 'bmo:save';
+/** The title screen's scene key (see TitleScene). */
+export const TITLE_SCENE = 'title';
+
+/** How a restore target becomes a scene entry. */
+export function restoreEntry(target: ReturnType<typeof resolveRestore>): SceneEntry {
+  if (target.kind === 'position') return { resume: true };
+  if (target.kind === 'checkpoint') return { spawn: target.spawn };
+  return {};
+}
+const LAUNCHED_KEY = 'bmo:launched';
+const WORLD_DATA_KEY = 'bmo:worldmap-data';
+/** Depth for teleport effects: above roofs and characters, below the UI. */
+const FX_DEPTH = 700;
+/** Within this distance (px) of a place's arrival point, the player counts as being there. */
+const ARRIVAL_RADIUS = 48;
+
+/**
+ * One SaveStore per game, shared by every map: the session's (booted by GameHost: durable
+ * storage, autosave, recovery), or a local-only store when a scene runs without one (demo).
+ */
+export function getSave(scene: Phaser.Scene): SaveStore {
+  const session = getSession(scene);
+  if (session) return session.store;
+  let save = scene.registry.get(SAVE_KEY) as SaveStore | undefined;
+  if (!save) {
+    save = new SaveStore();
+    scene.registry.set(SAVE_KEY, save);
+  }
+  return save;
+}
+
+const SETTINGS_REGISTRY_KEY = 'bmo:settings';
+
+/** Game preferences (separate from the adventure). */
+export function getSettings(scene: Phaser.Scene): SettingsStore {
+  const session = getSession(scene);
+  if (session) return session.settings;
+  let settings = scene.registry.get(SETTINGS_REGISTRY_KEY) as SettingsStore | undefined;
+  if (!settings) {
+    settings = new SettingsStore();
+    scene.registry.set(SETTINGS_REGISTRY_KEY, settings);
+  }
+  return settings;
+}
+
+/**
+ * Shared base for explorable maps (the town, interiors). Loads a Tiled map, places the player
+ * at a spawn, handles walking, interactions, dialogue, menus, doors between maps and the debug
+ * view. Subclasses add content through the hooks at the bottom.
+ *
+ * Interactions are written as async functions with `say()`, `choose()` and `waitForButton()`.
+ * While one runs, the player stands still and buttons go to the topmost open dialogue/menu.
+ *
+ * Buttons (see ACTION_BUTTONS): D-pad walks, A interacts, START opens the outfit menu, SELECT
+ * opens the Mapa de Aventuras, B cancels menus or (when nothing is open) leaves the game.
+ * The debug view toggles with F3 (dev builds or `?debug=1`).
+ *
+ * Every map also runs the world-map systems: the HUD map icon, discovery zones and
+ * notifications, fog-of-war exploration (on the overworld), fast travel and its arrival.
+ */
+export abstract class ExplorationScene extends Phaser.Scene {
+  protected bridge!: GameBridge;
+  protected save!: SaveStore;
+  protected hero!: Character;
+  protected world!: OverworldData;
+  protected tiled!: LoadedTiledMap;
+  protected collisionLayer?: TileLayer;
+  /** Depth band for characters: just above the layer they walk "on". */
+  protected characterDepth = 0;
+  protected actors: Actor[] = [];
+  protected dialogue!: DialogueBox;
+  protected menu!: ChoiceMenu;
+  protected toast!: Toast;
+  protected hint!: HintLabel;
+  protected launch!: LaunchOptions;
+  protected entry: SceneEntry = {};
+  protected discovery!: DiscoveryService;
+  protected gameAudio!: GameAudio;
+  protected settings!: SettingsStore;
+  /** The save session (null when the scene runs without one, e.g. tests/demo). */
+  protected session: GameSession | null = null;
+  /**
+   * Princess Babi on this map, if she is here: her independent self (a Resident placed by
+   * the scene, see `createIndependentBabi`) or the companion following Luís. Never both:
+   * the CompanionManager decides from the save. The base updates her and routes A to
+   * `talkToBabi()`; scenes must not put her in `actors`.
+   */
+  protected babi: Companionable | null = null;
+  protected companions!: CompanionManager;
+  private babiGreetedOnce = false;
+  private lastActivity: string | null = null;
+  private readonly hookCooldowns = new Map<string, number>();
+  private baseNav: NavGrid | null = null;
+  private saveIndicator: SaveIndicator | null = null;
+
+  private banner!: LocationBanner;
+  private prompt!: InteractPrompt;
+  private debug!: DebugOverlay;
+  private readonly directions = new DirectionTracker();
+  private pendingButtons: ButtonName[] = [];
+  private modal: ModalHandler[] = [];
+  private busy = 0;
+  private leaving = false;
+  private currentLocation: string | null = null;
+  private nearbyLandmark: string | null = null;
+  private focus: { interaction: Interaction } | { actor: Actor } | null = null;
+  private mapHud!: MapHudIcon;
+  private notification!: DiscoveryNotification;
+  private discoveryZones: DiscoveryZone[] = [];
+
+  constructor(protected readonly config: ExplorationConfig) {
+    super(config.key);
+  }
+
+  init(data?: SceneEntry): void {
+    this.entry = data ?? {};
+  }
+
+  preload(): void {
+    preloadTiledMap(this, this.config.map);
+    preloadCharacters(this);
+    this.load.bitmapFont(UI_FONT.key, UI_FONT.png, UI_FONT.xml);
+    // The world map is drawn from the overworld's Tiled zones, from any map.
+    if (!this.cache.tilemap.exists(OVERWORLD_MAP.key)) {
+      this.load.tilemapTiledJSON(OVERWORLD_MAP.key, OVERWORLD_MAP.url);
+    }
+    preloadWorldMap(this, discoverySoundIds());
+    this.preloadExtra();
+  }
+
+  create(): void {
+    this.bridge = getBridge(this);
+    this.save = getSave(this);
+    this.session = getSession(this);
+    this.settings = getSettings(this);
+    this.discovery = new DiscoveryService(this.save);
+    this.gameAudio = GameAudio.get(this, this.settings);
+    this.launch = readLaunchOptions(window.location.search);
+    this.currentLocation = null;
+    this.nearbyLandmark = null;
+    this.focus = null;
+    this.directions.clear();
+    this.pendingButtons = [];
+    this.modal = [];
+    this.busy = 0;
+    this.leaving = false;
+    this.actors = [];
+    this.babi = null;
+    this.babiGreetedOnce = false;
+    this.lastActivity = null;
+    this.baseNav = null;
+    createCharacterAnimations(this);
+
+    // First launch only: `?map=` jumps straight into another map (dev convenience).
+    const firstLaunch = !this.registry.get(LAUNCHED_KEY);
+    this.registry.set(LAUNCHED_KEY, true);
+    if (firstLaunch && this.launch.map && this.launch.map !== this.config.key) {
+      if (this.sceneExists(this.launch.map)) {
+        this.scene.start(this.launch.map, { spawn: this.launch.spawn ?? undefined });
+        return;
+      }
+    }
+    // Reopening the game continues where Luís was (unless the URL asks for a place).
+    const saved = this.save.data.position;
+    if (
+      firstLaunch &&
+      !this.launch.map &&
+      !this.launch.spawn &&
+      (saved || this.save.data.checkpoint)
+    ) {
+      const target = resolveRestore(this.save.data, (k) => this.sceneExists(k));
+      if (target.scene !== this.config.key && this.sceneExists(target.scene)) {
+        this.scene.start(target.scene, restoreEntry(target));
+        return;
+      }
+      if (target.scene === this.config.key) this.entry = { ...this.entry, ...restoreEntry(target) };
+    }
+    createWorldMapAnimations(this);
+
+    // Sparse layers (decorations, roofs, collisions) store nulls instead of empty tiles.
+    this.tiled = createTiledMap(this, this.config.map, { insertNull: true });
+    const { widthInPixels: w, heightInPixels: h } = this.tiled.map;
+    this.physics.world.setBounds(0, 0, w, h);
+    this.cameras.main.setBounds(0, 0, w, h).setRoundPixels(true);
+
+    const depthOf = new Map<string, number>();
+    [...this.tiled.layers.keys()].forEach((name, i) => {
+      depthOf.set(name, i * 10);
+      this.tiled.layers.get(name)?.setDepth(i * 10);
+    });
+    this.characterDepth = (depthOf.get(this.config.layers.belowPlayer) ?? 0) + 5;
+    this.collisionLayer = this.tiled.layers.get(this.config.layers.collisions);
+    this.collisionLayer?.setVisible(false).setDepth(800);
+
+    const layers = this.config.objectLayers;
+    this.world = parseOverworld({
+      Locations: this.tiled.objects(layers.locations),
+      Interactive: this.tiled.objects(layers.interactive),
+      Entrances: this.tiled.objects(layers.entrances),
+      Transitions: this.tiled.objects(layers.transitions),
+      Spawns: this.tiled.objects(layers.spawns),
+    });
+    this.discoveryZones = layers.discovery
+      ? parseDiscoveryZones(this.tiled.objects(layers.discovery))
+      : [];
+
+    const requested = this.entry.spawn ?? (firstLaunch ? this.launch.spawn : null);
+    const spawn = pickSpawn(this.world.spawns, requested, this.config.defaultSpawn);
+    // Spawn points mark the centre of a tile; the player's origin is at their feet.
+    let start = spawn
+      ? { x: spawn.x, y: spawn.y + 4, facing: spawn.facing }
+      : { x: w / 2, y: h / 2, facing: 'down' as const };
+    const resumeAt = this.save.data.position;
+    let resumed = false;
+    if (this.entry.resume && resumeAt?.scene === this.config.key) {
+      // Never restore inside a wall or off the map: fall back to the checkpoint / entrance.
+      const solid = (tx: number, ty: number) => Boolean(this.collisionLayer?.getTileAt(tx, ty));
+      const size = { width: w, height: h, tileSize: this.tiled.map.tileWidth };
+      if (positionIsSafe(resumeAt, size, solid)) {
+        start = { x: resumeAt.x, y: resumeAt.y, facing: resumeAt.facing };
+        resumed = true;
+      } else {
+        const c = this.save.data.checkpoint;
+        const fallback =
+          c?.scene === this.config.key
+            ? pickSpawn(this.world.spawns, c.spawn, this.config.defaultSpawn)
+            : null;
+        if (fallback) start = { x: fallback.x, y: fallback.y + 4, facing: fallback.facing };
+      }
+    }
+    start = this.safeStart(start);
+    // Entering by a spawn point (door, fast travel, new game) makes it the safe checkpoint.
+    if (!resumed && spawn) {
+      this.save.update(
+        (d) => {
+          d.checkpoint = { scene: this.config.key, spawn: spawn.id, facing: spawn.facing };
+        },
+        { priority: 'important', reason: 'scene_transition' },
+      );
+    }
+    this.hero = this.createHero(start.x, start.y, start.facing);
+    if (this.collisionLayer) this.physics.add.collider(this.hero, this.collisionLayer);
+    this.cameras.main.startFollow(this.hero, true, 0.2, 0.2);
+
+    this.dialogue = new DialogueBox(this);
+    this.banner = new LocationBanner(this);
+    this.prompt = new InteractPrompt(this, this.characterDepth + 100);
+    this.menu = new ChoiceMenu(this);
+    this.toast = new Toast(this);
+    this.hint = new HintLabel(this);
+    this.applySettings();
+    // Session listeners outlive scenes (and the whole Phaser game when BMO switches modes):
+    // drop them on SHUTDOWN (map change) and DESTROY (game closed).
+    const offs = [this.settings.subscribe(() => this.applySettings())];
+    if (this.session) {
+      const indicator = new SaveIndicator(this);
+      indicator.quiet = () => this.modal.length > 0;
+      this.saveIndicator = indicator;
+      offs.push(
+        this.session.scheduler.onStatus((e) => {
+          if (!e.manual) indicator.show(e);
+        }),
+      );
+    }
+    const detachSession = () => {
+      offs.splice(0).forEach((off) => off());
+      this.saveIndicator = null;
+      this.brightnessVeil = null;
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, detachSession);
+    this.events.once(Phaser.Scenes.Events.DESTROY, detachSession);
+
+    this.mapHud = new MapHudIcon(this);
+    this.notification = new DiscoveryNotification(this, (location) => {
+      this.gameAudio.playDiscovery(location);
+      this.mapHud.celebrate(location.secret ? 0xb58cf0 : 0xf2c14e);
+      this.mapHud.setBadge(true);
+    });
+    // A new game knows where Luís lives; its reveal plays the first time the map opens.
+    if (this.discovery.discovered().length === 0) this.discovery.discover(STARTING_LOCATION);
+    this.mapHud.setBadge(this.discovery.hasNews());
+
+    // Companions: Babi following / waiting here is spawned before the content; her
+    // independent self (if her routine is on this map) right after, by the scene.
+    this.companions = new CompanionManager({
+      scene: this,
+      key: this.config.key,
+      hero: this.hero,
+      nav: () => this.companionNav(),
+      sideBySide: () => this.isOpenArea(),
+      heroMoving: () => this.directions.current !== null && this.busy === 0,
+      save: this.save,
+      spawns: this.world.spawns,
+      characterDepth: this.characterDepth,
+      collisionLayer: this.collisionLayer,
+      visiting: this.launch.visit === 'babi',
+      emit: (e) => this.emitEvent(e),
+    });
+    this.babi = this.companions.spawn(
+      resumed ? null : (spawn?.id ?? null),
+      Boolean(this.entry.arrival),
+    );
+
+    this.createContent();
+    this.companions.companion?.useSpots(this.babiSpots());
+    if (!this.babi && this.companions.independentHere())
+      this.babi = this.createIndependentBabi(null);
+
+    this.debug = new DebugOverlay(this, this.world, this.collisionLayer, 900);
+    this.debug.showDiscoveryZones(this.discoveryZones.map((z) => z.shape));
+    if (this.launch.debug) this.debug.toggle(true);
+    // Dev-only handle for automated play-testing (stripped from production builds).
+    if (import.meta.env.DEV && this.launch.debug) {
+      (globalThis as { __bmoScene?: ExplorationScene }).__bmoScene = this;
+    }
+
+    // Buttons arrive as events (keyboard or BMO's GPIO); handle them in update().
+    const unsubscribe = this.bridge.input.subscribe((button, action) => {
+      // While a minigame runs on top, this scene is paused: its input goes to the minigame.
+      if (this.scene.isPaused()) return;
+      if (isDirection(button) && this.modal.length === 0) {
+        if (action === 'press') this.directions.press(button);
+        else this.directions.release(button);
+      } else if (action === 'press') {
+        this.pendingButtons.push(button);
+      }
+    });
+    if (import.meta.env.DEV || this.launch.debug) {
+      this.input.keyboard?.on('keydown-F3', () => this.debug.toggle());
+    }
+
+    // Exploration: the camera view clears the fog; progress and position are saved now and
+    // then (and when leaving), never every frame.
+    const timers = [
+      this.time.addEvent({ delay: 300, loop: true, callback: () => this.exploreView() }),
+      this.time.addEvent({ delay: 4000, loop: true, callback: () => this.discovery.flushFog() }),
+      this.time.addEvent({ delay: 3000, loop: true, callback: () => this.savePosition() }),
+    ];
+    const leave = () => {
+      timers.forEach((t) => t.remove());
+      unsubscribe();
+      this.exploreView();
+      this.discovery.flushFog();
+      this.onLeave();
+      this.babi?.destroy();
+      this.babi = null;
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, leave);
+    this.events.once(Phaser.Scenes.Events.DESTROY, leave);
+    // Back from a minigame: nothing pressed meanwhile leaks into the world, sounds play here.
+    const onResume = () => {
+      this.directions.clear();
+      this.pendingButtons = [];
+      this.gameAudio.attach(this);
+    };
+    this.events.on(Phaser.Scenes.Events.RESUME, onResume);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+      this.events.off(Phaser.Scenes.Events.RESUME, onResume),
+    );
+    this.cameras.main.fadeIn(250, 0, 0, 0);
+
+    if (this.entry.arrival) {
+      const animation = teleportById(this, this.entry.arrival);
+      this.run(() =>
+        animation.arrive({ scene: this, hero: this.hero, depth: FX_DEPTH }).then(() => {
+          this.hero.setAlpha(1);
+          this.companions.companion?.reveal();
+          this.savePosition(true);
+        }),
+      );
+    } else {
+      this.savePosition();
+    }
+  }
+
+  update(_time: number, delta: number): void {
+    if (!this.hero) return; // redirected to another map in create()
+    this.directions.sync((d) => this.bridge.input.isDown(d));
+    for (const button of this.pendingButtons.splice(0)) this.onButton(button);
+
+    this.dialogue.update(delta);
+    for (const actor of this.actors) actor.update(delta);
+    this.babi?.update(delta);
+
+    if (this.busy > 0 || this.leaving) {
+      this.prompt.hide();
+    } else {
+      this.hero.walk(this.directions.current);
+      this.focus = this.findFocus();
+      if (this.focus) this.prompt.showAt(this.hero.x, this.hero.y - 26);
+      else this.prompt.hide();
+      this.checkTransitions();
+      this.checkDiscovery();
+    }
+
+    this.trackLocation();
+    this.updateContent?.(delta);
+    this.debug.update(this.debugLines());
+  }
+
+  // --- flow helpers for interactions ---------------------------------------------------
+
+  /** True while an interaction (or a menu) runs: the player does not walk. */
+  protected get isBusy(): boolean {
+    return this.busy > 0;
+  }
+
+  /** Runs an interaction; the player stands still until it finishes. */
+  protected run(task: () => Promise<void>): void {
+    this.busy += 1;
+    this.directions.clear();
+    if (this.hero.pose === 'stand') this.hero.walk(null);
+    task()
+      .catch((err: unknown) => console.error('[exploration] interaction failed', err))
+      .finally(() => {
+        this.busy = Math.max(0, this.busy - 1);
+        this.hint.hide();
+      });
+  }
+
+  /** Shows dialogue pages; resolves when the last one is dismissed (A or B). */
+  protected say(title: string, pages: string | string[]): Promise<void> {
+    return new Promise((resolve) => {
+      this.dialogue.open(title, Array.isArray(pages) ? pages : [pages]);
+      const handler: ModalHandler = (button) => {
+        if (button !== 'a' && button !== 'b') return;
+        if (!this.dialogue.advance()) {
+          this.popModal(handler);
+          resolve();
+        }
+      };
+      this.modal.push(handler);
+    });
+  }
+
+  /** A list of options. Resolves with the chosen id, or null when cancelled (B/START). */
+  protected choose(
+    items: ChoiceItem[],
+    options: { title?: string; placement?: MenuPlacement; cursor?: number } = {},
+  ): Promise<string | null> {
+    return new Promise((resolve) => {
+      this.menu.open(items, options);
+      const handler: ModalHandler = (button) => {
+        const result = this.menu.press(button);
+        if (result.type === 'select' || result.type === 'cancel') {
+          this.menu.close();
+          this.popModal(handler);
+          resolve(result.type === 'select' ? result.item.id : null);
+        }
+      };
+      this.modal.push(handler);
+    });
+  }
+
+  /** Waits for one of `buttons`, optionally showing a hint like "A: levantar". */
+  protected waitForButton(
+    buttons: readonly ButtonName[] = ['a', 'b', 'start'],
+    hint?: string,
+  ): Promise<ButtonName> {
+    if (hint) this.hint.show(hint);
+    return new Promise((resolve) => {
+      const handler: ModalHandler = (button) => {
+        if (!buttons.includes(button)) return;
+        this.popModal(handler);
+        this.hint.hide();
+        resolve(button);
+      };
+      this.modal.push(handler);
+    });
+  }
+
+  /** Like waitForButton, but also resolves with null after `ms`, or when `until` resolves. */
+  protected waitForButtonOr(
+    ms: number | Promise<unknown>,
+    buttons: readonly ButtonName[] = ['a', 'b', 'start'],
+    hint?: string,
+  ): Promise<ButtonName | null> {
+    if (hint) this.hint.show(hint);
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (value: ButtonName | null) => {
+        if (done) return;
+        done = true;
+        this.popModal(handler);
+        this.hint.hide();
+        resolve(value);
+      };
+      const handler: ModalHandler = (button) => {
+        if (buttons.includes(button)) finish(button);
+      };
+      this.modal.push(handler);
+      if (typeof ms === 'number') this.time.delayedCall(ms, () => finish(null));
+      else void ms.then(() => finish(null));
+    });
+  }
+
+  protected wait(ms: number): Promise<void> {
+    return new Promise((resolve) => this.time.delayedCall(ms, () => resolve()));
+  }
+
+  /** Remembers the outfit and accessories, so they survive map changes and restarts. */
+  protected persistPlayer(): void {
+    const accessories: Partial<Record<AccessoryId, boolean>> = {};
+    for (const outfit of this.hero.definition.outfits) {
+      for (const a of outfit.accessories) {
+        if (outfit.id === this.hero.outfit.id)
+          accessories[a.id] = this.hero.isAccessoryVisible(a.id);
+        else if (this.save.data.player.accessories[a.id] !== undefined) {
+          accessories[a.id] = this.save.data.player.accessories[a.id];
+        }
+      }
+    }
+    const p = this.save.data.player;
+    if (
+      p.outfit === this.hero.outfit.id &&
+      JSON.stringify(p.accessories) === JSON.stringify(accessories)
+    )
+      return;
+    this.save.update(
+      (d) => {
+        d.player.outfit = this.hero.outfit.id;
+        d.player.accessories = accessories;
+      },
+      { priority: 'important', reason: 'outfit' },
+    );
+  }
+
+  /** Opens an outfit menu (START, wardrobe) and waits until it is closed. */
+  protected outfitMenu(options: { title?: string; preview?: boolean } = {}): Promise<void> {
+    return new Promise((resolve) => {
+      const menu = new OutfitMenu(this, this.hero, {
+        ...options,
+        placement: 'top-right',
+        onChange: () => this.persistPlayer(),
+      });
+      menu.open();
+      const handler: ModalHandler = (button) => {
+        if (!menu.press(button)) {
+          this.popModal(handler);
+          resolve();
+        }
+      };
+      this.modal.push(handler);
+    });
+  }
+
+  /** Applies the settings that affect every map (text speed, brightness). */
+  private applySettings(): void {
+    const s = this.settings.data;
+    this.dialogue.charsPerSecond = TEXT_SPEEDS[s.textSpeed];
+    const veil = 1 - s.brightness;
+    this.cameras.main.setAlpha(1);
+    this.brightnessVeil ??= this.add
+      .rectangle(0, 0, this.scale.width, this.scale.height, 0x000000, 1)
+      .setOrigin(0)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH - 50);
+    this.brightnessVeil.setAlpha(veil).setVisible(veil > 0);
+  }
+
+  private brightnessVeil: Phaser.GameObjects.Rectangle | null = null;
+
+  /**
+   * Pause menu (START): Continuar, Salvar progresso, Mapa de Aventuras, Memórias, Roupas,
+   * Configurações, Voltar ao menu principal. Gameplay is paused while it is open.
+   */
+  protected async pauseMenu(): Promise<void> {
+    this.physics.world.pause();
+    try {
+      for (;;) {
+        const choice = await this.choose(
+          [
+            { id: 'continue', label: 'Continuar' },
+            ...(this.session ? [{ id: 'save', label: 'Salvar progresso' }] : []),
+            { id: 'map', label: 'Mapa de Aventuras' },
+            { id: 'memories', label: 'Memórias' },
+            { id: 'catedex', label: CATEDEX_TEXT.title },
+            { id: 'outfit', label: 'Roupas' },
+            { id: 'settings', label: 'Configurações' },
+            ...(this.sceneExists(TITLE_SCENE)
+              ? [{ id: 'title', label: 'Voltar ao menu principal' }]
+              : []),
+          ],
+          { title: 'Pausa', placement: 'center' },
+        );
+        if (choice === 'save') {
+          await this.manualSave();
+          return;
+        }
+        if (choice === 'map') {
+          this.physics.world.resume();
+          this.openWorldMap();
+          return;
+        }
+        if (choice === 'memories') {
+          await this.memoriesMenu();
+          continue;
+        }
+        if (choice === 'catedex') {
+          await this.openCatedex();
+          continue;
+        }
+        if (choice === 'outfit') {
+          await this.outfitMenu();
+          return;
+        }
+        if (choice === 'settings') {
+          await this.settingsMenu();
+          continue;
+        }
+        if (choice === 'title') {
+          this.persistPlayer();
+          this.savePosition(true);
+          this.discovery.flushFog();
+          await this.session?.scheduler.flush('title');
+          this.goToScene(TITLE_SCENE);
+          return;
+        }
+        return;
+      }
+    } finally {
+      this.physics.world.resume();
+    }
+  }
+
+  /**
+   * "Salvar progresso": captures the current valid state and waits for the storage to confirm
+   * before saying it worked. Only reachable from the pause menu (never mid-transition).
+   */
+  private async manualSave(): Promise<void> {
+    if (!this.session) return;
+    this.persistPlayer();
+    this.savePosition(true);
+    this.discovery.flushFog();
+    this.saveIndicator?.show({ status: 'saving', manual: true });
+    const ok = await this.session.scheduler.saveManually();
+    this.saveIndicator?.show({ status: ok ? 'saved' : 'failed', manual: true });
+    await this.say('', ok ? MESSAGES.saved : MESSAGES.saveFailed);
+  }
+
+  /** Discovered memories only (never hidden ones). Revisitable ones open again. */
+  private async memoriesMenu(): Promise<void> {
+    const found = Object.entries(this.save.data.memories)
+      .sort(([, a], [, b]) => a.order - b.order)
+      .map(([id]) => id)
+      .filter((id): id is MemoryId => id in MEMORIES);
+    if (found.length === 0) {
+      await this.say('Memórias', 'Nenhuma memória encontrada ainda.');
+      return;
+    }
+    const revisitable = new Set<string>(revisitableMemories());
+    const pick = await this.choose(
+      [...found.map((id) => ({ id, label: MEMORIES[id].title })), { id: 'back', label: 'Voltar' }],
+      { title: 'Memórias', placement: 'center' },
+    );
+    if (!pick || pick === 'back') return;
+    const id = pick as MemoryId;
+    if (revisitable.has(id)) await this.viewMemory(id);
+    else await this.say(MEMORIES[id].title, 'Esta memória vive no lugar onde foi encontrada.');
+    this.save.update(
+      (d) => {
+        const m = d.memories[id];
+        if (m) m.viewed = true;
+      },
+      { priority: 'normal', reason: 'memory_viewed' },
+    );
+  }
+
+  private async settingsMenu(): Promise<void> {
+    let cursor = 0;
+    for (;;) {
+      const items = settingsItems(this.settings);
+      const choice = await this.choose(items, {
+        title: 'Configurações',
+        placement: 'center',
+        cursor,
+      });
+      cursor = Math.max(
+        0,
+        items.findIndex((i) => i.id === choice),
+      );
+      if (!applySettingsChoice(this.settings, choice)) return;
+    }
+  }
+
+  protected sceneExists(key: string | undefined): key is string {
+    return Boolean(key && this.game.scene.keys[key]);
+  }
+
+  /**
+   * Fade out and open another map at `spawn`, keeping outfit and game state. A following
+   * companion comes along; if the destination does not allow her, she says she will wait
+   * here first (never silently left behind).
+   */
+  protected goToScene(key: string, spawn?: string, extra: Omit<SceneEntry, 'spawn'> = {}): void {
+    if (this.leaving || !this.sceneExists(key)) return;
+    const def = this.companions?.definition;
+    if (
+      def &&
+      this.companions.companion &&
+      key !== TITLE_SCENE &&
+      transitionOutcome(this.save.data, def, key) === 'waits_outside'
+    ) {
+      this.leaving = true;
+      this.hero.walk(null);
+      this.run(async () => {
+        this.companions.companion?.hold(this.hero);
+        await this.say(def.name, def.lines.waitsOutside);
+        this.companions.beforeLeave(key);
+        this.companions.companion?.release();
+        this.leaving = false;
+        this.leaveTo(key, spawn, extra);
+      });
+      return;
+    }
+    if (key !== TITLE_SCENE) this.companions?.beforeLeave(key);
+    this.leaveTo(key, spawn, extra);
+  }
+
+  private leaveTo(key: string, spawn: string | undefined, extra: Omit<SceneEntry, 'spawn'>): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.hero.walk(null);
+    this.persistPlayer();
+    this.cameras.main.fadeOut(250, 0, 0, 0);
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      this.scene.start(key, { spawn, ...extra } satisfies SceneEntry);
+    });
+  }
+
+  // --- Mapa de Aventuras -------------------------------------------------------------------
+
+  /** Discovers a place (first time only): notification, sound, HUD glow. For secret places
+   * this is the hook to call from interactions, NPC talks or story events. */
+  protected discoverLocation(id: string): boolean {
+    const result = this.discovery.discover(id);
+    if (result.kind !== 'new') return false;
+    this.notification.show(result.location);
+    return true;
+  }
+
+  /** Where the player is, as a world-map location id (zone on the overworld, or interior). */
+  protected currentLocationId(): string | null {
+    if (!this.config.fogOfWar) return locationOfScene(this.config.key)?.id ?? null;
+    if (this.currentLocation) return this.currentLocation;
+    // Standing at a place's arrival point (e.g. the park gate) also counts as being there.
+    const { x, y } = this.hero.feet;
+    const near = allLocations().find((l) => {
+      if (l.arrival?.scene !== this.config.key) return false;
+      const spawn = this.world.spawns.find((sp) => sp.id === l.arrival?.spawn);
+      return spawn !== undefined && Math.hypot(spawn.x - x, spawn.y - y) <= ARRIVAL_RADIUS;
+    });
+    return near?.id ?? null;
+  }
+
+  protected canTravel(location: LocationDefinition): TravelCheck {
+    return checkTravel(location, {
+      isDiscovered: (id) => this.discovery.isDiscovered(id),
+      currentLocationId: this.currentLocationId(),
+      sceneExists: (key) => this.sceneExists(key),
+      busy: this.leaving,
+    });
+  }
+
+  private worldMapData(): WorldMapData | null {
+    const cached = this.registry.get(WORLD_DATA_KEY) as WorldMapData | undefined;
+    if (cached) return cached;
+    const raw = this.cache.tilemap.get(OVERWORLD_MAP.key) as { data?: RawTiledMap } | undefined;
+    if (!raw?.data) return null;
+    const data = parseWorldMapData(raw.data);
+    this.registry.set(WORLD_DATA_KEY, data);
+    return data;
+  }
+
+  private openWorldMap(): void {
+    const data = this.worldMapData();
+    if (!data) return;
+    this.run(async () => {
+      this.exploreView();
+      const overlay = new WorldMapOverlay(this, {
+        data,
+        discovery: this.discovery,
+        fog: this.discovery.fog(data.width, data.height, data.tileSize),
+        player: this.config.fogOfWar ? this.hero.feet : null,
+        currentLocationId: this.currentLocationId(),
+        outfit: this.hero.outfit.id,
+        canTravel: (location) => this.canTravel(location),
+        mapButton: ACTION_BUTTONS.worldMap,
+      });
+      const handler: ModalHandler = (button) => overlay.press(button);
+      this.modal.push(handler);
+      this.mapHud.setVisible(false);
+      this.mapHud.setBadge(false);
+      const result = await overlay.open();
+      this.popModal(handler);
+      this.mapHud.setVisible(true);
+      this.mapHud.setBadge(this.discovery.hasNews());
+      if (result && 'travelTo' in result) await this.fastTravel(result.travelTo);
+      else if (result && 'revisit' in result) await this.viewMemory(result.revisit);
+    });
+  }
+
+  /**
+   * Opens a photo memory in the MemoryViewer (its table, or the memories collection on the
+   * map). The player stays as long as they like; A or B returns.
+   */
+  protected async viewMemory(id: MemoryId, options: MemoryViewerOptions = {}): Promise<void> {
+    const viewer = new MemoryViewer(this, this.gameAudio);
+    const cleanup = () => viewer.destroy();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    await viewer.open(id, options);
+    for (;;) {
+      const button = await this.waitForButton(['a', 'b', 'start', 'select', 'left', 'right']);
+      if (!viewer.press(button)) break;
+    }
+    await viewer.close();
+    this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    // Seen (and announced, when it opened with its discovery): never re-notified.
+    if (this.save.isMemoryDiscovered(id)) {
+      this.save.update(
+        (d) => {
+          markMemoryNotified(d, id);
+          markMemoryViewed(d, id);
+        },
+        { reason: 'memory_viewed' },
+      );
+    }
+  }
+
+  /**
+   * "Relembrar um momento": the world fades, the photo memory opens (discovered and announced
+   * the first time), then the world comes back. Revisits are unlimited.
+   */
+  protected async rememberMoment(id: MemoryId): Promise<void> {
+    const first = !this.save.isMemoryDiscovered(id);
+    const { width, height } = this.scale;
+    const dark = this.add
+      .rectangle(0, 0, width, height, 0x1a1014, 1)
+      .setOrigin(0)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH + 35)
+      .setAlpha(0);
+    const fade = (alpha: number, duration: number) =>
+      new Promise<void>((resolve) => {
+        this.tweens.add({ targets: dark, alpha, duration, onComplete: () => resolve() });
+      });
+    await fade(0.92, 600);
+    if (first) this.save.discoverMemory(id);
+    await this.viewMemory(id, { announce: first });
+    await fade(0, 500);
+    dark.destroy();
+  }
+
+  /** FastTravelService: same flow for every outfit; only the animation differs. */
+  private async fastTravel(location: LocationDefinition): Promise<void> {
+    const arrival = location.arrival;
+    if (!arrival || !this.canTravel(location).ok) return;
+    const animation = teleportFor(this, this.hero.outfit.id);
+    this.persistPlayer();
+    // A following companion travels too: she fades out with Luís and arrives beside him.
+    const companion = this.companions.companion;
+    if (companion && !companion.isWaiting) {
+      this.tweens.add({ targets: companion.sprite, alpha: 0, duration: 400 });
+    }
+    await animation.depart({ scene: this, hero: this.hero, depth: FX_DEPTH });
+    this.save.update((d) => {
+      d.position = null; // the destination saves the new position on arrival
+    });
+    this.goToScene(arrival.scene, arrival.spawn, { arrival: animation.id });
+  }
+
+  private checkDiscovery(): void {
+    if (this.discoveryZones.length === 0) return;
+    const zone = discoveryAt(
+      this.discoveryZones,
+      this.hero.feet,
+      (id) => this.discovery.isDiscovered(id),
+      this.hero.outfit.id,
+    );
+    if (zone) this.discoverLocation(zone.locationId);
+  }
+
+  private exploreView(): void {
+    if (!this.config.fogOfWar || !this.hero || !this.cameras?.main) return;
+    const data = this.worldMapData();
+    if (!data) return;
+    this.discovery.fog(data.width, data.height, data.tileSize);
+    const v = this.cameras.main.worldView;
+    this.discovery.explore(v.x, v.y, v.width, v.height);
+  }
+
+  private savePosition(force = false): void {
+    if (!this.hero || this.leaving || this.hero.pose !== 'stand') return;
+    if (this.busy > 0 && !force) return;
+    const { x, y } = this.hero;
+    const facing = this.hero.facing;
+    const p = this.save.data.position;
+    if (p && p.scene === this.config.key && Math.abs(p.x - x) < 1 && Math.abs(p.y - y) < 1) return;
+    // Passive: reaches the disk with the periodic save or the next progress save.
+    this.save.update(
+      (d) => {
+        d.position = { scene: this.config.key, x: Math.round(x), y: Math.round(y), facing };
+      },
+      { priority: 'passive', reason: 'position' },
+    );
+  }
+
+  /** Never start inside a wall: move to the nearest walkable tile if needed. */
+  private safeStart<T extends { x: number; y: number }>(start: T): T {
+    const layer = this.collisionLayer;
+    const map = this.tiled.map;
+    if (!layer) return start;
+    const ts = map.tileWidth;
+    const isSolid = (tx: number, ty: number) => Boolean(layer.getTileAt(tx, ty));
+    // The feet stand a little above the origin: test the tile under them.
+    const tx = Math.floor(start.x / ts);
+    const ty = Math.floor((start.y - 2) / ts);
+    if (!isSolid(tx, ty) && tx >= 0 && ty >= 0 && tx < map.width && ty < map.height) return start;
+    const open = nearestOpenTile(isSolid, map.width, map.height, tx, ty);
+    if (!open) return start;
+    return { ...start, x: open.tx * ts + ts / 2, y: open.ty * ts + ts / 2 + 4 };
+  }
+
+  /** Point just in front of the player's feet. */
+  // --- minigames and recipe pages ----------------------------------------------------------
+
+  /**
+   * Runs the cooking minigame on top of this (paused) scene and resumes here afterwards. The
+   * position is saved first: if the game closes mid-cooking, Luís is back in this kitchen and
+   * nothing from the unfinished session exists (ingredients are only used on completion).
+   */
+  protected async startCooking(input: CookingInput): Promise<MinigameResult<CookingOutcome>> {
+    this.savePosition(true);
+    this.persistPlayer();
+    this.directions.clear();
+    if (this.hero.pose === 'stand') this.hero.walk(null);
+    return getMinigames(this).start<CookingInput, CookingOutcome>(
+      this.scene.key,
+      COOKING_SCENE,
+      input,
+    );
+  }
+
+  /**
+   * Runs the rhythm minigame on top of this (paused) scene and resumes here afterwards. The
+   * venue's own music is silenced first (sounds are global: two songs would play at once) and
+   * comes back after; Babi stays where she was and goes back to what she was doing. Position
+   * is saved first: if the game closes mid-song, nothing from the performance exists.
+   */
+  protected async startRhythm(
+    input: Omit<RhythmInput, 'outfit' | 'accessories' | 'babiOutfit'>,
+  ): Promise<MinigameResult<RhythmOutcome>> {
+    this.savePosition(true);
+    this.persistPlayer();
+    this.directions.clear();
+    if (this.hero.pose === 'stand') this.hero.walk(null);
+    const accessories = this.hero.accessories
+      .filter((a) => this.hero.isAccessoryVisible(a.id))
+      .map((a) => a.id);
+    return runRhythm(
+      getMinigames(this),
+      this.scene.key,
+      {
+        ...input,
+        withBabi: input.withBabi && this.babi !== null,
+        outfit: this.hero.outfit.id,
+        accessories,
+        babiOutfit: this.babi?.sprite.outfit.id,
+      },
+      {
+        suspendAudio: () => this.suspendAmbience(),
+        restoreAudio: () => {
+          this.gameAudio.attach(this);
+          this.restoreAmbience();
+        },
+        captureCompanion: () => {
+          const babi = this.babi;
+          if (!babi) return null;
+          const held = babi.isHeld;
+          if (!held) babi.hold();
+          return { held };
+        },
+        restoreCompanion: (snapshot) => {
+          const s = snapshot as { held: boolean } | null;
+          if (s && !s.held && this.babi?.isHeld) this.babi.release();
+        },
+      },
+    );
+  }
+
+  /** "Novo disco descoberto!" for each record found and not announced yet (once each). */
+  protected async announceRecords(): Promise<void> {
+    for (const id of pendingAnnouncements(this.save.data)) {
+      const rec = recordById(id);
+      let first = false;
+      this.save.update(
+        (d) => {
+          first = announceRecord(d, id);
+        },
+        { priority: 'important', reason: 'record_discovered' },
+      );
+      if (!rec || !first) continue;
+      this.emitEvent({ type: 'record.discovered', recordId: id });
+      await this.say(RHYTHM_TEXT.newRecord, rec.title);
+    }
+  }
+
+  /** Pause this place's music and ambience while a minigame plays its own (override). */
+  protected suspendAmbience(): void {}
+
+  /** Bring this place's music and ambience back (override). */
+  protected restoreAmbience(): void {}
+
+  /** A lost recipe page hidden in this object (cooking/pages.ts), if still there. */
+  private async findHiddenPage(interaction: Interaction): Promise<void> {
+    const placement = pageAt(
+      this.save.data.restaurant.recipes,
+      this.scene.key,
+      interaction.id,
+      interaction.variant,
+    );
+    if (placement) await this.collectRecipePage(placement.pageId, placement.line);
+  }
+
+  /**
+   * "Nova receita recuperada!": any source (world object, chest, quest, NPC, minigame) calls
+   * this. Saved at once; the chef teaches it when the page is returned to him (a complete
+   * recipe card, `unlock: 'found'`, is learned at once).
+   */
+  protected async collectRecipePage(pageId: string, line?: string): Promise<boolean> {
+    const page = pageById(pageId);
+    if (!page) return false;
+    let found = false;
+    this.save.update(
+      (d) => {
+        found = collectRecipePage(d, pageId);
+      },
+      { priority: 'important', reason: 'recipe_page' },
+    );
+    if (!found) return false;
+    if (line) await this.say('Luís', line);
+    const recipe = recipeById(page.recipeId);
+    this.toast.show(PAGE_TEXT.found, recipe?.name ?? page.title);
+    const next = recipe?.unlock === 'found' ? PAGE_TEXT.learnedAtHome : PAGE_TEXT.bringToChef;
+    await this.say(PAGE_TEXT.found, [recipe?.name ?? page.title, next]);
+    return true;
+  }
+
+  /**
+   * "Quer jantar comigo?" with Princess Babi, anywhere (restaurant table, apartments). Luís
+   * picks a prepared meal; `place` puts it on the table (and returns what it drew). One meal
+   * leaves the inventory and the first time is a narrative event. No score, no meter; the
+   * lines are the owner's placeholders (SHARED_MEAL). True when a meal was shared.
+   */
+  protected async shareMealWithBabi(
+    place: (mealId: string) => Phaser.GameObjects.GameObject[],
+  ): Promise<boolean> {
+    const meals = preparedMeals(this.save.data);
+    if (!meals.length) return false;
+    const only = meals.length === 1 ? meals[0] : undefined;
+    const pick = only
+      ? only[0]
+      : await this.choose(
+          [
+            ...meals.map(([id, n]) => ({ id, label: `${itemName(id)} (${n})` })),
+            { id: 'back', label: 'Voltar' },
+          ],
+          { title: SHARED_MEAL.chooseDish },
+        );
+    if (!pick || pick === 'back') return false;
+    const placed = place(pick);
+    for (const line of SHARED_MEAL.lines) await this.say(line.speaker, line.text);
+    // Eating, gently: the dishes empty little by little.
+    await new Promise<void>((resolve) => {
+      if (!placed.length) return resolve();
+      this.tweens.add({
+        targets: placed,
+        alpha: 0.35,
+        duration: 1800,
+        ease: 'Sine.InOut',
+        onComplete: () => resolve(),
+      });
+    });
+    await this.say('', SHARED_MEAL.eating);
+    let shared = false;
+    this.save.update(
+      (d) => {
+        shared = shareMeal(d, pick, SHARED_MEAL.firstEventId);
+      },
+      { priority: 'important', reason: 'shared_meal' },
+    );
+    placed.forEach((o) => o.destroy());
+    if (shared) await this.say('', SHARED_MEAL.end);
+    return shared;
+  }
+
+  /** Takes from a kitchen's sources (e.g. the apartment fridge) what learned recipes lack. */
+  protected async takeKitchenIngredients(kitchenId: KitchenId, speaker: string): Promise<void> {
+    const taken: Record<string, number> = {};
+    this.save.update(
+      (d) => {
+        for (const source of KITCHENS[kitchenId].sources) {
+          Object.assign(taken, takeFromSource(d, source));
+        }
+      },
+      { priority: 'normal', reason: 'take_ingredients' },
+    );
+    const names = Object.entries(taken).map(([id, n]) => `${n}x ${itemName(id)}`);
+    if (names.length) await this.say(speaker, `Luís pega para cozinhar: ${names.join(', ')}.`);
+  }
+
+  // --- companions (Princess Babi) ------------------------------------------------------
+
+  /** Navigation for companions: HomeScene maps override it with their own grid. */
+  protected companionNav(): NavGrid {
+    if (this.baseNav) return this.baseNav;
+    const layer = this.collisionLayer;
+    const { width, height, tileWidth } = this.tiled.map;
+    this.baseNav = new NavGrid(
+      width,
+      height,
+      (tx, ty) => Boolean(layer?.getTileAt(tx, ty)),
+      tileWidth,
+    );
+    return this.baseNav;
+  }
+
+  /** Open area (Villa Borghese...): she may walk side by side with Luís. */
+  protected isOpenArea(): boolean {
+    const def = this.companions?.definition;
+    return Boolean(
+      def && this.currentLocation && def.sideBySideLocations.includes(this.currentLocation),
+    );
+  }
+
+  /** The scene's independent Babi (a Resident), when her routine is on this map. */
+  protected createIndependentBabi(at: Point | null): Companionable | null {
+    void at;
+    return null;
+  }
+
+  /** Babi's resting points on this map (`NpcSpots` with characterId babi). */
+  protected babiSpots(): readonly NpcSpot[] {
+    return [];
+  }
+
+  /** Said the first time she is talked to on this visit (null: nothing). */
+  protected babiGreeting(): string | null {
+    return null;
+  }
+
+  /** "Conversar" when no contextual line applies (null: her generic placeholder lines). */
+  protected babiTalkLine(): string | null {
+    return null;
+  }
+
+  /** Handlers of the shared activities this scene can play (see companions/activities.ts). */
+  protected babiActivityHandlers(): Readonly<Record<string, BabiActivityHandler>> {
+    return { keep_company: (babi) => this.keepCompany(babi) };
+  }
+
+  /** Default "Fazer companhia": a quiet moment with little hearts. */
+  protected async keepCompany(babi: Companionable, line?: string): Promise<void> {
+    const stop = this.time.addEvent({
+      delay: 700,
+      loop: true,
+      callback: () => this.floatSymbol('♥', (babi.sprite.x + this.hero.x) / 2, this.hero.y - 26),
+    });
+    await this.waitForButtonOr(3000, ['a', 'b']);
+    stop.remove();
+    await this.say(this.companions.definition.name, line ?? '♥');
+  }
+
+  protected floatSymbol(text: string, x: number, y: number, tint = 0xe0569a): void {
+    const t = this.add
+      .bitmapText(x, y, UI_FONT.key, text, UI_FONT.size)
+      .setOrigin(0.5, 1)
+      .setTint(tint)
+      .setDepth(FX_DEPTH);
+    this.tweens.add({
+      targets: t,
+      y: y - 10,
+      alpha: 0,
+      duration: 1200,
+      onComplete: () => t.destroy(),
+    });
+  }
+
+  protected emitEvent(e: GameplayEvent): void {
+    this.session?.gameState.notify(e);
+  }
+
+  /**
+   * Talking to Babi (A). Independent: Conversar, Vamos passear?, Fazer algo juntos, Até mais!
+   * Accompanying: Conversar, Fazer algo juntos, Esperar aqui / Continuar juntos, Nos vemos
+   * depois! No score anywhere; nothing here is required.
+   */
+  protected async talkToBabi(): Promise<void> {
+    const babi = this.babi;
+    if (!babi) return;
+    const def = this.companions.definition;
+    const m = def.menu;
+    babi.hold(this.hero);
+    const greeting = this.babiGreetedOnce ? null : this.babiGreeting();
+    this.babiGreetedOnce = true;
+    if (greeting) await this.say(def.name, greeting);
+    const companion = this.companions.companion === babi ? this.companions.companion : null;
+    const activities = this.activitiesHere();
+    const together = activities.length ? [{ id: 'together', label: m.together }] : [];
+    const items = companion
+      ? [
+          { id: 'talk', label: m.talk },
+          ...together,
+          ...(companion.isWaiting
+            ? [{ id: 'resume', label: m.continueTogether }]
+            : [
+                { id: 'wait', label: m.wait },
+                { id: 'continue', label: m.continueTogether },
+              ]),
+          { id: 'dismiss', label: m.dismiss },
+        ]
+      : [
+          { id: 'talk', label: m.talk },
+          { id: 'invite', label: m.invite },
+          ...together,
+          { id: 'goodbye', label: m.goodbye },
+        ];
+    const choice = await this.choose(items, { title: def.name });
+    if (choice === 'talk') {
+      await this.babiTalk();
+    } else if (choice === 'invite') {
+      await this.say(def.name, def.lines.accept);
+      this.inviteBabi();
+      return;
+    } else if (choice === 'together') {
+      const pick = await this.choose(
+        [...activities.map((a) => ({ id: a.id, label: a.label })), { id: 'back', label: m.back }],
+        { title: m.together },
+      );
+      const activity = pick ? activityById(pick) : undefined;
+      if (activity) {
+        await this.runBabiActivity(activity);
+        return;
+      }
+    } else if (choice === 'goodbye') {
+      await this.say(def.name, def.lines.goodbyeIndependent);
+    } else if (choice === 'wait') {
+      await this.say(def.name, def.lines.wait);
+      this.companions.wait();
+    } else if (choice === 'resume') {
+      await this.say(def.name, def.lines.resume);
+      this.companions.resume();
+    } else if (choice === 'continue') {
+      await this.say(def.name, def.lines.continueTogether);
+    } else if (choice === 'dismiss') {
+      await this.say(def.name, def.lines.dismiss);
+      babi.release();
+      const stayAt = await this.companions.dismiss();
+      this.babi = stayAt ? this.createIndependentBabi(stayAt) : null;
+      return;
+    }
+    if (this.babi?.isHeld) this.babi.release();
+  }
+
+  private activitiesHere(): ActivityDefinition[] {
+    const handlers = this.babiActivityHandlers();
+    return availableActivities(this.save.data, this.config.key, Object.keys(handlers));
+  }
+
+  /** Runs one shared activity; afterwards Babi goes back to what she was doing. */
+  protected async runBabiActivity(activity: ActivityDefinition): Promise<void> {
+    const handler = this.babiActivityHandlers()[activity.id];
+    const babi = this.babi;
+    if (!handler || !babi) return;
+    const companionId = this.companions.definition.id;
+    this.lastActivity = activity.id;
+    this.emitEvent({ type: 'companion.activityStarted', companionId, activityId: activity.id });
+    await handler(babi);
+    if (this.babi?.isHeld) this.babi.release();
+    this.save.update((d) => void completeActivity(d, companionId, activity), {
+      priority: 'important',
+      reason: 'shared_activity',
+    });
+    this.emitEvent({ type: 'companion.activityCompleted', companionId, activityId: activity.id });
+  }
+
+  private async babiTalk(): Promise<void> {
+    const def = this.companions.definition;
+    const context: DialogueContext = {
+      scene: this.config.key,
+      location: this.currentLocation,
+      outfit: this.hero.outfit.id,
+      near: this.findFocusInteractionNear(),
+      activity: this.lastActivity,
+      catsPresent: this.catsPresent(),
+    };
+    const now = this.time.now;
+    const hook = pickHook(this.save.data, def.id, context, now, this.hookCooldowns);
+    if (hook) {
+      this.hookCooldowns.set(hook.id, now);
+      for (const line of hook.lines) await this.say(def.name, line);
+      this.save.update((d) => void markHookSaid(d, def.id, hook), { reason: 'dialogue_hook' });
+      this.emitEvent({ type: 'companion.dialogueHook', companionId: def.id, hookId: hook.id });
+      return;
+    }
+    const line = this.babiTalkLine();
+    if (line) {
+      await this.say(def.name, line);
+      return;
+    }
+    const lines = def.lines.talk;
+    await this.say(def.name, lines[Math.floor(Math.random() * lines.length)] ?? '');
+  }
+
+  /** Cats on this map (HomeScene overrides it). */
+  protected catsPresent(): string[] {
+    return [];
+  }
+
+  private findFocusInteractionNear(): string | null {
+    const near = nearestWithin(this.world.interactions, this.hero.feet, 24);
+    return near?.id ?? null;
+  }
+
+  /** "Vamos passear?": her independent self becomes the companion, where she stands. */
+  protected inviteBabi(): void {
+    const babi = this.babi;
+    if (!babi) return;
+    let at = { x: babi.sprite.x, y: babi.sprite.y };
+    if (babi.sprite.pose !== 'stand') {
+      // Seated (sofa, table): she gets up onto the nearest floor tile first.
+      const nav = this.companionNav();
+      const tile = nav.nearestWalkable(nav.tileAt(babi.sprite));
+      if (tile) at = nav.feetOf(tile);
+    }
+    const facing = babi.sprite.facing;
+    if (!(babi instanceof CompanionController)) babi.destroy();
+    this.babi = this.companions.invite(at, facing)?.useSpots(this.babiSpots()) ?? null;
+  }
+
+  // --- Catedex --------------------------------------------------------------------------
+
+  /** First meaningful encounter with a cat: registers it (notification shown once). */
+  protected registerCatEncounter(catId: string, source: string): boolean {
+    const def = catById(catId);
+    if (!def) return false;
+    let added = false;
+    this.save.update(
+      (d) => {
+        added = registerCat(d, catId, source);
+      },
+      { priority: 'important', reason: 'catedex_register' },
+    );
+    if (!added) return false;
+    this.emitEvent({ type: 'catedex.catRegistered', catId });
+    this.toast.show(CATEDEX_TEXT.newCat, CATEDEX_TEXT.registered(def.name), () =>
+      pawTrail(this, this.scale.width / 2 - 18, 40),
+    );
+    this.save.update((d) => void markCatNotified(d, catId), { reason: 'catedex_notified' });
+    return true;
+  }
+
+  /** New knowledge about a cat: a small notification per new fact. */
+  protected noteCatKnowledge(catId: string, ids: readonly string[]): void {
+    const def = catById(catId);
+    if (!def) return;
+    for (const id of ids) {
+      this.emitEvent({ type: 'catedex.knowledgeUnlocked', catId, knowledgeId: id });
+      const text = def.knowledge.find((k) => k.id === id)?.text;
+      if (text) this.toast.show(CATEDEX_TEXT.updated, `${def.name}: ${text}`);
+    }
+  }
+
+  /** The Catedex (adventure menu, or "Ver no Catedex" on a cat). */
+  protected async openCatedex(catId?: CatId): Promise<void> {
+    const view = new CatedexView(this, () => this.save.data, {
+      onProfileViewed: (id) => {
+        let first = false;
+        this.save.update(
+          (d) => {
+            first = markProfileViewed(d, id);
+          },
+          { reason: 'catedex_viewed' },
+        );
+        if (first) this.emitEvent({ type: 'catedex.profileViewed', catId: id });
+      },
+    });
+    const cleanup = () => view.close();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    view.open(catId);
+    for (;;) {
+      const button = await this.waitForButton(['up', 'down', 'left', 'right', 'a', 'b', 'start']);
+      if (!view.press(button)) break;
+    }
+    view.close();
+    this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+  }
+
+  protected probe(reach = INTERACT_REACH): Point {
+    const v = DIRECTION_VECTORS[this.hero.facing];
+    const { x, y } = this.hero.feet;
+    return { x: x + v.x * reach, y: y + v.y * reach };
+  }
+
+  // --- hooks -------------------------------------------------------------------------
+
+  protected preloadExtra(): void {}
+
+  /** Called once the map, the player and the UI exist. Create NPCs and extras here. */
+  protected createContent(): void {}
+
+  /** Called every frame after the actors moved. */
+  protected updateContent?(delta: number): void;
+
+  /** Actors the player can talk to with A (cats, Babi). */
+  protected interactiveActors(): Actor[] {
+    return [];
+  }
+
+  /** A pressed in front of one of `interactiveActors()`. */
+  protected interactWithActor?(actor: Actor): Promise<void>;
+
+  /** Default: doors to existing maps open, everything else shows its Tiled dialogue. */
+  protected async interact(interaction: Interaction): Promise<void> {
+    if (interaction.kind === 'entrance' && this.sceneExists(interaction.targetScene)) {
+      this.goToScene(interaction.targetScene, interaction.targetSpawn);
+      return;
+    }
+    await this.say(interaction.name, interaction.pages);
+  }
+
+  /** Called when the scene shuts down (map change, game closed): stop sounds, timers... */
+  protected onLeave(): void {}
+
+  // --- internals -----------------------------------------------------------------------
+
+  private createHero(x: number, y: number, facing: (typeof DIRECTIONS)[number]): Character {
+    const saved = this.save.data.player;
+    const hero = new Character(this, x, y, PLAYER_CHARACTER, { facing });
+    // A saved outfit that no longer exists falls back to the default one.
+    if (saved.outfit && hero.definition.outfits.some((o) => o.id === saved.outfit)) {
+      hero.setOutfit(saved.outfit);
+    }
+    for (const [id, visible] of Object.entries(saved.accessories)) {
+      if (typeof visible === 'boolean') hero.setAccessoryVisible(id as AccessoryId, visible);
+    }
+    hero.depthBase = this.characterDepth;
+    return hero;
+  }
+
+  private popModal(handler: ModalHandler): void {
+    this.modal = this.modal.filter((h) => h !== handler);
+  }
+
+  private onButton(button: ButtonName): void {
+    const top = this.modal[this.modal.length - 1];
+    if (top) {
+      top(button);
+      return;
+    }
+    if (this.busy > 0 || this.leaving || isDirection(button)) return;
+    if (button === ACTION_BUTTONS.worldMap) {
+      this.openWorldMap();
+    } else if (button === ACTION_BUTTONS.back) {
+      this.persistPlayer();
+      this.savePosition();
+      this.discovery.flushFog();
+      void this.session?.scheduler.flush('exit');
+      this.bridge.end('exited');
+    } else if (button === ACTION_BUTTONS.pause) {
+      this.run(() => this.pauseMenu());
+    } else if (button === ACTION_BUTTONS.interact && this.focus) {
+      const focus = this.focus;
+      this.run(() =>
+        'actor' in focus
+          ? focus.actor === this.babi
+            ? this.talkToBabi()
+            : (this.interactWithActor?.(focus.actor) ?? Promise.resolve())
+          : this.interact(focus.interaction).then(() => this.findHiddenPage(focus.interaction)),
+      );
+    }
+  }
+
+  private findFocus(): { interaction: Interaction } | { actor: Actor } | null {
+    const probe = this.probe();
+    const candidates = [...(this.babi ? [this.babi] : []), ...this.interactiveActors()];
+    const actor = candidates.find((a) => {
+      const f = a.sprite.feet;
+      return a.sprite.visible && Math.hypot(f.x - probe.x, f.y - probe.y) <= 10;
+    });
+    if (actor) return { actor };
+    // Exact hit first; then a few pixels of tolerance, so half a tile off still works.
+    const interaction =
+      interactionAt(this.world.interactions, this.hero.feet, this.hero.facing, INTERACT_REACH) ??
+      nearestWithin(this.world.interactions, probe, INTERACT_TOLERANCE);
+    return interaction ? { interaction } : null;
+  }
+
+  /** Walking into an open door (an enabled Transition) changes maps. */
+  private checkTransitions(): void {
+    if (!this.directions.current) return;
+    const probe = this.probe();
+    for (const t of this.world.transitions) {
+      if (
+        t.enabled &&
+        this.sceneExists(t.targetScene) &&
+        containsPoint(t.shape, probe.x, probe.y)
+      ) {
+        this.goToScene(t.targetScene, t.targetSpawn);
+        return;
+      }
+    }
+  }
+
+  private trackLocation(): void {
+    const { x, y } = this.hero.feet;
+    const location = locationAt(this.world.locations, x, y);
+    const id = location?.id ?? null;
+    if (id !== this.currentLocation) {
+      this.currentLocation = id;
+      if (location) this.banner.show(location.name, location.subtitle, this.config.bigBanners);
+      if (id && id !== this.save.data.player.lastLocation) {
+        this.save.update((d) => void (d.player.lastLocation = id), {
+          priority: 'passive',
+          reason: 'location',
+        });
+      }
+    }
+    if (!this.config.landmarks) return;
+    const landmark = this.world.interactions.find(
+      (i) => i.landmark && distanceToShape(i.shape, x, y) <= LANDMARK_RADIUS,
+    );
+    const landmarkId = landmark?.id ?? null;
+    if (landmarkId !== this.nearbyLandmark) {
+      this.nearbyLandmark = landmarkId;
+      if (landmark) this.banner.show(landmark.name, '', false);
+    }
+  }
+
+  protected showBanner(title: string, subtitle = '', big = true): void {
+    this.banner.show(title, subtitle, big);
+  }
+
+  private debugLines(): string[] {
+    if (!this.debug.isEnabled) return [];
+    const { x, y } = this.hero.feet;
+    const held = DIRECTIONS.filter((d) => this.bridge.input.isDown(d)).join(',') || '-';
+    const focus = this.focus
+      ? 'actor' in this.focus
+        ? this.focus.actor.sprite.definition.id
+        : this.focus.interaction.id
+      : '-';
+    return [
+      `${this.config.key}  tile ${Math.floor(x / 16)},${Math.floor(y / 16)}  px ${Math.round(x)},${Math.round(y)}`,
+      `location ${this.currentLocation ?? '-'}  facing ${this.hero.facing}`,
+      `focus ${focus}  held ${held}`,
+      `fps ${Math.round(this.game.loop.actualFps)}`,
+    ];
+  }
+}

@@ -1,44 +1,43 @@
-# --- Python Artifacts ---
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.Python
-env/
-venv/
+# Secrets & local config
 .env
+.env.*
+!.env.example
 
-# --- Large Models & Binaries (Auto-downloaded) ---
-# Ignore the Piper TTS folder (it's huge and OS-specific)
-piper/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
 
-# Ignore large model files
-*.onnx
-*.bin
-*.tflite
+# Node
+node_modules/
+frontend/dist/
 
-# Exception: Un-comment the line below if you WANT to share your custom wake word
-# !wakeword.onnx
-
-# --- User Configuration & Memory ---
-# Keep chat history local (Privacy)
-memory.json
-chat_memory.json
-
-# Keep personal API keys or settings local
-# (Optional: comment this out if you WANT to share your config)
-# config.json
-
-# --- Temporary/Generated Media ---
+# Local data (never commit conversations, recordings, or databases)
+*.sqlite
+*.sqlite3
+*.db
 *.wav
-*.mp3
-*.jpg
-*.png
-camera_capture.jpg
-current_image.jpg
-test_audio.wav
+!legacy/sounds/**/*.wav
+# The game's own generated sound effects (tracked, needed by the build)
+!frontend/public/assets/**/*.wav
+recordings/
+# Be More Affection saves and settings written by the backend (see docs/save-system.md)
+/data/
 
-# --- OS Generated Files ---
+# Personal media: the owner's photos and recordings are tracked (the owner chose to publish
+# them). Commercial songs are not: they stay local. See frontend/public/personal/README.md
+frontend/public/personal/music/
+frontend/public/personal/**/*.anterior.*
+
+# Tiled session/editor state
+*.tiled-session
+
+# OS / editors
 .DS_Store
 Thumbs.db
-ehthumbs.db
+.vscode/
+.idea/
+*.tsbuildinfo

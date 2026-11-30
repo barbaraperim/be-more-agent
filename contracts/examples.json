@@ -1,0 +1,54 @@
+{
+  "$comment": "Shared contract examples. Both backend (pytest) and frontend (vitest) validate every entry: 'valid' must parse, 'invalid' must be rejected. Add an example here whenever you add or change an event.",
+  "serverToClient": {
+    "valid": [
+      { "type": "state", "protocolVersion": 1, "expression": "neutral", "gameId": null },
+      { "type": "state", "protocolVersion": 1, "expression": "happy", "gameId": "demo" },
+      { "type": "expression", "value": "neutral" },
+      { "type": "expression", "value": "happy" },
+      { "type": "expression", "value": "sad" },
+      { "type": "expression", "value": "surprised" },
+      { "type": "expression", "value": "sleepy" },
+      { "type": "speaking", "active": true },
+      { "type": "speaking", "active": false },
+      { "type": "open_game", "gameId": "demo" },
+      { "type": "close_game" },
+      { "type": "animation", "name": "wiggle" },
+      { "type": "show_message", "text": "Hi, friend!" },
+      { "type": "button", "button": "a", "action": "press" },
+      { "type": "button", "button": "left", "action": "release" },
+      { "type": "error", "message": "invalid event" }
+    ],
+    "invalid": [
+      {},
+      { "type": "unknown_event" },
+      { "type": "expression", "value": "angry" },
+      { "type": "expression" },
+      { "type": "expression", "value": "happy", "extra": true },
+      { "type": "speaking", "active": "yes" },
+      { "type": "open_game", "gameId": "" },
+      { "type": "open_game", "gameId": "Not Valid!" },
+      { "type": "show_message", "text": "" },
+      { "type": "button", "button": "turbo", "action": "press" }
+    ]
+  },
+  "clientToServer": {
+    "valid": [
+      { "type": "button", "button": "a", "action": "press" },
+      { "type": "button", "button": "start", "action": "release" },
+      { "type": "game_started", "gameId": "demo" },
+      { "type": "game_ended", "gameId": "demo", "reason": "exited" },
+      { "type": "game_ended", "gameId": "demo", "reason": "completed", "score": 3 },
+      { "type": "touch", "target": "face" }
+    ],
+    "invalid": [
+      {},
+      { "type": "expression", "value": "happy" },
+      { "type": "button", "button": "a" },
+      { "type": "button", "button": "a", "action": "hold" },
+      { "type": "game_ended", "gameId": "demo", "reason": "crashed" },
+      { "type": "game_ended", "gameId": "demo", "reason": "completed", "score": -1 },
+      { "type": "touch", "target": "nose" }
+    ]
+  }
+}

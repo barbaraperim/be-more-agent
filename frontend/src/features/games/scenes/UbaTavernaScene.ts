@@ -1,0 +1,921 @@
+import Phaser from 'phaser';
+import type { Seat } from '../apartment/model';
+import { parseNpcSpots, type NpcSpot } from '../babi/model';
+import {
+  createCharacterAnimations,
+  preloadCharacters,
+  unloadCharacters,
+} from '../characters/assets';
+import type { NpcPlacement } from '../characters/npcs';
+import { Patron } from '../entities/Patron';
+import { Resident } from '../entities/Resident';
+import type { Companionable } from '../entities/Companionable';
+import { shapeBounds, shapeCenter, type Interaction, type Point } from '../overworld/world';
+import {
+  BABI_AT_TAVERN,
+  BABI_GREETING,
+  BABI_LINES,
+  BABI_NAME,
+  BABI_TALK,
+  BARTENDER_GREETING,
+  BARTENDER_NAME,
+  BARTENDER_TALK,
+  CHATTER,
+  FIREFLIES,
+  LED_COLORS,
+  LIGHT_KINDS,
+  NIGHT,
+  ORDERS,
+  PATRON_LINES,
+  PATRON_NAMES,
+  POOL,
+  POSTERS,
+  SEATING,
+  SONGS,
+  SPEAKER,
+  TREES,
+  UBA_AUDIO,
+  UBA_LAYERS,
+  UBA_LIGHT,
+  UBA_LOCATION_ID,
+  UBA_MAP,
+  UBA_MAP_ID,
+  UBA_NAME,
+  UBA_PATRON_IDS,
+  UBA_RUMORS,
+  UBA_SHEETS,
+  VOLUMES,
+  memoryForHook,
+  orderById,
+  outfitReaction,
+  pickRumor,
+  ubaFxFrame,
+  type OrderDefinition,
+  type Song,
+  type UbaFxFrame,
+  type UbaMemoryHook,
+  type VolumeId,
+} from '../uba/content';
+import { activityById } from '../companions/activities';
+import { hearVenue } from '../rhythm/progress';
+import { ubaMinigame } from '../uba/minigames';
+import {
+  babiPresent,
+  cycleLine,
+  parseLights,
+  parsePatrons,
+  parseRoofZones,
+  parseRoutes,
+  pickBabiSpot,
+  roofAlpha,
+  tableSeats,
+  underRoof,
+  type Rect,
+} from '../uba/model';
+import type { AmbientLoop } from '../worldmap/audio';
+import type { Actor, BabiActivityHandler } from './ExplorationScene';
+import { HomeScene, TILE } from './HomeScene';
+
+/** Night tint above the map and roof, then the glows, then LEDs and fireflies. All of
+ * them stay under the interaction prompt and the UI. */
+const NIGHT_DEPTH = 100;
+const LIGHT_DEPTH = 110;
+const GLOW_DEPTH = 120;
+const LED_ANIM = 'uba-led';
+
+interface PlacedLight {
+  image: Phaser.GameObjects.Image;
+  alpha: number;
+  indoor: boolean;
+}
+
+/**
+ * UBA Taverna (`uba_taverna`), the university tavern of location `bar_uba`. One scene with
+ * the covered veranda, the service counters, the pool table, the east social area and the
+ * open courtyard. Every `Interactive` object has a handler below, keyed by `interactionId`
+ * (several zones share an id and differ by `variant`, e.g. the tables and posters).
+ *
+ * Static night: a dark tint over everything with baked additive glows (no dynamic lights).
+ * The roof fades out while Luís is under it. Patrons and tavern assets are loaded on entry
+ * and freed on exit.
+ */
+export class UbaTavernaScene extends HomeScene {
+  private patrons: Patron[] = [];
+  private roofZones: Rect[] = [];
+  private roof?: Phaser.GameObjects.Components.Alpha;
+  private roofShown = 1;
+  private glows: PlacedLight[] = [];
+  private led?: Phaser.GameObjects.Sprite;
+  private ambient: AmbientLoop[] = [];
+  private music: AmbientLoop | null = null;
+  private song: Song | null = null;
+  private volume: VolumeId = 'mid';
+  private stopNotes?: () => void;
+  private stoppers: (() => void)[] = [];
+  private carrying: OrderDefinition | null = null;
+  private readonly reacted = new Set<Patron>();
+  private greetedByBartender = false;
+  private babiTalks = 0;
+  private bartenderTalks = 0;
+  private lineIndex = 0;
+
+  private readonly handlers: Record<string, (i: Interaction) => Promise<void>> = {
+    uba_counter: () => this.counter(),
+    uba_pool_table: () => this.poolTable(),
+    uba_speaker: () => this.speaker(),
+    uba_seating: (i) => this.sitAt(i.variant ?? ''),
+    uba_posters: (i) => this.poster(i),
+    uba_outdoor_trees: () => this.trees(),
+  };
+
+  constructor() {
+    super({
+      key: UBA_MAP_ID,
+      map: UBA_MAP,
+      layers: { collisions: 'Collisions', belowPlayer: 'Decorations' },
+      objectLayers: {
+        locations: 'Areas',
+        interactive: 'Interactive',
+        entrances: 'Entrances',
+        transitions: 'Transitions',
+        spawns: 'Spawns',
+      },
+      defaultSpawn: 'entrance',
+      bigBanners: false,
+      landmarks: false,
+    });
+  }
+
+  protected override preloadExtra(): void {
+    this.loadFxSheet();
+    preloadCharacters(this, UBA_PATRON_IDS);
+    if (!this.textures.exists(UBA_SHEETS.fx.key)) {
+      this.load.spritesheet(UBA_SHEETS.fx.key, UBA_SHEETS.fx.url, {
+        frameWidth: UBA_SHEETS.fx.frameWidth,
+        frameHeight: UBA_SHEETS.fx.frameHeight,
+      });
+    }
+    if (!this.textures.exists(UBA_LIGHT.key)) this.load.image(UBA_LIGHT.key, UBA_LIGHT.url);
+    for (const sound of [...Object.values(UBA_AUDIO), ...SONGS]) {
+      if (!this.cache.audio.exists(sound.key)) this.load.audio(sound.key, sound.url);
+    }
+  }
+
+  protected override createContent(): void {
+    this.setupHome();
+    this.resetState();
+    createCharacterAnimations(this, UBA_PATRON_IDS);
+    this.roof = this.tiled.layers.get(UBA_LAYERS.roof);
+    this.roofZones = parseRoofZones(this.tiled.objects(UBA_LAYERS.roofZones));
+    this.roofShown = underRoof(this.roofZones, this.hero.feet) ? 0 : 1;
+    this.roof?.setAlpha(this.roofShown);
+
+    this.createNight();
+    this.createPatrons();
+    this.actors = [...this.patrons];
+    this.createSpeaker();
+    this.createFireflies();
+    this.createAmbience();
+    this.startMusic(SONGS[0] ?? null);
+
+    this.showBanner(UBA_NAME, 'A taverna universitária', true);
+    this.discoverLocation(UBA_LOCATION_ID);
+  }
+
+  private resetState(): void {
+    this.patrons = [];
+    this.glows = [];
+    this.ambient = [];
+    this.music = null;
+    this.song = null;
+    this.volume = 'mid';
+    this.stopNotes = undefined;
+    this.stoppers = [];
+    this.carrying = null;
+    this.reacted.clear();
+    this.greetedByBartender = false;
+    this.babiTalks = 0;
+    this.bartenderTalks = 0;
+    this.lineIndex = 0;
+  }
+
+  protected override interactiveActors(): Actor[] {
+    return [...this.patrons];
+  }
+
+  protected override async interactWithActor(actor: Actor): Promise<void> {
+    if (actor instanceof Patron) await this.talkToPatron(actor);
+  }
+
+  protected override async interact(interaction: Interaction): Promise<void> {
+    const handler = this.handlers[interaction.id];
+    if (handler) await handler(interaction);
+    else await super.interact(interaction);
+  }
+
+  protected override updateContent(delta: number): void {
+    const hidden = underRoof(this.roofZones, this.hero.feet);
+    const next = roofAlpha(this.roofShown, hidden, delta);
+    if (next === this.roofShown) return;
+    this.roofShown = next;
+    this.roof?.setAlpha(next);
+    // Lights under the roof dim while the roof is shown (they would glow through it).
+    for (const l of this.glows) {
+      if (l.indoor) l.image.setAlpha(l.alpha * (1 - 0.75 * next));
+    }
+    this.led?.setAlpha(1 - next);
+  }
+
+  protected override onLeave(): void {
+    this.stopMusic();
+    this.ambient.forEach((a) => a.stop());
+    this.ambient = [];
+    this.stoppers.forEach((s) => s());
+    this.stoppers = [];
+    this.patrons.forEach((p) => p.destroy());
+    this.patrons = [];
+    super.onLeave();
+    this.unloadAssets();
+  }
+
+  /** Frees the tavern's textures, sounds and map once the scene is gone (Pi memory). */
+  private unloadAssets(): void {
+    const game = this.game;
+    game.events.once(Phaser.Core.Events.POST_STEP, () => {
+      if (this.scene.isActive()) return; // re-entered meanwhile: keep everything
+      unloadCharacters(this, UBA_PATRON_IDS);
+      game.anims.remove(LED_ANIM);
+      for (const key of [UBA_SHEETS.fx.key, UBA_LIGHT.key, ...UBA_MAP.tilesets.map((t) => t.key)]) {
+        if (game.textures.exists(key)) game.textures.remove(key);
+      }
+      for (const { key } of [...Object.values(UBA_AUDIO), ...SONGS]) {
+        game.sound.removeByKey(key);
+        game.cache.audio.remove(key);
+      }
+      game.cache.tilemap.remove(UBA_MAP.key);
+    });
+  }
+
+  // --- setup -----------------------------------------------------------------------------
+
+  private createNight(): void {
+    const { widthInPixels: w, heightInPixels: h } = this.tiled.map;
+    this.add.rectangle(0, 0, w, h, NIGHT.color, NIGHT.alpha).setOrigin(0).setDepth(NIGHT_DEPTH);
+    for (const light of parseLights(this.tiled.objects(UBA_LAYERS.lighting))) {
+      const style = LIGHT_KINDS[light.kind];
+      const alpha = style.indoor ? style.alpha * (1 - 0.75 * this.roofShown) : style.alpha;
+      const image = this.add
+        .image(light.x, light.y, UBA_LIGHT.key)
+        .setScale((style.radius * 2) / UBA_LIGHT.size)
+        .setTint(style.color)
+        .setAlpha(alpha)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(LIGHT_DEPTH);
+      this.glows.push({ image, alpha: style.alpha, indoor: style.indoor });
+    }
+  }
+
+  private createPatrons(): void {
+    const routes = parseRoutes(this.tiled.objects(UBA_LAYERS.routes));
+    for (const placement of parsePatrons(this.tiled.objects(UBA_LAYERS.npcs))) {
+      const patron = new Patron(this, placement, this.nav, routes.get(placement.route) ?? []);
+      patron.sprite.depthBase = this.characterDepth;
+      if (placement.pose === 'stand' && placement.role !== 'bartender') {
+        this.physics.add.collider(this.hero, patron.sprite);
+      }
+      this.patrons.push(patron);
+      if (placement.role === 'sleepy') {
+        this.stoppers.push(
+          this.fx.zzz(() => ({ x: patron.sprite.x + 4, y: patron.sprite.y - 18 }), 1600),
+        );
+      }
+      if (placement.role === 'artist') {
+        this.ubaIcon(
+          'sketchbook',
+          patron.sprite.x + 12,
+          patron.sprite.y - 4,
+          this.characterDepth + 1,
+        );
+      }
+    }
+    // Overheard bits of conversation (and a laugh or a clink now and then).
+    const chatter = this.time.addEvent({
+      delay: 4200,
+      loop: true,
+      callback: () => this.chatter(),
+    });
+    this.stoppers.push(() => chatter.remove());
+  }
+
+  protected override babiSpots(): readonly NpcSpot[] {
+    return parseNpcSpots(this.tiled.objects(UBA_LAYERS.npcSpots)).filter(
+      (s) => s.characterId === 'babi',
+    );
+  }
+
+  /** Her routine brings her here (CompanionManager); `at`: she stays after a walk together. */
+  protected override createIndependentBabi(at: Point | null): Companionable | null {
+    if (!at && !babiPresent(BABI_AT_TAVERN.presence, Math.random())) return null;
+    const spots = parseNpcSpots(this.tiled.objects(UBA_LAYERS.npcSpots));
+    const start = pickBabiSpot(spots, BABI_AT_TAVERN.spot, Math.random());
+    if (!start) return null;
+    const placement: NpcPlacement = {
+      characterId: 'babi',
+      x: at?.x ?? start.x,
+      y: at?.y ?? start.y,
+      facing: start.facing,
+      behavior: 'resident',
+      wanderRadius: 0,
+    };
+    const own = spots.filter((s) => s.characterId === 'babi');
+    const babi = new Resident(this, placement, this.nav, own, [45000, 90000]);
+    babi.sprite.depthBase = this.characterDepth;
+    if (!at) babi.goTo(start);
+    return babi;
+  }
+
+  protected override babiGreeting(): string | null {
+    return this.companions.companion ? null : BABI_GREETING;
+  }
+
+  protected override babiTalkLine(): string | null {
+    const line = cycleLine(BABI_TALK, this.babiTalks++);
+    this.memoryHook('babi_conversation');
+    return line;
+  }
+
+  protected override babiActivityHandlers(): Readonly<Record<string, BabiActivityHandler>> {
+    return {
+      sit_together: (babi) => {
+        babi.release(0);
+        return this.sitAt('mesa_quieta');
+      },
+      drink: (babi) => this.drinkTogether(babi),
+      pool: async () => {
+        await this.say(BABI_NAME, BABI_LINES.pool);
+        await this.playPool(true);
+      },
+      dance_together_uba: (babi) => this.danceRhythm(babi),
+      keep_company: (babi) => this.keepCompany(babi, BABI_LINES.company),
+    };
+  }
+
+  private createSpeaker(): void {
+    const zone = this.zone('uba_speaker');
+    if (!zone) return;
+    const c = shapeCenter(zone.shape);
+    if (!this.anims.exists(LED_ANIM)) {
+      this.anims.create({
+        key: LED_ANIM,
+        frames: [0, 1, 2, 3].map((i) => ({
+          key: UBA_SHEETS.fx.key,
+          frame: ubaFxFrame(`led${i}` as UbaFxFrame),
+        })),
+        frameRate: 5,
+        repeat: -1,
+      });
+    }
+    this.led = this.add
+      .sprite(c.x, c.y, UBA_SHEETS.fx.key, ubaFxFrame('led0'))
+      .setDepth(GLOW_DEPTH)
+      .setAlpha(1 - this.roofShown);
+    // The speaker's own glow cycles through the LED colours.
+    const glow = this.glows.find(
+      (l) => Math.hypot(l.image.x - c.x, l.image.y - c.y) < TILE && l.indoor,
+    );
+    let k = 0;
+    const cycle = this.time.addEvent({
+      delay: 600,
+      loop: true,
+      callback: () => {
+        if (!this.music) return;
+        k = (k + 1) % LED_COLORS.length;
+        glow?.image.setTint(LED_COLORS[k] ?? 0xa76ee1);
+      },
+    });
+    this.stoppers.push(() => cycle.remove());
+  }
+
+  private createFireflies(): void {
+    const area = this.world.locations.find((l) => l.id === 'patio');
+    if (!area) return;
+    const b = shapeBounds(area.shape);
+    for (let i = 0; i < FIREFLIES; i++) {
+      const x = Phaser.Math.Between(b.x + 16, b.x + b.width - 16);
+      const y = Phaser.Math.Between(b.y + 8, b.y + b.height - 24);
+      const fly = this.ubaIcon('firefly', x, y, GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({
+        targets: fly,
+        x: x + Phaser.Math.Between(-24, 24),
+        y: y + Phaser.Math.Between(-14, 14),
+        duration: Phaser.Math.Between(2600, 4600),
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.InOut',
+      });
+      this.tweens.add({
+        targets: fly,
+        alpha: { from: 0.15, to: 1 },
+        duration: Phaser.Math.Between(700, 1400),
+        yoyo: true,
+        repeat: -1,
+        delay: Phaser.Math.Between(0, 1200),
+      });
+    }
+  }
+
+  private createAmbience(): void {
+    for (const [sound, volume] of [
+      [UBA_AUDIO.murmur, 0.16],
+      [UBA_AUDIO.crickets, 0.1],
+    ] as const) {
+      const loop = this.gameAudio.loop(sound.key, volume);
+      if (loop) this.ambient.push(loop);
+    }
+  }
+
+  private chatter(): void {
+    if (this.isBusy) return;
+    const view = this.cameras.main.worldView;
+    const seated = this.patrons.filter(
+      (p) =>
+        p.sprite.pose === 'sit' && p.role !== 'sleepy' && view.contains(p.sprite.x, p.sprite.y),
+    );
+    const p = Phaser.Utils.Array.GetRandom(seated) as Patron | undefined;
+    if (p && Math.random() < 0.6) {
+      this.fx.speech(p.sprite, Phaser.Utils.Array.GetRandom([...CHATTER]) as string, 1500);
+    }
+    const roll = Math.random();
+    if (roll < 0.15) this.gameAudio.playEffect(UBA_AUDIO.laugh.key, 0.18);
+    else if (roll < 0.28) this.gameAudio.playEffect(UBA_AUDIO.clink.key, 0.15);
+  }
+
+  // --- music ------------------------------------------------------------------------------
+
+  private startMusic(song: Song | null): void {
+    this.stopMusic();
+    if (!song) return;
+    const volume = VOLUMES.find((v) => v.id === this.volume)?.volume ?? 0.22;
+    this.music = this.gameAudio.loop(song.key, volume);
+    this.song = song;
+    this.led?.play(LED_ANIM);
+    const c = this.zoneCenter('uba_speaker');
+    this.stopNotes = this.fx.notes(() => ({ x: c.x, y: c.y - 10 }), 900);
+  }
+
+  private stopMusic(): void {
+    this.music?.stop();
+    this.music = null;
+    this.stopNotes?.();
+    this.stopNotes = undefined;
+    if (this.led?.active) this.led.stop().setFrame(ubaFxFrame('led0'));
+  }
+
+  // --- helpers ---------------------------------------------------------------------------
+
+  private ubaIcon(frame: UbaFxFrame, x: number, y: number, depth = 700): Phaser.GameObjects.Sprite {
+    return this.add
+      .sprite(Math.round(x), Math.round(y), UBA_SHEETS.fx.key, ubaFxFrame(frame))
+      .setDepth(depth);
+  }
+
+  private memoryHook(hook: UbaMemoryHook): void {
+    const id = memoryForHook(hook);
+    if (id) this.celebrateMemory(id);
+  }
+
+  private patronByRole(role: Patron['role']): Patron | undefined {
+    return this.patrons.find((p) => p.role === role);
+  }
+
+  private tween(config: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> {
+    return new Promise((resolve) => {
+      this.tweens.add({ ...config, onComplete: () => resolve() });
+    });
+  }
+
+  /** The nearest walkable tile next to a seat: where someone stands up to. */
+  private besideSeat(seat: Seat): Point {
+    const tile = this.nav.nearestWalkable(this.nav.tileAt(seat));
+    return tile ? this.nav.feetOf(tile) : { x: this.hero.x, y: this.hero.y };
+  }
+
+  // --- the counter -------------------------------------------------------------------------
+
+  private async counter(): Promise<void> {
+    const bartender = this.patronByRole('bartender');
+    if (bartender) {
+      bartender.hold();
+      await this.bartenderTo(bartender, this.hero.x);
+    }
+    if (!this.greetedByBartender) {
+      this.greetedByBartender = true;
+      await this.say(BARTENDER_NAME, BARTENDER_GREETING);
+    }
+    const choice = await this.choose(
+      [
+        ...ORDERS.map((o) => ({ id: o.id, label: o.label })),
+        { id: 'talk', label: 'Conversar' },
+        { id: 'leave', label: 'Sair' },
+      ],
+      { title: 'Balcão' },
+    );
+    const order = orderById(choice);
+    if (order) {
+      await this.serve(order, bartender);
+      await this.say(BARTENDER_NAME, order.line);
+      this.memoryHook('counter_drink');
+    } else if (choice === 'talk') {
+      await this.say(BARTENDER_NAME, cycleLine(BARTENDER_TALK, this.bartenderTalks++));
+    }
+    bartender?.release();
+  }
+
+  /** The bartender walks behind the counter to face Luís. */
+  private async bartenderTo(bartender: Patron, x: number): Promise<void> {
+    const sprite = bartender.sprite;
+    const target = Phaser.Math.Clamp(x, 15 * TILE + 8, 30 * TILE + 8);
+    const distance = Math.abs(target - sprite.x);
+    if (distance > 4) {
+      sprite.walk(target > sprite.x ? 'right' : 'left', 0);
+      await this.tween({ targets: sprite, x: target, duration: (distance / 60) * 1000 });
+    }
+    sprite.stopAndFace('down');
+  }
+
+  /** The order appears on the counter and floats over to Luís. */
+  private async serve(order: OrderDefinition, bartender?: Patron): Promise<void> {
+    this.gameAudio.playEffect(UBA_AUDIO.serve.key, 0.5);
+    const from = bartender
+      ? { x: bartender.sprite.x, y: bartender.sprite.y - 6 }
+      : { x: this.hero.x, y: this.hero.y - 30 };
+    const icon = this.ubaIcon(order.icon, from.x, from.y);
+    await this.tween({ targets: icon, y: from.y + 12, duration: 450, ease: 'Sine.Out' });
+    await this.wait(250);
+    await this.tween({
+      targets: icon,
+      x: this.hero.x,
+      y: this.hero.y - 28,
+      duration: 420,
+      ease: 'Sine.InOut',
+    });
+    this.gameAudio.playEffect(UBA_AUDIO.clink.key, 0.4);
+    this.fx.burst('sparkle', this.hero.x, this.hero.y - 28, 5, 10);
+    this.carrying = order;
+    this.time.delayedCall(1400, () => icon.destroy());
+  }
+
+  // --- pool ------------------------------------------------------------------------------
+
+  private async poolTable(): Promise<void> {
+    const choice = await this.choose(
+      [
+        { id: 'play', label: 'Jogar sinuca' },
+        { id: 'watch', label: 'Observar a partida' },
+        { id: 'leave', label: 'Sair' },
+      ],
+      { title: POOL.title },
+    );
+    if (choice === 'play') await this.playPool(false);
+    else if (choice === 'watch') await this.watchPool();
+  }
+
+  private async playPool(withBabi: boolean): Promise<void> {
+    const minigame = ubaMinigame('pool');
+    if (minigame) {
+      await minigame({ partner: withBabi ? 'babi' : null });
+      if (withBabi) this.memoryHook('pool_match');
+      return;
+    }
+    const cue = this.ubaIcon('cue', this.hero.x + 6, this.hero.y - 12, this.characterDepth + 2);
+    await this.tween({ targets: cue, x: cue.x - 3, duration: 160, yoyo: true, repeat: 1 });
+    cue.destroy();
+    await this.shot();
+    if (withBabi && this.babi) {
+      await this.wait(300);
+      await this.shot();
+      this.memoryHook('pool_match');
+    }
+    await this.say(POOL.title, cycleLine(POOL.play, this.lineIndex++));
+  }
+
+  /** One shot on the table: the cue ball rolls into another, which drops into a pocket. */
+  private async shot(): Promise<void> {
+    const zone = this.zone('uba_pool_table');
+    if (!zone) return;
+    const b = shapeBounds(zone.shape);
+    const depth = this.characterDepth - 2;
+    const y = b.y + Phaser.Math.Between(9, 14);
+    const white = this.ubaIcon('ball_white', b.x + 14, y, depth);
+    const red = this.ubaIcon('ball_red', b.x + 36, y + Phaser.Math.Between(-2, 2), depth);
+    this.gameAudio.playEffect(UBA_AUDIO.pool.key, 0.5);
+    await this.tween({ targets: white, x: red.x - 4, duration: 320, ease: 'Quad.Out' });
+    const pocket = { x: b.x + b.width - 6, y: b.y + (Math.random() < 0.5 ? 5 : 21) };
+    this.tweens.add({ targets: white, x: white.x + 6, duration: 300, ease: 'Quad.Out' });
+    await this.tween({ targets: red, x: pocket.x, y: pocket.y, duration: 420, ease: 'Quad.In' });
+    await this.tween({ targets: red, alpha: 0, scale: 0.4, duration: 160 });
+    await this.wait(250);
+    white.destroy();
+    red.destroy();
+  }
+
+  private async watchPool(): Promise<void> {
+    const player = this.patronByRole('pool_player');
+    player?.hold(this.zoneCenter('uba_pool_table'));
+    await this.shot();
+    await this.say(POOL.title, cycleLine(POOL.watch, this.lineIndex++));
+    player?.release();
+  }
+
+  // --- speaker ---------------------------------------------------------------------------
+
+  private async speaker(): Promise<void> {
+    const choice = await this.choose(
+      [
+        { id: 'song', label: 'Escolher música' },
+        { id: 'dance', label: 'Dançar' },
+        { id: 'challenge', label: 'Desafio de ritmo' },
+        ...(this.babi ? [{ id: 'dance_babi', label: 'Dançar com Babi' }] : []),
+        { id: 'volume', label: 'Alterar volume' },
+        this.music ? { id: 'off', label: 'Desligar música' } : { id: 'on', label: 'Ligar música' },
+        { id: 'leave', label: 'Voltar' },
+      ],
+      { title: this.song && this.music ? this.song.title : SPEAKER.title },
+    );
+    if (choice === 'song') {
+      const pick = await this.choose(
+        [...SONGS.map((s) => ({ id: s.id, label: s.title })), { id: 'back', label: 'Voltar' }],
+        { title: 'Escolher música' },
+      );
+      const song = SONGS.find((s) => s.id === pick);
+      if (!song) return;
+      this.startMusic(song);
+      this.memoryHook('song');
+      await this.say(SPEAKER.title, `Tocando: ${song.title}.`);
+      // Listening to the tavern's music: its record can be discovered.
+      this.save.update((d) => void hearVenue(d, 'uba_taverna_music'), {
+        priority: 'important',
+        reason: 'rhythm_heard',
+      });
+      await this.announceRecords();
+    } else if (choice === 'dance') {
+      await this.danceRhythm(null);
+    } else if (choice === 'challenge') {
+      await this.danceRhythm(null, 'challenge');
+    } else if (choice === 'dance_babi') {
+      const activity = activityById('dance_together_uba');
+      if (activity) await this.runBabiActivity(activity);
+    } else if (choice === 'volume') {
+      const current = VOLUMES.findIndex((v) => v.id === this.volume);
+      const pick = await this.choose(
+        VOLUMES.map((v) => ({ id: v.id, label: v.label })),
+        { title: 'Volume', cursor: Math.max(0, current) },
+      );
+      const volume = VOLUMES.find((v) => v.id === pick);
+      if (!volume) return;
+      this.volume = volume.id;
+      if (this.music) this.startMusic(this.song);
+    } else if (choice === 'off') {
+      this.stopMusic();
+      await this.say(SPEAKER.title, SPEAKER.off);
+    } else if (choice === 'on') {
+      this.startMusic(this.song ?? SONGS[0] ?? null);
+      await this.say(SPEAKER.title, SPEAKER.on);
+    }
+  }
+
+  /**
+   * "Dançando na taverna": the shared rhythm minigame, over the paused tavern. With Babi, she
+   * dances along (never scored); the shared activity is recorded by runBabiActivity.
+   */
+  private async danceRhythm(
+    babi: Companionable | null,
+    mode: 'select' | 'challenge' = 'select',
+  ): Promise<void> {
+    if (babi) await this.say(BABI_NAME, BABI_LINES.dance);
+    await this.startRhythm({ venueId: 'uba_taverna_music', mode, withBabi: babi !== null });
+    this.memoryHook('song');
+    await this.announceRecords();
+  }
+
+  /** The speaker and the crowd go quiet while the rhythm game plays its own song. */
+  protected override suspendAmbience(): void {
+    this.music?.pause();
+    this.ambient.forEach((a) => a.pause());
+  }
+
+  protected override restoreAmbience(): void {
+    this.music?.resume();
+    this.ambient.forEach((a) => a.resume());
+  }
+
+  // --- tables ------------------------------------------------------------------------------
+
+  /** Luís sits at a table; Babi (if here) sits beside or across. Drinks go on the table and
+   * the music keeps playing. A: talk / order, B: stand up. */
+  private async sitAt(table: string): Promise<void> {
+    const { luis: seat, babi: babiSeat } = tableSeats(this.seats, table);
+    if (!seat) {
+      await this.say(SEATING.title, SEATING.full);
+      return;
+    }
+    const back = { x: this.hero.x, y: this.hero.y };
+    const backFacing = this.hero.facing;
+    await this.seat(this.hero, seat);
+
+    const babi = this.babi;
+    let babiBack: Point | null = null;
+    if (babi && babiSeat) {
+      babi.hold();
+      babiBack =
+        babi.sprite.pose === 'stand'
+          ? { x: babi.sprite.x, y: babi.sprite.y }
+          : this.besideSeat(babiSeat);
+      await this.seat(babi.sprite, babiSeat);
+    }
+    const together = Boolean(babi && babiSeat);
+
+    const tableZone = this.world.interactions.find(
+      (i) => i.id === 'uba_seating' && i.variant === table,
+    );
+    const centre = tableZone ? shapeCenter(tableZone.shape) : { x: seat.x, y: seat.y };
+    const onTable: Phaser.GameObjects.Sprite[] = [];
+    const putOnTable = (frame: UbaFxFrame, dx: number) =>
+      onTable.push(this.ubaIcon(frame, centre.x + dx, centre.y - 6, this.characterDepth - 1));
+    if (this.carrying) putOnTable(this.carrying.icon, -5);
+    if (together) putOnTable('beer', 6);
+
+    const neighbours = this.patrons.filter(
+      (p) =>
+        p.sprite.pose === 'sit' && Math.hypot(p.sprite.x - centre.x, p.sprite.y - centre.y) < 36,
+    );
+    await this.say(
+      'Luís',
+      together
+        ? cycleLine(SEATING.withBabi, this.lineIndex++)
+        : neighbours.length
+          ? SEATING.withPatrons
+          : cycleLine(SEATING.alone, this.lineIndex++),
+    );
+    this.memoryHook('table');
+
+    for (;;) {
+      const button = await this.waitForButton(['a', 'b', 'start'], 'A: opções  B: levantar');
+      if (button !== 'a') break;
+      const choice = await this.choose(
+        [
+          { id: 'talk', label: 'Conversar' },
+          { id: 'order', label: 'Pedir uma bebida' },
+          { id: 'up', label: 'Levantar' },
+          { id: 'stay', label: 'Continuar sentado' },
+        ],
+        { title: SEATING.title },
+      );
+      if (choice === 'up') break;
+      if (choice === 'talk') {
+        if (together) {
+          await this.say(BABI_NAME, cycleLine(BABI_TALK, this.babiTalks++));
+          this.memoryHook('babi_conversation');
+        } else if (neighbours[0]) {
+          const p = neighbours[this.lineIndex % neighbours.length] ?? neighbours[0];
+          await this.say(PATRON_NAMES[p.role], cycleLine(PATRON_LINES[p.role], p.talks++));
+        } else {
+          await this.say('Luís', cycleLine(SEATING.alone, this.lineIndex++));
+        }
+      } else if (choice === 'order') {
+        this.gameAudio.playEffect(UBA_AUDIO.serve.key, 0.4);
+        const order = ORDERS[0];
+        if (order) {
+          putOnTable(order.icon, onTable.length * 5 - 8);
+          this.carrying = order;
+        }
+        await this.say(BARTENDER_NAME, 'Já vai! Uma gelada saindo para a mesa.');
+      }
+    }
+    onTable.forEach((s) => s.destroy());
+    this.carrying = null;
+    if (babi && babiBack) {
+      await this.standUp(babi.sprite, babiBack, 'down');
+      babi.release();
+    }
+    await this.standUp(this.hero, back, backFacing);
+  }
+
+  // --- posters and trees --------------------------------------------------------------------
+
+  private async poster(interaction: Interaction): Promise<void> {
+    const poster = POSTERS[interaction.variant ?? ''];
+    if (!poster) {
+      await this.say(interaction.name, interaction.pages);
+      return;
+    }
+    await this.say(poster.title, poster.text);
+  }
+
+  private async trees(): Promise<void> {
+    const choice = await this.choose(
+      [
+        { id: 'sky', label: 'Observar o céu' },
+        { id: 'rest', label: 'Descansar' },
+        { id: 'talk', label: 'Conversar' },
+        { id: 'company', label: 'Fazer companhia à princesa' },
+        { id: 'remember', label: 'Relembrar um momento' },
+        { id: 'leave', label: 'Sair' },
+      ],
+      { title: TREES.title },
+    );
+    if (choice === 'remember') {
+      await this.rememberMoment('uba_night');
+      return;
+    }
+    if (choice === 'sky') {
+      for (let i = 0; i < 4; i++) {
+        this.fx.float('star', this.hero.x + Phaser.Math.Between(-30, 30), this.hero.y - 40, {
+          rise: 8,
+          duration: 1400,
+          delay: i * 250,
+        });
+      }
+      await this.say('Luís', cycleLine(TREES.sky, this.lineIndex++));
+      this.memoryHook('courtyard');
+    } else if (choice === 'rest') {
+      await this.restOnBench(false);
+    } else if (choice === 'talk') {
+      const rumor = pickRumor(UBA_RUMORS, Math.random());
+      await this.say(TREES.title, rumor ?? cycleLine(TREES.talk, this.lineIndex++));
+    } else if (choice === 'company') {
+      if (!this.babi) {
+        await this.say(TREES.title, TREES.noPrincess);
+        return;
+      }
+      await this.restOnBench(true);
+    }
+  }
+
+  private async restOnBench(withBabi: boolean): Promise<void> {
+    const seat = this.seats.find((s) => s.id === 'banco:luis');
+    const babiSeat = this.seats.find((s) => s.id === 'banco:babi');
+    if (!seat) return;
+    const back = { x: this.hero.x, y: this.hero.y };
+    await this.seat(this.hero, seat);
+    const babi = withBabi ? this.babi : null;
+    let babiBack: Point | null = null;
+    if (babi && babiSeat) {
+      babi.hold();
+      babiBack =
+        babi.sprite.pose === 'stand'
+          ? { x: babi.sprite.x, y: babi.sprite.y }
+          : this.besideSeat(babiSeat);
+      await this.seat(babi.sprite, babiSeat);
+    }
+    let stopHearts: (() => void) | undefined;
+    if (babi) {
+      stopHearts = this.fx.loop(900, () =>
+        this.fx.hearts((babi.sprite.x + this.hero.x) / 2, this.hero.y - 24, 1),
+      );
+      await this.say(BABI_NAME, TREES.company);
+      this.memoryHook('courtyard');
+    } else {
+      await this.say('Luís', TREES.rest);
+    }
+    await this.waitForButton(['a', 'b', 'start'], 'B: levantar');
+    stopHearts?.();
+    if (babi && babiBack) {
+      await this.standUp(babi.sprite, babiBack, 'down');
+      babi.release();
+    }
+    await this.standUp(this.hero, back, 'down');
+  }
+
+  // --- people --------------------------------------------------------------------------------
+
+  private async talkToPatron(patron: Patron): Promise<void> {
+    patron.hold(this.hero.feet);
+    const name = PATRON_NAMES[patron.role];
+    const reaction = this.reacted.has(patron)
+      ? null
+      : outfitReaction(this.hero.outfit.id, patron.role);
+    this.reacted.add(patron);
+    if (patron.role === 'artist') {
+      this.fx.float('sparkle', patron.sprite.x + 10, patron.sprite.y - 10, { rise: 6 });
+    }
+    await this.say(name, reaction ?? cycleLine(PATRON_LINES[patron.role], patron.talks++));
+    patron.release();
+  }
+
+  private async drinkTogether(babi: Companionable): Promise<void> {
+    await this.say(BABI_NAME, BABI_LINES.drink);
+    this.gameAudio.playEffect(UBA_AUDIO.serve.key, 0.4);
+    for (const who of [this.hero, babi.sprite]) {
+      const icon = this.ubaIcon('beer', who.x, who.y - 28);
+      this.tweens.add({ targets: icon, y: icon.y - 4, yoyo: true, duration: 300, repeat: 2 });
+      this.time.delayedCall(2000, () => icon.destroy());
+    }
+    await this.wait(700);
+    this.gameAudio.playEffect(UBA_AUDIO.clink.key, 0.5);
+    this.fx.burst('sparkle', (this.hero.x + babi.sprite.x) / 2, this.hero.y - 30, 5, 10);
+    this.carrying = ORDERS[0] ?? null;
+    this.memoryHook('counter_drink');
+    await this.wait(900);
+  }
+}

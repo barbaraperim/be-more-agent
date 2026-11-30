@@ -1,0 +1,226 @@
+{
+    "automappingRulesFile": "",
+    "commands": [],
+    "compatibilityVersion": 1100,
+    "extensionsPath": "extensions",
+    "folders": [
+        "."
+    ],
+    "properties": [],
+    "propertyTypes": [
+        {
+            "id": 1,
+            "name": "LocationId",
+            "type": "enum",
+            "storageType": "string",
+            "values": [
+                "peruvian_restaurant",
+                "luis_apartment",
+                "villa_borghese",
+                "babi_apartment",
+                "bar_uba",
+                "unesp"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 2,
+            "name": "Facing",
+            "type": "enum",
+            "storageType": "string",
+            "values": [
+                "down",
+                "up",
+                "left",
+                "right"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 3,
+            "name": "location",
+            "type": "class",
+            "useAs": [
+                "object"
+            ],
+            "color": "#ffff4fd8",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "locationId",
+                    "type": "string",
+                    "propertyType": "LocationId",
+                    "value": "villa_borghese"
+                },
+                {
+                    "name": "displayName",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "subtitle",
+                    "type": "string",
+                    "value": ""
+                }
+            ]
+        },
+        {
+            "id": 4,
+            "name": "entrance",
+            "type": "class",
+            "useAs": [
+                "object"
+            ],
+            "color": "#ffffd23f",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "locationId",
+                    "type": "string",
+                    "propertyType": "LocationId",
+                    "value": "villa_borghese"
+                },
+                {
+                    "name": "displayName",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "dialogue",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "targetScene",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "targetSpawn",
+                    "type": "string",
+                    "value": ""
+                }
+            ]
+        },
+        {
+            "id": 5,
+            "name": "interactable",
+            "type": "class",
+            "useAs": [
+                "object"
+            ],
+            "color": "#ff3fe0ff",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "interactionId",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "locationId",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "displayName",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "dialogue",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "landmark",
+                    "type": "bool",
+                    "value": false
+                }
+            ]
+        },
+        {
+            "id": 6,
+            "name": "scene_transition",
+            "type": "class",
+            "useAs": [
+                "object"
+            ],
+            "color": "#ffff8a3f",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "locationId",
+                    "type": "string",
+                    "propertyType": "LocationId",
+                    "value": "villa_borghese"
+                },
+                {
+                    "name": "targetScene",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "targetSpawn",
+                    "type": "string",
+                    "value": "entrance"
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": false
+                }
+            ]
+        },
+        {
+            "id": 7,
+            "name": "spawn",
+            "type": "class",
+            "useAs": [
+                "object"
+            ],
+            "color": "#ff5cff6a",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "locationId",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "facing",
+                    "type": "string",
+                    "propertyType": "Facing",
+                    "value": "down"
+                },
+                {
+                    "name": "default",
+                    "type": "bool",
+                    "value": false
+                }
+            ]
+        },
+        {
+            "id": 8,
+            "name": "discovery",
+            "type": "class",
+            "useAs": [
+                "object"
+            ],
+            "color": "#fff2c14e",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "locationId",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "requiresOutfit",
+                    "type": "string",
+                    "value": ""
+                }
+            ]
+        }
+    ]
+}

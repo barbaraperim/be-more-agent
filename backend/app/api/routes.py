@@ -1,0 +1,52 @@
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import ValidationError
+
+from app.core.runtime import Runtime
+from app.hardware import MockHardware
+from app.protocol import PROTOCOL_VERSION, ButtonAction, ButtonName, server_event_adapter
+
+router = APIRouter(prefix="/api")
+
+
+def _runtime(request: Request) -> Runtime:
+    return request.app.state.runtime
+
+
+@router.get("/health")
+async def health(request: Request) -> dict[str, object]:
+    runtime = _runtime(request)
+    return {
+        "status": "ok",
+        "protocolVersion": PROTOCOL_VERSION,
+        "env": runtime.settings.env,
+        "hardware": runtime.settings.hardware,
+        "clients": runtime.hub.client_count,
+    }
+
+
+# --- Development-only tools (router only mounted when BMO_ENV=development) -------------
+
+dev_router = APIRouter(prefix="/api/dev", tags=["dev"])
+
+
+@dev_router.post("/events")
+async def send_mock_event(request: Request) -> dict[str, str]:
+    """Validate any server event and broadcast it to all screens."""
+    try:
+        event = server_event_adapter.validate_json(await request.body())
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors(include_url=False)) from exc
+    await _runtime(request).controller.publish(event)
+    return {"sent": event.type}
+
+
+@dev_router.post("/hardware/buttons/{button}")
+async def simulate_hardware_button(
+    request: Request, button: ButtonName, action: ButtonAction = "press"
+) -> dict[str, str]:
+    """Pretend a physical GPIO button was pressed."""
+    hardware = _runtime(request).hardware
+    if not isinstance(hardware, MockHardware):
+        raise HTTPException(status_code=409, detail="only available with mock hardware")
+    hardware.simulate_button(button, action)
+    return {"button": button, "action": action}

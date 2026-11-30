@@ -1,0 +1,7 @@
+dist
+node_modules
+public/assets/games/tilemaps
+game-design
+package-lock.json
+public/assets/games/rhythm
+public/personal

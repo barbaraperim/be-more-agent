@@ -1,0 +1,366 @@
+import Phaser from 'phaser';
+import type { Interaction } from '../overworld/world';
+import {
+  DUNGEON_AUDIO,
+  DUNGEON_LAYERS,
+  DUNGEON_LOCATION_ID,
+  DUNGEON_MAP,
+  DUNGEON_MAP_ID,
+  DUNGEON_NAME,
+  DUNGEON_ROOM_NAMES,
+  DUNGEON_SUBTITLE,
+  DUNGEON_TEXT,
+  DUNGEON_TINT,
+  DUNGEON_VOLUMES,
+  LIBRARY_MAP_ID,
+  LIGHT_KINDS,
+  UNESP_LIGHT,
+  UNESP_SHEETS,
+  unespFxFrame,
+} from '../unesp/content';
+import {
+  doorOpen,
+  doorTiles,
+  enemySpawner,
+  groupPuzzles,
+  parseAmbient,
+  parseEnemySpawns,
+  parseLockedDoors,
+  parsePuzzleObjects,
+  parseRooms,
+  parseUnespLights,
+  puzzleHandler,
+  roomAt,
+  type LockedDoor,
+  type PuzzleObject,
+  type Room,
+} from '../unesp/model';
+import type { AmbientLoop } from '../worldmap/audio';
+import { sceneInUse } from '../core/sceneStatus';
+import { HomeScene, TILE } from './HomeScene';
+
+const TINT_DEPTH = 100;
+const LIGHT_DEPTH = 110;
+const GATE_DEPTH = 6;
+
+/** Which puzzle piece each interaction stands for (the rest only describe themselves). */
+const PIECE_FOR: Readonly<Record<string, (variant: string) => string>> = {
+  dungeon_pedestal: (v) => `simbolo_${v}`,
+  dungeon_book_slots: () => 'ordem_dos_livros',
+};
+
+/**
+ * Biblioteca dos Conhecimentos Proibidos (`unesp_library_dungeon`) — FOUNDATIONS ONLY.
+ *
+ * The rooms of the progression (entrada → labirinto | enigmas → arquivo proibido → câmara do
+ * Lich → tesouro) are walkable and lit; gates are runtime blockers that open when their
+ * requirement (key / puzzle / flag) is met in the save. Puzzles, enemies and the boss are
+ * hooks: modules register handlers in `unesp/model.ts` and this scene calls them. With nothing
+ * registered, every object just describes itself. No combat, no fail state.
+ *
+ * Performance (Pi): static tint + baked glows, one tween per flame, floating books animate
+ * only in the room Luís is in, no pathfinding.
+ */
+export class LibraryDungeonScene extends HomeScene {
+  private ambient: AmbientLoop[] = [];
+  private doors: LockedDoor[] = [];
+  private gates = new Map<string, Phaser.GameObjects.Image[]>();
+  private rooms: Room[] = [];
+  private currentRoom: string | null = null;
+  private roomTweens = new Map<string, Phaser.Tweens.Tween[]>();
+  private pieces: PuzzleObject[] = [];
+  private enemies: { destroy(): void }[] = [];
+
+  private readonly handlers: Record<string, (i: Interaction) => Promise<void>> = {
+    dungeon_stairs: () => this.stairs(),
+    dungeon_gate: (i) => this.gate(i.variant ?? ''),
+    dungeon_inscription: () => this.describe('inscription'),
+    dungeon_giant_book: () => this.describe('giantBook'),
+    dungeon_statue: () => this.describe('statue'),
+    dungeon_manuscripts: () => this.describe('manuscripts'),
+    dungeon_cookbook: () => this.describe('cookbook'),
+    dungeon_banner: () => this.describe('banner'),
+    dungeon_throne: () => this.describe('throne'),
+    dungeon_chest: () => this.describe('chest'),
+    dungeon_portal: () => this.describe('portal'),
+    dungeon_pedestal: (i) => this.puzzle(i, 'pedestal'),
+    dungeon_book_slots: (i) => this.puzzle(i, 'bookSlots'),
+  };
+
+  constructor() {
+    super({
+      key: DUNGEON_MAP_ID,
+      map: DUNGEON_MAP,
+      layers: { collisions: 'Collisions', belowPlayer: 'Decorations' },
+      objectLayers: {
+        locations: 'Areas',
+        interactive: 'Interactive',
+        entrances: 'Entrances',
+        transitions: 'Transitions',
+        spawns: 'Spawns',
+      },
+      defaultSpawn: 'entrance',
+      bigBanners: false,
+      landmarks: false,
+    });
+  }
+
+  protected override preloadExtra(): void {
+    this.loadFxSheet();
+    for (const sheet of Object.values(UNESP_SHEETS)) {
+      if (!this.textures.exists(sheet.key)) {
+        this.load.spritesheet(sheet.key, sheet.url, {
+          frameWidth: sheet.frameWidth,
+          frameHeight: sheet.frameHeight,
+        });
+      }
+    }
+    if (!this.textures.exists(UNESP_LIGHT.key)) this.load.image(UNESP_LIGHT.key, UNESP_LIGHT.url);
+    for (const sound of Object.values(DUNGEON_AUDIO)) {
+      if (!this.cache.audio.exists(sound.key)) this.load.audio(sound.key, sound.url);
+    }
+  }
+
+  protected override createContent(): void {
+    this.setupHome();
+    this.ambient = [];
+    this.gates = new Map();
+    this.roomTweens = new Map();
+    this.currentRoom = null;
+    this.enemies = [];
+
+    this.rooms = parseRooms(this.tiled.objects(DUNGEON_LAYERS.rooms));
+    this.pieces = parsePuzzleObjects(this.tiled.objects(DUNGEON_LAYERS.puzzles));
+    this.doors = parseLockedDoors(this.tiled.objects(DUNGEON_LAYERS.lockedDoors));
+    this.createLighting();
+    this.createGates();
+    this.createAmbient();
+
+    for (const [key, volume] of [
+      [DUNGEON_AUDIO.drone.key, DUNGEON_VOLUMES.drone],
+      [DUNGEON_AUDIO.flame.key, DUNGEON_VOLUMES.flame],
+    ] as const) {
+      const loop = this.gameAudio.loop(key, volume);
+      if (loop) this.ambient.push(loop);
+    }
+
+    this.showBanner(DUNGEON_NAME, DUNGEON_SUBTITLE, true);
+    this.discoverLocation(DUNGEON_LOCATION_ID);
+  }
+
+  protected override updateContent(): void {
+    const room = roomAt(this.rooms, this.hero)?.id ?? null;
+    if (room === this.currentRoom) return;
+    this.setRoomActive(this.currentRoom, false);
+    this.currentRoom = room;
+    this.setRoomActive(room, true);
+    if (room) {
+      const name = DUNGEON_ROOM_NAMES[room];
+      if (name) this.showBanner(name, '', false);
+    }
+  }
+
+  protected override async interact(interaction: Interaction): Promise<void> {
+    const handler = this.handlers[interaction.id];
+    if (handler) return handler(interaction);
+    return super.interact(interaction);
+  }
+
+  protected override onLeave(): void {
+    this.ambient.forEach((a) => a.stop());
+    this.ambient = [];
+    this.enemies.forEach((e) => e.destroy());
+    this.enemies = [];
+    super.onLeave();
+    this.unloadAssets();
+  }
+
+  private unloadAssets(): void {
+    const game = this.game;
+    game.events.once(Phaser.Core.Events.POST_STEP, () => {
+      if (this.scene.isActive() || sceneInUse(game, LIBRARY_MAP_ID)) return;
+      for (const key of [...Object.values(UNESP_SHEETS).map((s) => s.key), UNESP_LIGHT.key]) {
+        if (game.textures.exists(key)) game.textures.remove(key);
+      }
+      for (const t of DUNGEON_MAP.tilesets)
+        if (game.textures.exists(t.key)) game.textures.remove(t.key);
+      for (const { key } of [DUNGEON_AUDIO.drone, DUNGEON_AUDIO.flame]) {
+        game.sound.removeByKey(key);
+        game.cache.audio.remove(key);
+      }
+      game.cache.tilemap.remove(DUNGEON_MAP.key);
+    });
+  }
+
+  // --- setup -----------------------------------------------------------------------------------
+
+  private createLighting(): void {
+    const { widthInPixels: w, heightInPixels: h } = this.tiled.map;
+    this.add
+      .rectangle(0, 0, w, h, DUNGEON_TINT.color, DUNGEON_TINT.alpha)
+      .setOrigin(0)
+      .setDepth(TINT_DEPTH);
+    let i = 0;
+    for (const light of parseUnespLights(this.tiled.objects(DUNGEON_LAYERS.lighting))) {
+      const style = LIGHT_KINDS[light.kind];
+      const glow = this.add
+        .image(light.x, light.y, UNESP_LIGHT.key)
+        .setScale((style.radius * 2) / UNESP_LIGHT.size)
+        .setTint(style.color)
+        .setAlpha(style.alpha)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(LIGHT_DEPTH);
+      if (light.kind !== 'green_flame' && light.kind !== 'candle') continue;
+      // A flame sprite over the brazier plus a slow flicker of its glow.
+      const flame = this.add
+        .sprite(light.x, light.y - 6, UNESP_SHEETS.fx.key, unespFxFrame('flame0'))
+        .setDepth(this.characterDepth + (light.y + 8) / 100_000);
+      if (light.kind === 'candle') flame.setScale(0.6).setTint(0xf2c878);
+      if (!this.anims.exists('unesp-flame'))
+        this.anims.create({
+          key: 'unesp-flame',
+          frames: (['flame0', 'flame1', 'flame2'] as const).map((f) => ({
+            key: UNESP_SHEETS.fx.key,
+            frame: unespFxFrame(f),
+          })),
+          frameRate: 6,
+          repeat: -1,
+        });
+      flame.play({ key: 'unesp-flame', startFrame: i++ % 3 });
+      this.tweens.add({
+        targets: glow,
+        alpha: style.alpha * 0.7,
+        duration: 600 + (i % 4) * 120,
+        yoyo: true,
+        repeat: -1,
+      });
+    }
+  }
+
+  /** Bars over every closed gate; their tiles block the hero until the requirement is met. */
+  private createGates(): void {
+    for (const door of this.doors) {
+      if (doorOpen(door, this.save.data)) continue;
+      const bars: Phaser.GameObjects.Image[] = [];
+      for (const tile of doorTiles(door, TILE)) {
+        const [tx, ty] = tile.split(',').map(Number) as [number, number];
+        this.blockedTiles.add(tile);
+        bars.push(
+          this.add
+            .image(
+              tx * TILE + TILE / 2,
+              ty * TILE + TILE / 2,
+              UNESP_SHEETS.gate.key,
+              door.vertical ? 1 : 0,
+            )
+            .setDepth(GATE_DEPTH),
+        );
+        const block = this.add.zone(tx * TILE + TILE / 2, ty * TILE + TILE / 2, TILE, TILE);
+        this.physics.add.existing(block, true);
+        this.physics.add.collider(this.hero, block);
+        bars.push(block as unknown as Phaser.GameObjects.Image);
+      }
+      this.gates.set(door.id, bars);
+    }
+  }
+
+  /** Floating books and dust: created paused, animated only while Luís is in their room. */
+  private createAmbient(): void {
+    for (const point of parseAmbient(this.tiled.objects(DUNGEON_LAYERS.ambient))) {
+      const frame = point.kind === 'dust' ? 'dust' : point.x % 32 < 16 ? 'book0' : 'book1';
+      const sprite = this.add
+        .image(point.x, point.y, UNESP_SHEETS.fx.key, unespFxFrame(frame))
+        .setDepth(this.characterDepth + (point.y + 24) / 100_000)
+        .setAlpha(point.kind === 'dust' ? 0.5 : 0.9);
+      const tween = this.tweens.add({
+        targets: sprite,
+        y: point.y - (point.kind === 'dust' ? 4 : 8),
+        angle: point.kind === 'dust' ? 0 : 6,
+        duration: point.kind === 'dust' ? 2600 : 1800,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.InOut',
+        paused: true,
+      });
+      const list = this.roomTweens.get(point.roomId) ?? [];
+      list.push(tween);
+      this.roomTweens.set(point.roomId, list);
+    }
+  }
+
+  /** Room-based activation: ambient motion and (future) enemies only where Luís is. */
+  private setRoomActive(roomId: string | null, active: boolean): void {
+    if (!roomId) return;
+    for (const tween of this.roomTweens.get(roomId) ?? []) {
+      if (active) tween.resume();
+      else tween.pause();
+    }
+    if (!active) {
+      this.enemies.forEach((e) => e.destroy());
+      this.enemies = [];
+      return;
+    }
+    for (const spawn of parseEnemySpawns(this.tiled.objects('EnemySpawns'))) {
+      if (!spawn.enabled || spawn.roomId !== roomId) continue;
+      const spawner = enemySpawner(spawn.type);
+      if (spawner) this.enemies.push(spawner(spawn));
+    }
+  }
+
+  // --- interactions ---------------------------------------------------------------------------
+
+  private describe(key: Exclude<keyof typeof DUNGEON_TEXT, 'stairs'>): Promise<void> {
+    const entry = DUNGEON_TEXT[key];
+    return this.say(entry.title, entry.text);
+  }
+
+  private async stairs(): Promise<void> {
+    const t = DUNGEON_TEXT.stairs;
+    const choice = await this.choose(
+      [
+        { id: 'up', label: t.up },
+        { id: 'stay', label: t.stay },
+      ],
+      { title: t.title },
+    );
+    if (choice === 'up') this.goToScene(LIBRARY_MAP_ID, 'secret_shelf');
+  }
+
+  private async gate(id: string): Promise<void> {
+    const door = this.doors.find((d) => d.id === id);
+    if (door && doorOpen(door, this.save.data)) {
+      this.openGate(door.id);
+      return;
+    }
+    await this.describe('gate');
+  }
+
+  private openGate(id: string): void {
+    for (const part of this.gates.get(id) ?? []) part.destroy();
+    this.gates.delete(id);
+    const door = this.doors.find((d) => d.id === id);
+    if (door) doorTiles(door, TILE).forEach((t) => this.blockedTiles.delete(t));
+    this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.5);
+  }
+
+  /** Hands the piece to a registered puzzle module; without one, the object only describes itself. */
+  private async puzzle(
+    interaction: Interaction,
+    fallback: 'pedestal' | 'bookSlots',
+  ): Promise<void> {
+    const name = PIECE_FOR[interaction.id]?.(interaction.variant ?? '');
+    const piece = this.pieces.find((p) => p.name === name);
+    const handler = piece?.enabled ? puzzleHandler(piece.kind) : undefined;
+    if (!piece || !handler) return this.describe(fallback);
+    const pieces = groupPuzzles(this.pieces).get(piece.puzzleId) ?? [piece];
+    const result = await handler({ piece, pieces, save: this.save.data });
+    if (result !== 'solved') return;
+    this.save.update((d) => {
+      if (!d.dungeon.puzzlesSolved.includes(piece.puzzleId))
+        d.dungeon.puzzlesSolved.push(piece.puzzleId);
+    });
+    for (const door of this.doors) {
+      if (this.gates.has(door.id) && doorOpen(door, this.save.data)) this.openGate(door.id);
+    }
+  }
+}
