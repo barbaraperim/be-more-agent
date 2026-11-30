@@ -1,0 +1,532 @@
+"""Biblioteca da UNESP and its hidden dungeon: effect frames, the mural close-up, fictional
+book covers, the light texture and original sounds.
+
+    sprites/unesp/
+        fx.png        16x16 frames (FX_FRAMES order): page, zzz, monitor, stamp, dust,
+                      flame0..2 (green), book0..1 (floating), spark, key, scroll, rune, cobweb
+        mural.png     the "As 40s" wall drawing, close up (MURAL_SIZE)
+        covers.png    the fictional book covers (COVERS order, 32x44 each)
+        tome.png      the mysterious book, close up (64x80)
+        light.png     white radial glow (tinted in game)
+    audio/unesp/
+        library.wav   quiet room tone: the hum of fluorescent tubes, a far page now and then
+        dungeon.wav   a low, slow drone with distant whispers of wind (no words)
+        flame.wav     soft crackle of a green flame
+        page.wav      a page turning
+        keys.wav      typing on an old keyboard
+        stamp.wav     the return counter's date stamp
+        rumble.wav    something heavy moves behind a shelf
+        mystery.wav   the mysterious book's chime
+
+The mural close-up is an original horned skull-sorcerer (a hood, one curled horn and one
+broken, hollow eyes with a faint green glow) painted on concrete, with the artist's
+signature "@aragaios" underneath. It is a homage to Luís's drawing, drawn from scratch: it
+does not copy any existing character. Every sound is synthesised here.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from pathlib import Path
+
+from PIL import Image
+
+from pixel import Canvas, rgb, shade
+from sprites import OUT, ui_text, ui_text_width
+from uba_fx import _seamless
+from uba_fx import light as _light
+from worldmap_sounds import RATE, Track, bell, noise, note, square, thump
+
+FX_FRAMES = [
+    "page",
+    "zzz",
+    "monitor",
+    "stamp",
+    "dust",
+    "flame0",
+    "flame1",
+    "flame2",
+    "book0",
+    "book1",
+    "spark",
+    "key",
+    "scroll",
+    "rune",
+    "cobweb",
+]
+COVERS = [
+    "tcc",
+    "vampiros",
+    "procrastinar",
+    "guerreiros",
+    "gatos",
+    "imortalidade",
+    "catalogo",
+]
+MURAL_SIZE = (128, 112)
+SIGNATURE = "@aragaios"
+
+C = {
+    "concrete": rgb("d9d8d2"),
+    "concrete_d": rgb("c4c3bc"),
+    "concrete_l": rgb("e8e7e2"),
+    "ink": rgb("15161a"),
+    "ink2": rgb("23302a"),
+    "green": rgb("3f6b48"),
+    "green_d": rgb("2b4a34"),
+    "green_l": rgb("5f8f62"),
+    "glow": rgb("8de08a"),
+    "glow_l": rgb("d4ffc8"),
+    "bone": rgb("d9d6c4"),
+    "bone_d": rgb("a9a691"),
+    "bone_l": rgb("f2f0e2"),
+    "purple": rgb("4a3a66"),
+    "purple_d": rgb("2e2442"),
+    "gold": rgb("c9a84e"),
+    "paper": rgb("efe6cf"),
+    "paper_d": rgb("d8caa6"),
+    "white": rgb("f4f2ea"),
+}
+
+
+def _rng(*key: object) -> random.Random:
+    return random.Random("/".join(map(str, key)))
+
+
+def _sheet(frames: list[Canvas], cols: int) -> Image.Image:
+    fw, fh = frames[0].w, frames[0].h
+    rows = (len(frames) + cols - 1) // cols
+    img = Image.new("RGBA", (cols * fw, rows * fh), (0, 0, 0, 0))
+    for i, cv in enumerate(frames):
+        img.alpha_composite(cv.im, ((i % cols) * fw, (i // cols) * fh))
+    return img
+
+
+# --- 16x16 effect frames -------------------------------------------------------------------
+def page() -> Canvas:
+    cv = Canvas(16, 16)
+    cv.rect(3, 4, 10, 8, OUT)
+    cv.rect(4, 5, 4, 6, C["paper"])
+    cv.rect(8, 5, 4, 6, C["paper_d"])
+    for y in (6, 8):
+        cv.hline(5, y, 2, rgb("8a7a5a"))
+        cv.hline(9, y, 2, rgb("8a7a5a"))
+    return cv
+
+
+def zzz() -> Canvas:
+    cv = Canvas(16, 16)
+    col = rgb("e8e6f2")
+    for x0, y0, s in ((2, 9, 4), (8, 4, 3)):
+        cv.hline(x0, y0, s, col)
+        cv.line(x0 + s - 1, y0, x0, y0 + s - 1, col)
+        cv.hline(x0, y0 + s - 1, s, col)
+    return cv
+
+
+def monitor() -> Canvas:
+    cv = Canvas(16, 16)
+    cv.rect(2, 2, 12, 9, OUT)
+    cv.rect(3, 3, 10, 7, rgb("2f6b8a"))
+    cv.hline(4, 4, 6, rgb("bfe4f2"))
+    cv.hline(4, 6, 4, rgb("bfe4f2"))
+    cv.hline(4, 8, 7, rgb("7fc0d8"))
+    cv.rect(7, 11, 2, 2, OUT)
+    cv.rect(5, 13, 6, 1, OUT)
+    return cv
+
+
+def stamp() -> Canvas:
+    cv = Canvas(16, 16)
+    cv.rect(6, 2, 4, 5, rgb("6a4632"))
+    cv.rect(4, 7, 8, 3, OUT)
+    cv.rect(5, 8, 6, 1, rgb("a8322c"))
+    cv.rect(3, 12, 10, 2, rgb("a8322c"))
+    return cv
+
+
+def dust() -> Canvas:
+    cv = Canvas(16, 16)
+    rng = _rng("dust")
+    for _ in range(7):
+        cv.px(rng.randrange(2, 14), rng.randrange(2, 14), (230, 222, 200, 170))
+    return cv
+
+
+def flame(k: int) -> Canvas:
+    """A small green supernatural flame (three frames)."""
+    cv = Canvas(16, 16)
+    sway = (0, 1, -1)[k]
+    for y in range(3, 14):
+        half = max(0, int(4 * math.sin(math.pi * (y - 2) / 12)))
+        dx = round(sway * (13 - y) / 10)
+        cv.hline(8 - half + dx, y, half * 2, C["green_l"])
+        if half > 1:
+            cv.hline(8 - half + 1 + dx, y, half * 2 - 2, C["glow"])
+        if half > 2 and y > 8:
+            cv.hline(8 - 1 + dx, y, 2, C["glow_l"])
+    cv.px(8 + sway, 2, C["glow"])
+    return cv
+
+
+def floating_book(k: int) -> Canvas:
+    """A book flapping its covers like wings (two frames)."""
+    cv = Canvas(16, 16)
+    open_ = k == 0
+    cv.rect(7, 6, 2, 6, C["purple_d"])  # spine
+    if open_:
+        cv.rect(2, 5, 5, 6, C["purple"])
+        cv.rect(9, 5, 5, 6, C["purple"])
+        cv.rect(3, 6, 4, 4, C["paper"])
+        cv.rect(9, 6, 4, 4, C["paper_d"])
+    else:
+        cv.rect(4, 3, 3, 8, C["purple"])
+        cv.rect(9, 3, 3, 8, C["purple"])
+        cv.vline(5, 4, 6, C["paper"])
+        cv.vline(10, 4, 6, C["paper_d"])
+    cv.px(8, 8, C["glow"])
+    return cv
+
+
+def spark() -> Canvas:
+    cv = Canvas(16, 16)
+    for x, y in ((8, 4), (8, 12), (4, 8), (12, 8)):
+        cv.px(x, y, C["glow"])
+    cv.rect(7, 7, 3, 3, C["glow_l"])
+    return cv
+
+
+def key() -> Canvas:
+    cv = Canvas(16, 16)
+    gold = C["gold"]
+    cv.ellipse(2, 5, 6, 6, OUT)
+    cv.ellipse(3, 6, 4, 4, gold)
+    cv.px(5, 8, OUT)
+    cv.rect(7, 7, 7, 2, OUT)
+    cv.hline(7, 7, 6, gold)
+    cv.rect(11, 9, 1, 2, gold)
+    cv.rect(13, 9, 1, 2, gold)
+    return cv
+
+
+def scroll() -> Canvas:
+    cv = Canvas(16, 16)
+    cv.rect(3, 4, 10, 8, OUT)
+    cv.rect(4, 5, 8, 6, C["paper"])
+    cv.rect(2, 3, 2, 10, C["paper_d"])
+    cv.rect(12, 3, 2, 10, C["paper_d"])
+    cv.hline(5, 7, 6, rgb("6a5a3a"))
+    cv.hline(5, 9, 4, rgb("6a5a3a"))
+    return cv
+
+
+def rune() -> Canvas:
+    """The strange green symbol (the mysterious book, the inscriptions)."""
+    cv = Canvas(16, 16)
+    g = C["glow"]
+    cv.ellipse(3, 3, 10, 10, C["green_d"])
+    cv.ellipse(4, 4, 8, 8, (0, 0, 0, 0))
+    cv.vline(8, 2, 12, g)
+    cv.line(4, 10, 8, 5, g)
+    cv.line(12, 10, 8, 5, g)
+    cv.hline(6, 11, 5, g)
+    return cv
+
+
+def cobweb() -> Canvas:
+    cv = Canvas(16, 16)
+    web = (220, 220, 230, 150)
+    cv.line(0, 0, 15, 15, web)
+    cv.hline(0, 0, 16, web)
+    cv.vline(0, 0, 16, web)
+    for r in (4, 8, 12):
+        cv.line(r, 0, 0, r, web)
+    return cv
+
+
+def fx_frames() -> list[Canvas]:
+    frames = {
+        "page": page(),
+        "zzz": zzz(),
+        "monitor": monitor(),
+        "stamp": stamp(),
+        "dust": dust(),
+        "flame0": flame(0),
+        "flame1": flame(1),
+        "flame2": flame(2),
+        "book0": floating_book(0),
+        "book1": floating_book(1),
+        "spark": spark(),
+        "key": key(),
+        "scroll": scroll(),
+        "rune": rune(),
+        "cobweb": cobweb(),
+    }
+    assert list(frames) == FX_FRAMES
+    return list(frames.values())
+
+
+# --- the mural, close up ------------------------------------------------------------------
+def mural() -> Canvas:
+    """The wall drawing as seen up close: spray paint on a concrete panel, the signature
+    "@aragaios" in white underneath. An original skull-sorcerer (see the module docstring)."""
+    w, h = MURAL_SIZE
+    cv = Canvas(w, h, C["concrete"])
+    rng = _rng("mural")
+    for _ in range(420):  # concrete grain
+        cv.px(rng.randrange(w), rng.randrange(h), rng.choice([C["concrete_d"], C["concrete_l"]]))
+    for x in (0, 42, 85):  # panel joints
+        cv.vline(x, 0, h, C["concrete_d"])
+    cv.hline(0, h - 1, w, C["concrete_d"])
+
+    cx = w // 2
+    # the spray splash: a rough dark cloud, overspray dots and drips
+    for y in range(6, 86):
+        t = (y - 5) / 81
+        half = int(46 * math.sin(math.pi * t) ** 0.8) + rng.randrange(-2, 3)
+        cv.hline(cx - half, y, half * 2, C["ink"] if (y // 3) % 4 else C["ink2"])
+    for _ in range(140):
+        a = rng.uniform(0, math.tau)
+        r = rng.uniform(40, 52)
+        cv.px(int(cx + math.cos(a) * r), int(46 + math.sin(a) * r * 0.85), C["ink"])
+    for dx in (-30, -18, -6, 14, 27, 35):
+        length = rng.randrange(5, 14)
+        cv.vline(cx + dx, 80, length, C["ink"])
+        cv.px(cx + dx, 80 + length, C["ink2"])
+
+    # the hood: a tall rounded shape with a darker rim
+    cv.ellipse(cx - 30, 12, 60, 64, C["green_d"])
+    cv.ellipse(cx - 27, 15, 54, 58, C["green"])
+    for y in range(18, 60, 3):  # folds
+        cv.px(cx - 24 + (y % 5), y, C["green_l"])
+        cv.px(cx + 22 - (y % 4), y + 1, C["green_d"])
+
+    # horns: the left curls up and out of the hood; the right is snapped off, jagged
+    for i in range(18):
+        t = i / 17
+        hx = int(cx - 25 - 12 * math.sin(t * math.pi * 0.8))
+        hy = int(30 - 26 * t)
+        size = 6 - int(t * 4)
+        cv.rect(hx - size // 2, hy, size, 3, C["bone_d"])
+        cv.rect(hx - size // 2 + 1, hy, max(1, size - 2), 2, C["bone"])
+    for i in range(7):
+        cv.rect(cx + 21 + i, 26 - i * 2, 6 - i // 2, 3, C["bone"] if i % 2 else C["bone_d"])
+    for dx, dy in ((27, 12), (29, 14), (30, 11)):  # the break
+        cv.px(cx + dx, dy, C["ink"])
+
+    # the skull
+    cv.ellipse(cx - 17, 26, 34, 32, C["bone"])
+    cv.ellipse(cx - 15, 27, 26, 12, C["bone_l"])
+    cv.rect(cx - 10, 52, 20, 10, C["bone"])
+    cv.rect(cx - 10, 60, 20, 2, C["bone_d"])
+    for k in range(6):  # a crack down the forehead
+        cv.px(cx + 3 + (k % 2), 28 + k * 2, C["bone_d"])
+    # hollow eyes, the faint green glow deep inside
+    for ex in (cx - 13, cx + 3):
+        cv.ellipse(ex, 38, 11, 9, C["ink"])
+        cv.rect(ex + 4, 41, 3, 3, C["green"])
+        cv.px(ex + 5, 42, C["glow"])
+    # nose and teeth
+    cv.rect(cx - 2, 48, 4, 3, C["ink"])
+    cv.px(cx - 1, 51, C["ink"])
+    for tx in range(cx - 9, cx + 10, 4):
+        cv.vline(tx, 55, 5, C["ink"])
+    cv.hline(cx - 10, 54, 20, C["bone_d"])
+
+    # robe collar with a rune
+    cv.rect(cx - 24, 64, 48, 10, C["green_d"])
+    cv.hline(cx - 24, 64, 48, C["green_l"])
+    cv.rect(cx - 3, 66, 6, 6, C["ink"])
+    cv.vline(cx, 66, 6, C["glow"])
+    cv.hline(cx - 2, 69, 5, C["glow"])
+
+    # a little overspray of green glow around the eyes, like a second can
+    for _ in range(26):
+        cv.px(cx + rng.randrange(-22, 22), 36 + rng.randrange(-4, 14), C["glow"] if rng.random() < 0.3 else C["green_l"])
+
+    # the signature, in white paint, under the drawing
+    sw = ui_text_width(SIGNATURE)
+    sx, sy = w - sw - 10, h - 15
+    ui_text(cv, sx + 1, sy + 1, SIGNATURE, C["ink"])
+    ui_text(cv, sx, sy, SIGNATURE, C["white"])
+    cv.line(sx, sy + 10, sx + sw, sy + 9, C["white"])  # the underline flourish
+    return cv
+
+
+# --- fictional book covers -----------------------------------------------------------------
+COVER_STYLE = {
+    "tcc": (rgb("2f5a8a"), rgb("e8e2d0"), "TCC"),
+    "vampiros": (rgb("5a1f2c"), rgb("e8c15a"), "VAMP"),
+    "procrastinar": (rgb("d9a24a"), rgb("4a2e20"), "ZZZ"),
+    "guerreiros": (rgb("3f6b48"), rgb("f2c14e"), "G&P"),
+    "gatos": (rgb("e0873a"), rgb("2e2a33"), "1/97"),
+    "imortalidade": (rgb("2e2a33"), rgb("c9c3e6"), "∞") ,
+    "catalogo": (rgb("8a8478"), rgb("f4f2ea"), "?"),
+}
+
+
+def cover(kind: str) -> Canvas:
+    base, ink, mark = COVER_STYLE[kind]
+    cv = Canvas(32, 44)
+    cv.rect(0, 0, 32, 44, OUT)
+    cv.rect(1, 1, 30, 42, base)
+    cv.rect(1, 1, 4, 42, shade(base, 0.75))  # spine
+    cv.hline(7, 6, 21, ink)
+    cv.hline(7, 37, 21, ink)
+    label = mark if all(ch in "TCVAMPZG&1/97?" for ch in mark) else "*"
+    lw = ui_text_width(label)
+    ui_text(cv, 18 - lw // 2, 17, label, ink)
+    return cv
+
+
+def tome() -> Canvas:
+    """The mysterious book: a dark cover, a strange green symbol, no title, no author."""
+    cv = Canvas(64, 80)
+    cv.rect(0, 0, 64, 80, OUT)
+    cv.rect(2, 2, 60, 76, rgb("1c1a22"))
+    cv.rect(2, 2, 8, 76, rgb("121016"))
+    for y in range(6, 76, 7):  # worn leather
+        cv.hline(12, y, 46, rgb("221f29"))
+    for x0, y0 in ((12, 6), (54, 6), (12, 70), (54, 70)):  # metal corners
+        cv.rect(x0, y0, 5, 5, rgb("5a5468"))
+    cx, cy = 35, 40
+    cv.ellipse(cx - 13, cy - 13, 26, 26, C["green_d"])
+    cv.ellipse(cx - 11, cy - 11, 22, 22, rgb("1c1a22"))
+    g = C["glow"]
+    cv.vline(cx, cy - 15, 30, g)
+    cv.line(cx - 9, cy + 6, cx, cy - 6, g)
+    cv.line(cx + 9, cy + 6, cx, cy - 6, g)
+    cv.hline(cx - 6, cy + 9, 13, g)
+    for dx, dy in ((-16, -16), (15, -14), (-14, 16), (16, 15)):
+        cv.px(cx + dx, cy + dy, C["glow_l"])
+    return cv
+
+
+# --- sounds --------------------------------------------------------------------------------
+def library_room() -> Track:
+    """Quiet room tone: 100/120 Hz tube hum, air, and a far page turning now and then."""
+    seconds = 8.0
+    tr = Track(seconds + 0.4)
+    rng = _rng("library-room")
+    n = len(tr.buf)
+    lp = 0.0
+    for i in range(n):
+        t = i / RATE
+        hum = 0.05 * math.sin(math.tau * 120 * t) + 0.02 * math.sin(math.tau * 240 * t)
+        lp += (rng.uniform(-1, 1) - lp) * 0.02
+        tr.buf[i] = hum + lp * 0.25
+    for _ in range(3):
+        t = rng.uniform(0.5, seconds - 1)
+        tr.add(t, page_rustle_samples(rng), 0.25)
+    return _seamless(tr, 0.4)
+
+
+def page_rustle_samples(rng: random.Random) -> list[float]:
+    r = noise(0.55, 0.3, rng, 0.6)
+    return [v * math.sin(math.pi * i / len(r)) * (0.6 + 0.4 * math.sin(i / RATE * 40)) for i, v in enumerate(r)]
+
+
+def page_turn() -> Track:
+    tr = Track(0.7)
+    tr.add(0.0, page_rustle_samples(_rng("page")), 0.7)
+    return tr
+
+
+def keys() -> Track:
+    tr = Track(1.2)
+    rng = _rng("keys")
+    t = 0.0
+    while t < 1.0:
+        tr.add(t, thump(rng.uniform(900, 1400), 0.03), 0.25)
+        tr.add(t, noise(0.02, 0.01, rng), 0.2)
+        t += rng.uniform(0.07, 0.16)
+    return tr
+
+
+def stamp_sound() -> Track:
+    tr = Track(0.5)
+    tr.add(0.0, thump(160, 0.2), 0.7)
+    tr.add(0.0, noise(0.05, 0.02, _rng("stamp")), 0.3)
+    return tr
+
+
+def dungeon_drone() -> Track:
+    """A slow, low drone with soft wind: mysterious, never scary."""
+    seconds = 10.0
+    tr = Track(seconds + 0.5)
+    rng = _rng("dungeon")
+    n = len(tr.buf)
+    lp = 0.0
+    f1, f2 = note("A1"), note("E2")
+    for i in range(n):
+        t = i / RATE
+        swell = 0.6 + 0.4 * math.sin(math.tau * t / seconds)
+        v = 0.12 * math.sin(math.tau * f1 * t) + 0.07 * math.sin(math.tau * f2 * t * 1.003)
+        lp += (rng.uniform(-1, 1) - lp) * (0.01 + 0.008 * math.sin(t * 0.7))
+        tr.buf[i] = v * swell + lp * 0.5
+    for k, n_ in enumerate(("E4", "G4", "D4")):  # a far, glassy bell now and then
+        tr.add(1.5 + k * 3.1, bell(note(n_), 2.5, 1.2, ((1, 1.0), (2.76, 0.3))), 0.08)
+    return _seamless(tr, 0.5)
+
+
+def flame_crackle() -> Track:
+    seconds = 3.0
+    tr = Track(seconds + 0.2)
+    rng = _rng("flame")
+    lp = 0.0
+    for i in range(len(tr.buf)):
+        lp += (rng.uniform(-1, 1) - lp) * 0.05
+        tr.buf[i] = lp * 0.4
+    for _ in range(16):
+        tr.add(rng.uniform(0, seconds), noise(0.015, 0.006, rng), rng.uniform(0.2, 0.5))
+    return _seamless(tr, 0.2)
+
+
+def rumble() -> Track:
+    tr = Track(1.6)
+    rng = _rng("rumble")
+    r = noise(1.5, 0.9, rng, 0.97)
+    tr.add(0.0, r, 1.0)
+    tr.add(0.0, square(55, 1.4, 0.8, 0.5), 0.15)
+    return tr
+
+
+def mystery() -> Track:
+    tr = Track(2.4)
+    for k, n_ in enumerate(("E4", "A#4", "D5", "A#5")):
+        tr.add(k * 0.22, bell(note(n_), 1.8, 0.9, ((1, 1.0), (2.76, 0.4), (5.4, 0.1))), 0.3 - k * 0.04)
+    tr.add(0.0, square(note("E2"), 2.0, 1.2, 0.3), 0.05)
+    return tr
+
+
+def build_fx(sprite_dir: Path, audio_dir: Path) -> list[Path]:
+    sprite_dir.mkdir(parents=True, exist_ok=True)
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    written = []
+    images = [
+        ("fx.png", _sheet(fx_frames(), 8)),
+        ("mural.png", mural().im),
+        ("covers.png", _sheet([cover(k) for k in COVERS], len(COVERS))),
+        ("tome.png", tome().im),
+        ("light.png", _light()),
+    ]
+    for name, img in images:
+        path = sprite_dir / name
+        img.save(path, optimize=True)
+        written.append(path)
+    sounds = [
+        ("library.wav", library_room, 0.35),
+        ("dungeon.wav", dungeon_drone, 0.45),
+        ("flame.wav", flame_crackle, 0.4),
+        ("page.wav", page_turn, 0.5),
+        ("keys.wav", keys, 0.45),
+        ("stamp.wav", stamp_sound, 0.6),
+        ("rumble.wav", rumble, 0.6),
+        ("mystery.wav", mystery, 0.55),
+    ]
+    for name, make, peak in sounds:
+        path = audio_dir / name
+        make().write(path, peak=peak)
+        written.append(path)
+    return written

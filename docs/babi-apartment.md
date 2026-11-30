@@ -1,0 +1,163 @@
+# Princess Babi's apartment (`babi_apartment_interior`)
+
+Babi's home in Golden Park, reached through the Golden Park door in the overworld (location
+`babi_apartment`). Walking right through the front door goes back to the overworld spawn
+`babi_apartment`. The layout follows Babi's floor plan, and the plan is the source of truth for the
+rooms and doors.
+
+![Preview](images/babi-apartment-preview.png)
+
+## Layout
+
+45×37 tiles of 16 px:
+
+- **Living room** (centre, large):
+  - record console and vinyl crate on the top wall;
+  - grey rug with an orange border;
+  - orange sofa just above Babi's bedroom;
+  - tall bookshelf with the Cabaret record facing out;
+  - small dining table by the entrance.
+- **Shared balcony** (top left): terracotta floor with railings. Its glass door is on the living room
+  wall.
+- **Gi's bedroom, Gi's bathroom, office** (left). Gi's rooms are furnished neutrally, with no
+  personal objects, and are closed by default (see "Privacy").
+- **Babi's bathroom** (bottom centre): checkerboard floor with Sirius's covered litter box.
+- **Babi's bedroom** (bottom right of the living room):
+  - herringbone floor and plum walls;
+  - bed, wardrobe and Sirius's star bowl;
+  - Klimt fan on the wall above the bed area.
+- **Private balcony** (bottom): reached from Babi's bedroom, with a telescope and planters.
+- **Kitchen** (right): retro fridge, counters, coffee machine, stove and a small table.
+
+## Interactions
+
+All interaction ids are stable (`Interactive` layer → `interactionId`). All text is in pt-BR,
+in `babi/content.ts`.
+
+| id                                    | What happens                                                                                                               |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `babi_klimt_fan`                      | Close-up of the fan (local photo) → memory **O Beijo** (`klimt_fan`)                                                       |
+| `babi_cabaret_vinyl`                  | Examine the cover (local photo → memory **Life is a Cabaret**, `cabaret_vinyl`) or put it on                               |
+| `babi_record_player`                  | Colocar um disco / Ouvir música / Dançar / Dançar com Babi / Ver coleção de discos / Parar música ([rhythm.md](rhythm.md)) |
+| `babi_bookshelf`                      | Browse books and records                                                                                                   |
+| `babi_sofa`                           | Sit (A: options, B: stand up). With Babi: she sits too and leans on Luís                                                   |
+| `babi_computer`                       | Examine, or "Ver projeto": a pixel editor with abstract coloured bars (no real code)                                       |
+| `babi_office_notes`                   | Generic notes. Nothing clinical or private                                                                                 |
+| `babi_bed`, `babi_wardrobe`           | Examine, sit or rest; wardrobe line                                                                                        |
+| `sirius_food_bowl`                    | Fill the star bowl; Sirius comes to eat                                                                                    |
+| `sirius_litter_box`                   | Scoop. Together with Luís's box: achievement **Guardião das Caixas de Areia**                                              |
+| `babi_fridge`                         | Fridge overlay (coffee, Coca Zero, leftovers, ceviche, sweet potato, cat food)                                             |
+| `babi_stove`, `babi_coffee`           | Cook; prepare / serve coffee / offer coffee (Babi walks over and takes the cup)                                            |
+| `babi_counter`                        | Counter line                                                                                                               |
+| `babi_living_room_balcony`            | Look at the city or the sky (day or night)                                                                                 |
+| `babi_private_balcony`                | Telescope and starry night                                                                                                 |
+| `gi_bedroom_door`, `gi_bathroom_door` | Privacy line (see below)                                                                                                   |
+
+## Babi and Sirius
+
+- **Babi** (`NPCs` → `behavior: resident`, `entities/Resident.ts`) walks between her favourite
+  spots (`NpcSpots` layer: sofa, bookshelf, record player, office desk, bedroom, private
+  balcony, kitchen, living room). She sits on spots with `pose: sit`. Her menu is:
+  - **Conversar**: rotating lines;
+  - **Ouvir música juntos**: puts a record on, then both sit on the sofa;
+  - **Fazer companhia**: hearts;
+  - **Sair**.
+
+  While she talks she stops and faces Luís. `BABI_AT_HOME` in `babi/content.ts` leaves her
+  out of the scene when it is false.
+
+- **Sirius** (`behavior: cat`) uses the shared cat behaviour with tile pathfinding
+  (`apartment/nav.ts` + `entities/PathWalker.ts`), so he goes through doorways.
+  - He observes and sometimes follows Luís.
+  - The first pet gives "Sirius está avaliando sua presença neste território."
+  - After that he may accept: hearts and "Você recebeu a aprovação temporária de Sirius.". He
+    accepts more often right after being fed.
+  - If he refuses, he walks away to a far spot.
+
+## Privacy (Gi's rooms)
+
+`ROOM_ACCESS` in `babi/content.ts` controls the two rooms. A room marked `private: true` (the
+default) has an invisible barrier (`Privacy` layer, with `backX/backY`). Walking into it, or
+interacting with its door, pushes Luís back one tile and shows "Melhor respeitar a privacidade
+deste quarto.". Set `private: false` to open a room.
+
+The game does not invent Gi's appearance, personality, belongings or dialogue. Her rooms only
+contain neutral furniture.
+
+## Records and audio
+
+`RECORDS` in `babi/content.ts`:
+
+- **Cabaret** plays `personal/music/maybe-this-time.mp3` if that file exists locally;
+- **Disco de domingo** and **Disco para dias de chuva** have no audio.
+
+When there is no file, the record spins with an original vinyl crackle loop
+(`assets/games/audio/babi/vinyl-crackle.wav`) and a needle-drop click. Both sounds are
+synthesised by `babi_fx.py`. The game never downloads, generates or substitutes the
+musical's soundtrack. The personal track goes through the audio focus, so jingles wait while it
+plays.
+
+## Personal media
+
+| File                                                                         | Used by                                        |
+| ---------------------------------------------------------------------------- | ---------------------------------------------- |
+| `frontend/public/personal/memories/klimt-fan.jpg`                            | `babi_klimt_fan` close-up → `klimt_fan`        |
+| `frontend/public/personal/memories/cabaret-vinyl.jpg`                        | `babi_cabaret_vinyl` cover → `cabaret_vinyl`   |
+| `frontend/public/personal/music/maybe-this-time.mp3` (optional)              | Cabaret (Maybe This Time) on the record player |
+| `frontend/public/personal/music/lover-you-shouldve-come-over.mp3` (optional) | Jeff Buckley record                            |
+
+- The photos are version-controlled. The songs in `music/` are commercial recordings: they stay
+  local (git-ignored) and are never published.
+- Photos are shown as they are, inside a pixel frame, and are not converted to pixel art.
+- When a photo is missing, the game shows a generic placeholder (the cover is a generic
+  record) and does not record the memory. When the mp3 is missing, the crackle plays instead.
+- A local `npm run build` copies `public/` into `dist/`. Do not publish a build that
+  contains these files.
+
+## Editing
+
+- **Tiled source:**
+  - map: `frontend/game-design/tiled/maps/babi_apartment_interior.tmx`;
+  - tileset: `babi-interior-tiles.tsx`;
+  - export: `frontend/public/assets/games/tilemaps/babi_apartment_interior.json`.
+- **Tile layers:** the same as Luís's apartment (`Floor`, `Rugs`, `Walls`, `Furniture`,
+  `Decorations`, `AbovePlayer`, `Collisions`).
+- **Object layers:**
+  - `Rooms`, `Interactive`, `Entrances`, `Transitions`, `Spawns`;
+  - `NPCs`, `Seats`, `CatSpots`;
+  - `NpcSpots` (Babi's spots: `characterId`, `facing`, `pose`, `near`);
+  - `Privacy` (`roomId`, `backX`, `backY`).
+- **Regenerating:** `make babi-interior` runs `game-design/generator/build_babi_interior.py`,
+  which uses `interior_babi.py` (plan and furniture) and `babi_fx.py` (effect sprites, frames
+  and sounds). It writes:
+  - the tileset;
+  - the map;
+  - the sprites in `assets/games/sprites/babi/`;
+  - the sounds;
+  - `docs/images/babi-apartment-preview.png`.
+
+  It refuses to overwrite a map edited by hand since the last generation. Use `--force` to
+  overwrite anyway.
+
+## Code
+
+- `scenes/HomeScene.ts`: base shared by both homes. It provides:
+  - cats and the nav grid;
+  - seats;
+  - zoom into a close-up;
+  - kibble and litter effects;
+  - memory and achievement celebrations.
+- `scenes/BabiApartmentScene.ts`: the handlers, the record player state machine (`empty`,
+  `loaded`, `playing`, `paused`), privacy, Babi and Sirius.
+- `babi/content.ts`: texts, records and configuration (`BABI_AT_HOME`, `ROOM_ACCESS`).
+- `babi/model.ts`: `NpcSpots`, `Privacy` and the next spot.
+- `babi/views.ts`: the code editor view.
+- `entities/Resident.ts`: Babi's routine.
+- `entities/PathWalker.ts`, `apartment/nav.ts`: pathfinding.
+- `babi/babi.test.ts`: tests for:
+  - the map and reachability of every interaction;
+  - the door, seats and spots;
+  - privacy;
+  - memories, save and records;
+  - content and asset sizes;
+  - the nav grid.

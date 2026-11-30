@@ -1,0 +1,43 @@
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from app.api import game, routes, ws
+from app.core.config import Settings, get_settings
+from app.core.runtime import Runtime
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    logging.basicConfig(
+        level=settings.log_level.upper(), format="%(levelname)s %(name)s: %(message)s"
+    )
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        runtime = Runtime(settings)
+        app.state.runtime = runtime
+        runtime.start()
+        try:
+            yield
+        finally:
+            runtime.stop()
+
+    app = FastAPI(title="BMO backend", lifespan=lifespan)
+    app.include_router(routes.router)
+    app.include_router(ws.router)
+    app.include_router(game.router)
+    if settings.dev_tools_enabled:
+        app.include_router(routes.dev_router)
+
+    # In production the backend also serves the built screen: one process on the Pi.
+    if settings.frontend_dist.is_dir():
+        app.mount("/", StaticFiles(directory=settings.frontend_dist, html=True), name="frontend")
+
+    return app
+
+
+app = create_app()

@@ -1,0 +1,127 @@
+:root {
+  --screen: #9fe3c9;
+  --ink: #10302b;
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+}
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  user-select: none;
+  cursor: none; /* kiosk: no mouse pointer on BMO's screen */
+}
+@media (hover: hover) {
+  body {
+    cursor: default;
+  }
+}
+
+.screen {
+  position: relative;
+  height: 100%;
+  background: var(--screen);
+}
+
+.game {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+.game canvas {
+  image-rendering: pixelated;
+}
+.game-error {
+  color: #fff;
+  padding: 1rem;
+}
+
+.message {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  max-width: 80%;
+  padding: 0.5em 1em;
+  border-radius: 1em;
+  background: #fff;
+  color: var(--ink);
+  font-size: clamp(14px, 4vh, 28px);
+}
+
+.badge {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.badge-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c33;
+}
+.badge-open .badge-dot {
+  background: #2a7;
+}
+.badge-connecting .badge-dot {
+  background: #e90;
+}
+
+.dev-hint {
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  font-size: 11px;
+  opacity: 0.5;
+}
+.dev-panel {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  max-width: calc(100% - 24px);
+  padding: 8px;
+  background: rgb(255 255 255 / 0.92);
+  border-radius: 6px;
+  font-size: 12px;
+  display: grid;
+  gap: 4px;
+  z-index: 10;
+}
+.dev-panel button {
+  margin: 0 4px 4px 0;
+  font-size: 12px;
+}
+.dev-error {
+  color: #a00;
+  white-space: pre-wrap;
+  margin: 0;
+}
+
+/* Save inspector (dev only). */
+.dev-save {
+  margin-top: 6px;
+  font-size: 11px;
+}
+.dev-json {
+  max-height: 160px;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 4px;
+  font-size: 10px;
+}
+.dev-file input {
+  display: none;
+}
+.dev-file {
+  cursor: pointer;
+  text-decoration: underline;
+  margin: 0 4px;
+}
