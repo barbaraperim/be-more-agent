@@ -31,9 +31,47 @@ import {
   type LichOutcome,
 } from '../lich/encounter';
 import { LichArenaView } from '../lich/views';
+import {
+  MEMORY_TEXT,
+  checkPick,
+  corrupt,
+  createCorruption,
+  markRestored,
+  pickHint,
+  restoredNodes,
+  shouldHint,
+  stepSequence,
+  type Arrow,
+  type ChallengeInstance,
+  type CorruptionState,
+  type PickOption,
+} from '../lich/memories';
+import { MemoryCardView } from '../lich/memoryView';
+import {
+  NETWORK_TEXT,
+  calmTuning,
+  createNetwork,
+  discoveryChain,
+  discoveryLines,
+  isComplete,
+  nodeNear,
+  stepNetwork,
+  wakeNode,
+  warmth,
+  type NetworkState,
+} from '../lich/network';
+import { ArenaNetworkView, NetworkRevealView } from '../lich/networkView';
+import { discoveredNodes, visibleConnections } from '../cartography/model';
+import { CHARACTERS, sheetsOf } from '../characters/registry';
+import { frameIndex } from '../characters/spritesheet';
+import type { CharacterId } from '../characters/types';
 import { getSave, getSettings } from './ExplorationScene';
 
 type Handler = (button: ButtonName) => void;
+
+/** Cats shown as silhouettes in Phase II (small sheets). */
+const CAT_SPRITES: readonly CharacterId[] = ['sirius', 'tocheco', 'virgilio', 'siena'];
+const ARROW_BUTTONS: readonly string[] = ['up', 'right', 'down', 'left'];
 
 /** Sound effects: existing files, reused (keys of their own so nothing collides). */
 const SFX = {
@@ -81,6 +119,16 @@ export class LichBossScene extends Phaser.Scene {
   private dialogue!: DialogueBox;
   private menu!: ChoiceMenu;
   private view: LichArenaView | null = null;
+  private card: MemoryCardView | null = null;
+  /** Phase II's corruption, for this visit only (never saved). Phase III reads what came back. */
+  private corruption: CorruptionState | null = null;
+  /** Phase III: the network on the arena floor (this visit only, never saved). */
+  private network: NetworkState | null = null;
+  private networkView: ArenaNetworkView | null = null;
+  private reveal: NetworkRevealView | null = null;
+  /** What A does while moving: the sword (Phase I) or waking nodes (Phase III). */
+  private mode: 'sword' | 'network' = 'sword';
+  private nudgeShownAt = -10000;
   private hero: Character | null = null;
   private drone: AmbientLoop | null = null;
   private modal: Handler[] = [];
@@ -104,6 +152,9 @@ export class LichBossScene extends Phaser.Scene {
     this.defeats = 0;
     this.assistOffered = false;
     this.finished = false;
+    this.corruption = null;
+    this.network = null;
+    this.mode = 'sword';
     this.pressed = { attack: false, dodge: false };
   }
 
@@ -111,7 +162,7 @@ export class LichBossScene extends Phaser.Scene {
     if (!this.cache.bitmapFont.exists(UI_FONT.key)) {
       this.load.bitmapFont(UI_FONT.key, UI_FONT.png, UI_FONT.xml);
     }
-    preloadCharacters(this, ['luis']);
+    preloadCharacters(this, ['luis', ...CAT_SPRITES]);
     for (const s of Object.values(SFX)) {
       if (!this.cache.audio.exists(s.key)) this.load.audio(s.key, s.url);
     }
@@ -146,6 +197,12 @@ export class LichBossScene extends Phaser.Scene {
       this.drone = null;
       this.view?.destroy();
       this.view = null;
+      this.card?.destroy();
+      this.card = null;
+      this.networkView?.destroy();
+      this.networkView = null;
+      this.reveal?.destroy();
+      this.reveal = null;
       this.hero = null;
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
@@ -161,23 +218,39 @@ export class LichBossScene extends Phaser.Scene {
     this.dialogue?.update(delta);
     const fight = this.fight;
     if (!fight || !this.view) return;
+    const net = this.network;
+    const networkMode = this.mode === 'network' && net !== null;
     if (this.fighting && this.modal.length === 0) {
       const input = this.bridge.input;
       const move = {
         x: (input.isDown('right') ? 1 : 0) - (input.isDown('left') ? 1 : 0),
         y: (input.isDown('down') ? 1 : 0) - (input.isDown('up') ? 1 : 0),
       };
+      // Phase III: A wakes nodes; the sword no longer reaches him.
+      if (networkMode && this.pressed.attack) this.wakeNearby(net);
       const events = stepFight(
         fight,
-        { move, attack: this.pressed.attack, dodge: this.pressed.dodge },
+        { move, attack: networkMode ? false : this.pressed.attack, dodge: this.pressed.dodge },
         delta,
         Math.random,
       );
       this.pressed = { attack: false, dodge: false };
       for (const e of events) this.onFightEvent(e);
+      if (networkMode) {
+        const dimmed = stepNetwork(net, delta, Math.random);
+        if (dimmed) {
+          this.audio.playEffect(SFX.stamp.key, 0.5);
+          this.view.showHint(NETWORK_TEXT.dimmed(dimmed.title), 2200);
+          fight.tuning = calmTuning(this.tuning(), warmth(net));
+        }
+      }
     }
     this.view.render(fight);
     this.placeHero(fight);
+    if (net && this.networkView) {
+      const focus = this.fighting ? nodeNear(net, fight.player) : null;
+      this.networkView.render(net, fight.timeMs, delta, focus);
+    }
   }
 
   // --- input ---------------------------------------------------------------------------
@@ -258,7 +331,19 @@ export class LichBossScene extends Phaser.Scene {
       this.phase = 'memory_corruption';
       this.save((d) => void saveCheckpoint(d, 'memory_corruption'), 'lich_checkpoint');
     }
-    // Milestones 2–5 continue from here.
+    if (this.phase === 'memory_corruption') {
+      const result = await this.memoryCorruption();
+      if (result === 'left') return this.leave();
+      this.phase = 'network_restoration';
+      this.save((d) => void saveCheckpoint(d, 'network_restoration'), 'lich_checkpoint');
+    }
+    if (this.phase === 'network_restoration') {
+      const result = await this.networkRestoration();
+      if (result === 'left') return this.leave();
+      this.phase = 'final_strike';
+      this.save((d) => void saveCheckpoint(d, 'final_strike'), 'lich_checkpoint');
+    }
+    // Milestones 4–5 continue from here.
     await this.say(BMO_NAME, LICH_TEXT.toBeContinued);
     this.end({ status: 'completed', value: { reached: this.phase, left: false } });
   }
@@ -285,37 +370,428 @@ export class LichBossScene extends Phaser.Scene {
         return 'done';
       }
       // Luís fell: never a game over. Try again from the start of the phase.
-      this.defeats += 1;
-      await this.wait(600);
-      await this.say(LICH_TEXT.defeat.title, LICH_TEXT.defeat.lines);
-      if (
-        !this.assistOffered &&
-        !isAssistOn(this.store.data) &&
-        this.defeats >= ASSIST_AFTER_DEFEATS
-      ) {
-        this.assistOffered = true;
-        await this.say(BMO_NAME, LICH_TEXT.assist.offer);
-        const pick = await this.choose(
-          [
-            { id: 'yes', label: LICH_TEXT.assist.accept },
-            { id: 'no', label: LICH_TEXT.assist.decline },
-          ],
-          BMO_NAME,
-        );
-        if (pick === 'yes') {
-          this.save((d) => void setAssist(d, true), 'lich_assist');
-          await this.say(BMO_NAME, [LICH_TEXT.assist.thanks]);
-        }
-      }
-      const again = await this.choose(
-        [
-          { id: 'retry', label: LICH_TEXT.defeat.retry },
-          { id: 'leave', label: LICH_TEXT.defeat.leave },
-        ],
-        LICH_TEXT.defeat.title,
-      );
-      if (again === 'leave') return 'left';
+      if ((await this.afterDefeat()) === 'left') return 'left';
     }
+  }
+
+  /** After a fall: the words, BMO's help (once), then try again or leave. */
+  private async afterDefeat(): Promise<'retry' | 'left'> {
+    this.defeats += 1;
+    await this.wait(600);
+    await this.say(LICH_TEXT.defeat.title, LICH_TEXT.defeat.lines);
+    if (
+      !this.assistOffered &&
+      !isAssistOn(this.store.data) &&
+      this.defeats >= ASSIST_AFTER_DEFEATS
+    ) {
+      this.assistOffered = true;
+      await this.say(BMO_NAME, LICH_TEXT.assist.offer);
+      const pick = await this.choose(
+        [
+          { id: 'yes', label: LICH_TEXT.assist.accept },
+          { id: 'no', label: LICH_TEXT.assist.decline },
+        ],
+        BMO_NAME,
+      );
+      if (pick === 'yes') {
+        this.save((d) => void setAssist(d, true), 'lich_assist');
+        await this.say(BMO_NAME, [LICH_TEXT.assist.thanks]);
+      }
+    }
+    const again = await this.choose(
+      [
+        { id: 'retry', label: LICH_TEXT.defeat.retry },
+        { id: 'leave', label: LICH_TEXT.defeat.leave },
+      ],
+      LICH_TEXT.defeat.title,
+    );
+    return again === 'leave' ? 'left' : 'retry';
+  }
+
+  // --- Phase II: the memories ------------------------------------------------------------
+
+  /**
+   * The Lich erases what Luís found; Luís restores it, one challenge at a time. The corruption
+   * lives only here (lich/memories.ts): nothing is removed from the save.
+   */
+  private async memoryCorruption(): Promise<'done' | 'left'> {
+    const fight = this.fight;
+    // Resuming at this checkpoint: he is still at half of his health.
+    if (fight) fight.lich.hp = Math.min(fight.lich.hp, fight.phaseEndHp);
+    const corruption = createCorruption(this.store.data);
+    this.corruption = corruption;
+    const card = new MemoryCardView(this, this.settings.data.reducedMotion);
+    this.card = card;
+    this.audio.playEffect(SFX.rumble.key, 0.6);
+    if (!this.settings.data.reducedMotion) this.cameras.main.shake(400, 0.004);
+    this.drone ??= this.audio.loop(SFX.drone.key, 0.3);
+    await card.darken();
+    await this.say(BMO_NAME, MEMORY_TEXT.intro.bmo);
+    await this.say(LICH_NAME, MEMORY_TEXT.intro.lich);
+    const total = corruption.challenges.length;
+    for (const challenge of corruption.challenges) {
+      card.show(challenge.title, MEMORY_TEXT.progress(corruption.restored.length, total));
+      const result = await this.playChallenge(challenge, card);
+      if (result === 'left') return 'left';
+      markRestored(corruption, challenge.id);
+      card.setProgress(MEMORY_TEXT.progress(corruption.restored.length, total));
+      this.audio.playEffect(SFX.window.key, 0.5);
+      await this.say(BMO_NAME, this.restoredLines(challenge));
+    }
+    card.hide();
+    this.drone?.stop();
+    this.drone = null;
+    await this.say(LICH_NAME, MEMORY_TEXT.end.lich);
+    await this.say(BMO_NAME, MEMORY_TEXT.end.bmo);
+    return 'done';
+  }
+
+  /** Nodes whose memories came back in this visit (Phase III lights them up). */
+  get restoredMemories(): string[] {
+    return this.corruption ? restoredNodes(this.corruption) : [];
+  }
+
+  private restoredLines(c: ChallengeInstance): string[] {
+    const lines: string[] = [...MEMORY_TEXT.challenges[c.id].restored];
+    if (c.puzzle.kind === 'reconnect' && c.puzzle.restored.length > 0) {
+      lines.push(MEMORY_TEXT.relinked(c.puzzle.restored));
+    }
+    return lines;
+  }
+
+  private async playChallenge(
+    c: ChallengeInstance,
+    card: MemoryCardView,
+  ): Promise<'done' | 'left'> {
+    const text = MEMORY_TEXT.challenges[c.id];
+    const p = c.puzzle;
+    if (p.kind === 'identify_cat') {
+      const felinos = MEMORY_TEXT.challenges.felinos;
+      await this.say(BMO_NAME, felinos.corrupted);
+      for (const cat of p.cats) {
+        const sheet = sheetsOf(CHARACTERS[cat.characterId])[0];
+        if (sheet) card.showCat(sheet.key, frameIndex('down', 0), true);
+        card.setSubject(cat.clue);
+        let mistakes = 0;
+        for (;;) {
+          const pick = await this.chooseWithPrompt(
+            p.names.map((n) => ({ id: n, label: n })),
+            felinos.menu,
+            felinos.prompt,
+          );
+          if (pick === null) {
+            if (await this.askLeave()) return 'left';
+            continue;
+          }
+          if (pick === cat.name) break;
+          mistakes += 1;
+          this.audio.playEffect(SFX.hurt.key, 0.3);
+          await this.say(BMO_NAME, felinos.wrong);
+          if (shouldHint(mistakes)) await this.say(MEMORY_TEXT.hintTitle, [cat.hint]);
+        }
+        card.restorePortrait();
+        card.setSubject(cat.name, true);
+        this.audio.playEffect(SFX.window.key, 0.4);
+        await this.say(BMO_NAME, [felinos.restoredOne(cat.name)]);
+      }
+      return 'done';
+    }
+    card.setSubject(corrupt(c.subject));
+    await this.say(BMO_NAME, text.corrupted);
+    if (p.kind === 'sequence') {
+      const seq = c.id === 'disco' ? MEMORY_TEXT.challenges.disco : MEMORY_TEXT.challenges.eco;
+      const r = await this.playSequence(p.steps, card, seq.prompt, seq.wrong);
+      if (r === 'done') card.setSubject(c.subject, true);
+      return r;
+    }
+    const prompt =
+      p.kind === 'reconnect'
+        ? (c.id === 'leque' ? MEMORY_TEXT.challenges.leque : MEMORY_TEXT.challenges.roma).prompt
+        : MEMORY_TEXT.challenges.livro.prompt(corrupt(p.recipe));
+    const menuTitle =
+      p.kind === 'reconnect' ? MEMORY_TEXT.challenges.roma.menu : MEMORY_TEXT.challenges.livro.menu;
+    const selected = new Set<string>();
+    let mistakes = 0;
+    for (;;) {
+      const done = await this.pickMany(p.options, selected, menuTitle, prompt);
+      if (!done) {
+        if (await this.askLeave()) return 'left';
+        continue;
+      }
+      const verdict = checkPick(p.options, selected);
+      if (verdict === 'restored') break;
+      mistakes += 1;
+      this.audio.playEffect(SFX.hurt.key, 0.3);
+      await this.say(
+        BMO_NAME,
+        verdict === 'extra' ? MEMORY_TEXT.wrongExtra : MEMORY_TEXT.wrongMissing,
+      );
+      if (shouldHint(mistakes)) {
+        await this.say(MEMORY_TEXT.hintTitle, [pickHint(p.options, selected)]);
+      }
+    }
+    card.setSubject(c.subject, true);
+    return 'done';
+  }
+
+  /** A menu with the question kept open in the dialogue box above it. */
+  private async chooseWithPrompt(
+    items: ChoiceItem[],
+    title: string,
+    prompt: string,
+  ): Promise<string | null> {
+    this.dialogue.open(BMO_NAME, [prompt]);
+    const pick = await new Promise<string | null>((resolve) => {
+      this.menu.open(items, { title, placement: 'dialogue' });
+      const handler: Handler = (button) => {
+        const r = this.menu.press(button);
+        if (r.type === 'select' || r.type === 'cancel') {
+          this.menu.close();
+          this.pop(handler);
+          resolve(r.type === 'select' ? r.item.id : null);
+        }
+      };
+      this.modal.push(handler);
+    });
+    this.dialogue.close();
+    return pick;
+  }
+
+  /**
+   * Options marked with A ("* "), then "Restaurar". Marks stay between tries. False when the
+   * player pressed B or START (the pause).
+   */
+  private async pickMany(
+    options: readonly PickOption[],
+    selected: Set<string>,
+    title: string,
+    prompt: string,
+  ): Promise<boolean> {
+    const RESTORE = '__restore';
+    const items = (): ChoiceItem[] => [
+      ...options.map((o) => ({
+        id: o.id,
+        label: `${selected.has(o.id) ? MEMORY_TEXT.marked : MEMORY_TEXT.unmarked}${o.label}`,
+      })),
+      { id: RESTORE, label: MEMORY_TEXT.restoreLabel },
+    ];
+    this.dialogue.open(BMO_NAME, [`${prompt} ${MEMORY_TEXT.toggleHint}`]);
+    const result = await new Promise<boolean>((resolve) => {
+      this.menu.open(items(), { title, placement: 'dialogue' });
+      const handler: Handler = (button) => {
+        const r = this.menu.press(button);
+        if (r.type === 'select') {
+          if (r.item.id === RESTORE) {
+            this.menu.close();
+            this.pop(handler);
+            resolve(true);
+            return;
+          }
+          if (selected.has(r.item.id)) selected.delete(r.item.id);
+          else selected.add(r.item.id);
+          this.audio.playEffect(SFX.page.key, 0.3);
+          this.menu.setItems(items());
+        } else if (r.type === 'cancel') {
+          this.menu.close();
+          this.pop(handler);
+          resolve(false);
+        }
+      };
+      this.modal.push(handler);
+    });
+    this.dialogue.close();
+    return result;
+  }
+
+  /** Repeat the notes with the arrows. A wrong note starts over, gently; never a failure. */
+  private playSequence(
+    steps: readonly Arrow[],
+    card: MemoryCardView,
+    prompt: string,
+    wrong: readonly string[],
+  ): Promise<'done' | 'left'> {
+    let index = 0;
+    card.showArrows(steps, index);
+    this.dialogue.open(BMO_NAME, [prompt]);
+    return new Promise((resolve) => {
+      const handler: Handler = (button) => {
+        if (button === 'b' || button === 'start') {
+          this.dialogue.close();
+          void this.askLeave().then((leave) => {
+            if (leave) {
+              this.pop(handler);
+              resolve('left');
+            } else {
+              this.dialogue.open(BMO_NAME, [prompt]);
+            }
+          });
+          return;
+        }
+        if (!ARROW_BUTTONS.includes(button)) return;
+        const r = stepSequence(steps, index, button as Arrow);
+        index = r.index;
+        card.showArrows(steps, index);
+        if (r.result === 'next') {
+          this.audio.playEffect(SFX.window.key, 0.25);
+        } else if (r.result === 'wrong') {
+          this.audio.playEffect(SFX.hurt.key, 0.3);
+          this.dialogue.close();
+          void this.say(BMO_NAME, wrong).then(() => this.dialogue.open(BMO_NAME, [prompt]));
+        } else {
+          this.pop(handler);
+          this.dialogue.close();
+          card.clearArrows();
+          resolve('done');
+        }
+      };
+      this.modal.push(handler);
+    });
+  }
+
+  /** B or START during a challenge: continue, or leave the chamber (confirmed). */
+  private async askLeave(): Promise<boolean> {
+    const pick = await this.choose(
+      [
+        { id: 'resume', label: LICH_TEXT.pause.resume },
+        { id: 'leave', label: LICH_TEXT.pause.leave },
+      ],
+      LICH_TEXT.pause.title,
+    );
+    if (pick !== 'leave') return false;
+    const sure = await this.choose(
+      [
+        { id: 'no', label: LICH_TEXT.pause.no },
+        { id: 'yes', label: LICH_TEXT.pause.yes },
+      ],
+      LICH_TEXT.pause.leaveConfirm,
+    );
+    return sure === 'yes';
+  }
+
+  // --- Phase III: the network ------------------------------------------------------------
+
+  /**
+   * BMO finds that the Projeto Cartografia is a network (the reveal), the sword stops working,
+   * and Luís wakes the glowing nodes on the floor while the Lich keeps attacking. Falling keeps
+   * the nodes already awake. Nothing is saved but the checkpoint after it.
+   */
+  private async networkRestoration(): Promise<'done' | 'left'> {
+    const reduced = this.settings.data.reducedMotion;
+    this.card?.destroy();
+    this.card = null;
+    const restored = this.restoredMemories;
+    const fight = this.fight;
+    if (fight) fight.lich.hp = Math.min(fight.lich.hp, fight.phaseEndHp);
+    this.networkView = new ArenaNetworkView(this, reduced);
+    await this.revealNetwork(restored, reduced);
+    await this.say(LICH_NAME, NETWORK_TEXT.lichImmune);
+    await this.say(BMO_NAME, NETWORK_TEXT.bmoPlan);
+    const net = createNetwork(this.store.data, restored);
+    this.network = net;
+    this.drone ??= this.audio.loop(SFX.drone.key, 0.35);
+    const lichHp = this.fight?.lich.hp ?? 0;
+    for (;;) {
+      const f = createFight(calmTuning(this.tuning(), warmth(net)), lichHp);
+      // No end by health in this phase: it ends when the network is awake.
+      f.phaseEndHp = -1;
+      this.fight = f;
+      this.mode = 'network';
+      this.view?.showHint(NETWORK_TEXT.controls, 5000);
+      this.fighting = true;
+      const over = await this.until<'complete' | 'defeat' | 'phase_end'>(() =>
+        isComplete(net) ? 'complete' : (this.fight?.over ?? null),
+      );
+      this.fighting = false;
+      if (over === 'left') return 'left';
+      if (over === 'complete' || over === 'phase_end') break;
+      if ((await this.afterDefeat()) === 'left') return 'left';
+    }
+    this.mode = 'sword';
+    this.drone?.stop();
+    this.drone = null;
+    this.audio.playEffect(SFX.mystery.key, 0.6);
+    await this.wait(600);
+    await this.say(BMO_NAME, NETWORK_TEXT.allAwake);
+    const f = this.fight;
+    // His influence fades: the health bar drops (the last strike is Phase IV).
+    if (f) f.lich.hp = Math.min(f.lich.hp, Math.ceil(f.phaseEndHp * 0.4));
+    if (!reduced) this.cameras.main.shake(300, 0.004);
+    await this.say(LICH_NAME, NETWORK_TEXT.lichWeak);
+    await this.say(BMO_NAME, NETWORK_TEXT.bmoAfter);
+    return 'done';
+  }
+
+  /** The Projeto Cartografia, as saved, becomes the Rede de Afetos (brief §14). */
+  private async revealNetwork(restored: readonly string[], reduced: boolean): Promise<void> {
+    const d = this.store.data;
+    const nodes = discoveredNodes(d);
+    const index = new Map(nodes.map((n, i) => [n.id, i]));
+    const links = visibleConnections(d, nodes).flatMap((c): [number, number][] => {
+      const a = index.get(c.a);
+      const b = index.get(c.b);
+      return a === undefined || b === undefined ? [] : [[a, b]];
+    });
+    const chain = discoveryChain(d, restored);
+    if (nodes.length < 2) {
+      await this.say(BMO_NAME, discoveryLines(chain));
+      await this.say(BMO_NAME, NETWORK_TEXT.reveal);
+      return;
+    }
+    const view = new NetworkRevealView(
+      this,
+      reduced,
+      nodes.map((n) => ({ id: n.id, category: n.category, at: n.at })),
+      links,
+      NETWORK_TEXT.oldTitle,
+    );
+    this.reveal = view;
+    this.audio.playEffect(SFX.page.key, 0.5);
+    await view.open();
+    view.highlight(chain);
+    await this.say(BMO_NAME, discoveryLines(chain));
+    await view.connect((i) => {
+      if (i % 4 === 1) this.audio.playEffect(SFX.page.key, 0.25);
+    });
+    await view.dissolve();
+    this.audio.playEffect(SFX.window.key, 0.6);
+    await view.rename(NETWORK_TEXT.newTitle);
+    await this.say(BMO_NAME, NETWORK_TEXT.reveal);
+    await view.close();
+    this.reveal = null;
+  }
+
+  /** A in Phase III: wake the node within reach (or a nudge towards one). */
+  private wakeNearby(net: NetworkState): void {
+    const fight = this.fight;
+    if (!fight) return;
+    const near = nodeNear(net, fight.player);
+    if (!near) {
+      if (fight.timeMs - this.nudgeShownAt > 3000) {
+        this.nudgeShownAt = fight.timeMs;
+        this.view?.showHint(NETWORK_TEXT.nudge, 1600);
+      }
+      return;
+    }
+    const r = wakeNode(net, near.id);
+    if (r.kind === 'none') return;
+    this.networkView?.burst(r.node);
+    if (r.kind === 'repaired') {
+      this.audio.playEffect(SFX.window.key, 0.5);
+      this.view?.showHint(NETWORK_TEXT.repaired(r.node.title), 2000);
+    } else {
+      this.audio.playEffect(SFX.window.key, 0.6);
+      if (r.links.length > 0) this.audio.playEffect(SFX.flame.key, 0.25);
+      const link = r.links[0];
+      const other =
+        link && net.nodes.find((n) => n.id === (link.a === r.node.id ? link.b : link.a));
+      this.view?.showHint(
+        link && other
+          ? NETWORK_TEXT.linked(r.node.title, other.title, link.label)
+          : NETWORK_TEXT.awake(r.node.title),
+        2400,
+      );
+    }
+    fight.tuning = calmTuning(this.tuning(), warmth(net));
   }
 
   /** Resolves with the first non-null value of `check`, polled every frame. */
@@ -355,7 +831,9 @@ export class LichBossScene extends Phaser.Scene {
       const fight = this.fight;
       // Applies at once: the tuning only changes speeds, windows and damage, never the story.
       if (fight) {
-        const t = this.tuning();
+        const net = this.network;
+        const t =
+          this.mode === 'network' && net ? calmTuning(this.tuning(), warmth(net)) : this.tuning();
         const lostHalves = fight.tuning.maxHalves - fight.player.halves;
         fight.tuning = t;
         fight.player.halves = Math.max(1, t.maxHalves - lostHalves);
@@ -382,7 +860,8 @@ export class LichBossScene extends Phaser.Scene {
     if (sound) this.audio.playEffect(sound.key, sound.volume);
     const reduced = this.settings.data.reducedMotion;
     if (e === 'deflect') this.view?.showHint(LICH_TEXT.deflected, 1600);
-    else if (e === 'window') this.view?.showHint(LICH_TEXT.vulnerable, 1200);
+    else if (e === 'window' && this.mode === 'sword')
+      this.view?.showHint(LICH_TEXT.vulnerable, 1200);
     else if (e === 'hurt' && !reduced) this.cameras.main.shake(120, 0.004);
     else if (e === 'command' && !reduced) this.cameras.main.shake(300, 0.006);
   }

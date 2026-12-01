@@ -45,7 +45,8 @@ const LINE_SOLID = 0xb5cba5;
 const LINE_FOCUS = 0xf2d58a;
 const NEW_DOT = 0xd6453a;
 
-const COLORS: Readonly<Record<NodeCategory, number>> = {
+/** Node colours by kind (also used by the Lich's Rede de Afetos reveal). */
+export const NODE_COLORS: Readonly<Record<NodeCategory, number>> = {
   pessoa: 0x91b6d0,
   gato: 0xb1bd89,
   lugar: 0x9db7b1,
@@ -399,7 +400,7 @@ function ellipsis(s: string, max: number): string {
 
 /** A node's shape says its kind: circle (people, cats, music), square (places), diamond
  * (memories, art, objects), triangle (experiences, activities). */
-function drawNode(
+export function drawNode(
   g: Phaser.GameObjects.Graphics,
   x: number,
   y: number,
@@ -408,7 +409,7 @@ function drawNode(
   scale = 1,
 ): void {
   const r = (focused ? 8 : 6) * scale;
-  const color = COLORS[category];
+  const color = NODE_COLORS[category];
   if (focused) g.fillStyle(LINE_FOCUS, 1).fillCircle(x, y, r + 3);
   g.fillStyle(0x10171a, 1).fillCircle(x, y, r + 1.5);
   g.fillStyle(color, 1);
