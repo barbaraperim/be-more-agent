@@ -31,8 +31,8 @@ export interface PhaseDefinition {
 export const PHASES: Readonly<Record<LichEncounterPhase, PhaseDefinition>> = {
   intro: { next: 'physical_combat', checkpoint: false, implemented: true },
   physical_combat: { next: 'memory_corruption', checkpoint: true, implemented: true },
-  memory_corruption: { next: 'network_restoration', checkpoint: true, implemented: false },
-  network_restoration: { next: 'final_strike', checkpoint: true, implemented: false },
+  memory_corruption: { next: 'network_restoration', checkpoint: true, implemented: true },
+  network_restoration: { next: 'final_strike', checkpoint: true, implemented: true },
   final_strike: { next: 'aftermath', checkpoint: true, implemented: false },
   aftermath: { next: 'completed', checkpoint: true, implemented: false },
   completed: { next: null, checkpoint: true, implemented: false },

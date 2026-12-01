@@ -250,7 +250,7 @@ export const LICH_TEXT = {
   toBeContinued: [
     'BMO perdeu o sinal da câmara.',
     'BMO precisa de mais dados para continuar.',
-    '(Fase II em construção.)',
+    '(Fase IV em construção.)',
   ],
   defeat: {
     title: 'Luís caiu',
