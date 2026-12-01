@@ -99,6 +99,12 @@ export interface QuestProgress {
   completedAt: string | null;
 }
 
+/** What Princess Babi wears: chosen by Luís at her wardrobe. */
+export interface BabiStyleSave {
+  outfit: 'default' | 'gown' | 'frost';
+  crown: boolean;
+}
+
 export interface NpcProgress {
   met: boolean;
   /** Conversation ids completed (once-only lines, shared activities...). */
@@ -131,6 +137,8 @@ export interface NarrativeSave {
 export interface AffectionNetworkSave {
   viewedEntries: string[];
   connections: string[];
+  /** Projeto Cartografia: discoveries already notified ("n:<node>", "c:<connection>"). */
+  announced: string[];
 }
 
 /** Cooking progression shared by every kitchen (the recipes themselves are in `restaurant`). */
@@ -275,6 +283,7 @@ export interface SaveData {
   narrative: NarrativeSave;
   affectionNetwork: AffectionNetworkSave;
   companions: CompanionsSave;
+  babiStyle: BabiStyleSave;
   catedex: CatedexSave;
   rhythm: RhythmSave;
 }
@@ -435,8 +444,9 @@ export function emptySave(now: Date = new Date()): SaveData {
     npcs: {},
     minigames: {},
     narrative: { completed: {}, pending: [], decisions: {}, milestones: [] },
-    affectionNetwork: { viewedEntries: [], connections: [] },
+    affectionNetwork: { viewedEntries: [], connections: [], announced: [] },
     companions: { active: null, members: {} },
+    babiStyle: { outfit: 'default', crown: false },
     catedex: { cats: {} },
     rhythm: emptyRhythm(),
   };
@@ -634,6 +644,11 @@ function parseQuest(v: unknown): QuestProgress | null {
     startedAt: isoOrNull(e.startedAt),
     completedAt: isoOrNull(e.completedAt),
   };
+}
+
+function parseBabiStyle(e: Record<string, unknown>): BabiStyleSave {
+  const outfit = e.outfit === 'gown' || e.outfit === 'frost' ? e.outfit : 'default';
+  return { outfit, crown: e.crown === true };
 }
 
 function parseNpc(v: unknown): NpcProgress | null {
@@ -878,10 +893,12 @@ export function parseSave(raw: unknown): SaveData {
     minigames: record(r.minigames, parseMinigame),
     narrative: parseNarrative(obj(r.narrative)),
     affectionNetwork: {
-      viewedEntries: parseIds(network.viewedEntries),
+      viewedEntries: parseIds(network.viewedEntries, OBJECT_KEY),
       connections: parseIds(network.connections),
+      announced: parseIds(network.announced, OBJECT_KEY),
     },
     companions: parseCompanions(obj(r.companions)),
+    babiStyle: parseBabiStyle(obj(r.babiStyle)),
     catedex: parseCatedex(obj(r.catedex)),
     rhythm: parseRhythm(obj(r.rhythm)),
   };

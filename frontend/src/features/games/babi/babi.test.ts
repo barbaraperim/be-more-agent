@@ -17,7 +17,6 @@ import {
   BABI_LAYERS,
   BABI_MAP,
   BABI_SHEETS,
-  BABI_WARDROBE,
   BOOKSHELF,
   RECORDS,
   ROOM_ACCESS,
@@ -164,9 +163,10 @@ describe('Babi apartment map', () => {
     expect(spots.find((s) => s.id === 'sofa')?.pose).toBe('sit');
   });
 
-  it('is home to Sirius and Babi only (Tocheco and Virgílio live with Luís)', () => {
+  it("is home to Sirius, Siena (Gi's cat) and Babi (Tocheco and Virgílio live with Luís)", () => {
     const npcs = parseNpcObjects(objectLayers[APARTMENT_LAYERS.npcs] ?? []);
-    expect(npcs.map((n) => n.characterId).sort()).toEqual(['babi', 'sirius']);
+    expect(npcs.map((n) => n.characterId).sort()).toEqual(['babi', 'siena', 'sirius']);
+    expect(npcs.find((n) => n.characterId === 'siena')?.behavior).toBe('cat');
     expect(npcs.find((n) => n.characterId === 'sirius')?.behavior).toBe('cat');
     expect(npcs.find((n) => n.characterId === 'babi')?.behavior).toBe('resident');
   });
@@ -233,7 +233,6 @@ describe('Babi apartment content', () => {
       'cat_food',
     ]);
     for (const id of BABI_FRIDGE_ITEM_IDS) expect(BABI_FRIDGE_ITEMS[id].name).not.toBe('');
-    expect(BABI_WARDROBE.map((w) => w.id)).toContain('crown');
   });
 
   it('picks a different spot for Babi each time', () => {

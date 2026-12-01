@@ -3,6 +3,8 @@
  * are tuning numbers (0..1) shaped by the owner's description of each cat:
  * - Sirius: very agitated and playful, always wants to play, but scratches.
  * - Virgílio: needy, loves affection, but very easily scared: he has to be won over.
+ * - Siena (Gi's cat): the calmest of all; lets you turn her upside down and do anything with
+ *   her ("fazer de gato e sapato"); super soft and floppy.
  * - Tocheco: easygoing, keeps to himself, gets along with people, can't stand Virgílio's
  *   neediness.
  */
@@ -26,7 +28,12 @@ export interface CatTemperament {
   seeks?: readonly string[];
   /** Knowledge unlocked by a scratch. */
   scratchTrait?: string;
+  /** So calm she lets Luís turn her upside down ("Virar de ponta-cabeça"). */
+  flippable?: boolean;
+  /** Knowledge unlocked the first time she is turned upside down. */
+  flipTrait?: string;
   lines?: {
+    flip?: readonly string[];
     scratch?: readonly string[];
     scared?: readonly string[];
     wonOver?: string;
@@ -120,6 +127,31 @@ export const CAT_PROFILES: Readonly<Record<string, CatBehaviorProfile>> = {
       avoidTrait: 'tocheco_avoids_virgilio',
       lines: {
         avoid: 'Virgílio chegou grudando de novo. Tocheco suspira e vai procurar sossego.',
+      },
+    },
+  },
+  // A mais calma dos gatos: deixa virar de ponta-cabeça, super fofa e molinha.
+  siena: {
+    id: 'siena',
+    curiosity: 0.25,
+    sociability: 0.45,
+    playfulness: 0.08,
+    restfulness: 0.7,
+    selfCare: 0.2,
+    restingSpots: [],
+    toys: [],
+    decideEveryMs: [10000, 18000],
+    followChance: 0.4,
+    durations: { ...DURATIONS, nap: [15000, 28000], rest: [9000, 18000] },
+    temperament: {
+      flippable: true,
+      flipTrait: 'siena_upside_down',
+      lines: {
+        flip: [
+          'Luís vira a Siena de ponta-cabeça. Ela nem liga: fica ali, molinha, de barriga pra cima.',
+          'Siena deixa Luís fazer dela gato e sapato. Mais fofa e molinha, impossível.',
+          'De ponta-cabeça nos braços do Luís, Siena só pisca devagar. A mais calma de todas.',
+        ],
       },
     },
   },

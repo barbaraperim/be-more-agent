@@ -34,24 +34,32 @@ rooms and doors.
 All interaction ids are stable (`Interactive` layer → `interactionId`). All text is in pt-BR,
 in `babi/content.ts`.
 
-| id                                    | What happens                                                                                                               |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `babi_klimt_fan`                      | Close-up of the fan (local photo) → memory **O Beijo** (`klimt_fan`)                                                       |
-| `babi_cabaret_vinyl`                  | Examine the cover (local photo → memory **Life is a Cabaret**, `cabaret_vinyl`) or put it on                               |
-| `babi_record_player`                  | Colocar um disco / Ouvir música / Dançar / Dançar com Babi / Ver coleção de discos / Parar música ([rhythm.md](rhythm.md)) |
-| `babi_bookshelf`                      | Browse books and records                                                                                                   |
-| `babi_sofa`                           | Sit (A: options, B: stand up). With Babi: she sits too and leans on Luís                                                   |
-| `babi_computer`                       | Examine, or "Ver projeto": a pixel editor with abstract coloured bars (no real code)                                       |
-| `babi_office_notes`                   | Generic notes. Nothing clinical or private                                                                                 |
-| `babi_bed`, `babi_wardrobe`           | Examine, sit or rest; wardrobe line                                                                                        |
-| `sirius_food_bowl`                    | Fill the star bowl; Sirius comes to eat                                                                                    |
-| `sirius_litter_box`                   | Scoop. Together with Luís's box: achievement **Guardião das Caixas de Areia**                                              |
-| `babi_fridge`                         | Fridge overlay (coffee, Coca Zero, leftovers, ceviche, sweet potato, cat food)                                             |
-| `babi_stove`, `babi_coffee`           | Cook; prepare / serve coffee / offer coffee (Babi walks over and takes the cup)                                            |
-| `babi_counter`                        | Counter line                                                                                                               |
-| `babi_living_room_balcony`            | Look at the city or the sky (day or night)                                                                                 |
-| `babi_private_balcony`                | Telescope and starry night                                                                                                 |
-| `gi_bedroom_door`, `gi_bathroom_door` | Privacy line (see below)                                                                                                   |
+| id                                    | What happens                                                                                                                                                         |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `babi_klimt_fan`                      | Close-up of the fan (local photo) → memory **O Beijo** (`klimt_fan`)                                                                                                 |
+| `babi_cabaret_vinyl`                  | Examine the cover (local photo → memory **Life is a Cabaret**, `cabaret_vinyl`) or put it on                                                                         |
+| `babi_record_player`                  | Colocar um disco / Ouvir música / Dançar / Dançar com Babi / Ver coleção de discos / Parar música ([rhythm.md](rhythm.md))                                           |
+| `babi_bookshelf`                      | Browse books and records                                                                                                                                             |
+| `babi_sofa`                           | Sit (A: options, B: stand up). With Babi: she sits too and leans on Luís                                                                                             |
+| `babi_computer`                       | Examine, or "Ver projeto": a pixel editor with abstract coloured bars (no real code)                                                                                 |
+| `babi_office_notes`                   | Generic notes. Nothing clinical or private                                                                                                                           |
+| `babi_bed`, `babi_wardrobe`           | Examine, sit or rest; wardrobe: Luís chooses the princess's outfit (everyday / pink gala gown / frost-majesty costume) and puts on or stores her crown (`babiStyle`) |
+| `sirius_food_bowl`                    | Fill the star bowl; Sirius comes to eat                                                                                                                              |
+| `sirius_litter_box`                   | Scoop. Together with Luís's box: achievement **Guardião das Caixas de Areia**                                                                                        |
+| `babi_fridge`                         | Fridge overlay (coffee, Coca Zero, leftovers, ceviche, sweet potato, cat food)                                                                                       |
+| `babi_stove`, `babi_coffee`           | Cook; prepare / serve coffee / offer coffee (Babi walks over and takes the cup)                                                                                      |
+| `babi_counter`                        | Counter line                                                                                                                                                         |
+| `babi_living_room_balcony`            | Look at the city or the sky (day or night)                                                                                                                           |
+| `babi_private_balcony`                | Telescope and starry night                                                                                                                                           |
+| `gi_bedroom_door`, `gi_bathroom_door` | Privacy line (see below)                                                                                                                                             |
+
+## Siena
+
+Siena, Gi's cat, also lives here (`NPCs` layer, tile 36,8 in the living room; Catedex #004).
+She is the calmest cat in the game: long naps, no scratches, and a menu action of her own,
+**Virar de ponta-cabeça**. Her sprite is a calico drawn from the owner's photo
+(`cast.SIENA`); the photo itself is `personal/cats/siena.jpg`. Nothing else about Gi is
+described.
 
 ## Babi and Sirius
 
@@ -81,8 +89,13 @@ default) has an invisible barrier (`Privacy` layer, with `backX/backY`). Walking
 interacting with its door, pushes Luís back one tile and shows "Melhor respeitar a privacidade
 deste quarto.". Set `private: false` to open a room.
 
-The game does not invent Gi's appearance, personality, belongings or dialogue. Her rooms only
-contain neutral furniture.
+**Gi** is in her bedroom (tile 14,13; `GI` in `babi/content.ts`). While the room is private
+Luís sees her from the hallway but does not go in; if the room is opened, he can talk to her. Her sprite
+(`cast.GI`, `characters/gi/walk.png`) follows a photo the owner shared: dark brown hair with
+curtain bangs, a black halter crop top, dark wide jeans and red shoes. A in front of her shows
+only a neutral narration ("Gi, que divide o apartamento com a Princesa Babi."): the game does
+not invent her personality, belongings or words. To give her lines, add them to `GI.lines`.
+Her rooms only contain neutral furniture.
 
 ## Records and audio
 
@@ -99,12 +112,13 @@ plays.
 
 ## Personal media
 
-| File                                                                         | Used by                                        |
-| ---------------------------------------------------------------------------- | ---------------------------------------------- |
-| `frontend/public/personal/memories/klimt-fan.jpg`                            | `babi_klimt_fan` close-up → `klimt_fan`        |
-| `frontend/public/personal/memories/cabaret-vinyl.jpg`                        | `babi_cabaret_vinyl` cover → `cabaret_vinyl`   |
-| `frontend/public/personal/music/maybe-this-time.mp3` (optional)              | Cabaret (Maybe This Time) on the record player |
-| `frontend/public/personal/music/lover-you-shouldve-come-over.mp3` (optional) | Jeff Buckley record                            |
+| File                                                                                                   | Used by                                        |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| `frontend/public/personal/memories/klimt-fan.jpg`                                                      | `babi_klimt_fan` close-up → `klimt_fan`        |
+| `frontend/public/personal/memories/cabaret-vinyl.jpg`                                                  | `babi_cabaret_vinyl` cover → `cabaret_vinyl`   |
+| `frontend/public/personal/music/maybe-this-time.mp3` (optional)                                        | Cabaret (Maybe This Time) on the record player |
+| `frontend/public/personal/music/lover-you-shouldve-come-over.mp3` (optional)                           | Jeff Buckley record                            |
+| `frontend/public/personal/music/{youll-be-back,lithium,science-fiction-double-feature}.mp3` (optional) | Hamilton, Nirvana and Rocky Horror records     |
 
 - The photos are version-controlled. The songs in `music/` are commercial recordings: they stay
   local (git-ignored) and are never published.

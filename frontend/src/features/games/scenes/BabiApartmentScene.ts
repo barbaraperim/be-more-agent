@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PERSONAL_MEDIA, timeOfDay } from '../apartment/content';
+import { CAT_MEOWS, PERSONAL_MEDIA, timeOfDay } from '../apartment/content';
 import { SHARED_MEAL } from '../cooking/content';
 import { preparedMeals } from '../cooking/service';
 import { LocalAudio, loadImage } from '../apartment/media';
@@ -20,7 +20,7 @@ import {
   BABI_NAME,
   BABI_SHEETS,
   BABI_TALK,
-  BABI_WARDROBE,
+  BABI_STYLE,
   BALCONY_MUSIC,
   BALCONY_NO_MUSIC,
   BALCONY_PLANTS,
@@ -36,6 +36,7 @@ import {
   FAN_LINE,
   FAN_MESSAGE,
   FAN_PLACEHOLDER,
+  GI,
   LITTER_LINE,
   LIVING_BALCONY_LINES,
   OFFICE_NOTES_LINE,
@@ -62,6 +63,7 @@ import { collectedRecords } from '../rhythm/records';
 import { trackById } from '../rhythm/tracks';
 import { NPC_LAYER, parseNpcObjects, type NpcPlacement } from '../characters/npcs';
 import type { Cat } from '../entities/Cat';
+import { Npc } from '../entities/Npc';
 import type { Companionable } from '../entities/Companionable';
 import { Resident } from '../entities/Resident';
 import { shapeBounds, type Direction, type Interaction, type Point } from '../overworld/world';
@@ -79,6 +81,7 @@ const VINYL_ANIM = 'babi-vinyl-spin';
  */
 export class BabiApartmentScene extends HomeScene {
   private sirius: Cat | null = null;
+  private gi: Npc | null = null;
   /** Her `NpcSpots` (sofa, bookshelf, record player...), for her routine and activities. */
   private ownSpots: NpcSpot[] = [];
   private babiPlacement: NpcPlacement | null = null;
@@ -208,6 +211,7 @@ export class BabiApartmentScene extends HomeScene {
 
   private resetState(): void {
     this.sirius = null;
+    this.gi = null;
     this.ownSpots = [];
     this.babiPlacement = null;
     this.privacyCooldown = 0;
@@ -223,7 +227,28 @@ export class BabiApartmentScene extends HomeScene {
   }
 
   protected override interactiveActors(): Actor[] {
-    return [...this.cats];
+    return [...this.cats, ...(this.gi ? [this.gi] : [])];
+  }
+
+  protected override async interactWithActor(actor: Actor): Promise<void> {
+    if (actor === this.gi) {
+      await this.talkToGi();
+      return;
+    }
+    await super.interactWithActor?.(actor);
+  }
+
+  /** Gi turns to Luís; the line is neutral narration (babi/content.ts GI). */
+  private async talkToGi(): Promise<void> {
+    const gi = this.gi;
+    if (!gi) return;
+    const dx = this.hero.x - gi.sprite.x;
+    const dy = this.hero.y - gi.sprite.y;
+    gi.sprite.stopAndFace(
+      Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up',
+    );
+    await this.say(GI.name, [...GI.lines]);
+    gi.sprite.stopAndFace(GI.facing);
   }
 
   protected override async catIntro(cat: Cat): Promise<void> {
@@ -331,13 +356,28 @@ export class BabiApartmentScene extends HomeScene {
     for (const placement of placements) {
       if (placement.characterId === 'sirius') {
         this.sirius = this.spawnCat(placement, SIRIUS_MEOWS).useNav(this.nav);
+      } else if (placement.characterId === 'siena') {
+        // Gi's cat: lives here too, the calmest of them all.
+        this.spawnCat(placement, CAT_MEOWS.siena).useNav(this.nav);
       } else if (placement.characterId === 'babi') {
         // The CompanionManager decides whether she is home (never twice).
         this.babiPlacement = placement;
       }
     }
     this.ownSpots = spots.filter((s) => s.characterId === 'babi');
-    this.actors = [...this.cats];
+    // Gi, in her bedroom (she stays put; while the room is private Luís only sees her).
+    const feet = this.tileFeet(GI.tile.x, GI.tile.y);
+    this.gi = new Npc(this, {
+      characterId: 'gi',
+      x: feet.x,
+      y: feet.y,
+      facing: GI.facing,
+      behavior: 'idle',
+      wanderRadius: 0,
+    });
+    this.gi.sprite.depthBase = this.characterDepth;
+    this.physics.add.collider(this.hero, this.gi.sprite);
+    this.actors = [...this.cats, this.gi];
   }
 
   private createRecordPlayer(): void {
@@ -1001,19 +1041,73 @@ export class BabiApartmentScene extends HomeScene {
 
   private async wardrobe(): Promise<void> {
     await this.say('Guarda-roupa', WARDROBE_LINE);
-    let cursor = 0;
-    for (;;) {
-      const pick = await this.choose(
-        [
-          ...BABI_WARDROBE.map((w) => ({ id: w.id, label: w.label })),
-          { id: 'leave', label: 'Sair' },
-        ],
-        { title: 'Roupas da princesa', cursor },
-      );
-      const item = BABI_WARDROBE.find((w) => w.id === pick);
-      if (!item) return;
-      cursor = BABI_WARDROBE.indexOf(item);
-      await this.say('Guarda-roupa', item.text);
+    while (await this.dressPrincess()) {
+      // Stays open until "Sair" (or B).
+    }
+  }
+
+  /**
+   * Luís chooses the princess's outfit and crown; she wears them everywhere (save).
+   * False when he leaves the wardrobe.
+   */
+  private async dressPrincess(): Promise<boolean> {
+    const style = this.save.data.babiStyle;
+    const pick = await this.choose(
+      [
+        ...BABI_STYLE.outfits.map((o) => ({
+          id: o.id,
+          label: o.id === style.outfit ? `${o.label} ${BABI_STYLE.worn}` : o.label,
+        })),
+        { id: 'crown', label: style.crown ? BABI_STYLE.crownOff : BABI_STYLE.crownOn },
+        { id: 'back', label: 'Sair' },
+      ],
+      {
+        title: BABI_STYLE.title,
+        cursor: Math.max(
+          0,
+          BABI_STYLE.outfits.findIndex((o) => o.id === style.outfit),
+        ),
+      },
+    );
+    const outfit = BABI_STYLE.outfits.find((o) => o.id === pick);
+    if (outfit) {
+      if (outfit.id !== style.outfit) {
+        this.save.update((d) => {
+          d.babiStyle.outfit = outfit.id;
+        });
+        this.sparkleBabi();
+      }
+      await this.say('Guarda-roupa', BABI_STYLE.changed(outfit.label));
+    } else if (pick === 'crown') {
+      const crown = !style.crown;
+      this.save.update((d) => {
+        d.babiStyle.crown = crown;
+      });
+      this.sparkleBabi();
+      await this.say('Guarda-roupa', crown ? BABI_STYLE.crownPut : BABI_STYLE.crownStored);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  /** A little sparkle over the princess when her clothes change (if she is here). */
+  private sparkleBabi(): void {
+    const sprite = this.babi?.sprite;
+    if (!sprite) return;
+    const { x, y } = sprite.feet;
+    for (let k = 0; k < 6; k++) {
+      const star = this.add
+        .rectangle(x - 8 + Math.random() * 16, y - 26 + Math.random() * 22, 2, 2, 0xfff1a8)
+        .setDepth(sprite.depth + 1);
+      this.tweens.add({
+        targets: star,
+        alpha: { from: 1, to: 0 },
+        y: star.y - 6,
+        delay: k * 60,
+        duration: 600,
+        onComplete: () => star.destroy(),
+      });
     }
   }
 

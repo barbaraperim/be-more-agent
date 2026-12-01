@@ -20,6 +20,7 @@ export const games: Record<string, GameDefinition> = {
         { LibraryDungeonScene },
         { CookingScene },
         { RhythmScene },
+        { LichBossScene },
       ] = await Promise.all([
         import('./scenes/TitleScene'),
         import('./scenes/OverworldScene'),
@@ -31,6 +32,7 @@ export const games: Record<string, GameDefinition> = {
         import('./scenes/LibraryDungeonScene'),
         import('./scenes/CookingScene'),
         import('./scenes/RhythmScene'),
+        import('./scenes/LichBossScene'),
       ]);
       // The title screen starts first (Continuar / Nova aventura...); `?map=` skips it.
       return [
@@ -44,20 +46,21 @@ export const games: Record<string, GameDefinition> = {
         LibraryDungeonScene,
         CookingScene,
         RhythmScene,
+        LichBossScene,
       ];
     },
     handlesBackButton: true,
     persistent: true,
   },
   demo: {
-    title: 'Tiled demo',
+    title: 'Demo do Tiled',
     loadScenes: async () => [(await import('./scenes/DemoScene')).DemoScene],
   },
   // Dev-only sprite viewer (all characters, outfits and accessories).
   ...(import.meta.env.DEV
     ? {
         characters: {
-          title: 'Character preview',
+          title: 'Prévia dos personagens',
           loadScenes: async () => [
             (await import('./scenes/CharacterPreviewScene')).CharacterPreviewScene,
           ],

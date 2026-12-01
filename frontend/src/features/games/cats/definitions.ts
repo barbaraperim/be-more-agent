@@ -10,7 +10,7 @@ import type { CharacterId } from '../characters/types';
  * To add a cat or a knowledge entry, see docs/companions.md.
  */
 
-export type CatId = 'sirius' | 'tocheco' | 'virgilio';
+export type CatId = 'sirius' | 'tocheco' | 'virgilio' | 'siena';
 
 /** Runtime cat states (what Luís can see a cat doing). */
 export type CatStateId =
@@ -90,6 +90,8 @@ export interface CatDefinition {
   animations?: Partial<Record<CatStateId, string>>;
   /** Hidden completely from the Catedex until registered. */
   secret?: boolean;
+  /** A she-cat: game lines use the feminine ("Vista", "registrada", "sentada"). */
+  feminine?: boolean;
 }
 
 function observed(cat: CatId, state: CatStateId, text: string): KnowledgeEntry {
@@ -111,14 +113,15 @@ function restingAt(cat: CatId, near: string, text: string): KnowledgeEntry {
 }
 
 /** Entries every cat has: what Luís sees for himself in the game. */
-function common(cat: CatId, home: string): KnowledgeEntry[] {
+function common(cat: CatId, home: string, feminine = false): KnowledgeEntry[] {
+  const seen = feminine ? 'Vista' : 'Visto';
   return [
     { id: `${cat}_home`, category: 'habitat', text: home, unlock: { kind: 'register' } },
-    observed(cat, 'sleeping', 'Visto tirando uma soneca.'),
-    observed(cat, 'grooming', 'Visto se lambendo com toda a calma.'),
-    observed(cat, 'stretching', 'Visto se espreguiçando.'),
-    observed(cat, 'observing', 'Visto observando Luís de longe.'),
-    observed(cat, 'eating', 'Visto comendo no seu pote.'),
+    observed(cat, 'sleeping', `${seen} tirando uma soneca.`),
+    observed(cat, 'grooming', `${seen} se lambendo com toda a calma.`),
+    observed(cat, 'stretching', `${seen} se espreguiçando.`),
+    observed(cat, 'observing', `${seen} observando Luís de longe.`),
+    observed(cat, 'eating', `${seen} comendo no seu pote.`),
     {
       id: `${cat}_played`,
       category: 'favorite_activity',
@@ -223,6 +226,34 @@ export const CATS: Readonly<Record<CatId, CatDefinition>> = {
     ],
     photo: { url: 'personal/cats/virgilio.jpg', alt: 'Foto do Virgílio' },
   },
+  siena: {
+    id: 'siena',
+    number: 4,
+    characterId: 'siena',
+    name: 'Siena',
+    habitat: { scene: 'babi_apartment_interior', label: 'Golden Park' },
+    appearance: { fur: 'Tricolor: preto, laranja e branco', eyes: 'Olhos verde-amarelados' },
+    personality: [],
+    profileId: 'siena',
+    knowledge: [
+      appearanceEntry(
+        'siena',
+        'Tricolor: máscara preta, faixa branca no rosto, manchas pretas e laranja, peito e patinhas brancos, olhos verde-amarelados.',
+      ),
+      ...common('siena', 'Mora no apartamento da Princesa Babi. É a gata da Gi.', true),
+      trait('siena_calm', 'A mais calma dos gatos.', { kind: 'register' }),
+      trait('siena_soft', 'Super fofa e molinha.', { kind: 'interaction', interaction: 'pet' }),
+      trait('siena_upside_down', 'Deixa virar de ponta-cabeça e fazer dela gato e sapato.', {
+        kind: 'scripted',
+      }),
+      restingAt('siena', 'sofa', 'Vista descansando no sofá.'),
+      restingAt('siena', 'bed', 'Vista descansando na cama.'),
+      restingAt('siena', 'bookshelf', 'Vista descansando perto da estante.'),
+      restingAt('siena', 'record_player', 'Vista descansando perto do toca-discos.'),
+    ],
+    photo: { url: 'personal/cats/siena.jpg', alt: 'Foto da Siena' },
+    feminine: true,
+  },
 };
 
 export const CAT_IDS = Object.keys(CATS) as CatId[];
@@ -239,6 +270,16 @@ export function catById(id: string): CatDefinition | undefined {
 export function catLivesIn(id: string, scene: string): boolean {
   return catById(id)?.habitat.scene === scene;
 }
+
+/** "Observar" line for a cat, in the feminine for a she-cat (Siena). */
+export function catStateLine(state: CatStateId, feminine = false): string {
+  return (feminine && CAT_STATE_LINES_FEMININE[state]) || CAT_STATE_LINES[state];
+}
+
+const CAT_STATE_LINES_FEMININE: Partial<Record<CatStateId, string>> = {
+  idle: 'está parada, só existindo com elegância.',
+  sitting: 'está sentada, descansando.',
+};
 
 /** Plain descriptions of what a cat is doing ("Observar"). Generic, game-observed. */
 export const CAT_STATE_LINES: Readonly<Record<CatStateId, string>> = {

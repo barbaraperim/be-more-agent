@@ -1,0 +1,447 @@
+import { describe, expect, it } from 'vitest';
+import { completeEvent, reachMilestone } from '../state/actions';
+import { emptySave, parseSave, type SaveData } from '../state/save';
+import {
+  CARTOGRAPHY_TEXT,
+  CONNECTIONS,
+  MILESTONES,
+  NODES,
+  OBSERVATIONS,
+  STORY,
+  type NodeUnlock,
+} from './content';
+import {
+  activate,
+  connectionsOf,
+  discoveredNodes,
+  hasNews,
+  markAnnounced,
+  markNodeViewed,
+  markObservationViewed,
+  neighborInDirection,
+  nodeById,
+  nodeLabel,
+  nodeList,
+  nodeTitle,
+  observe,
+  pendingAnnouncements,
+  projectTitle,
+  stage,
+  visibleConnections,
+} from './model';
+
+const at = '2026-11-30T12:00:00.000Z';
+
+function save(): SaveData {
+  const d = emptySave(new Date(at));
+  // A new game already knows where Luís lives (ExplorationScene discovers it).
+  d.exploration.locations.luis_apartment = { at, order: 1, revealed: true };
+  return d;
+}
+
+function registerCat(d: SaveData, id: string): void {
+  d.catedex.cats[id] = {
+    at,
+    order: Object.keys(d.catedex.cats).length + 1,
+    source: 'interact',
+    knowledge: [],
+    notified: true,
+    viewed: false,
+  };
+}
+
+/** Every unlock condition, flattened (to check the content refers to real things). */
+function leaves(u: NodeUnlock): NodeUnlock[] {
+  return u.kind === 'any' ? u.of.flatMap(leaves) : [u];
+}
+
+describe('cartography content', () => {
+  it('has unique node ids that are valid save ids, inside the sheet, apart from each other', () => {
+    const ids = NODES.map((n) => n.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const n of NODES) {
+      expect(n.id).toMatch(/^[a-z0-9_]{1,62}$/);
+      expect(n.at.x).toBeGreaterThanOrEqual(10);
+      expect(n.at.x).toBeLessThanOrEqual(470);
+      expect(n.at.y).toBeGreaterThanOrEqual(10);
+      expect(n.at.y).toBeLessThanOrEqual(290);
+      expect(nodeTitle(n).length).toBeGreaterThan(0);
+      expect(n.description.length).toBeGreaterThan(0);
+    }
+    for (const a of NODES) {
+      for (const b of NODES) {
+        if (a === b) continue;
+        expect(Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y)).toBeGreaterThanOrEqual(26);
+      }
+    }
+  });
+
+  it('connects only existing nodes, once each, with ids the save accepts', () => {
+    const ids = new Set(NODES.map((n) => n.id));
+    const pairs = new Set<string>();
+    for (const c of CONNECTIONS) {
+      expect(ids.has(c.a), c.a).toBe(true);
+      expect(ids.has(c.b), c.b).toBe(true);
+      expect(c.a).not.toBe(c.b);
+      expect(`c:${c.id}`).toMatch(/^[a-z0-9_]{1,64}:[a-z0-9_]{1,64}$/);
+      const pair = [c.a, c.b].sort().join('|');
+      expect(pairs.has(pair), pair).toBe(false);
+      pairs.add(pair);
+    }
+  });
+
+  it('is not a star: some connections do not touch Babi or Luís', () => {
+    const away = CONNECTIONS.filter((c) => ![c.a, c.b].some((x) => x === 'babi' || x === 'luis'));
+    expect(away.length).toBeGreaterThan(5);
+  });
+
+  it('only unlocks from memories that exist', () => {
+    const d = save();
+    for (const n of NODES) {
+      for (const u of leaves(n.unlock)) {
+        if (u.kind === 'memory') expect(d.memories).not.toHaveProperty(u.id);
+      }
+    }
+  });
+
+  it('never shows the final name before the end', () => {
+    const early = [
+      CARTOGRAPHY_TEXT.title,
+      ...Object.values(CARTOGRAPHY_TEXT.stageLabels),
+      ...NODES.flatMap((n) => [n.title, n.description, ...n.bmo]),
+      ...OBSERVATIONS.flatMap((o) => o.lines),
+    ].join('\n');
+    expect(early).not.toContain(CARTOGRAPHY_TEXT.finalTitle);
+  });
+});
+
+describe('discovery', () => {
+  it('shows nothing before BMO activates the project', () => {
+    const d = save();
+    registerCat(d, 'tocheco');
+    expect(discoveredNodes(d)).toEqual([]);
+    expect(pendingAnnouncements(d)).toEqual([]);
+    expect(hasNews(d)).toBe(false);
+  });
+
+  it('activation keeps older progress silently and announces only what comes next', () => {
+    const d = save();
+    registerCat(d, 'tocheco');
+    expect(activate(d)).toBe(true);
+    expect(activate(d)).toBe(false);
+    expect(discoveredNodes(d).map((n) => n.id)).toEqual(['luis', 'up_club', 'tocheco']);
+    expect(pendingAnnouncements(d)).toEqual([]);
+
+    completeEvent(d, STORY.firstPhenomenon);
+    expect(pendingAnnouncements(d)).toEqual([
+      { kind: 'node', id: 'fenomeno_001' },
+      { kind: 'connection', id: 'fenomeno_001__luis' },
+      { kind: 'connection', id: 'fenomeno_001__tocheco' },
+    ]);
+    markAnnounced(d, pendingAnnouncements(d));
+    expect(pendingAnnouncements(d)).toEqual([]);
+  });
+
+  it('derives nodes from every system: memories, cats, places, recipes, records, events', () => {
+    const d = save();
+    activate(d);
+    d.memories.goethe_monument = { at, order: 1, notified: true, viewed: false };
+    registerCat(d, 'sirius');
+    d.exploration.locations.villa_borghese = { at, order: 2, revealed: true };
+    d.restaurant.recipes.carbonara = {
+      discovered: true,
+      pageRecovered: true,
+      learned: true,
+      timesCooked: 0,
+      bestResult: null,
+    } as SaveData['restaurant']['recipes'][string];
+    d.rhythm.records.collected.lover_you_shouldve_come_over = at;
+    completeEvent(d, 'shared_meal_first');
+    const ids = discoveredNodes(d).map((n) => n.id);
+    for (const id of ['mem_goethe', 'sirius', 'villa_borghese', 'carbonara', 'record_lover']) {
+      expect(ids).toContain(id);
+    }
+    expect(ids).toContain('jantar');
+    const links = visibleConnections(d).map((c) => c.id);
+    expect(links).toContain('mem_goethe__villa_borghese');
+    expect(links).toContain('mem_goethe__record_lover');
+    expect(links).toContain('carbonara__villa_borghese');
+  });
+
+  it('a connection waits for its extra condition', () => {
+    const d = save();
+    activate(d);
+    d.exploration.locations.babi_apartment = { at, order: 2, revealed: true };
+    expect(discoveredNodes(d).map((n) => n.id)).toContain('babi');
+    expect(visibleConnections(d).map((c) => c.id)).not.toContain('babi__luis');
+    completeEvent(d, STORY.babiCall);
+    expect(visibleConnections(d).map((c) => c.id)).toContain('babi__luis');
+    expect(connectionsOf(d, 'luis').map((x) => x.other.id)).toContain('babi');
+  });
+
+  it('survives a save round trip without announcing anything again', () => {
+    const d = save();
+    activate(d);
+    completeEvent(d, STORY.firstPhenomenon);
+    markAnnounced(d, pendingAnnouncements(d));
+    markNodeViewed(d, 'luis');
+    const back = parseSave(JSON.parse(JSON.stringify(d)));
+    expect(pendingAnnouncements(back)).toEqual([]);
+    expect(back.affectionNetwork.viewedEntries).toContain('n:luis');
+  });
+
+  it('opens older saves (without the new field) with nothing announced yet', () => {
+    const raw = JSON.parse(JSON.stringify(save())) as Record<string, unknown>;
+    raw.affectionNetwork = { viewedEntries: [], connections: [] };
+    expect(parseSave(raw).affectionNetwork.announced).toEqual([]);
+  });
+});
+
+describe('stages', () => {
+  it('goes from records to connections; the final name only with its milestone', () => {
+    const d = save();
+    activate(d);
+    // Only Luís and his building: they connect, so it is already stage 2.
+    expect(stage(d)).toBe(2);
+    const lonely = emptySave(new Date(at));
+    activate(lonely);
+    expect(stage(lonely)).toBe(1);
+    expect(nodeLabel(lonely, nodeById('luis')!)).toBe('Registro 01');
+    expect(nodeLabel(d, nodeById('luis')!)).toBe('Guerreiro Luís Argeu');
+    reachMilestone(d, MILESTONES.interdependence);
+    expect(stage(d)).toBe(3);
+    expect(projectTitle(d)).toBe(CARTOGRAPHY_TEXT.title);
+    reachMilestone(d, MILESTONES.network);
+    expect(stage(d)).toBe(4);
+    expect(projectTitle(d)).toBe(CARTOGRAPHY_TEXT.finalTitle);
+  });
+});
+
+describe('observations and news', () => {
+  it('records an observation once, only after activation, and tracks reading', () => {
+    const d = save();
+    expect(observe(d, 'obs_tigela')).toBe(false);
+    activate(d);
+    expect(observe(d, 'obs_tigela')).toBe(true);
+    expect(observe(d, 'obs_tigela')).toBe(false);
+    expect(observe(d, 'nao_existe')).toBe(false);
+    for (const n of discoveredNodes(d)) markNodeViewed(d, n.id);
+    expect(hasNews(d)).toBe(true);
+    markObservationViewed(d, 'obs_tigela');
+    expect(hasNews(d)).toBe(false);
+  });
+});
+
+describe('navigation', () => {
+  it('moves to the nearest node in a direction, and stays put when there is none', () => {
+    const d = save();
+    activate(d);
+    for (const id of ['tocheco', 'virgilio']) registerCat(d, id);
+    completeEvent(d, STORY.firstPhenomenon);
+    const nodes = discoveredNodes(d);
+    // fenomeno_001 (45,120) is up-left of up_club (75,170); tocheco (35,215) is below.
+    expect(neighborInDirection(nodes, 'up_club', 'up')?.id).toBe('fenomeno_001');
+    expect(neighborInDirection(nodes, 'up_club', 'right')?.id).toBe('luis');
+    expect(neighborInDirection(nodes, 'tocheco', 'right')?.id).toBe('virgilio');
+    expect(neighborInDirection(nodes, 'fenomeno_001', 'up')).toBeNull();
+  });
+
+  it('lists nodes by category, then name', () => {
+    const d = save();
+    activate(d);
+    registerCat(d, 'virgilio');
+    registerCat(d, 'tocheco');
+    expect(nodeList(d).map((n) => n.id)).toEqual(['luis', 'tocheco', 'virgilio', 'up_club']);
+  });
+});
+
+describe('story scenes (bible §8, §9)', () => {
+  it('unlock their nodes and connections from narrative events', async () => {
+    const { CARBONARA, SIXTY_SEVEN, WINE_QUEST } = await import('./stories');
+    const d = save();
+    activate(d);
+    completeEvent(d, STORY.babiCall);
+    d.exploration.locations.villa_borghese = { at, order: 2, revealed: true };
+    d.exploration.locations.bar_uba = { at, order: 3, revealed: true };
+    completeEvent(d, WINE_QUEST.events.song);
+    completeEvent(d, WINE_QUEST.events.wine);
+    completeEvent(d, SIXTY_SEVEN.event);
+    completeEvent(d, CARBONARA.sharedEvent);
+    const ids = discoveredNodes(d).map((n) => n.id);
+    for (const id of ['musica_sem_nome', 'vinho_tenda', 'piada_67', 'carbonara_luis']) {
+      expect(ids).toContain(id);
+    }
+    const links = visibleConnections(d).map((x) => x.id);
+    for (const id of [
+      'musica_sem_nome__babi',
+      'vinho_tenda__villa_borghese',
+      'piada_67__uba',
+      'piada_67__luis',
+      'carbonara_luis__up_club',
+    ]) {
+      expect(links).toContain(id);
+    }
+  });
+
+  it('every observation the scenes note exists', () => {
+    const ids = new Set(OBSERVATIONS.map((o) => o.id));
+    for (const id of ['obs_67', 'obs_vai_la_lui', 'obs_carbonara']) expect(ids.has(id)).toBe(true);
+  });
+});
+
+describe('chapters', () => {
+  it('have valid ids and objectives', async () => {
+    const { CHAPTERS } = await import('./chapters');
+    for (const ch of CHAPTERS) {
+      expect(ch.id).toMatch(/^[a-z0-9_]{1,64}$/);
+      for (const o of ch.objectives) expect(o.id).toMatch(/^[a-z0-9_]{1,64}$/);
+      expect(ch.need ?? ch.objectives.length).toBeLessThanOrEqual(ch.objectives.length);
+    }
+  });
+
+  it('go from Golden Park to Chapter IV, one step at a time, counting what was already done', async () => {
+    const { CHAPTERS } = await import('./chapters');
+    const { WINE_QUEST } = await import('./stories');
+    const m = await import('./model');
+    const [ch2, ch3, ch4] = CHAPTERS;
+    if (!ch2 || !ch3 || !ch4) throw new Error('chapters');
+    const play = (d: SaveData) => {
+      const step = m.nextChapterStep(d);
+      if (step?.kind === 'start') m.startChapter(d, step.chapter);
+      else if (step?.kind === 'objective')
+        m.completeChapterObjective(d, step.chapter, step.objective);
+      else if (step?.kind === 'end') m.closeChapter(d, step.chapter);
+      return step
+        ? `${step.kind}:${step.kind === 'objective' ? step.objective.id : step.chapter.id}`
+        : null;
+    };
+    const d = save();
+    expect(m.nextChapterStep(d)).toBeNull();
+    activate(d);
+    expect(m.nextChapterStep(d)).toBeNull();
+    // A meal shared before the chapter existed counts silently.
+    completeEvent(d, 'shared_meal_first');
+    completeEvent(d, STORY.babiVisited);
+    expect(play(d)).toBe('start:pequenas_coisas');
+    expect(d.quests.pequenas_coisas?.completedObjectives).toEqual(['jantar']);
+    expect(m.chapterMission(d)).toBe(
+      'Pequenas coisas com a Princesa Babi (1/3): um disco, um gato, uma dança.',
+    );
+    expect(play(d)).toBeNull();
+    registerCat(d, 'sirius');
+    expect(play(d)).toBe('objective:gato');
+    d.npcs.babi = { met: true, conversations: ['activity_dance_together_uba'], flags: [] } as never;
+    expect(play(d)).toBe('objective:danca');
+    expect(play(d)).toBe('end:pequenas_coisas');
+    expect(d.narrative.milestones).toContain('capitulo_2');
+    expect(stage(d)).toBeLessThan(3);
+
+    expect(play(d)).toBe('start:cidade_dentro_de_outra');
+    expect(m.chapterMission(d)).toBe('Explore a Villa Borghese.');
+    d.exploration.locations.villa_borghese = { at, order: 9, revealed: true };
+    expect(play(d)).toBe('objective:villa');
+    completeEvent(d, WINE_QUEST.events.wine);
+    completeEvent(d, WINE_QUEST.events.goethe);
+    expect(play(d)).toBe('objective:tenda');
+    expect(play(d)).toBe('objective:goethe');
+    expect(play(d)).toBe('end:cidade_dentro_de_outra');
+    expect(stage(d)).toBe(3);
+
+    expect(play(d)).toBe('start:conhecimentos_proibidos');
+    d.library.muralSeen = true;
+    expect(play(d)).toBe('objective:mural');
+    // Chapter IV stays open until the Lich is designed.
+    expect(play(d)).toBeNull();
+    expect(m.currentChapter(d)?.id).toBe('conhecimentos_proibidos');
+  });
+});
+
+/** Every player-facing string in the story data (not urls or ids). */
+function storyStrings(v: unknown): string[] {
+  if (typeof v === 'string') return [v];
+  if (Array.isArray(v)) return v.flatMap(storyStrings);
+  if (v && typeof v === 'object') {
+    return Object.entries(v)
+      .filter(([k]) => k !== 'url' && k !== 'id' && k !== 'interactionId')
+      .flatMap(([, x]) => storyStrings(x));
+  }
+  return [];
+}
+
+describe('mission log (BMO menu)', () => {
+  it('lists done steps and the next one, never later ones, then what is finished', async () => {
+    const { missionLog, MISSIONS_TEXT } = await import('./missions');
+    const { completeObjective, completeQuest, startQuest } = await import('../state/actions');
+    const { MAIN_QUEST } = await import('./content');
+    const { CHAPTERS } = await import('./chapters');
+    const m = await import('./model');
+    const d = save();
+    expect(missionLog(d)).toEqual({ active: [], completed: [] });
+
+    startQuest(d, MAIN_QUEST.id, 'investigar_apartamento');
+    completeObjective(d, MAIN_QUEST.id, 'investigar_apartamento', 'explorar');
+    const [main] = missionLog(d).active;
+    expect(main?.steps).toEqual([
+      { text: MAIN_QUEST.objectives.investigar_apartamento, done: true },
+      { text: MAIN_QUEST.objectives.explorar, done: false },
+    ]);
+    completeQuest(d, MAIN_QUEST.id);
+    expect(missionLog(d).completed).toEqual([MAIN_QUEST.title]);
+
+    // Chapter IV, in order: only its first objective shows (the guardian stays hidden).
+    const ch4 = CHAPTERS.find((c) => c.id === 'conhecimentos_proibidos');
+    if (!ch4) throw new Error('chapter IV');
+    activate(d);
+    m.startChapter(d, ch4);
+    const log = missionLog(d).active.find((x) => x.title === ch4.title);
+    expect(log?.steps.map((s) => s.text)).toEqual([ch4.objectives[0]?.text]);
+    expect(MISSIONS_TEXT.side).toBe('Missão extra');
+  });
+});
+
+describe('pixel font', () => {
+  it('can draw every player-facing cartography and prologue line', async () => {
+    const { readFileSync } = await import('node:fs');
+    const xml = readFileSync('public/assets/games/fonts/bmo-pixel.xml', 'utf8');
+    const glyphs = new Set([...xml.matchAll(/char id="(\d+)"/g)].map((m) => Number(m[1])));
+    const { PROLOGUE, SEI_LA_AI, MAIN_QUEST, CATEGORY_LABELS, CONNECTION_LABELS } =
+      await import('./content');
+    const texts: string[] = [
+      ...Object.values(CARTOGRAPHY_TEXT).flatMap((v) =>
+        typeof v === 'string'
+          ? [v]
+          : Array.isArray(v)
+            ? (v as string[])
+            : typeof v === 'function'
+              ? [(v as (n: number) => string)(3)]
+              : Object.values(v as Record<string, string>),
+      ),
+      ...Object.values(PROLOGUE).flatMap((v) =>
+        (v as readonly (string | { label: string; reply: readonly string[] })[]).flatMap((x) =>
+          typeof x === 'string' ? [x] : [x.label, ...x.reply],
+        ),
+      ),
+      SEI_LA_AI,
+      MAIN_QUEST.title,
+      ...Object.values(MAIN_QUEST.objectives),
+      ...Object.values(CATEGORY_LABELS),
+      ...Object.values(CONNECTION_LABELS),
+      ...NODES.flatMap((n) => [nodeTitle(n), n.description, ...n.bmo]),
+      ...OBSERVATIONS.flatMap((o) => o.lines),
+      ...Object.values(await import('./stories')).flatMap(storyStrings),
+      ...Object.values((await import('./missions')).MISSIONS_TEXT),
+      ...(await import('./chapters')).CHAPTERS.flatMap((ch) => [
+        ch.label,
+        ch.title,
+        ...ch.intro,
+        ...ch.outro,
+        ...ch.objectives.flatMap((o) => [o.text, o.short]),
+      ]),
+    ];
+    const missing = new Set<string>();
+    for (const t of texts) {
+      for (const ch of t) if (ch !== '\n' && !glyphs.has(ch.codePointAt(0) ?? 0)) missing.add(ch);
+    }
+    expect([...missing]).toEqual([]);
+  });
+});

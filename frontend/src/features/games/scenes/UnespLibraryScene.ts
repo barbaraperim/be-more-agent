@@ -9,6 +9,7 @@ import { UI_DEPTH } from '../overworld/ui';
 import type { Interaction } from '../overworld/world';
 import { cycleLine, parsePatrons, parseRoutes, tableSeats } from '../uba/model';
 import {
+  DUNGEON_PATH_TEXT,
   ARCHIVE,
   CATALOG,
   LIBRARIAN_LINES,
@@ -43,6 +44,7 @@ import {
   unespFxFrame,
   type LibraryRole,
 } from '../unesp/content';
+import { canUnlockDungeon, unlockDungeon } from '../unesp/dungeon';
 import {
   booksOnShelf,
   catalogSearch,
@@ -486,11 +488,30 @@ export class UnespLibraryScene extends HomeScene {
       ],
       { title: MYSTERIOUS_BOOK.title },
     );
+    const ready = canUnlockDungeon(this.save.data);
     if (choice === 'look') {
       this.tomeView.open();
-      await this.say(MYSTERIOUS_BOOK.title, [...MYSTERIOUS_BOOK.details]);
+      await this.say(MYSTERIOUS_BOOK.title, [
+        ...MYSTERIOUS_BOOK.details,
+        ...(ready ? [DUNGEON_PATH_TEXT.book.recognised] : []),
+      ]);
       await this.modalView((b) => this.tomeView.press(b));
       this.tomeView.close();
+    } else if (choice === 'open' && ready) {
+      // Chapter IV, after the mural: the book opens and the shelf behind the archive with it.
+      await this.say(MYSTERIOUS_BOOK.title, [...DUNGEON_PATH_TEXT.book.opens]);
+      let opened = false;
+      this.save.update(
+        (d) => {
+          opened = unlockDungeon(d);
+        },
+        { reason: 'dungeon_unlocked', priority: 'important' },
+      );
+      if (opened) {
+        this.gameAudio.playEffect(LIBRARY_AUDIO.rumble.key, 0.6);
+        if (!this.settings.data.reducedMotion) this.cameras.main.shake(400, 0.004);
+        await this.say(MYSTERIOUS_BOOK.title, DUNGEON_PATH_TEXT.book.rumble);
+      }
     } else if (choice === 'open') {
       const at = this.zoneCenter(MYSTERIOUS_BOOK.id);
       const spark = this.add

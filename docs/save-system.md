@@ -48,6 +48,7 @@ quests...), and media stays in `public/personal/`. A save is a few KB.
 | `restaurant`, `cooking`                                | Per recipe: discovered, page recovered, learned, times cooked, best result (tier 0–3); kitchen door. Tutorials done, techniques explained, committed cooking session ids (last 40, for idempotency), one-time cooking rewards. Ingredient availability is **derived** from the inventory. See [cooking.md](cooking.md) |
 | `library`, `dungeon`                                   | UNESP library flags; dungeon doors, puzzles, collected items, flags, rooms, switches, chests, bosses, completion, checkpoint                                                                                                                                                                                           |
 | `worldObjects`                                         | `map:object` → state (`opened`, `moved`...). Only objects that matter to gameplay or story; ids from Tiled                                                                                                                                                                                                             |
+| `babiStyle`                                            | What Luís chose for the princess in her wardrobe: `outfit` (`default` / `gown` / `frost`) and `crown` (on/off). Applied in every scene                                                                                                                                                                                 |
 | `npcs`                                                 | id → `{ met, conversations, flags }`. No positions, no affection scores                                                                                                                                                                                                                                                |
 | `companions`                                           | `active` companion id; per member `mode` (independent / following / waiting), `waitingAt` (scene + tile), `location`. Never positions or paths. See [companions.md](companions.md)                                                                                                                                     |
 | `catedex`                                              | cat id → `{ at, order, source, knowledge, notified, viewed }`. Only registered cats; undiscovered ones are not listed                                                                                                                                                                                                  |
@@ -133,8 +134,11 @@ green mark means saved and a red one means failed ("Salvando..." / "Progresso sa
   - It never shows memories; a secret place is shown by its public parent.
 - **Nova aventura** with progress asks "Você já tem uma aventura em andamento. Deseja
   começar uma nova?". The old adventure is written and backed up before it is replaced.
-- **Pause menu** (START): Continuar, Salvar progresso, Mapa de Aventuras, Memórias (found
-  ones only; revisitable ones open again), Roupas, Configurações, Voltar ao menu principal.
+- **Pause menu** (START): Continuar, Salvar progresso, Configurações, Voltar ao menu
+  principal.
+- **BMO's menu** (SELECT, or a tap on BMO in the top-right corner): Missões, Mapa de
+  Aventuras, Projeto Cartografia (once active), Memórias (found ones only; revisitable ones
+  open again), Catedex. See [worldmap.md](worldmap.md).
 - **Restore order** (`resolveRestore`):
   1. the saved position, if its map exists and the position is not inside a wall
      (`positionIsSafe`);

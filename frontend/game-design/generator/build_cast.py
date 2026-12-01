@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import cast  # noqa: E402
+import town_cast  # noqa: E402
 import uba_cast  # noqa: E402
 
 FRONTEND = HERE.parent.parent
@@ -33,7 +34,7 @@ def main() -> None:
     ap.add_argument("--preview", type=Path, help="also write an upscaled contact sheet here")
     args = ap.parse_args()
 
-    written = cast.build_cast(OUT) + uba_cast.build(OUT)
+    written = cast.build_cast(OUT) + uba_cast.build(OUT) + town_cast.build(OUT)
     for path in written:
         print(f"wrote {path.relative_to(FRONTEND)}")
 

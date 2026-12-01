@@ -91,7 +91,7 @@ export class DemoScene extends Phaser.Scene {
   }
 
   private updateHud(): void {
-    this.hud.setText(`coins ${this.collected}/${this.total}   B: exit`);
+    this.hud.setText(`moedas ${this.collected}/${this.total}   B: sair`);
   }
 }
 

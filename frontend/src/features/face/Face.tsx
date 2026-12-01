@@ -8,6 +8,15 @@ interface FaceProps {
   onTouch: () => void;
 }
 
+/** How BMO looks, for screen readers (pt-BR). */
+const EXPRESSION_LABELS: Record<Expression, string> = {
+  neutral: 'tranquilo',
+  happy: 'feliz',
+  sad: 'triste',
+  surprised: 'surpreso',
+  sleepy: 'com sono',
+};
+
 /** Placeholder face drawn with SVG. Swap for real artwork later; the props stay the same. */
 export function Face({ expression, speaking, animation, onTouch }: FaceProps) {
   return (
@@ -18,7 +27,7 @@ export function Face({ expression, speaking, animation, onTouch }: FaceProps) {
       viewBox="0 0 400 240"
       onPointerDown={onTouch}
       role="img"
-      aria-label={`BMO looks ${expression}`}
+      aria-label={`BMO está ${EXPRESSION_LABELS[expression]}`}
     >
       <Eyes expression={expression} />
       <Mouth expression={expression} speaking={speaking} />

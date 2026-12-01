@@ -420,3 +420,92 @@ describe('UNESP assets', () => {
       expect(existsSync(new URL(PUBLIC + url, import.meta.url)), url).toBe(true);
   });
 });
+
+describe('the playable dungeon path', () => {
+  it('opens the shelf only after the mural, in Chapter IV, once', async () => {
+    const { canUnlockDungeon, unlockDungeon } = await import('./dungeon');
+    const { DUNGEON_PATH } = await import('./content');
+    const d = emptySave(new Date('2026-12-01T00:00:00Z'));
+    expect(canUnlockDungeon(d)).toBe(false);
+    d.library.muralSeen = true;
+    expect(canUnlockDungeon(d)).toBe(false); // not in Chapter IV yet
+    d.quests.conhecimentos_proibidos = {
+      status: 'active',
+      currentObjective: null,
+      completedObjectives: [],
+      counters: {},
+      flags: [],
+      rewardsGranted: [],
+      startedAt: null,
+      completedAt: null,
+    };
+    expect(canUnlockDungeon(d)).toBe(true);
+    expect(unlockDungeon(d)).toBe(true);
+    expect(unlockDungeon(d)).toBe(false);
+    expect(d.library.dungeonUnlocked).toBe(true);
+    expect(d.narrative.completed[DUNGEON_PATH.unlockEvent]).toBeTruthy();
+  });
+
+  it('solves the symbols in their order and starts over on a mistake', async () => {
+    const { touchSymbol } = await import('./dungeon');
+    let seq: number[] = [];
+    for (const order of [1, 2, 3]) {
+      const r = touchSymbol(seq, order, 4);
+      expect(r.step).toBe('lit');
+      seq = r.sequence;
+    }
+    expect(touchSymbol(seq, 4, 4).step).toBe('solved');
+    expect(touchSymbol([1], 3, 4)).toEqual({ sequence: [], step: 'wrong' });
+  });
+
+  it('matches the map: pedestals, the riddle order, keys and gates', async () => {
+    const { DUNGEON_PATH, DUNGEON_PATH_TEXT } = await import('./content');
+    const { parseCollectibles, parseLockedDoors, parsePuzzleObjects } = await import('./model');
+    const map = JSON.parse(
+      readFileSync('public/assets/games/tilemaps/unesp_library_dungeon.json', 'utf8'),
+    ) as { layers: { name: string; objects?: RawTiledObject[] }[] };
+    const layer = (n: string) => map.layers.find((l) => l.name === n)?.objects ?? [];
+    const pieces = parsePuzzleObjects(layer('PuzzleObjects')).filter(
+      (p) => p.puzzleId === DUNGEON_PATH.symbolsPuzzle,
+    );
+    // The riddle reads: livro, vela, caveira, olho.
+    const order = [...pieces]
+      .sort((a, b) => a.order - b.order)
+      .map(
+        (p) =>
+          DUNGEON_PATH.pedestals[
+            p.name.replace('simbolo_', '') as keyof typeof DUNGEON_PATH.pedestals
+          ],
+      );
+    expect(order).toEqual(['livro', 'vela', 'caveira', 'olho']);
+    expect(DUNGEON_PATH_TEXT.inscriptions.enigmas).toHaveLength(4);
+    const keys = parseCollectibles(layer('Collectibles')).filter((c) =>
+      (DUNGEON_PATH.collectibles as readonly string[]).includes(c.id),
+    );
+    expect(keys.map((k) => k.itemId).sort()).toEqual(['chave_arquivo', 'chave_camara']);
+    const doors = parseLockedDoors(layer('LockedDoors'));
+    for (const k of keys) {
+      expect(doors.some((d) => d.requires.kind === 'key' && d.requires.id === k.itemId)).toBe(true);
+    }
+  });
+
+  it('can be drawn with the pixel font', async () => {
+    const { DUNGEON_PATH_TEXT } = await import('./content');
+    const xml = readFileSync('public/assets/games/fonts/bmo-pixel.xml', 'utf8');
+    const glyphs = new Set([...xml.matchAll(/char id="(\d+)"/g)].map((m) => Number(m[1])));
+    const strings = (v: unknown): string[] =>
+      typeof v === 'string'
+        ? [v]
+        : typeof v === 'function'
+          ? [String((v as (s: string) => string)('Chave'))]
+          : Array.isArray(v)
+            ? v.flatMap(strings)
+            : v && typeof v === 'object'
+              ? Object.values(v).flatMap(strings)
+              : [];
+    const missing = new Set<string>();
+    for (const t of strings(DUNGEON_PATH_TEXT))
+      for (const ch of t) if (!glyphs.has(ch.codePointAt(0) ?? 0)) missing.add(ch);
+    expect([...missing]).toEqual([]);
+  });
+});

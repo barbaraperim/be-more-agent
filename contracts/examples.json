@@ -14,7 +14,7 @@
       { "type": "open_game", "gameId": "demo" },
       { "type": "close_game" },
       { "type": "animation", "name": "wiggle" },
-      { "type": "show_message", "text": "Hi, friend!" },
+      { "type": "show_message", "text": "Oi, amigo!" },
       { "type": "button", "button": "a", "action": "press" },
       { "type": "button", "button": "left", "action": "release" },
       { "type": "error", "message": "invalid event" }

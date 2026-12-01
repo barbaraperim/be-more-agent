@@ -1,6 +1,6 @@
 # Characters and sprites
 
-The playable character (Luís), Babi and the cats Sirius, Tocheco and Virgílio share one sprite
+The playable character (Luís), Babi and the cats Sirius, Tocheco, Virgílio and Siena share one sprite
 system: `frontend/src/features/games/characters/` (data) and `entities/Character.ts`
 (the Phaser sprite).
 
@@ -26,7 +26,8 @@ Files live in `frontend/public/assets/games/sprites/characters/`:
 luis/finn/walk.png        luis/russian/walk.png
 luis/russian/cap.png      luis/russian/sunglasses.png
 babi/walk.png             babi/crown.png
-cats/{sirius,tocheco,virgilio}/walk.png
+babi/gown/walk.png        babi/frost/walk.png       babi/frost/crown.png
+cats/{sirius,tocheco,virgilio,siena}/walk.png
 ```
 
 Accessory sheets (`cap`, `sunglasses`, `crown`) use the same grid and are drawn as overlays
@@ -49,9 +50,16 @@ that copy the character's current frame, so they can be switched on and off inde
 - `Character.setOutfit()` keeps position, velocity, facing, the current animation and its frame.
 - `Character.walk(direction | null)` is the only movement API. It is driven by the same
   buttons for the keyboard and BMO's GPIO.
-- In the overworld, **START** opens the outfit menu: outfits first, then the accessories of the
-  current outfit, then "Fechar". A applies; START, B or "Fechar" closes it. The choice is saved
-  (`state/save.ts`) and survives map changes and reloads.
+- Luís changes clothes only at his wardrobe (his apartment): the outfit menu lists outfits
+  first, then the accessories of the current outfit, then "Fechar". A applies; START, B or
+  "Fechar" closes it. The choice is saved (`state/save.ts`) and survives map changes and
+  reloads. The pause menu has no clothes option.
+- Babi has three outfits: `default` ("Roupa do dia a dia"), `gown` ("Princesa Babi", an
+  original pink gown drawn on her own head, hair and skin by `cast.BABI_GOWN`) and `frost`
+  ("Rainha Gelada", `cast.BABI_FROST`: a knee-length royal-blue robe and a white
+  costume beard over her own hair, skin and eyes). The crown works with all of them; with the
+  costume the same `crown` toggle shows a taller gold crown with red gems (`babi/frost/crown.png`). Both are knee-length (`cast._knee_length`): a little of her legs and her shoes show below (pink shoes with the gown, dark blue boots with the costume) and walk like her everyday legs. Luís picks them in her wardrobe (it lists only the looks and the crown); the choice is saved in `babiStyle` and
+  `ExplorationScene` applies it to her sprite in every scene (apartment and following him).
 - `Character.setPose('stand' | 'sit' | 'lie', facing)` is used for sofas, chairs and the bed.
   There is no dedicated sitting art yet: `sit` crops the legs, `lie` shows only the head (under
   a blanket drawn in the map). The physics body is off while posed.

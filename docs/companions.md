@@ -88,11 +88,12 @@ so tests can check them with fixed rolls.
 
 ### Cat personalities (the owner's words)
 
-| Cat      | Personality                                                                           | In the game                                                                                                                                       |
-| -------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sirius   | Very agitated and playful, always wants to play, but scratches and takes a chunk out  | Plays the most, short naps; petting turns into play; 35% chance a pet or game ends in a scratch                                                   |
-| Virgílio | Needy, loves affection, but very easily scared: has to be won over                    | Watches from afar and runs from Luís's hand until a calm treat wins him over; then he loves petting, follows Luís and goes to lie next to Tocheco |
-| Tocheco  | Easygoing, keeps to himself, gets along with people, can't stand Virgílio's neediness | Naps the most; accepts petting calmly; moves off when Virgílio comes close                                                                        |
+| Cat      | Personality                                                                             | In the game                                                                                                                                       |
+| -------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sirius   | Very agitated and playful, always wants to play, but scratches and takes a chunk out    | Plays the most, short naps; petting turns into play; 35% chance a pet or game ends in a scratch                                                   |
+| Virgílio | Needy, loves affection, but very easily scared: has to be won over                      | Watches from afar and runs from Luís's hand until a calm treat wins him over; then he loves petting, follows Luís and goes to lie next to Tocheco |
+| Tocheco  | Easygoing, keeps to himself, gets along with people, can't stand Virgílio's neediness   | Naps the most; accepts petting calmly; moves off when Virgílio comes close                                                                        |
+| Siena    | Gi's cat. The calmest of them all: lets you turn her upside down, super soft and floppy | Long naps, never scratches; melts into petting; her own action "Virar de ponta-cabeça" (`temperament.flippable`) unlocks a trait in the Catedex   |
 
 ## Add a Catedex knowledge entry
 
@@ -147,7 +148,7 @@ These are all Tiled objects. Nothing needs to change in code.
   - properties: `spotId`, `kind` (rest / sleep / eat), `near` (sofa, bed, balcony...) and `onFurniture`;
   - `near` links the spot to `resting_at` knowledge and to the profile's `restingSpots`;
   - keep spots out of doorways: cats must never block a door.
-- **NpcSpots** (Uba taverna / restaurant): where Babi stands or sits when she is there on her own.
+- **NpcSpots** (UBA Taverna / restaurant): where Babi stands or sits when she is there on her own.
 
 Reload the map in the dev server (`?map=<scene>&debug=1`) to check placement.
 

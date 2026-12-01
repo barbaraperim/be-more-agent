@@ -7,6 +7,8 @@ import {
   DUNGEON_MAP,
   DUNGEON_MAP_ID,
   DUNGEON_NAME,
+  DUNGEON_PATH,
+  DUNGEON_PATH_TEXT,
   DUNGEON_ROOM_NAMES,
   DUNGEON_SUBTITLE,
   DUNGEON_TEXT,
@@ -17,13 +19,18 @@ import {
   UNESP_LIGHT,
   UNESP_SHEETS,
   unespFxFrame,
+  type SymbolId,
 } from '../unesp/content';
+import { keyFor, markDoorOpen, touchSymbol } from '../unesp/dungeon';
 import {
+  activeCollectibles,
+  collect,
   doorOpen,
   doorTiles,
   enemySpawner,
   groupPuzzles,
   parseAmbient,
+  parseCollectibles,
   parseEnemySpawns,
   parseLockedDoors,
   parsePuzzleObjects,
@@ -31,17 +38,66 @@ import {
   parseUnespLights,
   puzzleHandler,
   roomAt,
+  type Collectible,
   type LockedDoor,
   type PuzzleObject,
   type Room,
 } from '../unesp/model';
 import type { AmbientLoop } from '../worldmap/audio';
 import { sceneInUse } from '../core/sceneStatus';
+import { LICH_SCENE, LICH_TEXT } from '../lich/content';
+import { isLichDefeated, type LichInput, type LichOutcome } from '../lich/encounter';
 import { HomeScene, TILE } from './HomeScene';
 
 const TINT_DEPTH = 100;
 const LIGHT_DEPTH = 110;
 const GATE_DEPTH = 6;
+const SYMBOL_DIM = 0x3f6e52;
+const SYMBOL_LIT = 0x8dffae;
+
+/** The pedestals' symbols, 8 × 8 ('#' = drawn), tinted dim or lit. */
+const SYMBOL_ART: Readonly<Record<SymbolId, readonly string[]>> = {
+  caveira: [
+    '..####..',
+    '.######.',
+    '##.##.##',
+    '########',
+    '.######.',
+    '..#..#..',
+    '..####..',
+    '........',
+  ],
+  livro: [
+    '........',
+    '###..###',
+    '#..##..#',
+    '#.#..#.#',
+    '#..##..#',
+    '###..###',
+    '...##...',
+    '........',
+  ],
+  olho: [
+    '........',
+    '..####..',
+    '.#....#.',
+    '#..##..#',
+    '#..##..#',
+    '.#....#.',
+    '..####..',
+    '........',
+  ],
+  vela: [
+    '...#....',
+    '..##....',
+    '..#.....',
+    '..###...',
+    '..###...',
+    '..###...',
+    '..###...',
+    '.#####..',
+  ],
+};
 
 /** Which puzzle piece each interaction stands for (the rest only describe themselves). */
 const PIECE_FOR: Readonly<Record<string, (variant: string) => string>> = {
@@ -70,20 +126,26 @@ export class LibraryDungeonScene extends HomeScene {
   private roomTweens = new Map<string, Phaser.Tweens.Tween[]>();
   private pieces: PuzzleObject[] = [];
   private enemies: { destroy(): void }[] = [];
+  /** Pickups on the floor (keys), by collectible id. */
+  private pickups = new Map<string, { item: Collectible; sprite: Phaser.GameObjects.Image }>();
+  /** Pedestal symbols (by variant) and the orders touched so far (never saved). */
+  private symbols = new Map<string, Phaser.GameObjects.Image>();
+  private symbolSequence: number[] = [];
 
   private readonly handlers: Record<string, (i: Interaction) => Promise<void>> = {
     dungeon_stairs: () => this.stairs(),
     dungeon_gate: (i) => this.gate(i.variant ?? ''),
-    dungeon_inscription: () => this.describe('inscription'),
-    dungeon_giant_book: () => this.describe('giantBook'),
+    dungeon_inscription: (i) => this.inscription(i.variant ?? ''),
+    dungeon_giant_book: (i) => this.clue(`giantBook_${i.variant ?? ''}`, 'giantBook'),
     dungeon_statue: () => this.describe('statue'),
-    dungeon_manuscripts: () => this.describe('manuscripts'),
+    dungeon_manuscripts: () => this.clue('manuscripts', 'manuscripts'),
+    dungeon_pickup: (i) => this.pickUp(i.variant ?? ''),
     dungeon_cookbook: () => this.describe('cookbook'),
     dungeon_banner: () => this.describe('banner'),
-    dungeon_throne: () => this.describe('throne'),
+    dungeon_throne: () => this.throne(),
     dungeon_chest: () => this.describe('chest'),
     dungeon_portal: () => this.describe('portal'),
-    dungeon_pedestal: (i) => this.puzzle(i, 'pedestal'),
+    dungeon_pedestal: (i) => this.pedestal(i),
     dungeon_book_slots: (i) => this.puzzle(i, 'bookSlots'),
   };
 
@@ -132,9 +194,14 @@ export class LibraryDungeonScene extends HomeScene {
     this.rooms = parseRooms(this.tiled.objects(DUNGEON_LAYERS.rooms));
     this.pieces = parsePuzzleObjects(this.tiled.objects(DUNGEON_LAYERS.puzzles));
     this.doors = parseLockedDoors(this.tiled.objects(DUNGEON_LAYERS.lockedDoors));
+    this.pickups = new Map();
+    this.symbols = new Map();
+    this.symbolSequence = [];
     this.createLighting();
     this.createGates();
     this.createAmbient();
+    this.createPickups();
+    this.createSymbols();
 
     for (const [key, volume] of [
       [DUNGEON_AUDIO.drone.key, DUNGEON_VOLUMES.drone],
@@ -314,6 +381,33 @@ export class LibraryDungeonScene extends HomeScene {
     return this.say(entry.title, entry.text);
   }
 
+  /** The throne of books: the way into the Câmara do Vazio (docs/lich.md). */
+  private async throne(): Promise<void> {
+    if (isLichDefeated(this.save.data)) return this.describe('throne');
+    const t = LICH_TEXT.throne;
+    const choice = await this.choose(
+      [
+        { id: 'enter', label: t.enter },
+        { id: 'leave', label: t.leave },
+      ],
+      { title: t.prompt },
+    );
+    if (choice === 'enter') await this.lichEncounter();
+  }
+
+  /** Runs the encounter on top of this map; the dungeon's sounds pause meanwhile. */
+  protected async lichEncounter(): Promise<void> {
+    this.ambient.forEach((a) => a.pause());
+    try {
+      await this.startMinigame<LichInput, LichOutcome>(LICH_SCENE, {
+        outfit: this.hero.outfit.id,
+      });
+    } finally {
+      this.gameAudio.attach(this);
+      this.ambient.forEach((a) => a.resume());
+    }
+  }
+
   private async stairs(): Promise<void> {
     const t = DUNGEON_TEXT.stairs;
     const choice = await this.choose(
@@ -328,11 +422,170 @@ export class LibraryDungeonScene extends HomeScene {
 
   private async gate(id: string): Promise<void> {
     const door = this.doors.find((d) => d.id === id);
-    if (door && doorOpen(door, this.save.data)) {
-      this.openGate(door.id);
+    if (!door) return this.describe('gate');
+    if (doorOpen(door, this.save.data)) {
+      const key = keyFor(door);
+      this.save.update((d) => markDoorOpen(d, door.id), { reason: 'dungeon_gate' });
+      if (this.gates.has(door.id)) {
+        this.openGate(door.id);
+        if (key) await this.say(DUNGEON_TEXT.gate.title, DUNGEON_PATH_TEXT.gateOpens(keyName(key)));
+      }
       return;
     }
-    await this.describe('gate');
+    const text =
+      door.requires.kind === 'key'
+        ? DUNGEON_PATH_TEXT.gateLocked
+        : door.requires.kind === 'puzzle'
+          ? DUNGEON_PATH_TEXT.gateSymbols
+          : DUNGEON_PATH_TEXT.gateTreasure;
+    await this.say(DUNGEON_TEXT.gate.title, text);
+  }
+
+  // --- the playable path (unesp/dungeon.ts) ----------------------------------------------------
+
+  private async inscription(variant: string): Promise<void> {
+    const lines = DUNGEON_PATH_TEXT.inscriptions[variant];
+    if (!lines) return this.describe('inscription');
+    await this.say(DUNGEON_TEXT.inscription.title, [...lines]);
+  }
+
+  private async clue(id: string, fallback: 'giantBook' | 'manuscripts'): Promise<void> {
+    const lines = DUNGEON_PATH_TEXT.clues[id];
+    if (!lines) return this.describe(fallback);
+    await this.say(DUNGEON_TEXT[fallback].title, [...lines]);
+  }
+
+  /** Keys on the floor: a sprite that bobs, and an interaction zone around it. */
+  private createPickups(): void {
+    const all = parseCollectibles(this.tiled.objects(DUNGEON_LAYERS.collectibles)).map((c) =>
+      (DUNGEON_PATH.collectibles as readonly string[]).includes(c.id) ? { ...c, enabled: true } : c,
+    );
+    for (const item of activeCollectibles(all, this.save.data)) {
+      if (item.type !== 'key') continue;
+      const sprite = this.add
+        .image(item.x, item.y - 4, UNESP_SHEETS.fx.key, unespFxFrame('key'))
+        .setDepth(this.characterDepth + item.y / 100_000);
+      if (!this.settings.data.reducedMotion)
+        this.tweens.add({ targets: sprite, y: item.y - 7, duration: 900, yoyo: true, repeat: -1 });
+      this.pickups.set(item.id, { item, sprite });
+      this.world.interactions.push({
+        id: 'dungeon_pickup',
+        kind: 'interactable',
+        name: keyName(item.itemId),
+        pages: [],
+        landmark: false,
+        variant: item.id,
+        shape: { kind: 'rect', x: item.x - 10, y: item.y - 12, width: 20, height: 20 },
+      });
+    }
+  }
+
+  private async pickUp(id: string): Promise<void> {
+    const pickup = this.pickups.get(id);
+    if (!pickup) return;
+    let got = false;
+    this.save.update(
+      (d) => {
+        got = collect(d, pickup.item);
+      },
+      { reason: 'dungeon_key', priority: 'important' },
+    );
+    pickup.sprite.destroy();
+    this.pickups.delete(id);
+    this.world.interactions = this.world.interactions.filter(
+      (i) => !(i.id === 'dungeon_pickup' && i.variant === id),
+    );
+    if (!got) return;
+    this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.25);
+    const found = keyText(pickup.item.itemId);
+    await this.say(DUNGEON_PATH_TEXT.keyTitle, [
+      ...(found ? [found.found] : []),
+      DUNGEON_PATH_TEXT.got(keyName(pickup.item.itemId)),
+    ]);
+  }
+
+  /** The four pedestals' symbols, drawn over them; lit once the puzzle is solved. */
+  private createSymbols(): void {
+    const solved = this.save.data.dungeon.puzzlesSolved.includes(DUNGEON_PATH.symbolsPuzzle);
+    for (const [variant, symbol] of Object.entries(DUNGEON_PATH.pedestals)) {
+      const zone = this.world.interactions.find(
+        (i) => i.id === 'dungeon_pedestal' && i.variant === variant,
+      );
+      if (!zone || zone.shape.kind !== 'rect') continue;
+      const key = `dungeon-symbol-${symbol}`;
+      if (!this.textures.exists(key)) {
+        const g = this.make.graphics({}, false);
+        g.fillStyle(0xffffff, 1);
+        SYMBOL_ART[symbol].forEach((row, y) =>
+          [...row].forEach((ch, x) => {
+            if (ch === '#') g.fillRect(x, y, 1, 1);
+          }),
+        );
+        g.generateTexture(key, 8, 8);
+        g.destroy();
+      }
+      const { x, y, width } = zone.shape;
+      const image = this.add
+        .image(x + width / 2, y + 4, key)
+        .setTint(solved ? SYMBOL_LIT : SYMBOL_DIM)
+        .setDepth(LIGHT_DEPTH + 1);
+      this.symbols.set(variant, image);
+    }
+  }
+
+  private async pedestal(interaction: Interaction): Promise<void> {
+    const variant = interaction.variant ?? '';
+    const symbol = DUNGEON_PATH.pedestals[variant as keyof typeof DUNGEON_PATH.pedestals];
+    const piece = this.pieces.find((p) => p.name === `simbolo_${variant}`);
+    if (!symbol || !piece) return this.puzzle(interaction, 'pedestal');
+    const t = DUNGEON_PATH_TEXT;
+    const title = DUNGEON_TEXT.pedestal.title;
+    if (this.save.data.dungeon.puzzlesSolved.includes(piece.puzzleId)) {
+      await this.say(title, [t.pedestal(t.symbols[symbol]), t.solvedBefore]);
+      return;
+    }
+    if (this.symbolSequence.includes(piece.order)) {
+      await this.say(title, [t.pedestal(t.symbols[symbol]), t.lit]);
+      return;
+    }
+    const choice = await this.choose(
+      [
+        { id: 'touch', label: t.touch },
+        { id: 'leave', label: t.leave },
+      ],
+      { title: t.pedestal(t.symbols[symbol]) },
+    );
+    if (choice !== 'touch') return;
+    const total = (groupPuzzles(this.pieces).get(piece.puzzleId) ?? [piece]).length;
+    const { sequence, step } = touchSymbol(this.symbolSequence, piece.order, total);
+    this.symbolSequence = sequence;
+    if (step === 'wrong') {
+      this.symbols.get(variant)?.setTint(SYMBOL_LIT);
+      await this.say(title, t.touched);
+      for (const image of this.symbols.values()) image.setTint(SYMBOL_DIM);
+      this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.2);
+      await this.say(title, t.wrong);
+      return;
+    }
+    this.symbols.get(variant)?.setTint(SYMBOL_LIT);
+    if (step === 'lit') {
+      await this.say(title, t.touched);
+      return;
+    }
+    this.save.update(
+      (d) => {
+        if (!d.dungeon.puzzlesSolved.includes(piece.puzzleId))
+          d.dungeon.puzzlesSolved.push(piece.puzzleId);
+      },
+      { reason: 'dungeon_puzzle', priority: 'important' },
+    );
+    for (const door of this.doors) {
+      if (this.gates.has(door.id) && doorOpen(door, this.save.data)) {
+        this.save.update((d) => markDoorOpen(d, door.id), { reason: 'dungeon_gate' });
+        this.openGate(door.id);
+      }
+    }
+    await this.say(title, [...t.solved]);
   }
 
   private openGate(id: string): void {
@@ -363,4 +616,14 @@ export class LibraryDungeonScene extends HomeScene {
       if (this.gates.has(door.id) && doorOpen(door, this.save.data)) this.openGate(door.id);
     }
   }
+}
+
+function keyText(itemId: string): { name: string; found: string } | undefined {
+  return (DUNGEON_PATH_TEXT.keys as Readonly<Record<string, { name: string; found: string }>>)[
+    itemId
+  ];
+}
+
+function keyName(itemId: string): string {
+  return keyText(itemId)?.name ?? DUNGEON_PATH_TEXT.keyTitle;
 }

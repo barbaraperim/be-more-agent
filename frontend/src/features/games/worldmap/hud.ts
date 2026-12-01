@@ -9,17 +9,45 @@ const GOLD_TEXT = 0xb07818;
 const SECRET_TEXT = 0x7a4fb8;
 const SECRET = 0xb58cf0;
 
+const HUD_BMO_TEXTURE = 'hud_bmo';
+
+/** A tiny BMO (12 × 16 px), drawn once into a texture: no image file. */
+function ensureBmoTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists(HUD_BMO_TEXTURE)) return;
+  const g = scene.make.graphics({}, false);
+  const ink = PALETTE.ink;
+  // Body (teal) with a dark outline and rounded corners.
+  g.fillStyle(ink, 1).fillRect(1, 0, 10, 16).fillRect(0, 1, 12, 14);
+  g.fillStyle(0x63c5b5, 1).fillRect(1, 1, 10, 14);
+  g.fillStyle(0x4aa597, 1).fillRect(1, 14, 10, 1);
+  // Face screen, eyes and a smile.
+  g.fillStyle(0xd2f5dc, 1).fillRect(2, 2, 8, 6);
+  g.fillStyle(ink, 1).fillRect(3, 4, 1, 1).fillRect(8, 4, 1, 1);
+  g.fillStyle(ink, 1).fillRect(4, 6, 4, 1).fillRect(3, 5, 1, 1).fillRect(8, 5, 1, 1);
+  // Buttons: the yellow cross, the red and green dots.
+  g.fillStyle(0xf2c14e, 1).fillRect(3, 10, 1, 3).fillRect(2, 11, 3, 1);
+  g.fillStyle(0xd6453a, 1).fillRect(8, 10, 2, 2);
+  g.fillStyle(0x3f9a5a, 1).fillRect(7, 12, 2, 2);
+  g.generateTexture(HUD_BMO_TEXTURE, 12, 16);
+  g.destroy();
+}
+
 /**
- * MapHudIcon: the small folded map in the top-right corner. Glows when a place is discovered;
- * a bouncing badge says the map has something new (until the map is opened).
+ * BmoHudButton: a little BMO in the top-right corner. SELECT (or a tap / click on it) opens
+ * BMO's menu: the missions and the Mapa de Aventuras. Glows when a place is discovered; a
+ * bouncing badge says the map has something new (until the map is opened).
  */
-export class MapHudIcon {
+export class BmoHudButton {
   private readonly icon: Phaser.GameObjects.Sprite;
   private readonly glow: Phaser.GameObjects.Sprite;
   private readonly badge: Phaser.GameObjects.Sprite;
   private readonly badgeTween: Phaser.Tweens.Tween;
 
-  constructor(private readonly scene: Phaser.Scene) {
+  constructor(
+    private readonly scene: Phaser.Scene,
+    onTap: () => void,
+  ) {
+    ensureBmoTexture(scene);
     const { width } = scene.scale;
     const x = width - 14;
     const y = 14;
@@ -32,9 +60,16 @@ export class MapHudIcon {
       .setScrollFactor(0)
       .setDepth(UI_DEPTH - 3);
     this.icon = scene.add
-      .sprite(x, y, key, uiFrame('map_icon'))
+      .sprite(x, y, HUD_BMO_TEXTURE)
       .setScrollFactor(0)
-      .setDepth(UI_DEPTH - 2);
+      .setDepth(UI_DEPTH - 2)
+      // A generous hit area: the icon is small on the screen.
+      .setInteractive({
+        hitArea: new Phaser.Geom.Rectangle(-6, -4, 24, 24),
+        hitAreaCallback: (r: Phaser.Geom.Rectangle, px: number, py: number) => r.contains(px, py),
+        useHandCursor: true,
+      });
+    this.icon.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, onTap);
     this.badge = scene.add
       .sprite(x + 7, y - 7, key, uiFrame('badge'))
       .setScrollFactor(0)

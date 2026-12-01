@@ -54,6 +54,42 @@ export const RECORDS: readonly RecordDefinition[] = [
     onShelf: true,
   },
   {
+    id: 'youll_be_back',
+    title: "You'll Be Back",
+    artist: 'Hamilton',
+    format: 'vinyl',
+    description: 'Um disco de musical, para cantar junto.',
+    cover: { kind: 'generated', colors: [0x2b3a67, 0xe6b67d, 0x1d1b21] },
+    tracks: ['youll_be_back'],
+    discovery: { type: 'start' },
+    collection: { type: 'start' },
+    onShelf: true,
+  },
+  {
+    id: 'lithium',
+    title: 'Lithium',
+    artist: 'Nirvana',
+    format: 'vinyl',
+    description: 'Um disco de rock, para ouvir alto.',
+    cover: { kind: 'generated', colors: [0x8baecf, 0xf3dfb2, 0x282432] },
+    tracks: ['lithium'],
+    discovery: { type: 'start' },
+    collection: { type: 'start' },
+    onShelf: true,
+  },
+  {
+    id: 'science_fiction_double_feature',
+    title: 'Science Fiction/Double Feature',
+    artist: 'The Rocky Horror Picture Show',
+    format: 'vinyl',
+    description: 'Um disco de musical, para uma sessão dupla.',
+    cover: { kind: 'generated', colors: [0xc8553d, 0xf3dfb2, 0x1d1b21] },
+    tracks: ['science_fiction_double_feature'],
+    discovery: { type: 'start' },
+    collection: { type: 'start' },
+    onShelf: true,
+  },
+  {
     id: 'domingo',
     title: 'Disco de domingo',
     artist: 'Sem capa',
@@ -79,10 +115,10 @@ export const RECORDS: readonly RecordDefinition[] = [
   },
   {
     id: 'noites_na_uba',
-    title: 'Noites na Uba',
+    title: 'Noites no UBA',
     artist: 'Trilha original',
     format: 'vinyl',
-    description: 'As músicas da caixinha de som da Uba, agora em vinil.',
+    description: 'As músicas da caixinha de som do UBA, agora em vinil.',
     cover: { kind: 'generated', colors: [0xc8553d, 0xe6b67d, 0x1d2b2a] },
     tracks: ['noite_na_uba', 'forro_do_patio'],
     discovery: { type: 'heard_at', venueId: 'uba_taverna_music' },
@@ -103,6 +139,25 @@ export const RECORDS: readonly RecordDefinition[] = [
     onShelf: false,
   },
 ];
+
+/**
+ * The sleeve drawn for a song that is on no record (the UBA's own songs): a plain generated
+ * cover in the courtyard's colours. Never part of the collection.
+ */
+export function sleeveFor(trackId: string): RecordDefinition {
+  return {
+    id: `sleeve_${trackId}`,
+    title: '',
+    artist: '',
+    format: 'vinyl',
+    description: '',
+    cover: { kind: 'generated', colors: [0xe6b67d, 0xc8553d, 0x1d2b2a] },
+    tracks: [trackId],
+    discovery: { type: 'start' },
+    collection: { type: 'start' },
+    onShelf: false,
+  };
+}
 
 export function recordById(id: string | null | undefined): RecordDefinition | undefined {
   return RECORDS.find((r) => r.id === id);

@@ -227,6 +227,7 @@ export const LIBRARIAN_LINES = {
     'Os livros voltam para a estante certa. Os alunos, nem sempre.',
     'Se procurar algo, use o catálogo nos computadores. Ele é velho, mas é honesto.',
     'Psicologia fica à esquerda, Filosofia à direita. Os dois vivem discutindo.',
+    'Na estante de psicanálise ninguém devolve no prazo. Dizem que é resistência.',
   ],
   rules:
     'Sem comida, sem barulho e sem dobrar a orelha das páginas. Isso vale para guerreiros também.',
@@ -244,6 +245,7 @@ export const STUDENT_LINES: Readonly<Record<Exclude<LibraryRole, 'librarian'>, r
     student_reader: [
       'Shh... estou no capítulo 3 de 40. Ou de 400, perdi a conta.',
       'Você sabia que a seção de Artes tem um livro só de cadeiras? Só de cadeiras.',
+      'Estou lendo Lacan. Não entendi nada, então acho que estou entendendo.',
     ],
     student_sleeper: [
       'Zzz... cinco minutinhos... Zzz...',
@@ -256,6 +258,7 @@ export const STUDENT_LINES: Readonly<Record<Exclude<LibraryRole, 'librarian'>, r
     student_walker: [
       'Alguém viu o livro de História da Arte? Estava aqui ontem.',
       'Às vezes eu acho que as estantes mudam de lugar quando ninguém está olhando.',
+      'Vim buscar um livro de Freud e saí com um de culinária. Deve ter sido um ato falho.',
     ],
   };
 
@@ -344,9 +347,14 @@ export interface ShelfDefinition {
 export const SHELVES: Readonly<Record<string, ShelfDefinition>> = {
   psicologia: {
     title: 'Psicologia',
-    look: 'Livros sobre a mente, os sonhos e por que ninguém responde no grupo do trabalho.',
+    look: 'Livros sobre a mente, os sonhos e por que ninguém responde no grupo do trabalho. Uma prateleira inteira é de psicanálise: Freud, Lacan, Winnicott, Melanie Klein.',
     books: ['arte_procrastinar'],
-    jokes: ['Um livro chamado "Ansiedade" está com a lombada roída.'],
+    jokes: [
+      'Um livro chamado "Ansiedade" está com a lombada roída.',
+      'Alguém deixou um divã de brinquedo entre os livros de Lacan.',
+      'Na ficha de "A Interpretação dos Sonhos", alguém anotou: "devolvo quando acordar".',
+      'Um bilhete dentro de um Freud: "às vezes um charuto é só um charuto".',
+    ],
   },
   filosofia: {
     title: 'Filosofia',
@@ -432,6 +440,15 @@ export const CATALOG = {
       clue: null,
     },
     {
+      id: 'psicanalise',
+      label: 'Psicanálise',
+      result: [
+        '214 resultados. Os mais emprestados: Freud, Lacan e Winnicott.',
+        'Aviso do sistema: "ato falho na busca". O computador não explica.',
+      ],
+      clue: null,
+    },
+    {
       id: 'livro_sem_nome',
       label: 'Livro sem título',
       result: ['Nenhum resultado.', 'A tela pisca em verde por um instante. Deve ser o monitor.'],
@@ -449,6 +466,7 @@ export const STUDY_TABLE = {
   read: [
     'Luís abre um livro qualquer e lê duas páginas. Depois lê as mesmas duas de novo.',
     'Ele aprende uma palavra nova: "palimpsesto". Fica feliz por uns cinco minutos.',
+    'Na mesa, alguém esqueceu anotações sobre o inconsciente. Metade está riscada. A outra metade também, só que com mais força.',
   ],
   rest: 'Luís apoia a cabeça nos braços por um momento. O zumbido das lâmpadas é quase uma canção de ninar.',
   nobody: 'Não tem ninguém por perto para conversar.',
@@ -667,4 +685,93 @@ export const DUNGEON_TEXT = {
   chest: { title: 'Baú', text: 'Um baú pesado, trancado com um cadeado em forma de caveira.' },
   portal: { title: 'Círculo de runas', text: 'Um círculo de runas apagado no chão.' },
   gate: { title: 'Portão', text: 'Um portão de ferro trancado.' },
+} as const;
+
+// --- the playable path (docs/unesp-library.md, "The way to the throne") ----------------------
+
+/**
+ * How the dungeon is played to the throne: the unlock in the library, the keys, the symbols
+ * puzzle and the clues. Pure data; the rules are in unesp/dungeon.ts.
+ *
+ * Two ways to the Arquivo proibido (either one is enough): the key hidden in the maze, or the
+ * symbols in the puzzle room. Then the chamber key, in the archive, opens the Lich's chamber.
+ */
+export const DUNGEON_PATH = {
+  /** Narrative event recorded when the secret shelf is unlocked (Chapter IV objective). */
+  unlockEvent: 'passagem_secreta',
+  /** Map collectibles shown in play (the map keeps all of them disabled by default). */
+  collectibles: ['chave_arquivo', 'chave_camara'],
+  /** Symbol drawn on each pedestal (Tiled `variant`); the order is in the map's PuzzleObjects. */
+  pedestals: { '1': 'caveira', '2': 'livro', '3': 'olho', '4': 'vela' },
+  symbolsPuzzle: 'simbolos',
+} as const;
+export type SymbolId = (typeof DUNGEON_PATH.pedestals)[keyof typeof DUNGEON_PATH.pedestals];
+
+export const DUNGEON_PATH_TEXT = {
+  book: {
+    /** "Examinar", once the mural has been seen in Chapter IV. */
+    recognised: 'O brilho verde do símbolo... é o mesmo dos olhos do desenho nas 40s.',
+    opens: [
+      'Desta vez, as páginas se abrem sozinhas.',
+      'Em todas elas, a mesma frase, escrita à mão:',
+      '"Atrás da estante, o que foi esquecido."',
+    ],
+    rumble: 'Lá no fundo do arquivo, alguma coisa range.',
+  },
+  keys: {
+    chave_arquivo: {
+      name: 'Chave do arquivo',
+      found: 'Presa entre dois livros fechados, uma chave de ferro.',
+    },
+    chave_camara: {
+      name: 'Chave da câmara',
+      found: 'Dentro de uma caixa de fichas, uma chave com uma caveira de chifres.',
+    },
+  },
+  keyTitle: 'Uma chave',
+  got: (name: string) => `Luís pegou: ${name}.`,
+  gateOpens: (name: string) => `Luís usa a ${name.toLowerCase()}. O portão range e abre.`,
+  gateLocked: 'Um portão de ferro trancado. A fechadura espera uma chave.',
+  gateSymbols: 'Um portão de ferro trancado. Sem fechadura: só um círculo com quatro marcas.',
+  gateTreasure: 'Um portão de ferro trancado. Do outro lado, um baú.',
+  symbols: {
+    caveira: 'uma caveira',
+    livro: 'um livro aberto',
+    olho: 'um olho',
+    vela: 'uma vela',
+  } satisfies Record<SymbolId, string>,
+  pedestal: (symbol: string) => `Um pedestal com o símbolo de ${symbol}.`,
+  lit: 'Este símbolo já está brilhando.',
+  touch: 'Tocar o símbolo',
+  leave: 'Sair',
+  touched: 'O símbolo se acende em verde.',
+  wrong: 'Os símbolos se apagam todos de uma vez.',
+  solved: ['Os quatro símbolos brilham juntos.', 'Em algum lugar desta sala, um portão se abre.'],
+  solvedBefore: 'Os quatro símbolos continuam brilhando.',
+  /** The inscriptions, per Tiled `variant`. The puzzle room's is the riddle. */
+  inscriptions: {
+    entrada: ['"Tudo o que é lembrado, um dia é esquecido."'],
+    enigmas: [
+      'Primeiro, se lê.',
+      'Depois, se acende.',
+      'Então, tudo termina.',
+      'Por fim, só resta observar.',
+    ],
+    arquivo: ['"Aqui ficam as coisas que ninguém mais procura."'],
+  } as Readonly<Record<string, readonly string[]>>,
+  /** Foreshadowing (docs/lich.md): what the Lich does to memories. Per object and variant. */
+  clues: {
+    giantBook_labirinto: [
+      'Um livro do tamanho de uma porta.',
+      'Parágrafos inteiros foram apagados. Só sobraram as vírgulas.',
+    ],
+    giantBook_arquivo: [
+      'Um álbum de fotografias enorme.',
+      'As fotos ainda estão lá. Os rostos sumiram de todas.',
+    ],
+    manuscripts: [
+      'Partituras empilhadas até o teto.',
+      'As notas foram raspadas. Só sobrou a pauta, em silêncio.',
+    ],
+  } as Readonly<Record<string, readonly string[]>>,
 } as const;

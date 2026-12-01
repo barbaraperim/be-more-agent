@@ -436,6 +436,273 @@ BABI = Human(
     },
 )
 
+# --- Babi: pink gala gown (an outfit of her own) ----------------------------------------
+# Same head, hair, skin and face as BABI; only the clothes change: a pink gown with puffed
+# sleeves, a deeper pink sash and a knee-length skirt; her legs and pink shoes show below.
+# Her crown (crown.png) works with it too. An original design for Babi, not any other character.
+
+
+class Gown(Human):
+    """A human whose skirt (and legs) come from `hem` per view and step."""
+
+    def __init__(self, palette, heads, bodies, hem: dict[str, dict[str, Frame]]) -> None:
+        super().__init__(palette, heads, bodies)
+        self.hem = hem
+
+    def legs(self, view: str, step: str) -> Frame:
+        key = "side" if view == "left" else "front"
+        if view == "up" and "back" in self.hem:
+            key = "back"  # e.g. a costume beard only shows from the front
+        return list(self.hem[key][step])
+
+
+def _knee_length(front: Frame, side: Frame, back: Frame | None = None) -> dict[str, dict[str, Frame]]:
+    """A knee-length skirt: its rows over the hips, then her legs and shoes (they walk)."""
+    n = len(front)
+    hem = {
+        "front": {step: [*front, *LEGS_FRONT[step][n:]] for step in LEGS_FRONT},
+        "side": {step: [*side, *LEGS_SIDE[step][len(side):]] for step in LEGS_SIDE},
+    }
+    if back is not None:
+        hem["back"] = {step: [*back, *LEGS_FRONT[step][len(back):]] for step in LEGS_FRONT}
+    return hem
+
+
+_GOWN_FRONT = [
+    "..OPPpPPPPpPPO..",
+    ".OPPPpPPPPpPPPO.",
+    ".OOOOOOOOOOOOOO.",
+]
+_GOWN_SIDE = [
+    "...OPPpPPPO.....",
+    "..OPPPPpPPPO....",
+    "..OOOOOOOOOO....",
+]
+
+
+BABI_GOWN = Gown(
+    palette={
+        **BABI.palette,
+        "P": rgb("f2a7c6"),  # pink gown
+        "p": rgb("d986aa"),  # its folds
+        "d": rgb("c2477e"),  # deeper pink sash
+        "3": rgb("f1c5a3"),  # bare legs under the knee-length skirt
+        "r": rgb("f1c5a3"),
+        "4": rgb("c2477e"),  # pink shoes
+    },
+    heads=BABI.heads,
+    bodies={
+        "down": [
+            ".OHHOPPSSPPOHHO.",
+            ".OHPPpPPPPpPPHO.",
+            ".OHPPPPPPPPPPHO.",
+            ".OHOSPPPPPPSOHO.",
+            "..OOSOddddOSOO..",
+            "..OPPPPPPPPPPO..",
+        ],
+        "up": [
+            ".OHHHHHHHHHHHHO.",
+            ".OPHHHhHHHHhHPO.",
+            ".OPHHHHHHHHHHPO.",
+            ".OSOHHHhHHHHOSO.",
+            "..OOHOddddOHOO..",
+            "..OPPPPPPPPPPO..",
+        ],
+        "left": [
+            "....OPPOHHHHHHO.",
+            "....OPpPPOHHHHO.",
+            "....OPPPPOHHHHO.",
+            "....OSPPPOHHHO..",
+            "....OddddOOHHO..",
+            "...OPPPPPPOO....",
+        ],
+    },
+    hem=_knee_length(_GOWN_FRONT, _GOWN_SIDE),
+)
+
+
+# --- Babi: frost-majesty costume (an outfit of her own) ---------------------------------
+# A costume, not a transformation: her own hair, skin and eyes, with a knee-length royal-blue robe (legs and dark blue boots below),
+# a fluffy white costume beard that reaches the waist and long white sleeve cuffs. Her crown
+# in this outfit is a taller gold one with red gems (frost_crown.png, same "crown" toggle).
+# An original design for Babi, not any other character.
+
+
+def _with_beard(head: Frame, rows: dict[int, str]) -> Frame:
+    out = list(head)
+    for i, row in rows.items():
+        out[i] = row
+    return out
+
+
+_ROBE_FRONT = [
+    "..OBBBWWWWBBBO..",
+    ".OBBbBBWWBBbBBO.",
+    ".OOOOOOOOOOOOOO.",
+]
+_ROBE_BACK = [
+    "..OBBBBBBBBBBO..",
+    ".OBBbBBBBBBbBBO.",
+    ".OOOOOOOOOOOOOO.",
+]
+_ROBE_SIDE = [
+    "...OBBbBBBO.....",
+    "..OBBBBbBBBO....",
+    "..OOOOOOOOOO....",
+]
+
+BABI_FROST = Gown(
+    palette={
+        **BABI.palette,
+        "B": rgb("2f5fd0"),  # royal-blue robe
+        "b": rgb("2448a3"),  # its folds
+        "W": rgb("f4f6fb"),  # costume beard / cuffs
+        "w": rgb("c9d3e6"),  # beard shade
+        "3": rgb("f1c5a3"),  # bare legs under the knee-length robe
+        "r": rgb("f1c5a3"),
+        "4": rgb("2448a3"),  # dark blue boots
+    },
+    heads={
+        **BABI.heads,
+        "down": _with_beard(
+            BABI.heads["down"],
+            {
+                9: "..OHHWSmmSWHHO..",
+                10: ".OHHWWWWWWWWHHO.",
+            },
+        ),
+        "left": _with_beard(
+            BABI.heads["left"],
+            {
+                9: "...OmWWHHHHHHO..",
+                10: "...OWWWOHHHHHHO.",
+            },
+        ),
+    },
+    bodies={
+        "down": [
+            ".OHBBWWwWWWBBHO.",
+            ".OHBBWWWWwWBBHO.",
+            ".OHBBWwWWWWBBHO.",
+            ".OHBBWWWWwWBBHO.",
+            "..OWSBWWWWBSWO..",
+            "..OBBBWWwWBBBO..",
+        ],
+        "up": [
+            ".OHHHHHHHHHHHHO.",
+            ".OBHHHhHHHHhHBO.",
+            ".OBHHHHHHHHHHBO.",
+            ".OBOHHHhHHHHOBO.",
+            "..OWHOBBBBOHWO..",
+            "..OBBBBBBBBBBO..",
+        ],
+        "left": [
+            "...OWWWOHHHHHHO.",
+            "...OWWwBOHHHHO..",
+            "...OWWBBOHHHHO..",
+            "....OwBBBOHHHO..",
+            "....OWSBBOOHHO..",
+            "...OBBBBBBOO....",
+        ],
+    },
+    hem=_knee_length(_ROBE_FRONT, _ROBE_SIDE, _ROBE_BACK),
+)
+
+
+# --- Gi (Babi's flatmate) --------------------------------------------------------------
+# From a photo the owner shared: dark brown hair past the shoulders with curtain bangs, a
+# black halter crop top, dark wide jeans and red shoes. Only her look; nothing else about her.
+
+GI = Human(
+    palette={
+        "O": rgb("2e2a33"),
+        "S": rgb("eec2a2"),  # skin
+        "E": rgb("2a1a16"),
+        "H": rgb("2b1d1a"),  # dark brown hair
+        "h": rgb("4a3229"),
+        "p": rgb("e9a395"),
+        "m": rgb("c0686a"),  # lips
+        "K": rgb("1c1b21"),  # black halter top
+        "k": rgb("3a3842"),
+        "1": rgb("2c3140"),  # dark wide jeans, down to the shoes
+        "g": rgb("20242f"),
+        "v": rgb("20242f"),
+        "2": rgb("2c3140"),
+        "q": rgb("20242f"),
+        "3": rgb("2c3140"),
+        "r": rgb("20242f"),
+        "4": rgb("d4282f"),  # red shoes
+    },
+    heads={
+        "down": [
+            "................",
+            ".....OOOOOO.....",
+            "....OHHHHHHO....",
+            "...OHHhhHHHHO...",
+            "...OHHHHHHHHO...",
+            "..OHHHHHHHHHHO..",
+            "..OHHHhSShHHHO..",
+            "..OHSESSSSESHO..",
+            "..OHSpSSSSpSHO..",
+            "..OHHSSmmSSHHO..",
+            "..OHHOSSSSOHHO..",
+        ],
+        "up": [
+            "................",
+            ".....OOOOOO.....",
+            "....OHHHHHHO....",
+            "...OHHhhHHHHO...",
+            "...OHHHHHHhHO...",
+            "..OHHHHHHHHHHO..",
+            "..OHhHHHHHHhHO..",
+            "..OHHHHHHHHHHO..",
+            "..OHHHHhHHHHHO..",
+            "..OHHHHHHHHHHO..",
+            "..OHHHHHHHHHHO..",
+        ],
+        "left": [
+            "................",
+            ".....OOOOOO.....",
+            "....OHHHHHHO....",
+            "...OHHhHHHHHO...",
+            "...OHHHHHHHHO...",
+            "...OHHHHHHHHHO..",
+            "...OHSSHHHHHHO..",
+            "..OSESSHHHHHHO..",
+            "...OSpSHHHhHHO..",
+            "...OmSSHHHHHHO..",
+            "....OOSOHHHHHO..",
+        ],
+    },
+    bodies={
+        "down": [
+            ".OHOSSKSSKSSOHO.",
+            "..OSSKKSSKKSSO..",
+            "..OSOKKKKKKOSO..",
+            "..OSOKKkKKKOSO..",
+            "..OSOSSSSSSOSO..",
+            "...OO111111OO...",
+        ],
+        "up": [
+            "..OHHHHHHHHHHO..",
+            "..OSHHHHHHHHSO..",
+            "..OSOSSKKSSOSO..",
+            "..OSOSSSSSSOSO..",
+            "..OSOKKKKKKOSO..",
+            "...OO111111OO...",
+        ],
+        "left": [
+            ".....OSKKOHHHHO.",
+            ".....OKKKKOHHO..",
+            ".....OKSKKO.....",
+            ".....OKSKKO.....",
+            ".....OSSSSO.....",
+            ".....O1111O.....",
+        ],
+    },
+)
+
+
 # --- Accessory overlays (head rows only; the rest of the frame stays transparent) -------
 
 ACCESSORY_PALETTE = {
@@ -493,6 +760,29 @@ CROWN = {
     "left": [
         "....Y.YY.Y......",
         "....YYRYYy......",
+    ],
+}
+
+
+# A taller gold crown with three red gems, worn with the frost costume.
+FROST_CROWN = {
+    "down": [
+        "....Y..YY..Y....",
+        "....YY.YY.YY....",
+        "....YRYYRYRY....",
+        "....yyyyyyyy....",
+    ],
+    "up": [
+        "....Y..YY..Y....",
+        "....YY.YY.YY....",
+        "....YYYYYYYY....",
+        "....yyyyyyyy....",
+    ],
+    "left": [
+        "....Y..YY..Y....",
+        "....YY.YY.YY....",
+        "....YRYYRYYY....",
+        "....yyyyyyyy....",
     ],
 }
 
@@ -706,6 +996,76 @@ VIRGILIO = Cat(
 )
 
 
+
+class Calico(Cat):
+    """A cat with patches: the template's colours plus per-view pixel overrides."""
+
+    def __init__(self, palette, patches: dict[str, list[tuple[int, int, str]]], big_ears: bool = False) -> None:
+        super().__init__(palette, big_ears)
+        self.patches = patches
+
+    def frames(self) -> dict[str, list[Frame]]:
+        out = super().frames()
+        for view in ("down", "up", "left"):
+            painted = []
+            for frame in out[view]:
+                rows = [list(r) for r in frame]
+                for y, x, ch in self.patches.get(view, []):
+                    if rows[y][x] not in ".O":  # never paint outlines or the background
+                        rows[y][x] = ch
+                painted.append(["".join(r) for r in rows])
+            out[view] = painted
+        out["right"] = [mirror(f) for f in out["left"]]
+        return out
+
+
+def _cells(rows: range, cols: range, ch: str) -> list[tuple[int, int, str]]:
+    return [(y, x, ch) for y in rows for x in cols]
+
+
+# Siena (Gi's cat), from the owner's photo: calico. A black mask over the ears and eyes split
+# by a white blaze, white muzzle with a little black spot under the pink nose, white chest and
+# paws, black and orange patches on the back, green-yellow eyes.
+SIENA = Calico(
+    {
+        "O": rgb("1b1512"),
+        "C": rgb("27211f"),  # black
+        "c": rgb("171312"),
+        "T": rgb("27211f"),
+        "W": rgb("f7f3ec"),  # white
+        "i": rgb("e9a7a6"),
+        "Y": rgb("c6cf6e"),  # green-yellow eyes
+        "P": rgb("1a1a14"),
+        "N": rgb("eba3a8"),  # pink nose
+        "G": rgb("d98b3a"),  # orange patches
+        "g": rgb("b06a2a"),
+    },
+    patches={
+        "down": [
+            # white blaze between the eyes, white muzzle, black spot under the nose
+            *_cells(range(4, 6), range(7, 9), "W"),
+            (6, 6, "W"), (6, 9, "W"),
+            (8, 7, "P"),
+            # body: orange patch on her left flank, white belly stays from the template
+            *_cells(range(10, 13), range(4, 6), "G"),
+            (12, 4, "g"),
+            (11, 11, "G"), (12, 11, "G"), (12, 12, "G"),
+        ],
+        "up": [
+            *_cells(range(10, 13), range(4, 6), "G"),
+            *_cells(range(11, 14), range(10, 12), "G"),
+            (12, 10, "g"),
+            (5, 5, "G"), (6, 5, "G"),
+        ],
+        "left": [
+            (4, 2, "W"), (5, 3, "C"),
+            *_cells(range(7, 9), range(9, 13), "G"),
+            (8, 10, "g"),
+            (9, 6, "G"), (10, 6, "G"), (10, 7, "G"),
+        ],
+    },
+)
+
 # =========================================================================================
 
 
@@ -726,9 +1086,14 @@ SHEETS = {
     "luis/russian/sunglasses.png": (overlay_frames(SUNGLASSES), ACCESSORY_PALETTE, HUMAN_W, HUMAN_H),
     "babi/walk.png": (BABI.frames(), BABI.palette, HUMAN_W, HUMAN_H),
     "babi/crown.png": (overlay_frames(CROWN), ACCESSORY_PALETTE, HUMAN_W, HUMAN_H),
+    "babi/gown/walk.png": (BABI_GOWN.frames(), BABI_GOWN.palette, HUMAN_W, HUMAN_H),
+    "babi/frost/walk.png": (BABI_FROST.frames(), BABI_FROST.palette, HUMAN_W, HUMAN_H),
+    "babi/frost/crown.png": (overlay_frames(FROST_CROWN), ACCESSORY_PALETTE, HUMAN_W, HUMAN_H),
+    "gi/walk.png": (GI.frames(), GI.palette, HUMAN_W, HUMAN_H),
     "cats/sirius/walk.png": (SIRIUS.frames(), SIRIUS.palette, CAT_W, CAT_H),
     "cats/tocheco/walk.png": (TOCHECO.frames(), TOCHECO.palette, CAT_W, CAT_H),
     "cats/virgilio/walk.png": (VIRGILIO.frames(), VIRGILIO.palette, CAT_W, CAT_H),
+    "cats/siena/walk.png": (SIENA.frames(), SIENA.palette, CAT_W, CAT_H),
 }
 
 

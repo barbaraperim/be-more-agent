@@ -203,6 +203,23 @@ describe('consistency', () => {
     expect(reloaded.quests.q2?.status).toBe('available');
   });
 
+  it("the princess's outfit and crown survive a reload, and bad values fall back", () => {
+    const d = emptySave();
+    expect(d.babiStyle).toEqual({ outfit: 'default', crown: false });
+    d.babiStyle = { outfit: 'gown', crown: true };
+    expect(parseSave(JSON.parse(JSON.stringify(d))).babiStyle).toEqual({
+      outfit: 'gown',
+      crown: true,
+    });
+    d.babiStyle = { outfit: 'frost', crown: false };
+    expect(parseSave(JSON.parse(JSON.stringify(d))).babiStyle.outfit).toBe('frost');
+    const broken = {
+      ...JSON.parse(JSON.stringify(d)),
+      babiStyle: { outfit: 'armadura', crown: 'sim' },
+    };
+    expect(parseSave(broken).babiStyle).toEqual({ outfit: 'default', crown: false });
+  });
+
   it('objective counters complete once and never go past the target', () => {
     const d = emptySave();
     startQuest(d, 'livros', 'ler');

@@ -15,7 +15,7 @@ import { Cat, STATE_OF, type CatTarget } from '../entities/Cat';
 import type { Character } from '../entities/Character';
 import { shapeCenter, type Direction, type Interaction, type Point } from '../overworld/world';
 import type { AchievementId, MemoryId, SaveData } from '../state/save';
-import { CAT_STATE_LINES, catById, catLivesIn, isCatId } from '../cats/definitions';
+import { catStateLine, catById, catLivesIn, isCatId } from '../cats/definitions';
 import {
   avoidedNear,
   decideCatBehavior,
@@ -289,11 +289,13 @@ export abstract class HomeScene extends ExplorationScene {
     if (isCatId(cat.id)) this.registerCatEncounter(cat.id, 'interact');
     const name = cat.sprite.definition.name;
     const treatReady = this.time.now - (this.treatAt.get(cat.id) ?? -Infinity) > TREAT_COOLDOWN_MS;
+    const profile = profileById(catById(cat.id)?.profileId ?? cat.id);
     const actions = catActions({
       state: cat.state,
       registered: isRegistered(this.save.data, cat.id),
       inHabitat: catLivesIn(cat.id, this.config.key),
       treatReady,
+      flippable: profile.temperament?.flippable === true,
     });
     const choice = await this.choose(
       actions.map((a) => ({ id: a, label: CAT_ACTION_LABELS[a] })),
@@ -301,7 +303,6 @@ export abstract class HomeScene extends ExplorationScene {
     );
     if (!choice || choice === 'leave') return;
     this.emitEvent({ type: 'cat.interacted', catId: cat.id, action: choice });
-    const profile = profileById(catById(cat.id)?.profileId ?? cat.id);
     const shy = isShy(profile, this.knownAbout(cat.id));
     if ((choice === 'pet' || choice === 'play') && shy) {
       await this.scareCat(cat, profile);
@@ -309,6 +310,8 @@ export abstract class HomeScene extends ExplorationScene {
       await this.petCat(cat);
       this.learnFromCat(cat.id, (d) => recordInteraction(d, cat.id, 'pet'));
       if (scratches(profile, Math.random())) await this.scratchLuis(cat, profile);
+    } else if (choice === 'flip') {
+      await this.flipCat(cat, profile);
     } else if (choice === 'play') {
       cat.doHere('play', 2400);
       this.fx.hearts(cat.sprite.x, cat.sprite.y - 14, 2);
@@ -317,7 +320,7 @@ export abstract class HomeScene extends ExplorationScene {
       if (scratches(profile, Math.random())) await this.scratchLuis(cat, profile);
     } else if (choice === 'observe') {
       const state = cat.state;
-      await this.say(name, `${name} ${CAT_STATE_LINES[state]}`);
+      await this.say(name, `${name} ${catStateLine(state, catById(cat.id)?.feminine)}`);
       this.emitEvent({ type: 'cat.behaviorObserved', catId: cat.id, behavior: state });
       this.learnFromCat(cat.id, (d) =>
         observeBehavior(d, cat.id, state, cat.restingAt?.near ?? null),
@@ -348,6 +351,25 @@ export abstract class HomeScene extends ExplorationScene {
     const lines = CAT_LINES[cat.id as keyof typeof CAT_LINES] ?? CAT_LINES.tocheco;
     await this.say(cat.sprite.definition.name, Phaser.Utils.Array.GetRandom([...lines]) as string);
     cat.follow(this.hero, 6000);
+  }
+
+  /** "Virar de ponta-cabeça": a cat calm enough lets Luís turn her belly up (Siena). */
+  private async flipCat(cat: Cat, p: CatBehaviorProfile): Promise<void> {
+    const t = p.temperament;
+    const name = cat.sprite.definition.name;
+    cat.doHere('rest', 3200);
+    cat.sprite.setFlipY(true);
+    this.fx.hearts(cat.sprite.x, cat.sprite.y - 14, 4);
+    const line = t?.lines?.flip?.length
+      ? (Phaser.Utils.Array.GetRandom([...t.lines.flip]) as string)
+      : `${name} deixa Luís virar de ponta-cabeça.`;
+    try {
+      await this.say(name, line);
+    } finally {
+      cat.sprite.setFlipY(false);
+    }
+    const trait = t?.flipTrait;
+    if (trait) this.learnFromCat(cat.id, (d) => (unlockKnowledge(d, cat.id, trait) ? [trait] : []));
   }
 
   /** Knowledge ids already unlocked for a cat (its Catedex entry). */

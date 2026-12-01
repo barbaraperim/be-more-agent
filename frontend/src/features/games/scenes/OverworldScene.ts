@@ -1,20 +1,42 @@
 import { DEFAULT_NPCS, NPC_LAYER, parseNpcObjects, placeAnchoredNpcs } from '../characters/npcs';
+import { LocalAudio } from '../apartment/media';
 import { Npc } from '../entities/Npc';
 import { sceneMaySpawnNpc } from '../companions/state';
-import { DEFAULT_SPAWN_ID, OVERWORLD_MAP, TILE_LAYERS } from '../overworld/config';
+import { DEFAULT_SPAWN_ID, OVERWORLD_MAP, TILE_LAYERS, UI_FONT } from '../overworld/config';
+import { ICE_CREAM } from '../overworld/iceCream';
 import { OBJECT_LAYERS, shapeBounds, type Interaction } from '../overworld/world';
 import { photoMemoryFor } from '../state/memories';
+import { BMO, CARTOGRAPHY_TEXT } from '../cartography/content';
+import { isActive } from '../cartography/model';
+import { GOETHE_NIGHT, WINE_QUEST, WINE_STAND } from '../cartography/stories';
+import {
+  completeEvent,
+  completeObjective,
+  completeQuest,
+  isEventDone,
+  startQuest,
+} from '../state/actions';
+import type { Companionable } from '../entities/Companionable';
 import { FORTIES, MURAL } from '../unesp/content';
 import { MuralView } from '../unesp/views';
-import { ExplorationScene } from './ExplorationScene';
+import { ExplorationScene, type Actor } from './ExplorationScene';
 
 /**
  * Be More Affection — the explorable town. Walk with the D-pad, talk/enter with A,
- * START opens the outfit menu, SELECT opens the Mapa de Aventuras, B exits.
+ * START opens the pause menu, SELECT opens BMO's menu (missions, the map), B exits.
  * Doors whose interior exists (e.g. Residencial Up Club) lead into it.
  */
 export class OverworldScene extends ExplorationScene {
   private muralView: MuralView | null = null;
+  /** The ice cream song (only ever played at the cart). */
+  private readonly iceCreamAudio = new LocalAudio();
+  private iceCreamSpot: { x: number; y: number } | null = null;
+  /** The flocos cone in Luís's hand after buying one (null when he has none). */
+  private cone: Phaser.GameObjects.Image | null = null;
+  private coneTimer: Phaser.Time.TimerEvent | null = null;
+  /** Lover at Goethe's feet: keeps playing while Luís stays around, fades when he leaves. */
+  private readonly goetheAudio = new LocalAudio();
+  private goetheSpot: { x: number; y: number } | null = null;
 
   constructor() {
     super({
@@ -30,6 +52,26 @@ export class OverworldScene extends ExplorationScene {
   }
 
   protected override async interact(interaction: Interaction): Promise<void> {
+    if (interaction.id === ICE_CREAM.cartInteraction) return this.iceCream(this.nearestVendor());
+    if (interaction.id === WINE_STAND.interactionId) return this.wineStand();
+    if (interaction.id === GOETHE_NIGHT.interactionId) {
+      const babi = this.babiNear(WINE_STAND.togetherPx);
+      if (babi && this.wineObjective() === 'goethe') return this.goetheNight(babi, true);
+      if (babi && isEventDone(this.save.data, WINE_QUEST.events.goethe)) {
+        await super.interact(interaction);
+        const choice = await this.choose(
+          [
+            { id: 'sit', label: GOETHE_NIGHT.option },
+            { id: 'remember', label: 'Relembrar um momento' },
+            { id: 'leave', label: 'Sair' },
+          ],
+          { title: interaction.name },
+        );
+        if (choice === 'sit') await this.goetheNight(babi, false);
+        else if (choice === 'remember') await this.rememberMoment(GOETHE_NIGHT.memoryId);
+        return;
+      }
+    }
     if (interaction.id === MURAL.id) return this.mural();
     if (interaction.id === 'unesp_40s_sign') return this.say(FORTIES.sign.title, FORTIES.sign.text);
     if (interaction.id === 'unesp_40s_classroom') {
@@ -52,7 +94,192 @@ export class OverworldScene extends ExplorationScene {
     return super.interact(interaction);
   }
 
+  protected override interactiveActors(): Actor[] {
+    return this.actors.filter((a) => a.sprite.definition.id === ICE_CREAM.vendorId);
+  }
+
+  protected override async interactWithActor(actor: Actor): Promise<void> {
+    if (actor.sprite.definition.id === ICE_CREAM.vendorId) await this.iceCream(actor);
+  }
+
+  protected override updateContent(): void {
+    this.updateCone();
+    const g = this.goetheSpot;
+    if (g && this.goetheAudio.playing) {
+      const f = this.hero.feet;
+      if (Math.hypot(f.x - g.x, f.y - g.y) > ICE_CREAM.hearingPx) {
+        this.goetheSpot = null;
+        this.goetheAudio.fadeOut(ICE_CREAM.fadeMs);
+      }
+    }
+    // The ice cream song fades out once Luís walks away from the cart.
+    const spot = this.iceCreamSpot;
+    if (!spot || !this.iceCreamAudio.playing) return;
+    const f = this.hero.feet;
+    if (Math.hypot(f.x - spot.x, f.y - spot.y) > ICE_CREAM.hearingPx) {
+      this.iceCreamSpot = null;
+      this.iceCreamAudio.fadeOut(ICE_CREAM.fadeMs);
+    }
+  }
+
+  private nearestVendor(): Actor | null {
+    const f = this.hero.feet;
+    const dist = (a: Actor) => Math.hypot(a.sprite.feet.x - f.x, a.sprite.feet.y - f.y);
+    return this.interactiveActors().sort((a, b) => dist(a) - dist(b))[0] ?? null;
+  }
+
+  /**
+   * An ice cream vendor: his question, and with Babi along, her line and their song. Either
+   * way Luís leaves with a flocos cone in his hand.
+   */
+  private async iceCream(vendor: Actor | null): Promise<void> {
+    vendor?.sprite.stopAndFace(this.facingToward(vendor.sprite.feet, this.hero.feet));
+    try {
+      await this.iceCreamTalk();
+    } finally {
+      this.giveCone();
+    }
+  }
+
+  private async iceCreamTalk(): Promise<void> {
+    const babi = this.babi;
+    const f = this.hero.feet;
+    const together =
+      babi !== null &&
+      babi.sprite.visible &&
+      Math.hypot(babi.sprite.feet.x - f.x, babi.sprite.feet.y - f.y) <= ICE_CREAM.togetherPx;
+    if (!together) {
+      await this.say(ICE_CREAM.vendorName, ICE_CREAM.greeting);
+      return;
+    }
+    babi.hold(this.hero.feet);
+    try {
+      await this.say(ICE_CREAM.vendorName, [ICE_CREAM.greeting, ICE_CREAM.withBabi]);
+      this.floatHearts([babi.sprite.feet, this.hero.feet]);
+      if (this.iceCreamAudio.playing) return; // already playing: let it go on
+      const result = await this.iceCreamAudio.play(
+        ICE_CREAM.song.url,
+        this.gameAudio.recordingVolume,
+      );
+      if (result !== 'playing') return; // no local file (e.g. the public site): no music
+      this.iceCreamSpot = { ...this.hero.feet };
+      await this.say(ICE_CREAM.nowPlaying, `${ICE_CREAM.song.title}\n${ICE_CREAM.song.artist}`);
+    } finally {
+      babi.release();
+    }
+  }
+
+  private facingToward(from: { x: number; y: number }, to: { x: number; y: number }) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? ('left' as const) : ('right' as const);
+    return dy < 0 ? ('up' as const) : ('down' as const);
+  }
+
+  /** A vendor beside every cart: on its right, or its left when that tile is blocked. */
+  private createVendors(isSolid: (tx: number, ty: number) => boolean): Npc[] {
+    const tile = this.tiled.map.tileWidth;
+    return ICE_CREAM.carts.flatMap((cart) => {
+      const ty = cart.y + 1; // the cart's bottom row
+      const tx = [cart.x + 2, cart.x - 1].find((x) => !isSolid(x, ty));
+      if (tx === undefined) return [];
+      return [
+        new Npc(this, {
+          characterId: ICE_CREAM.vendorId,
+          x: tx * tile + tile / 2,
+          y: (ty + 1) * tile - 2,
+          facing: 'down',
+          behavior: 'idle',
+          wanderRadius: 0,
+        }),
+      ];
+    });
+  }
+
+  /** A flocos cone: vanilla with chocolate chips on a wafer cone (drawn once). */
+  private coneTexture(): string {
+    const key = 'ice-cream-cone';
+    if (this.textures.exists(key)) return key;
+    const rows = ['.WW.', 'WcWW', 'WWcW', 'TtTt', '.tT.', '.Tt.', '..t.'];
+    const colors: Record<string, number> = {
+      W: 0xfbf3df,
+      c: 0x4a2c20,
+      T: 0xd9a25a,
+      t: 0xb3793a,
+    };
+    const g = this.make.graphics({ x: 0, y: 0 }, false);
+    rows.forEach((row, y) =>
+      [...row].forEach((ch, x) => {
+        const color = colors[ch];
+        if (color !== undefined) g.fillStyle(color, 1).fillRect(x, y, 1, 1);
+      }),
+    );
+    g.generateTexture(key, 4, rows.length);
+    g.destroy();
+    return key;
+  }
+
+  private giveCone(): void {
+    this.coneTimer?.remove();
+    this.cone ??= this.add.image(0, 0, this.coneTexture()).setOrigin(0.5, 1);
+    this.cone.setAlpha(1);
+    this.updateCone();
+    this.coneTimer = this.time.delayedCall(ICE_CREAM.coneMs, () => {
+      const cone = this.cone;
+      this.cone = null;
+      this.coneTimer = null;
+      if (cone)
+        this.tweens.add({
+          targets: cone,
+          alpha: 0,
+          duration: 600,
+          onComplete: () => cone.destroy(),
+        });
+    });
+  }
+
+  /** The cone follows Luís's hand: right hand, in front; behind him when he faces away. */
+  private updateCone(): void {
+    const cone = this.cone;
+    if (!cone) return;
+    const f = this.hero.feet;
+    const facing = this.hero.facing;
+    const dx = facing === 'left' ? -6 : facing === 'right' ? 6 : facing === 'up' ? -6 : 6;
+    cone.setPosition(Math.round(f.x + dx), Math.round(f.y - 4));
+    cone.setVisible(this.hero.visible && this.hero.pose === 'stand');
+    const depth = this.hero.depth;
+    cone.setDepth(facing === 'up' ? depth - 0.001 : depth + 0.001);
+  }
+
+  /** A few hearts rising over Luís and Babi. */
+  private floatHearts(points: readonly { x: number; y: number }[]): void {
+    points.forEach((p, i) => {
+      for (let k = 0; k < 3; k++) {
+        const heart = this.add
+          .bitmapText(p.x - 4 + k * 4, p.y - 28, UI_FONT.key, '♥', UI_FONT.size)
+          .setTint(0xf49ac2)
+          .setDepth(this.characterDepth + 10)
+          .setAlpha(0);
+        this.tweens.add({
+          targets: heart,
+          y: heart.y - 18,
+          alpha: { from: 1, to: 0 },
+          delay: i * 150 + k * 250,
+          duration: 1400,
+          onComplete: () => heart.destroy(),
+        });
+      }
+    });
+  }
+
   protected override onLeave(): void {
+    this.iceCreamAudio.stop();
+    this.goetheAudio.stop();
+    this.goetheSpot = null;
+    this.iceCreamSpot = null;
+    this.coneTimer?.remove();
+    this.coneTimer = null;
+    this.cone = null;
     this.muralView?.close();
     this.muralView = null;
     super.onLeave();
@@ -93,6 +320,7 @@ export class OverworldScene extends ExplorationScene {
 
   protected override createContent(): void {
     this.drawParkMapSign();
+    this.createWineStand();
     // NPCs: from the optional Tiled `NPCs` layer, else the defaults anchored to spawns.
     const map = this.tiled.map;
     const fromMap = parseNpcObjects(this.tiled.objects(NPC_LAYER)).filter((n) => !n.visitOnly);
@@ -115,6 +343,8 @@ export class OverworldScene extends ExplorationScene {
       npc.sprite.depthBase = this.characterDepth;
       return npc;
     });
+    npcs.push(...this.createVendors(isSolid));
+    npcs.forEach((n) => (n.sprite.depthBase = this.characterDepth));
     this.actors = npcs;
     const sprites = npcs.map((n) => n.sprite);
     if (sprites.length > 0) {
@@ -153,5 +383,282 @@ export class OverworldScene extends ExplorationScene {
       .fillRect(x - 11, foot - 31, 3, 1)
       .fillRect(x - 11, foot - 28, 4, 1);
     g.fillStyle(0x9b5b3a, 1).fillRect(x - 11, foot - 25, 3, 1);
+  }
+
+  // --- "Consumir com cautela" (docs/narrative-bible.md §8) -------------------------------
+
+  /** Babi beside Luís (following or not), within `px`; null otherwise. */
+  private babiNear(px: number): Companionable | null {
+    const babi = this.babi;
+    if (!babi || !babi.sprite.visible) return null;
+    const f = this.hero.feet;
+    const b = babi.sprite.feet;
+    return Math.hypot(b.x - f.x, b.y - f.y) <= px ? babi : null;
+  }
+
+  private wineObjective(): string | null {
+    return this.save.data.quests[WINE_QUEST.id]?.currentObjective ?? null;
+  }
+
+  /**
+   * The wine stand across Rua do Bar from the Villa's south gate: no tile for it, so it is
+   * drawn (striped awning, counter, bottles, the vendor behind it). Its tiles become solid
+   * and its interaction joins the map's.
+   */
+  private createWineStand(): void {
+    const ts = this.tiled.map.tileWidth;
+    const { tile, width, height } = WINE_STAND;
+    const layer = this.collisionLayer;
+    const solid = layer?.findTile((t) => t.index >= 0);
+    if (layer && solid) {
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          layer.putTileAt(solid.index, tile.x + x, tile.y + y).setCollision(true);
+        }
+      }
+    }
+    const left = tile.x * ts;
+    const top = tile.y * ts;
+    const w = width * ts;
+    const foot = top + height * ts;
+    this.world.interactions.push({
+      id: WINE_STAND.interactionId,
+      kind: 'interactable',
+      name: WINE_STAND.name,
+      pages: [],
+      landmark: false,
+      shape: { kind: 'rect', x: left, y: top, width: w, height: height * ts },
+    });
+    const g = this.add.graphics().setDepth(this.characterDepth + foot / 100_000);
+    g.fillStyle(0x000000, 0.18).fillEllipse(left + w / 2, foot - 1, w + 4, 6);
+    // Poles.
+    g.fillStyle(0x5a3a28, 1)
+      .fillRect(left + 2, top + 4, 2, height * ts - 4)
+      .fillRect(left + w - 4, top + 4, 2, height * ts - 4);
+    // The vendor behind the counter: shirt, head, dark hair.
+    const vx = left + w / 2;
+    g.fillStyle(0x3b5a8c, 1).fillRect(vx - 5, top + 13, 10, 8);
+    g.fillStyle(0xe2b28a, 1).fillRect(vx - 3, top + 6, 6, 7);
+    g.fillStyle(0x3a2a22, 1)
+      .fillRect(vx - 3, top + 5, 6, 2)
+      .fillRect(vx - 4, top + 6, 1, 3);
+    g.fillStyle(0x1f1a1a, 1)
+      .fillRect(vx - 2, top + 9, 1, 1)
+      .fillRect(vx + 1, top + 9, 1, 1);
+    // Counter with bottles and two glasses.
+    g.fillStyle(0x7a4a2c, 1).fillRect(left + 1, top + 19, w - 2, 13);
+    g.fillStyle(0x93603a, 1).fillRect(left + 1, top + 19, w - 2, 2);
+    g.fillStyle(0x5e3620, 1).fillRect(left + 4, top + 24, w - 8, 1);
+    for (const [i, x] of [6, 10, 36, 40].entries()) {
+      g.fillStyle(i % 2 ? 0x2f5a34 : 0x6b1e2c, 1).fillRect(left + x, top + 13, 3, 6);
+      g.fillStyle(0x1f1a1a, 1).fillRect(left + x + 1, top + 11, 1, 2);
+    }
+    g.fillStyle(0xe8e2d4, 0.9)
+      .fillRect(left + 15, top + 15, 2, 4)
+      .fillRect(left + 30, top + 15, 2, 4);
+    g.fillStyle(0x8c1f33, 1)
+      .fillRect(left + 15, top + 16, 2, 2)
+      .fillRect(left + 30, top + 16, 2, 2);
+    // Striped awning with a scalloped edge.
+    const stripe = 6;
+    for (let x = 0; x < w; x += stripe) {
+      g.fillStyle((x / stripe) % 2 ? 0xf1e6d2 : 0x8c1f33, 1).fillRect(
+        left + x,
+        top - 4,
+        Math.min(stripe, w - x),
+        9,
+      );
+      g.fillCircle(left + x + stripe / 2, top + 5, stripe / 2);
+    }
+    g.fillStyle(0x5a1424, 1).fillRect(left, top - 5, w, 1);
+  }
+
+  /** The stand: alone, its line; with Babi, the night (once); afterwards, one callback. */
+  private async wineStand(): Promise<void> {
+    const d = this.save.data;
+    const v = WINE_STAND.vendorName;
+    if (isEventDone(d, WINE_QUEST.events.wine)) {
+      await this.say(v, WINE_STAND.after);
+      await this.scriptChoice(WINE_STAND.afterChoice, v);
+      return;
+    }
+    const babi = this.babiNear(WINE_STAND.togetherPx);
+    if (!babi) {
+      await this.say(v, [...WINE_STAND.alone]);
+      if (!isActive(d) || !isEventDone(d, 'chamado_babi')) return;
+      let started = false;
+      this.save.update(
+        (draft) => {
+          started = startQuest(draft, WINE_QUEST.id, 'tenda');
+        },
+        { priority: 'important', reason: 'quest_started' },
+      );
+      if (started) {
+        this.emitEvent({ type: 'quest_started', id: WINE_QUEST.id });
+        this.toast.show(CARTOGRAPHY_TEXT.newMission, WINE_QUEST.title);
+      }
+      return;
+    }
+    await this.wineNight(babi);
+  }
+
+  private async wineNight(babi: Companionable): Promise<void> {
+    const v = WINE_STAND.vendorName;
+    const babiName = this.companions.definition.name;
+    const active = isActive(this.save.data);
+    babi.hold(this.hero.feet);
+    try {
+      await this.say(v, WINE_STAND.greeting);
+      await this.say(v, [...WINE_STAND.hearsPortuguese]);
+      await this.say('', WINE_STAND.humming);
+      this.floatNotes(this.standCenter());
+      await this.scriptChoice(WINE_STAND.luisKnows);
+      await this.say(v, WINE_STAND.vendorDelighted);
+      await this.say(babiName, [...WINE_STAND.babiDoesNotKnow]);
+      this.save.update(
+        (d) => {
+          startQuest(d, WINE_QUEST.id, 'tenda');
+          completeEvent(d, WINE_QUEST.events.song);
+        },
+        { priority: 'important', reason: 'wine_song' },
+      );
+      if (active) await this.say(BMO, [...WINE_STAND.bmoSong]);
+
+      await this.say(v, WINE_STAND.pour);
+      await this.scriptChoice(WINE_STAND.toast);
+      await this.say(babiName, WINE_STAND.babiToast);
+      this.floatHearts([babi.sprite.feet, this.hero.feet]);
+      await this.wait(900);
+
+      await this.incident();
+      await this.scriptChoice(WINE_STAND.reaction);
+      await this.say(babiName, WINE_STAND.babiNojo);
+      await this.wait(1100);
+      await this.say(babiName, [...WINE_STAND.babiOk]);
+      this.save.update(
+        (d) => {
+          completeEvent(d, WINE_QUEST.events.wine);
+          completeObjective(d, WINE_QUEST.id, 'tenda', 'goethe');
+        },
+        { priority: 'important', reason: 'wine_night' },
+      );
+      if (active) await this.say(BMO, [...WINE_STAND.bmoIncident]);
+      await this.say(babiName, WINE_STAND.babiGoethe);
+      this.toast.show(CARTOGRAPHY_TEXT.mission, WINE_QUEST.objectives.goethe);
+    } finally {
+      babi.release();
+    }
+  }
+
+  /** Never graphic: the world wobbles, turns a little green, fades; a line; it comes back. */
+  private async incident(): Promise<void> {
+    const { width, height } = this.scale;
+    const veil = (color: number) =>
+      this.add
+        .rectangle(0, 0, width, height, color, 1)
+        .setOrigin(0)
+        .setScrollFactor(0)
+        .setDepth(this.characterDepth + 500)
+        .setAlpha(0);
+    const tween = (target: Phaser.GameObjects.GameObject, alpha: number, duration: number) =>
+      new Promise<void>((resolve) => {
+        this.tweens.add({ targets: target, alpha, duration, onComplete: () => resolve() });
+      });
+    await this.say('', WINE_STAND.later);
+    const green = veil(0x6f9a3a);
+    const dark = veil(0x0d0c10);
+    this.cameras.main.shake(900, 0.006);
+    await tween(green, 0.35, 700);
+    await this.wait(500);
+    await tween(dark, 1, 600);
+    await this.say('', WINE_STAND.incident);
+    green.destroy();
+    await tween(dark, 0, 600);
+    dark.destroy();
+  }
+
+  private standCenter(): { x: number; y: number } {
+    const ts = this.tiled.map.tileWidth;
+    return {
+      x: (WINE_STAND.tile.x + WINE_STAND.width / 2) * ts,
+      y: (WINE_STAND.tile.y + WINE_STAND.height) * ts,
+    };
+  }
+
+  /** A few small notes rising from the stand (the song nobody can name). */
+  private floatNotes(at: { x: number; y: number }): void {
+    for (let k = 0; k < 4; k++) {
+      const note = this.add
+        .graphics()
+        .setDepth(this.characterDepth + 10)
+        .setAlpha(0);
+      note.fillStyle(0xf2d58a, 1).fillCircle(0, 0, 1.5).fillRect(1, -6, 1, 6).fillRect(1, -6, 3, 1);
+      note.setPosition(at.x - 10 + k * 7, at.y - 30);
+      this.tweens.add({
+        targets: note,
+        y: note.y - 16,
+        alpha: { from: 1, to: 0 },
+        delay: k * 300,
+        duration: 1500,
+        onComplete: () => note.destroy(),
+      });
+    }
+  }
+
+  /**
+   * Sitting at Goethe's feet with Babi while Lover plays. `first`: the end of the quest (the
+   * memory "Aos pés de Goethe" opens); later visits are just the sitting and the song.
+   */
+  private async goetheNight(babi: Companionable, first: boolean): Promise<void> {
+    const ts = this.tiled.map.tileWidth;
+    const hero = this.hero;
+    const f = hero.feet;
+    const free = (x: number) =>
+      !this.collisionLayer?.getTileAt(Math.floor(x / ts), Math.floor((f.y - 2) / ts));
+    const side = free(hero.x + ts) ? ts : -ts;
+    babi.hold(f);
+    hero.setPose('sit', 'down');
+    babi.sprite.setPosition(hero.x + side, hero.y);
+    babi.sprite.setPose('sit', 'down');
+    try {
+      await this.say('', GOETHE_NIGHT.sit);
+      if (!this.goetheAudio.playing) {
+        const result = await this.goetheAudio.play(
+          GOETHE_NIGHT.song.url,
+          this.gameAudio.recordingVolume,
+        );
+        if (result === 'playing') {
+          this.goetheSpot = { ...f };
+          await this.say(
+            GOETHE_NIGHT.nowPlaying,
+            `${GOETHE_NIGHT.song.title}\n${GOETHE_NIGHT.song.artist}`,
+          );
+        }
+      }
+      this.floatHearts([babi.sprite.feet, hero.feet]);
+      await this.say('', [...GOETHE_NIGHT.narration]);
+      if (first) {
+        if (isActive(this.save.data)) await this.say(BMO, [...GOETHE_NIGHT.bmo]);
+        await this.rememberMoment(GOETHE_NIGHT.memoryId);
+        let done = false;
+        this.save.update(
+          (d) => {
+            completeEvent(d, WINE_QUEST.events.goethe);
+            completeObjective(d, WINE_QUEST.id, 'goethe', null);
+            done = completeQuest(d, WINE_QUEST.id);
+          },
+          { priority: 'important', reason: 'quest_completed' },
+        );
+        if (done) {
+          this.emitEvent({ type: 'quest_completed', id: WINE_QUEST.id });
+          this.toast.show(GOETHE_NIGHT.done, WINE_QUEST.title);
+        }
+      }
+      await this.waitForButton(['a', 'b']);
+    } finally {
+      hero.setPose('stand', 'down');
+      babi.sprite.setPose('stand', 'down');
+      babi.release();
+    }
   }
 }

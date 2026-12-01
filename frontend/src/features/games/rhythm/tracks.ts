@@ -44,7 +44,7 @@ export const TRACKS: readonly RhythmTrackDefinition[] = [
   },
   {
     id: 'noite_na_uba',
-    title: 'Noite na Uba',
+    title: 'Noite no UBA',
     artist: 'Trilha original',
     durationMs: 65215,
     bpm: 104,
@@ -94,6 +94,90 @@ export const TRACKS: readonly RhythmTrackDefinition[] = [
       personal: true,
     },
     beatmaps: personalMaps('lover_you_shouldve_come_over'),
+    origin: 'owner',
+  },
+  {
+    // Hamilton: the owner's own local file (an excerpt). Draft-charted by rhythm_draft.py.
+    id: 'youll_be_back',
+    title: "You'll Be Back",
+    artist: 'Hamilton',
+    durationMs: 120000,
+    audio: {
+      key: 'personal-youll-be-back',
+      url: 'personal/music/youll-be-back.mp3',
+      personal: true,
+    },
+    beatmaps: personalMaps('youll_be_back'),
+    origin: 'owner',
+  },
+  {
+    // Nirvana: the owner's own local file (an excerpt). Draft-charted by rhythm_draft.py.
+    id: 'lithium',
+    title: 'Lithium',
+    artist: 'Nirvana',
+    durationMs: 125000,
+    audio: {
+      key: 'personal-lithium',
+      url: 'personal/music/lithium.mp3',
+      personal: true,
+    },
+    beatmaps: personalMaps('lithium'),
+    origin: 'owner',
+  },
+  {
+    // The Rocky Horror Picture Show: the owner's own local file (an excerpt). Draft-charted by rhythm_draft.py.
+    id: 'science_fiction_double_feature',
+    title: 'Science Fiction/Double Feature',
+    artist: 'The Rocky Horror Picture Show',
+    durationMs: 120000,
+    audio: {
+      key: 'personal-science-fiction-double-feature',
+      url: 'personal/music/science-fiction-double-feature.mp3',
+      personal: true,
+    },
+    beatmaps: personalMaps('science_fiction_double_feature'),
+    origin: 'owner',
+  },
+  {
+    // UBA only (the owner's local file; no record, never on the record player).
+    id: 'ela_e_profissional',
+    title: 'Ela É Profissional',
+    artist: 'GP da ZL feat. MC Jhey',
+    durationMs: 136719,
+    audio: {
+      key: 'personal-ela-e-profissional',
+      url: 'personal/music/ela-e-profissional.mp3',
+      personal: true,
+    },
+    beatmaps: personalMaps('ela_e_profissional'),
+    origin: 'owner',
+  },
+  {
+    // UBA only (the owner's local file; no record, never on the record player).
+    id: 'bolhas_makiavelicas',
+    title: 'Bolhas Makiavélicas',
+    artist: 'Funk',
+    durationMs: 115421,
+    audio: {
+      key: 'personal-bolhas-makiavelicas',
+      url: 'personal/music/bolhas-makiavelicas.mp3',
+      personal: true,
+    },
+    beatmaps: personalMaps('bolhas_makiavelicas'),
+    origin: 'owner',
+  },
+  {
+    // UBA only (the owner's local file; no record, never on the record player). Excerpt: the first 2:00.
+    id: 'medo_do_escuro',
+    title: 'Medo do Escuro',
+    artist: 'Falamansa',
+    durationMs: 120000,
+    audio: {
+      key: 'personal-medo-do-escuro',
+      url: 'personal/music/medo-do-escuro.mp3',
+      personal: true,
+    },
+    beatmaps: personalMaps('medo_do_escuro'),
     origin: 'owner',
   },
   {

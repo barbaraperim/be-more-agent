@@ -27,6 +27,32 @@ export function loadImage(url: string, timeoutMs = 4000): Promise<HTMLImageEleme
 
 export type PlaybackResult = 'playing' | 'missing' | 'blocked';
 
+/** Owner audio files found here (they may be missing, e.g. on the public site): url → ok. */
+const audioFiles = new Map<string, boolean>();
+
+/**
+ * Whether an owner audio file exists here (HEAD + an audio content type: a dev server or a
+ * static host may answer a missing file with an HTML page). Cached per page load.
+ */
+export async function probeAudio(url: string): Promise<boolean> {
+  const known = audioFiles.get(url);
+  if (known !== undefined) return known;
+  let ok = false;
+  try {
+    const r = await fetch(url, { method: 'HEAD' });
+    ok = r.ok && /^audio\//.test(r.headers.get('content-type') ?? '');
+  } catch {
+    ok = false;
+  }
+  audioFiles.set(url, ok);
+  return ok;
+}
+
+/** The cached result of `probeAudio` (false when not probed yet). */
+export function knownAudio(url: string): boolean {
+  return audioFiles.get(url) === true;
+}
+
 /**
  * One local recording at a time. `stop()` is safe to call at any point (map change, game
  * closed, player pressed A) and always silences the audio.
@@ -35,12 +61,13 @@ export class LocalAudio {
   private audio: HTMLAudioElement | null = null;
   private endedListeners: (() => void)[] = [];
 
-  async play(url: string, volume = 1): Promise<PlaybackResult> {
+  async play(url: string, volume = 1, loop = false): Promise<PlaybackResult> {
     this.stop();
     if (typeof Audio === 'undefined') return 'missing';
     const audio = new Audio();
     audio.preload = 'auto';
     audio.volume = volume;
+    audio.loop = loop;
     this.audio = audio;
     const ready = await new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => resolve(false), 5000);
@@ -76,6 +103,27 @@ export class LocalAudio {
 
   pause(): void {
     this.audio?.pause();
+  }
+
+  /** Fades the current recording out over `ms`, then stops it. */
+  fadeOut(ms: number): void {
+    const audio = this.audio;
+    if (!audio) return;
+    const from = audio.volume;
+    const start = performance.now();
+    const step = () => {
+      if (this.audio !== audio) return; // stopped or replaced meanwhile
+      const k = Math.min(1, (performance.now() - start) / ms);
+      audio.volume = from * (1 - k);
+      if (k < 1) requestAnimationFrame(step);
+      else this.stop();
+    };
+    requestAnimationFrame(step);
+  }
+
+  /** Whether a recording is loaded and not paused. */
+  get playing(): boolean {
+    return Boolean(this.audio && !this.audio.paused);
   }
 
   resume(): void {

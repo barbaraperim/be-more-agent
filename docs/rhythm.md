@@ -3,10 +3,10 @@
 Luís dances to music with the D-pad: four lanes (← ↓ ↑ →), notes falling onto the receptors,
 taps and holds. A single engine and a single scene, `rhythm_minigame`, serves two venues:
 
-| Venue                       | Where                                        | Title                 | Songs                                                            |
-| --------------------------- | -------------------------------------------- | --------------------- | ---------------------------------------------------------------- |
-| `golden_park_record_player` | Babi's apartment, the record player          | "Dançando na sala"    | The records Luís has collected (**Coleção de Discos**)           |
-| `uba_taverna_music`         | UBA Taverna, the speaker ("Caixinha de som") | "Dançando na taverna" | The venue's playlist (Noite na Uba, Forró do Pátio) + challenges |
+| Venue                       | Where                                        | Title                 | Songs                                                                                                                    |
+| --------------------------- | -------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `golden_park_record_player` | Babi's apartment, the record player          | "Dançando na sala"    | The records Luís has collected (**Coleção de Discos**)                                                                   |
+| `uba_taverna_music`         | UBA Taverna, the speaker ("Caixinha de som") | "Dançando na taverna" | The venue's playlist (Noite no UBA, Forró do Pátio, and the owner's funk and forró, which are on no record) + challenges |
 
 Nobody fails a song: there is no health bar and no game over. Results are a class
 ("O importante é dançar!" → "Estrela da pista!"), never an affection score.

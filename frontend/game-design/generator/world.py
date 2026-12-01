@@ -687,9 +687,9 @@ def villa_borghese(w: World) -> set[Cell]:
         1,
         interactionId="goethe_statue",
         locationId="villa_borghese",
-        displayName="Goethe Monument",
+        displayName="Monumento a Goethe",
         landmark=True,
-        dialogue="Goethe Monument|A marble Goethe stands high on his pedestal, surrounded by figures from his works.|Someone left a tiny paper heart at his feet. ♥|(A special memory will unlock here later.)",
+        dialogue="Monumento a Goethe|Um Goethe de mármore no alto do pedestal, cercado por personagens das suas obras.|Alguém deixou um coraçãozinho de papel aos pés dele. ♥|(A special memory will unlock here later.)",
     )
     w.zone(
         "Interactive",
@@ -703,7 +703,7 @@ def villa_borghese(w: World) -> set[Cell]:
         locationId="villa_borghese",
         displayName="Tempio di Esculapio",
         landmark=True,
-        dialogue="Tempio di Esculapio|A little Ionic temple sits on its island in the Laghetto.|Swans glide past. A rowboat bumps gently against the shore.",
+        dialogue="Tempio di Esculapio|Um pequeno templo jônico na ilhota do Laghetto.|Cisnes deslizam por perto. Um barquinho bate de leve na margem.",
     )
     w.zone(
         "Interactive",
@@ -716,7 +716,7 @@ def villa_borghese(w: World) -> set[Cell]:
         interactionId="fontana_cavalli_marini",
         locationId="villa_borghese",
         displayName="Fontana dei Cavalli Marini",
-        dialogue="Fontana dei Cavalli Marini|Four sea-horses leap out of the water. The spray is cool on your face.",
+        dialogue="Fontana dei Cavalli Marini|Quatro cavalos-marinhos saltam da água. Os respingos refrescam o rosto.",
     )
     w.zone(
         "Interactive",
@@ -729,7 +729,7 @@ def villa_borghese(w: World) -> set[Cell]:
         interactionId="tempietto_diana",
         locationId="villa_borghese",
         displayName="Tempietto di Diana",
-        dialogue="Tempietto di Diana|A round little temple hidden among the pines. A good place for secrets.",
+        dialogue="Tempietto di Diana|Um templozinho redondo escondido entre os pinheiros. Um bom lugar para segredos.",
     )
     w.zone(
         "Interactive",
@@ -742,7 +742,7 @@ def villa_borghese(w: World) -> set[Cell]:
         interactionId="piazza_di_siena",
         locationId="villa_borghese",
         displayName="Piazza di Siena",
-        dialogue="Piazza di Siena|A sandy oval ringed by stone pines. Horses race here in spring.",
+        dialogue="Piazza di Siena|Um oval de areia cercado por pinheiros-mansos. Na primavera, tem corrida de cavalos aqui.",
     )
     w.zone(
         "Entrances",
@@ -756,7 +756,7 @@ def villa_borghese(w: World) -> set[Cell]:
         displayName="Galleria Borghese",
         targetScene="interior:galleria_borghese",
         targetSpawn="galleria_borghese",
-        dialogue="Galleria Borghese|The museum doors are closed for now. Through the glass you glimpse marble and gold.|(Interiors arrive in a future update.)",
+        dialogue="Galleria Borghese|As portas do museu estão fechadas por enquanto. Pelo vidro, dá para ver mármore e ouro.|(Os interiores chegam numa próxima atualização.)",
     )
     w.zone("Transitions", "to_galleria_borghese", "scene_transition", 95, 87, 2, 1, locationId="villa_borghese", targetScene="interior:galleria_borghese", targetSpawn="entrance", enabled=False)
     spawn(w, "villa_borghese", 78, 74, "down")
@@ -878,7 +878,7 @@ def up_club(w: World) -> None:
         interactionId="upclub_guardhouse",
         locationId="luis_apartment",
         displayName="Portaria",
-        dialogue="Portaria|The doorman waves. \"Bom dia, Luís! Have a good walk.\"",
+        dialogue="Portaria|O porteiro acena. \"Bom dia, Luís! Bom passeio.\"",
     )
     spawn(w, "luis_apartment", 20, 59, "down", default=True)
 
@@ -1110,11 +1110,11 @@ def unesp(w: World) -> None:
             locationId="unesp",
             displayName=f"Setor {label}",
             dialogue={
-                "A": "Setor A|Anfiteatro Guilhermão, labs and the Rádio Unesp antenna.",
-                "B": "Setor B|Central de Salas de Aula and the administration buildings.",
-                "C": "Setor C|The library square, the cantina and the student unions.",
-                "D": "Setor D|Engineering departments. Someone is testing a robot outside.",
-                "E": "Setor E|Sports fields. The football match never really ends.",
+                "A": "Setor A|Anfiteatro Guilhermão, laboratórios e a antena da Rádio Unesp.",
+                "B": "Setor B|Central de Salas de Aula e os prédios da administração.",
+                "C": "Setor C|A praça da biblioteca, a cantina e os centros acadêmicos.",
+                "D": "Setor D|Departamentos de engenharia. Alguém está testando um robô lá fora.",
+                "E": "Setor E|Campos de esporte. A partida de futebol nunca acaba de verdade.",
             }[label],
         )
 
@@ -1141,7 +1141,7 @@ def unesp(w: World) -> None:
         displayName="Central de Salas de Aula",
         targetScene="interior:unesp_classroom",
         targetSpawn="unesp",
-        dialogue="Central de Salas de Aula|Blue pillars, painted murals and a breeze through the corridor.|(Classes start in a future update.)",
+        dialogue="Central de Salas de Aula|Pilares azuis, murais pintados e uma brisa pelo corredor.|(As aulas começam numa próxima atualização.)",
     )
     w.zone("Transitions", "to_unesp_classroom", "scene_transition", 110, 222, 2, 1, locationId="unesp", targetScene="interior:unesp_classroom", targetSpawn="entrance", enabled=False)
     w.zone(
@@ -1156,7 +1156,7 @@ def unesp(w: World) -> None:
         locationId="unesp",
         displayName="Portaria 1",
         landmark=True,
-        dialogue="Portaria 1|\"Bem-vindo ao Câmpus Bauru!\" says the guard, without looking up from the radio.",
+        dialogue="Portaria 1|\"Bem-vindo ao Câmpus Bauru!\", diz o vigia, sem tirar os olhos do rádio.",
     )
     # The library (Setor C): its door opens into the `unesp_library` interior.
     w.zone(
@@ -1248,7 +1248,7 @@ def town_fillers(w: World, heart: set[Cell]) -> None:
         1,
         interactionId="coreto",
         displayName="Coreto",
-        dialogue="Coreto|An old bandstand. On Sundays someone always plays a little choro here.",
+        dialogue="Coreto|Um coreto antigo. Aos domingos, sempre tem alguém tocando um chorinho aqui.",
     )
     w.zone(
         "Interactive",
@@ -1260,7 +1260,7 @@ def town_fillers(w: World, heart: set[Cell]) -> None:
         1,
         interactionId="banca",
         displayName="Banca de jornal",
-        dialogue="Banca de jornal|Comics, crosswords and today's paper. The owner is asleep in his chair.",
+        dialogue="Banca de jornal|Gibis, palavras cruzadas e o jornal do dia. O dono cochila na cadeira.",
     )
 
     # Houses along Rua do Norte (facing the street)
@@ -1285,7 +1285,7 @@ def town_fillers(w: World, heart: set[Cell]) -> None:
         1,
         interactionId="ponto_onibus",
         displayName="Ponto de ônibus",
-        dialogue="Ponto de ônibus|Next bus: Unesp / Centro. \"Any minute now,\" says the sign. It has said that for a while.",
+        dialogue="Ponto de ônibus|Próximo ônibus: Unesp / Centro. \"A qualquer minuto\", diz a placa. Já faz um tempo que ela diz isso.",
     )
     w.place(S.ice_cream_cart(), 82, 40)
     w.place(S.hydrant(), 38, 32, strict=False)

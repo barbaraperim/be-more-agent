@@ -143,7 +143,7 @@ Open http://localhost:5173. The dot in the top-right corner shows the connection
 | Key           | Button               | Face screen (handled by the backend) | In a game                     |
 | ------------- | -------------------- | ------------------------------------ | ----------------------------- |
 | Arrows / WASD | `up down left right` | –                                    | Move                          |
-| Z / Space     | `a`                  | Happy + "Hi, friend!"                | Interact / next line          |
+| Z / Space     | `a`                  | Happy + "Oi, amigo!"                | Interact / next line          |
 | X / Esc       | `b`                  | –                                    | **Exit game** (works offline) |
 | Enter         | `start`              | Open the overworld                   | –                             |
 | Q             | `select`             | Toggle sleepy                        | Overworld: debug view         |

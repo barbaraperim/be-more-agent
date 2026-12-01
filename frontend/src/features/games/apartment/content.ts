@@ -165,6 +165,17 @@ export const TV_PROGRAMS: Readonly<Record<TvProgramId, TvProgram>> = {
   },
 };
 
+/**
+ * The song of the music videos channel: the owner's local file (personal/music/, git-ignored).
+ * It plays while the TV stays on "Videoclipes" and only there. Without the file, the channel
+ * works as before (no music).
+ */
+export const TV_MUSIC_SONG = {
+  url: 'personal/music/eu-acho-que-te-amo.mp3',
+  title: 'Eu Acho Que Te Amo e Que Passei dos Limites',
+  artist: 'Baby Internet',
+} as const;
+
 export const TV_VAMPIRE_EXCLUSIVE = 'Finalmente, uma programação culturalmente relevante.';
 export const TV_OFF_LINE = 'A tela apaga com um clique satisfatório.';
 /** Hook for the future shared TV scene with Babi on the sofa. */
@@ -280,7 +291,9 @@ export const STOVE_LINES = [
 
 // --- cats -----------------------------------------------------------------------------------
 
-export const CAT_LINES: Readonly<Record<'tocheco' | 'virgilio' | 'sirius', readonly string[]>> = {
+export const CAT_LINES: Readonly<
+  Record<'tocheco' | 'virgilio' | 'sirius' | 'siena', readonly string[]>
+> = {
   // De boa, na dele; se dá bem com humanos.
   tocheco: [
     'Tocheco aceita o carinho numa boa, ronronando baixinho.',
@@ -299,12 +312,21 @@ export const CAT_LINES: Readonly<Record<'tocheco' | 'virgilio' | 'sirius', reado
     'Sirius rola no chão, agarra sua mão com as patinhas e quer brincar de novo.',
     'Sirius ronrona, morde de leve e dispara pelo corredor.',
   ],
+  // A mais calma dos gatos: super fofa e molinha.
+  siena: [
+    'Siena se derrete no carinho, molinha como uma almofada.',
+    'Siena ronrona baixinho e se espreguiça na mão do Luís, sem pressa nenhuma.',
+    'Siena fecha os olhos e deixa o carinho continuar o tempo que for.',
+  ],
 };
 
-export const CAT_MEOWS: Readonly<Record<'tocheco' | 'virgilio' | 'sirius', readonly string[]>> = {
+export const CAT_MEOWS: Readonly<
+  Record<'tocheco' | 'virgilio' | 'sirius' | 'siena', readonly string[]>
+> = {
   tocheco: ['Miau!', 'MIAU!', 'Mrrau?'],
   virgilio: ['Miau.', 'Mrr...', 'Miau?'],
   sirius: ['Miau~'],
+  siena: ['Miau.', 'Mrrr...', 'Miau~'],
 };
 
 // --- balcony & time of day -----------------------------------------------------------------
