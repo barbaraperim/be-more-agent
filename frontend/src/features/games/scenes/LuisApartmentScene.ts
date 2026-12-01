@@ -14,6 +14,7 @@ import {
   SINK_DONE,
   STOVE_LINES,
   TOILET_LINES,
+  TV_MUSIC_SONG,
   TV_OFF_LINE,
   TV_PROGRAMS,
   TV_PROGRAM_IDS,
@@ -32,11 +33,16 @@ import { Resident } from '../entities/Resident';
 import type { NpcPlacement } from '../characters/npcs';
 import { LocalAudio, loadImage } from '../apartment/media';
 import { APARTMENT_LAYERS, isResidentCat, seatFor, spotsNear } from '../apartment/model';
-import { MirrorView, TvView, FridgeView } from '../apartment/views';
+import { MirrorView, TvView, FridgeView, LUIS_FRIDGE } from '../apartment/views';
+import { WINE_FRIDGE_AFTER, WINE_QUEST } from '../cartography/stories';
+import { isEventDone } from '../state/actions';
 import { NPC_LAYER, parseNpcObjects } from '../characters/npcs';
 import { shapeBounds, shapeCenter, type Interaction, type Point } from '../overworld/world';
 import type { Actor, BabiActivityHandler } from './ExplorationScene';
 import { HomeScene, TILE } from './HomeScene';
+import type { Cat } from '../entities/Cat';
+import { PROLOGUE } from '../cartography/content';
+import { isActive } from '../cartography/model';
 
 /**
  * Warrior Luís's apartment (`luis_apartment_interior`), reached through the Residencial
@@ -47,6 +53,8 @@ export class LuisApartmentScene extends HomeScene {
   /** Where Babi stands when she visits (the `visitOnly` NPC of the Tiled `NPCs` layer). */
   private babiPlacement: NpcPlacement | null = null;
   private readonly audio = new LocalAudio();
+  /** The music videos channel's song (TV_MUSIC_SONG), while the TV is on it. */
+  private readonly tvAudio = new LocalAudio();
   private mirror!: MirrorView;
   private tv!: TvView;
   private fridge!: FridgeView;
@@ -107,7 +115,19 @@ export class LuisApartmentScene extends HomeScene {
     this.setupHome();
     this.mirror = new MirrorView(this, this.fx);
     this.tv = new TvView(this);
-    this.fridge = new FridgeView(this);
+    // After the night at the wine stand (bible §8), the wine knows.
+    const wineKnows = isEventDone(this.save.data, WINE_QUEST.events.wine);
+    this.fridge = new FridgeView(
+      this,
+      wineKnows
+        ? {
+            ...LUIS_FRIDGE,
+            items: LUIS_FRIDGE.items.map((i) =>
+              i.id === 'wine' ? { ...i, description: WINE_FRIDGE_AFTER } : i,
+            ),
+          }
+        : LUIS_FRIDGE,
+    );
     this.tvProgram = null;
     if (!this.anims.exists('apt-washer-spin')) {
       this.anims.create({
@@ -125,6 +145,36 @@ export class LuisApartmentScene extends HomeScene {
     this.createHouseholdState();
     this.createBalconyLight();
     this.showBanner('Apartamento do Guerreiro Luís', 'Residencial Up Club', true);
+    if (this.entry.wakeUp && !isActive(this.save.data)) this.wakeUp();
+  }
+
+  // --- the prologue: a new adventure starts in bed (docs/narrative-bible.md §7) ----------
+
+  /** Luís is asleep when the game starts; BMO wakes him up and the story begins. */
+  private wakeUp(): void {
+    const bed = seatFor(this.seats, 'luis_bed', 'luis');
+    if (!bed) return;
+    this.hero.setPosition(bed.x, bed.y + 12);
+    this.hero.setPose('lie', bed.facing);
+    // `run` keeps him in bed (no walking) until the scene is over.
+    this.run(async () => {
+      const stopZ = this.fx.zzz(() => ({ x: this.hero.x, y: this.hero.y - 12 }), 900);
+      await this.wait(1600);
+      await this.bmoSay(PROLOGUE.wake);
+      stopZ();
+      const spawn = this.world.spawns.find((sp) => sp.id === 'bedroom');
+      const at = spawn
+        ? { x: spawn.x, y: spawn.y + 4 }
+        : { x: bed.x - TILE * 4, y: bed.y + TILE * 6 };
+      await this.standUp(this.hero, at, 'down');
+      await this.prologueIntro([]);
+    });
+  }
+
+  /** "Fazer carinho" also counts as the prologue's first phenomenon. */
+  protected override async petCat(cat: Cat): Promise<void> {
+    await super.petCat(cat);
+    await this.registerFirstPhenomenon(cat.id);
   }
 
   protected override interactiveActors(): Actor[] {
@@ -160,6 +210,7 @@ export class LuisApartmentScene extends HomeScene {
 
   protected override onLeave(): void {
     this.audio.stop();
+    this.tvAudio.stop();
     this.mirror?.destroy();
     super.onLeave();
   }
@@ -225,6 +276,7 @@ export class LuisApartmentScene extends HomeScene {
   private async wardrobe(): Promise<void> {
     this.hero.stopAndFace('left');
     await this.outfitMenu({ title: 'Guarda-roupa', preview: true });
+    this.noteObservation('obs_guarda_roupa');
     await this.say(
       'Guarda-roupa',
       this.isVampire
@@ -287,6 +339,15 @@ export class LuisApartmentScene extends HomeScene {
   private async watch(program: TvProgramId): Promise<void> {
     this.setTv(program);
     this.tv.show(program);
+    if (program === 'music' && !this.tvAudio.playing) {
+      const result = await this.tvAudio.play(TV_MUSIC_SONG.url, this.gameAudio.recordingVolume);
+      if (result === 'playing') {
+        await this.say(
+          TV_PROGRAMS.music.title,
+          `Tocando: ${TV_MUSIC_SONG.title} (${TV_MUSIC_SONG.artist}).`,
+        );
+      }
+    }
     await this.waitForButtonOr(3200, ['a', 'b'], 'A: continuar');
     this.tv.hide();
     const sharing = this.babi?.sprite.pose === 'sit' && this.hero.pose === 'sit';
@@ -299,6 +360,7 @@ export class LuisApartmentScene extends HomeScene {
   /** The TV light spilling over the living room (stays while the TV is on). */
   private setTv(program: TvProgramId | null): void {
     this.tvProgram = program;
+    if (program !== 'music') this.tvAudio.stop(); // another channel, or the TV is off
     this.tvGlowTween?.stop();
     this.tvGlow?.destroy();
     this.tvGlow = undefined;
@@ -354,6 +416,7 @@ export class LuisApartmentScene extends HomeScene {
       'Luís',
       this.tvProgram ? 'Ahh... o sofá e uma boa programação.' : 'Ahh... o melhor lugar da casa.',
     );
+    if (cat && spot) await this.registerFirstPhenomenon(cat.id);
     for (;;) {
       const button = await this.waitForButton(['a', 'b', 'start'], 'A: opções  B: levantar');
       if (button !== 'a') break;
@@ -547,6 +610,7 @@ export class LuisApartmentScene extends HomeScene {
    */
   private async singSong(title: string): Promise<void> {
     const releaseFocus = this.gameAudio.claimFocus();
+    this.tvAudio.stop(); // Luís sings: the music video goes quiet
     const result = await this.audio.play(PERSONAL_MEDIA.luisSong, this.gameAudio.recordingVolume);
     if (result === 'playing') {
       this.celebrateMemory('shower_song');
@@ -704,6 +768,7 @@ export class LuisApartmentScene extends HomeScene {
     });
     this.callCatsToBowl();
     await this.say('Luís', 'Hora do rango, meninos!');
+    this.noteObservation('obs_tigela');
   }
 
   /** Both cats run to the bowl, eat, show some love, and the bowl is empty again. */
@@ -913,6 +978,7 @@ export class LuisApartmentScene extends HomeScene {
       }
       await this.wait(700);
       await this.say('Sacada', BALCONY_LINES[when].sky);
+      this.noteObservation('obs_sacada');
     } else if (choice === 'quiet') {
       const seat = seatFor(this.seats, 'luis_balcony', 'luis');
       if (seat) {

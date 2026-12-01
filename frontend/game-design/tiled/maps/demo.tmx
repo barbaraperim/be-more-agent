@@ -57,7 +57,7 @@
   </object>
   <object id="5" name="npc" type="npc" x="120" y="104">
    <properties>
-    <property name="message" value="Hi! I'm a placeholder NPC."/>
+    <property name="message" value="Oi! Eu sou um NPC provisório."/>
    </properties>
    <point/>
   </object>

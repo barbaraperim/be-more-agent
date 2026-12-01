@@ -86,8 +86,8 @@ export const MEMORIES: Readonly<Record<MemoryId, MemoryDefinition>> = {
     media: { kind: 'photo', urls: ['personal/memories/goethe-monument.jpg'], aspect: 3 / 4 },
   },
   uba_night: {
-    title: 'Uma noite na Uba',
-    description: 'Babi e Luís, bochecha com bochecha, na Uba.',
+    title: 'Uma noite no UBA',
+    description: 'Babi e Luís, bochecha com bochecha, no UBA.',
     locationId: 'bar_uba',
     interactionId: 'uba_outdoor_trees',
     category: 'Memórias afetivas',

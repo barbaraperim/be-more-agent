@@ -75,7 +75,7 @@ class DeviceController:
             self.state.game_id = None
             if event.reason == "completed":
                 await self.set_expression("happy")
-                await self._emit(ShowMessageEvent(text="That was fun!"))
+                await self._emit(ShowMessageEvent(text="Essa foi divertida!"))
         elif isinstance(event, TouchEvent):
             await self.set_expression("surprised")
 
@@ -86,7 +86,7 @@ class DeviceController:
 
         if button == "a":
             await self.set_expression("happy")
-            await self._emit(ShowMessageEvent(text="Hi, friend!"))
+            await self._emit(ShowMessageEvent(text="Oi, amigo!"))
         elif button == "start":
             self.state.game_id = START_GAME_ID
             await self._emit(OpenGameEvent(game_id=START_GAME_ID))

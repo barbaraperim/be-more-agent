@@ -327,7 +327,7 @@ export interface FridgeConfig {
   sheetKey: string;
 }
 
-const LUIS_FRIDGE: FridgeConfig = {
+export const LUIS_FRIDGE: FridgeConfig = {
   title: 'Geladeira',
   items: FRIDGE_ITEM_IDS.map((id) => ({ id, ...FRIDGE_ITEMS[id] })),
   sheetKey: APARTMENT_SHEETS.fridge.key,

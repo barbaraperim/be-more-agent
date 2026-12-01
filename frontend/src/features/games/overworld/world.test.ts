@@ -306,3 +306,20 @@ describe('reachableTiles', () => {
     expect(reachableTiles(sealed, 3, 3, { tx: 0, ty: 0 }).has(2)).toBe(false);
   });
 });
+
+describe("BMO's menu", () => {
+  it('has 12 × 12 icons with known colours, and moves around its grid', async () => {
+    const { BMO_ICONS, moveInGrid } = await import('./bmoMenuData');
+    for (const rows of Object.values(BMO_ICONS)) {
+      expect(rows).toHaveLength(12);
+      for (const row of rows) expect(row).toMatch(/^[.OWwyvGBbRYPCK]{12}$/);
+    }
+    // 5 items: row 0 = 0 1 2, row 1 = 3 4.
+    expect(moveInGrid(0, 'right', 5)).toBe(1);
+    expect(moveInGrid(4, 'right', 5)).toBe(0);
+    expect(moveInGrid(0, 'left', 5)).toBe(4);
+    expect(moveInGrid(2, 'down', 5)).toBe(4);
+    expect(moveInGrid(4, 'down', 5)).toBe(1);
+    expect(moveInGrid(1, 'up', 5)).toBe(4);
+  });
+});

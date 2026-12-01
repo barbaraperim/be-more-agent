@@ -23,7 +23,8 @@ export const CATEDEX_TEXT = {
   title: 'Catedex',
   subtitle: 'Enciclopédia dos seres felinos',
   newCat: 'Novo felino descoberto!',
-  registered: (name: string) => `${name} foi registrado no Catedex!`,
+  registered: (name: string, feminine = false) =>
+    `${name} foi registrad${feminine ? 'a' : 'o'} no Catedex!`,
   updated: 'Catedex atualizado',
   unknownName: '???',
   unknownHabitat: '???',
@@ -237,10 +238,11 @@ export function profileSection(
 
 // --- interactions -----------------------------------------------------------------------------
 
-export type CatAction = 'pet' | 'play' | 'observe' | 'treat' | 'catedex' | 'leave';
+export type CatAction = 'pet' | 'flip' | 'play' | 'observe' | 'treat' | 'catedex' | 'leave';
 
 export const CAT_ACTION_LABELS: Readonly<Record<CatAction, string>> = {
   pet: 'Fazer carinho',
+  flip: 'Virar de ponta-cabeça',
   play: 'Brincar',
   observe: 'Observar',
   treat: 'Oferecer petisco',
@@ -255,6 +257,8 @@ export interface CatActionContext {
   inHabitat: boolean;
   /** No treat given in the last few minutes (a cooldown, never hunger). */
   treatReady: boolean;
+  /** A cat calm enough to be turned upside down (profile `temperament.flippable`). */
+  flippable?: boolean;
 }
 
 /** Only the options that make sense right now. */
@@ -263,6 +267,7 @@ export function catActions(c: CatActionContext): CatAction[] {
   const busy = c.state === 'eating';
   const out: CatAction[] = [];
   if (!asleep) out.push('pet');
+  if (!asleep && !busy && c.flippable) out.push('flip');
   if (!asleep && !busy) out.push('play');
   out.push('observe');
   if (!asleep && !busy && c.inHabitat && c.treatReady) out.push('treat');

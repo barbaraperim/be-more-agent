@@ -39,8 +39,11 @@ describe('character registry', () => {
   it('has the whole cast', () => {
     expect([...CORE_CHARACTER_IDS].sort()).toEqual([
       'babi',
+      'gi',
       'luis',
+      'siena',
       'sirius',
+      'sorveteiro',
       'tocheco',
       'virgilio',
     ]);

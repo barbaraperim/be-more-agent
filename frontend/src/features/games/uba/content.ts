@@ -223,6 +223,43 @@ export const SONGS: readonly Song[] = [
   },
 ];
 
+/**
+ * The owner's own songs for the speaker (local files, personal/music/, git-ignored). They play
+ * ONLY here, at the UBA: funk and forró for the courtyard. Each one is offered only when its
+ * file exists (so the public site lists just the original loops).
+ */
+export interface OwnerSong {
+  id: string;
+  title: string;
+  /** Shown after the title; left out when unknown. */
+  artist?: string;
+  genre: 'funk' | 'forró';
+  url: string;
+}
+
+export const OWNER_SONGS: readonly OwnerSong[] = [
+  {
+    id: 'ela_e_profissional',
+    title: 'Ela É Profissional',
+    artist: 'GP da ZL feat. MC Jhey',
+    genre: 'funk',
+    url: 'personal/music/ela-e-profissional.mp3',
+  },
+  {
+    id: 'bolhas_makiavelicas',
+    title: 'Bolhas Makiavélicas',
+    genre: 'funk',
+    url: 'personal/music/bolhas-makiavelicas.mp3',
+  },
+  {
+    id: 'medo_do_escuro',
+    title: 'Medo do Escuro',
+    artist: 'Falamansa',
+    genre: 'forró',
+    url: 'personal/music/medo-do-escuro.mp3',
+  },
+];
+
 export const VOLUMES = [
   { id: 'low', label: 'Baixo', volume: 0.12 },
   { id: 'mid', label: 'Médio', volume: 0.22 },

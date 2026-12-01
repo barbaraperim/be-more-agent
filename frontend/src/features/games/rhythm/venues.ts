@@ -16,7 +16,14 @@ export const VENUES: Readonly<Record<RhythmVenueId, RhythmVenueDefinition>> = {
     scene: 'uba_taverna',
     stage: 'uba_courtyard',
     source: 'playlist',
-    playlist: ['noite_na_uba', 'forro_do_patio'],
+    // The original songs, then the owner's funk and forró (listed only when their files exist).
+    playlist: [
+      'noite_na_uba',
+      'forro_do_patio',
+      'ela_e_profissional',
+      'bolhas_makiavelicas',
+      'medo_do_escuro',
+    ],
     sharedActivityId: 'dance_together_uba',
     audience: ['uba_musician', 'uba_artist', 'uba_engineer', 'uba_vampire_fan', 'uba_psychologist'],
   },
@@ -66,7 +73,7 @@ export const CHALLENGES: readonly RhythmChallengeDefinition[] = [
   {
     id: 'uba_embalo',
     title: 'No embalo',
-    description: 'Faça um combo de 30 em "Noite na Uba".',
+    description: 'Faça um combo de 30 em "Noite no UBA".',
     venueId: 'uba_taverna_music',
     trackId: 'noite_na_uba',
     difficulty: null,

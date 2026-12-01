@@ -72,7 +72,10 @@ import { SaveIndicator } from '../overworld/saveIndicator';
 import { createWorldMapAnimations, preloadWorldMap } from '../worldmap/assets';
 import { GameAudio } from '../worldmap/audio';
 import { DiscoveryService } from '../worldmap/discovery';
-import { DiscoveryNotification, MapHudIcon } from '../worldmap/hud';
+import { BmoHudButton, DiscoveryNotification } from '../worldmap/hud';
+import { MISSIONS_TEXT, missionLog } from '../cartography/missions';
+import { MissionsView } from '../cartography/MissionsView';
+import { BmoMenuView, type BmoMenuItem } from '../overworld/bmoMenu';
 import {
   STARTING_LOCATION,
   allLocations,
@@ -109,7 +112,50 @@ import { markHookSaid, pickHook, type DialogueContext } from '../companions/dial
 import { catById, type CatId } from '../cats/definitions';
 import { CatedexView, pawTrail } from '../catedex/CatedexView';
 import { CATEDEX_TEXT, markCatNotified, markProfileViewed, registerCat } from '../catedex/model';
-import type { GameplayEvent } from '../state/actions';
+import {
+  completeEvent,
+  completeObjective,
+  completeQuest,
+  isEventDone,
+  reachMilestone,
+  recordDecision,
+  startQuest,
+  type GameplayEvent,
+} from '../state/actions';
+import { CartographyView } from '../cartography/CartographyView';
+import { CARBONARA, WINE_QUEST, type WineObjective } from '../cartography/stories';
+import { CHAPTER_TEXT } from '../cartography/chapters';
+import {
+  BMO,
+  CARTOGRAPHY_TEXT,
+  CONNECTION_LABELS,
+  CONNECTIONS,
+  MAIN_QUEST,
+  MILESTONES,
+  PROLOGUE,
+  STORY,
+  OBSERVATIONS,
+  type MainObjective,
+  type ScriptChoice,
+} from '../cartography/content';
+import {
+  activate,
+  chapterMission,
+  closeChapter,
+  closePrologue,
+  completeChapterObjective,
+  nextChapterStep,
+  startChapter,
+  type ChapterStep,
+  hasNews,
+  isActive,
+  markAnnounced,
+  nodeById,
+  nodeLabel,
+  observe,
+  pendingAnnouncements as pendingCartography,
+  projectTitle,
+} from '../cartography/model';
 
 export interface ExplorationConfig {
   /** Scene key; also the `targetScene` doors use to come here. */
@@ -141,6 +187,8 @@ export interface SceneEntry {
   arrival?: string;
   /** Continue from the saved position (game reopened). */
   resume?: boolean;
+  /** New game: Luís wakes up in bed and BMO starts the story (LuisApartmentScene). */
+  wakeUp?: boolean;
 }
 
 /** A shared activity's handler in a scene ("Fazer algo juntos"). */
@@ -181,6 +229,9 @@ export function restoreEntry(target: ReturnType<typeof resolveRestore>): SceneEn
   return {};
 }
 const LAUNCHED_KEY = 'bmo:launched';
+/** Scene keys the story beats look at (kept as strings: no scene imports here). */
+const OVERWORLD_SCENE = 'overworld';
+const GOLDEN_PARK_SCENE = 'babi_apartment_interior';
 const WORLD_DATA_KEY = 'bmo:worldmap-data';
 /** Depth for teleport effects: above roofs and characters, below the UI. */
 const FX_DEPTH = 700;
@@ -277,9 +328,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private currentLocation: string | null = null;
   private nearbyLandmark: string | null = null;
   private focus: { interaction: Interaction } | { actor: Actor } | null = null;
-  private mapHud!: MapHudIcon;
+  private mapHud!: BmoHudButton;
   private notification!: DiscoveryNotification;
   private discoveryZones: DiscoveryZone[] = [];
+  private storyScheduled = false;
 
   constructor(protected readonly config: ExplorationConfig) {
     super(config.key);
@@ -443,7 +495,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, detachSession);
     this.events.once(Phaser.Scenes.Events.DESTROY, detachSession);
 
-    this.mapHud = new MapHudIcon(this);
+    this.mapHud = new BmoHudButton(this, () => {
+      if (this.modal.length === 0 && this.busy === 0 && !this.leaving)
+        this.run(() => this.bmoMenu());
+    });
     this.notification = new DiscoveryNotification(this, (location) => {
       this.gameAudio.playDiscovery(location);
       this.mapHud.celebrate(location.secret ? 0xb58cf0 : 0xf2c14e);
@@ -525,6 +580,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
       this.directions.clear();
       this.pendingButtons = [];
       this.gameAudio.attach(this);
+      this.scheduleStory(300);
     };
     this.events.on(Phaser.Scenes.Events.RESUME, onResume);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
@@ -544,6 +600,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
     } else {
       this.savePosition();
     }
+    this.storyScheduled = false;
+    this.scheduleStory(900);
   }
 
   update(_time: number, delta: number): void {
@@ -554,6 +612,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.dialogue.update(delta);
     for (const actor of this.actors) actor.update(delta);
     this.babi?.update(delta);
+    this.dressBabi();
 
     if (this.busy > 0 || this.leaving) {
       this.prompt.hide();
@@ -588,6 +647,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
       .finally(() => {
         this.busy = Math.max(0, this.busy - 1);
         this.hint.hide();
+        this.scheduleStory(60);
       });
   }
 
@@ -734,8 +794,9 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private brightnessVeil: Phaser.GameObjects.Rectangle | null = null;
 
   /**
-   * Pause menu (START): Continuar, Salvar progresso, Mapa de Aventuras, Memórias, Roupas,
-   * Configurações, Voltar ao menu principal. Gameplay is paused while it is open.
+   * Pause menu (START): Continuar, Salvar progresso, Configurações, Voltar ao menu principal.
+   * Gameplay is paused while it is open. The map, missions, memories, Catedex and the
+   * Projeto Cartografia live in BMO's menu (SELECT); Luís changes clothes at his wardrobe.
    */
   protected async pauseMenu(): Promise<void> {
     this.physics.world.pause();
@@ -745,10 +806,6 @@ export abstract class ExplorationScene extends Phaser.Scene {
           [
             { id: 'continue', label: 'Continuar' },
             ...(this.session ? [{ id: 'save', label: 'Salvar progresso' }] : []),
-            { id: 'map', label: 'Mapa de Aventuras' },
-            { id: 'memories', label: 'Memórias' },
-            { id: 'catedex', label: CATEDEX_TEXT.title },
-            { id: 'outfit', label: 'Roupas' },
             { id: 'settings', label: 'Configurações' },
             ...(this.sceneExists(TITLE_SCENE)
               ? [{ id: 'title', label: 'Voltar ao menu principal' }]
@@ -758,23 +815,6 @@ export abstract class ExplorationScene extends Phaser.Scene {
         );
         if (choice === 'save') {
           await this.manualSave();
-          return;
-        }
-        if (choice === 'map') {
-          this.physics.world.resume();
-          this.openWorldMap();
-          return;
-        }
-        if (choice === 'memories') {
-          await this.memoriesMenu();
-          continue;
-        }
-        if (choice === 'catedex') {
-          await this.openCatedex();
-          continue;
-        }
-        if (choice === 'outfit') {
-          await this.outfitMenu();
           return;
         }
         if (choice === 'settings') {
@@ -909,6 +949,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     const result = this.discovery.discover(id);
     if (result.kind !== 'new') return false;
     this.notification.show(result.location);
+    this.scheduleStory(1500);
     return true;
   }
 
@@ -933,6 +974,103 @@ export abstract class ExplorationScene extends Phaser.Scene {
       sceneExists: (key) => this.sceneExists(key),
       busy: this.leaving,
     });
+  }
+
+  /**
+   * BMO's menu (SELECT, or a tap on BMO in the corner): Missões, Mapa de Aventuras, the
+   * Projeto Cartografia, Memórias and the Catedex. SELECT again goes straight to the map.
+   * Gameplay is paused while it is open.
+   */
+  private async bmoMenu(): Promise<void> {
+    this.physics.world.pause();
+    try {
+      await this.bmoMenuLoop();
+    } finally {
+      this.physics.world.resume();
+    }
+  }
+
+  private async bmoMenuLoop(): Promise<void> {
+    let cursor = 0;
+    for (;;) {
+      const title = projectTitle(this.save.data);
+      const items: BmoMenuItem[] = [
+        { id: 'missions', label: MISSIONS_TEXT.missions, icon: 'missions' },
+        { id: 'map', label: MISSIONS_TEXT.mapShort, icon: 'map', news: this.discovery.hasNews() },
+        ...(isActive(this.save.data)
+          ? [
+              {
+                id: 'cartography',
+                // "Cartografia" fits under its icon; the final name is shown whole.
+                label: title === CARTOGRAPHY_TEXT.title ? MISSIONS_TEXT.cartographyShort : title,
+                icon: 'cartography' as const,
+                news: hasNews(this.save.data),
+              },
+            ]
+          : []),
+        { id: 'memories', label: MISSIONS_TEXT.memories, icon: 'memories' },
+        { id: 'catedex', label: CATEDEX_TEXT.title, icon: 'catedex' },
+      ];
+      const choice = await new Promise<string | null>((resolve) => {
+        let handler: ModalHandler = () => undefined;
+        const finish = (id: string | null) => {
+          cursor = view.cursorIndex;
+          view.destroy();
+          this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+          this.popModal(handler);
+          resolve(id);
+        };
+        const view = new BmoMenuView(this, items, (id) => finish(id), MISSIONS_TEXT.menuTitle);
+        const cleanup = () => view.destroy();
+        this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+        view.setCursor(cursor);
+        handler = (button) => {
+          if (button === ACTION_BUTTONS.worldMap) {
+            finish('map');
+            return;
+          }
+          const result = view.press(button);
+          if (result.type === 'select') finish(result.id);
+          else if (result.type === 'cancel') finish(null);
+        };
+        this.modal.push(handler);
+      });
+      if (choice === 'map') {
+        this.physics.world.resume();
+        this.openWorldMap();
+        return;
+      }
+      if (choice === 'memories') {
+        await this.memoriesMenu();
+        continue;
+      }
+      if (choice === 'catedex') {
+        await this.openCatedex();
+        continue;
+      }
+      if (choice === 'missions') {
+        await this.showMissions();
+        continue;
+      }
+      if (choice === 'cartography') {
+        await this.openCartography();
+        continue;
+      }
+      return;
+    }
+  }
+
+  /** The mission log: what Luís is doing now, and what is done. */
+  private async showMissions(): Promise<void> {
+    const view = new MissionsView(this, missionLog(this.save.data));
+    const cleanup = () => view.destroy();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    for (;;) {
+      const button = await this.waitForButton(['up', 'down', 'a', 'b', 'start', 'select']);
+      if (!view.press(button)) break;
+    }
+    this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    view.destroy();
   }
 
   private worldMapData(): WorldMapData | null {
@@ -1103,15 +1241,46 @@ export abstract class ExplorationScene extends Phaser.Scene {
    * nothing from the unfinished session exists (ingredients are only used on completion).
    */
   protected async startCooking(input: CookingInput): Promise<MinigameResult<CookingOutcome>> {
+    const result = await this.startMinigame<CookingInput, CookingOutcome>(COOKING_SCENE, input);
+    const outcome = result.value;
+    const home = input.kitchenId === 'luis_apartment' || input.kitchenId === 'babi_apartment';
+    if (result.status === 'completed' && outcome?.committed && home) {
+      if (outcome.recipeId === CARBONARA.recipeId) await this.carbonaraBacon();
+    }
+    return result;
+  }
+
+  /**
+   * Any minigame scene on top of this (paused) one. The position is saved first: if the game
+   * closes inside the minigame, Luís is back here.
+   */
+  protected startMinigame<I, O>(key: string, input: I): Promise<MinigameResult<O>> {
     this.savePosition(true);
     this.persistPlayer();
     this.directions.clear();
     if (this.hero.pose === 'stand') this.hero.walk(null);
-    return getMinigames(this).start<CookingInput, CookingOutcome>(
-      this.scene.key,
-      COOKING_SCENE,
-      input,
+    return getMinigames(this).start<I, O>(this.scene.key, key, input);
+  }
+
+  /**
+   * Luís's carbonara (bible §9.2): after cooking the strict Roman recipe at home, he may add
+   * bacon. Never a mistake; BMO counts it the first time.
+   */
+  private async carbonaraBacon(): Promise<void> {
+    const pick = await this.choose(
+      CARBONARA.baconChoice.map((c) => ({ id: c.id, label: c.label })),
+      { title: CARBONARA.baconTitle },
     );
+    if (pick !== 'bacon') return;
+    await this.say('', CARBONARA.withBacon);
+    let first = false;
+    this.save.update(
+      (d) => {
+        first = completeEvent(d, CARBONARA.baconEvent);
+      },
+      { reason: 'carbonara_bacon' },
+    );
+    if (first && isActive(this.save.data)) await this.bmoSay(CARBONARA.bmoBacon);
   }
 
   /**
@@ -1242,7 +1411,16 @@ export abstract class ExplorationScene extends Phaser.Scene {
         );
     if (!pick || pick === 'back') return false;
     const placed = place(pick);
-    for (const line of SHARED_MEAL.lines) await this.say(line.speaker, line.text);
+    const carbonara = pick === CARBONARA.mealId;
+    if (carbonara) {
+      // His carbonara (bible §9.2): "Eu que fiz!", what he always says, and her answer.
+      const [first] = SHARED_MEAL.lines;
+      if (first) await this.say(first.speaker, first.text);
+      await this.scriptChoice(CARBONARA.luisAfter);
+      await this.say(this.companions.definition.name, CARBONARA.babi);
+    } else {
+      for (const line of SHARED_MEAL.lines) await this.say(line.speaker, line.text);
+    }
     // Eating, gently: the dishes empty little by little.
     await new Promise<void>((resolve) => {
       if (!placed.length) return resolve();
@@ -1259,10 +1437,12 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.save.update(
       (d) => {
         shared = shareMeal(d, pick, SHARED_MEAL.firstEventId);
+        if (shared && carbonara) completeEvent(d, CARBONARA.sharedEvent);
       },
       { priority: 'important', reason: 'shared_meal' },
     );
     placed.forEach((o) => o.destroy());
+    if (shared && carbonara) this.noteObservation('obs_carbonara');
     if (shared) await this.say('', SHARED_MEAL.end);
     return shared;
   }
@@ -1380,9 +1560,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
     const companion = this.companions.companion === babi ? this.companions.companion : null;
     const activities = this.activitiesHere();
     const together = activities.length ? [{ id: 'together', label: m.together }] : [];
+    const extras = this.babiMenuExtras(companion !== null);
     const items = companion
       ? [
           { id: 'talk', label: m.talk },
+          ...extras,
           ...together,
           ...(companion.isWaiting
             ? [{ id: 'resume', label: m.continueTogether }]
@@ -1394,12 +1576,15 @@ export abstract class ExplorationScene extends Phaser.Scene {
         ]
       : [
           { id: 'talk', label: m.talk },
+          ...extras,
           { id: 'invite', label: m.invite },
           ...together,
           { id: 'goodbye', label: m.goodbye },
         ];
     const choice = await this.choose(items, { title: def.name });
-    if (choice === 'talk') {
+    if (choice && extras.some((e) => e.id === choice)) {
+      if ((await this.babiMenuExtra(choice)) === 'gone') return;
+    } else if (choice === 'talk') {
       await this.babiTalk();
     } else if (choice === 'invite') {
       await this.say(def.name, def.lines.accept);
@@ -1433,6 +1618,30 @@ export abstract class ExplorationScene extends Phaser.Scene {
       return;
     }
     if (this.babi?.isHeld) this.babi.release();
+  }
+
+  /** Scene-specific options in Babi's menu (after "Conversar"). `following`: she is along. */
+  protected babiMenuExtras(following: boolean): { id: string; label: string }[] {
+    void following;
+    return [];
+  }
+
+  /** Runs one of `babiMenuExtras`. 'gone': she left Luís's side (the menu must not release her). */
+  protected babiMenuExtra(id: string): Promise<'stay' | 'gone'> {
+    void id;
+    return Promise.resolve('stay');
+  }
+
+  /**
+   * Babi stops following and goes about her own business here (independent), like
+   * "Seguir sozinha", without her goodbye line.
+   */
+  protected async letBabiStay(): Promise<void> {
+    const babi = this.babi;
+    if (!babi) return;
+    babi.release();
+    const stayAt = await this.companions.dismiss();
+    this.babi = stayAt ? this.createIndependentBabi(stayAt) : null;
   }
 
   private activitiesHere(): ActivityDefinition[] {
@@ -1511,6 +1720,340 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.babi = this.companions.invite(at, facing)?.useSpots(this.babiSpots()) ?? null;
   }
 
+  // --- story: Projeto Cartografia (docs/narrative-bible.md, docs/cartography.md) ----------
+
+  /**
+   * Checks for story beats and cartography news soon, when nothing else is happening. Called
+   * after every interaction, on arrival, after minigames and after a place is discovered.
+   */
+  protected scheduleStory(delay = 0): void {
+    if (this.storyScheduled || !this.time) return;
+    this.storyScheduled = true;
+    this.time.delayedCall(delay, () => {
+      this.storyScheduled = false;
+      this.tickStory();
+    });
+  }
+
+  private tickStory(): void {
+    if (!this.hero || this.leaving || this.busy > 0 || this.modal.length > 0) return;
+    if (this.scene.isPaused()) return;
+    this.announceCartography();
+    const beat = this.storyBeat();
+    if (beat) this.run(beat);
+  }
+
+  /**
+   * The next story scene to play here, if any. Subclasses add their own and fall back to
+   * `super.storyBeat()`. Each beat must mark itself done, or it would run again.
+   */
+  protected storyBeat(): (() => Promise<void>) | null {
+    const d = this.save.data;
+    if (!isActive(d)) return () => this.prologueIntro(PROLOGUE.call);
+    if (
+      this.config.key === OVERWORLD_SCENE &&
+      isEventDone(d, STORY.firstPhenomenon) &&
+      !isEventDone(d, STORY.babiCall)
+    ) {
+      return () => this.babiCall();
+    }
+    if (
+      this.config.key === GOLDEN_PARK_SCENE &&
+      isEventDone(d, STORY.babiCall) &&
+      !isEventDone(d, STORY.babiVisited)
+    ) {
+      return () => this.arriveAtGoldenPark();
+    }
+    const step = nextChapterStep(d);
+    if (step) return () => this.chapterStep(step);
+    return null;
+  }
+
+  /** One chapter step (cartography/chapters.ts): a chapter opening, an objective, a closing. */
+  private async chapterStep(step: ChapterStep): Promise<void> {
+    const ch = step.chapter;
+    if (step.kind === 'start') {
+      await this.wait(500);
+      await this.titleCard([ch.label, ch.title]);
+      await this.bmoSay(ch.intro);
+      this.save.update((d) => void startChapter(d, ch), {
+        priority: 'important',
+        reason: 'chapter_started',
+      });
+      this.emitEvent({ type: 'quest_started', id: ch.id });
+      this.toast.show(CARTOGRAPHY_TEXT.newMission, ch.title);
+      const mission = chapterMission(this.save.data);
+      if (mission) this.toast.show(CARTOGRAPHY_TEXT.mission, mission);
+    } else if (step.kind === 'objective') {
+      this.save.update((d) => void completeChapterObjective(d, ch, step.objective), {
+        priority: 'important',
+        reason: 'chapter_objective',
+      });
+      this.toast.show(CHAPTER_TEXT.objectiveDone, step.objective.text);
+      const mission = chapterMission(this.save.data);
+      if (mission && nextChapterStep(this.save.data)?.kind !== 'end') {
+        this.toast.show(CARTOGRAPHY_TEXT.mission, mission);
+      }
+    } else {
+      await this.wait(600);
+      await this.bmoSay(ch.outro);
+      let closed = false;
+      this.save.update(
+        (d) => {
+          closed = closeChapter(d, ch);
+        },
+        { priority: 'important', reason: 'chapter_closed' },
+      );
+      if (closed) {
+        this.emitEvent({ type: 'quest_completed', id: ch.id });
+        this.toast.show(CHAPTER_TEXT.chapterDone, `${ch.label}: ${ch.title}`);
+      }
+    }
+  }
+
+  protected bmoSay(lines: readonly string[]): Promise<void> {
+    return lines.length ? this.say(BMO, [...lines]) : Promise.resolve();
+  }
+
+  /** Luís answers; the reply (if any) comes from `replier`. Returns the chosen id. */
+  protected async scriptChoice(
+    choices: readonly ScriptChoice[],
+    replier = BMO,
+    decision?: string,
+  ): Promise<string> {
+    const pick = await this.choose(choices.map((c) => ({ id: c.id, label: c.label })));
+    // B is not "no answer": the first option stands in for it.
+    const chosen = choices.find((c) => c.id === pick) ?? choices[0];
+    if (!chosen) return '';
+    if (decision) {
+      this.save.update((d) => void recordDecision(d, decision, chosen.id), {
+        reason: 'decision',
+      });
+    }
+    if (chosen.reply.length) await this.say(replier, [...chosen.reply]);
+    return chosen.id;
+  }
+
+  /** BMO's problem, the project's activation and the first quest (prologue, §7). */
+  protected async prologueIntro(opening: readonly string[]): Promise<void> {
+    await this.bmoSay(opening);
+    await this.bmoSay(PROLOGUE.problem);
+    await this.scriptChoice(PROLOGUE.firstChoice, BMO, 'prologo_coisas');
+    await this.bmoSay(PROLOGUE.mystery);
+    await this.scriptChoice(PROLOGUE.secondChoice, BMO, 'prologo_investigar');
+    await this.activationScreen();
+    this.save.update(
+      (d) => {
+        activate(d);
+        startQuest(d, MAIN_QUEST.id, 'investigar_apartamento');
+      },
+      { priority: 'important', reason: 'cartography_activated' },
+    );
+    this.emitEvent({ type: 'event_completed', id: STORY.activated });
+    this.emitEvent({ type: 'quest_started', id: MAIN_QUEST.id });
+    this.toast.show(CARTOGRAPHY_TEXT.newMission, MAIN_QUEST.title);
+    await this.bmoSay(PROLOGUE.afterActivation);
+  }
+
+  /** "PROJETO CARTOGRAFIA / Status: experimental...": lines appear one by one. */
+  private activationScreen(): Promise<void> {
+    return this.titleCard(CARTOGRAPHY_TEXT.activation);
+  }
+
+  /** A full-screen card: the first line highlighted, the others appearing one by one. */
+  private async titleCard(lines: readonly string[]): Promise<void> {
+    const { width, height } = this.scale;
+    const depth = UI_DEPTH + 30;
+    const objects: Phaser.GameObjects.GameObject[] = [];
+    const veil = this.add
+      .rectangle(0, 0, width, height, 0x222d32, 0)
+      .setOrigin(0)
+      .setScrollFactor(0)
+      .setDepth(depth);
+    objects.push(veil);
+    this.tweens.add({ targets: veil, fillAlpha: 0.94, duration: 300 });
+    await this.wait(320);
+    const top = Math.round(height / 2 - (lines.length * 16) / 2);
+    for (const [i, line] of lines.entries()) {
+      const t = this.add
+        .bitmapText(Math.round(width / 2), top + i * 16, UI_FONT.key, line, UI_FONT.size)
+        .setOrigin(0.5, 0)
+        .setTint(i === 0 ? 0xf2d58a : 0xe0e7df)
+        .setScrollFactor(0)
+        .setDepth(depth + 1)
+        .setAlpha(0);
+      objects.push(t);
+      this.tweens.add({ targets: t, alpha: 1, duration: 220 });
+      await this.wait(i === 0 ? 700 : 420);
+    }
+    await this.waitForButton(['a', 'b', 'start'], CHAPTER_TEXT.cardHint);
+    await new Promise<void>((resolve) => {
+      this.tweens.add({
+        targets: objects,
+        alpha: 0,
+        duration: 300,
+        onComplete: () => resolve(),
+      });
+    });
+    objects.forEach((o) => o.destroy());
+  }
+
+  /**
+   * The prologue's first phenomenon (the cats came for no reason). The cat that came is met
+   * (Catedex) too. True the first time.
+   */
+  protected async registerFirstPhenomenon(catId?: string): Promise<boolean> {
+    const d = this.save.data;
+    if (!isActive(d) || isEventDone(d, STORY.firstPhenomenon)) return false;
+    await this.bmoSay(PROLOGUE.firstPhenomenon);
+    if (catId) this.registerCatEncounter(catId, 'phenomenon');
+    this.save.update(
+      (draft) => {
+        completeEvent(draft, STORY.firstPhenomenon);
+        completeObjective(draft, MAIN_QUEST.id, 'investigar_apartamento', 'explorar');
+      },
+      { priority: 'important', reason: 'first_phenomenon' },
+    );
+    this.emitEvent({ type: 'event_completed', id: STORY.firstPhenomenon });
+    this.announceCartography();
+    await this.bmoSay(PROLOGUE.afterFirstPhenomenon);
+    this.toast.show(CARTOGRAPHY_TEXT.mission, MAIN_QUEST.objectives.explorar);
+    return true;
+  }
+
+  /** Leaving home for the first time: BMO's hint, then Babi calls (Chapter I begins). */
+  private async babiCall(): Promise<void> {
+    await this.wait(600);
+    await this.bmoSay(PROLOGUE.outside);
+    await this.bmoSay(PROLOGUE.babiCalling);
+    const pick = await this.scriptChoice(PROLOGUE.babiChoice, BMO, 'chamado_babi');
+    await this.say(this.companions.definition.name, [...PROLOGUE.babiLine]);
+    this.save.update(
+      (d) => {
+        completeEvent(d, STORY.babiCall);
+        closePrologue(d);
+        completeObjective(d, MAIN_QUEST.id, 'explorar', 'visitar_babi');
+        if (pick === 'sei_la') observe(d, 'obs_sei_la_ai');
+      },
+      { priority: 'important', reason: 'babi_call' },
+    );
+    this.emitEvent({ type: 'event_completed', id: STORY.babiCall });
+    await this.bmoSay(PROLOGUE.afterBabiCall);
+    this.toast.show(CARTOGRAPHY_TEXT.mission, MAIN_QUEST.objectives.visitar_babi);
+  }
+
+  private async arriveAtGoldenPark(): Promise<void> {
+    await this.wait(600);
+    await this.bmoSay(PROLOGUE.goldenPark);
+    await this.say(this.companions.definition.name, [...PROLOGUE.babiPhenomena]);
+    this.save.update(
+      (d) => {
+        completeEvent(d, STORY.babiVisited);
+        completeObjective(d, MAIN_QUEST.id, 'visitar_babi', null);
+        completeQuest(d, MAIN_QUEST.id);
+        reachMilestone(d, MILESTONES.chapter1);
+      },
+      { priority: 'important', reason: 'golden_park_visit' },
+    );
+    this.emitEvent({ type: 'event_completed', id: STORY.babiVisited });
+    this.toast.show(CARTOGRAPHY_TEXT.objectiveDone, MAIN_QUEST.objectives.visitar_babi);
+  }
+
+  /** A queued BMO observation: a small notification, never a dialogue. */
+  protected noteObservation(id: string): void {
+    let added = false;
+    this.save.update(
+      (d) => {
+        added = observe(d, id);
+      },
+      { reason: 'bmo_observation' },
+    );
+    const o = OBSERVATIONS.find((x) => x.id === id);
+    if (added && o) this.toast.show(CARTOGRAPHY_TEXT.newObservation, o.lines[0] ?? '');
+  }
+
+  /** "Novo fenômeno registrado!" / "Nova conexão identificada!" for what is new. */
+  private announceCartography(): void {
+    const d = this.save.data;
+    if (!isActive(d)) return;
+    const pending = pendingCartography(d);
+    if (!pending.length) return;
+    this.save.update((draft) => void markAnnounced(draft, pending), {
+      priority: 'important',
+      reason: 'cartography_news',
+    });
+    const nodes = pending.filter((a) => a.kind === 'node');
+    const links = pending.filter((a) => a.kind === 'connection');
+    for (const a of nodes.slice(0, 2)) {
+      const node = nodeById(a.id);
+      if (node) this.toast.show(CARTOGRAPHY_TEXT.newNode, nodeLabel(this.save.data, node));
+    }
+    if (nodes.length > 2)
+      this.toast.show(CARTOGRAPHY_TEXT.newNode, CARTOGRAPHY_TEXT.more(nodes.length - 2));
+    const firstId = links[0]?.id;
+    const first = firstId ? CONNECTIONS.find((c) => c.id === firstId) : undefined;
+    const link = first ? CONNECTION_LABELS[first.label] : null;
+    if (link) {
+      this.toast.show(
+        CARTOGRAPHY_TEXT.newConnection,
+        links.length > 1 ? `${link} (+${links.length - 1})` : link,
+      );
+    }
+  }
+
+  /** The main quest's current objective, as text (null: none). */
+  protected currentObjective(): string | null {
+    const quests = this.save.data.quests;
+    const id = quests[MAIN_QUEST.id]?.currentObjective;
+    if (id && id in MAIN_QUEST.objectives) return MAIN_QUEST.objectives[id as MainObjective];
+    const chapter = chapterMission(this.save.data);
+    if (chapter) return chapter;
+    const side = quests[WINE_QUEST.id]?.currentObjective;
+    if (side && side in WINE_QUEST.objectives) return WINE_QUEST.objectives[side as WineObjective];
+    return null;
+  }
+
+  /** The Projeto Cartografia screen (adventure menu). */
+  protected async openCartography(focus?: string): Promise<void> {
+    const view = new CartographyView(
+      this,
+      () => this.save.data,
+      (change) => {
+        let changed = false;
+        this.save.update(
+          (d) => {
+            changed = change(d);
+          },
+          { reason: 'cartography_viewed' },
+        );
+        return changed;
+      },
+      () => this.currentObjective(),
+    );
+    const cleanup = () => view.close();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    view.open(focus);
+    const buttons = ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select'] as const;
+    for (;;) {
+      const result = view.press(await this.waitForButton(buttons));
+      if (result === 'open') continue;
+      if (result === 'closed') break;
+      // A memory or a Catedex page, then back to the same node.
+      view.close();
+      const link = result.link;
+      if (link.kind === 'cat') {
+        await this.openCatedex(link.id as CatId);
+      } else if (new Set<string>(revisitableMemories()).has(link.id)) {
+        await this.viewMemory(link.id);
+      } else {
+        await this.say(MEMORIES[link.id].title, 'Esta memória vive no lugar onde foi encontrada.');
+      }
+      view.open(result.focus, true);
+    }
+    view.close();
+    this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+  }
+
   // --- Catedex --------------------------------------------------------------------------
 
   /** First meaningful encounter with a cat: registers it (notification shown once). */
@@ -1526,7 +2069,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     );
     if (!added) return false;
     this.emitEvent({ type: 'catedex.catRegistered', catId });
-    this.toast.show(CATEDEX_TEXT.newCat, CATEDEX_TEXT.registered(def.name), () =>
+    this.toast.show(CATEDEX_TEXT.newCat, CATEDEX_TEXT.registered(def.name, def.feminine), () =>
       pawTrail(this, this.scale.width / 2 - 18, 40),
     );
     this.save.update((d) => void markCatNotified(d, catId), { reason: 'catedex_notified' });
@@ -1582,6 +2125,20 @@ export abstract class ExplorationScene extends Phaser.Scene {
   /** Called once the map, the player and the UI exist. Create NPCs and extras here. */
   protected createContent(): void {}
 
+  /**
+   * Babi wears what Luís chose at her wardrobe (`babiStyle` in the save), on every map,
+   * whether she is on her own or with him. Cheap: only acts when something differs.
+   */
+  private dressBabi(): void {
+    const sprite = this.babi?.sprite;
+    if (!sprite) return;
+    const style = this.save.data.babiStyle;
+    if (sprite.outfit.id !== style.outfit) sprite.setOutfit(style.outfit);
+    if (sprite.isAccessoryVisible('crown') !== style.crown) {
+      sprite.setAccessoryVisible('crown', style.crown);
+    }
+  }
+
   /** Called every frame after the actors moved. */
   protected updateContent?(delta: number): void;
 
@@ -1633,7 +2190,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     }
     if (this.busy > 0 || this.leaving || isDirection(button)) return;
     if (button === ACTION_BUTTONS.worldMap) {
-      this.openWorldMap();
+      this.run(() => this.bmoMenu());
     } else if (button === ACTION_BUTTONS.back) {
       this.persistPlayer();
       this.savePosition();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATS, CAT_IDS, CAT_STATE_LINES, catLivesIn } from '../cats/definitions';
+import { CATS, CAT_IDS, CAT_STATE_LINES, catLivesIn, catStateLine } from '../cats/definitions';
 import {
   CAT_PROFILES,
   DEFAULT_CAT_PROFILE,
@@ -31,12 +31,14 @@ const store = (initial: SaveData = emptySave()) => new SaveStore(null, 'test', (
 const restart = (s: SaveStore) => store(parseSave(JSON.parse(JSON.stringify(s.data))));
 
 describe('cat definitions', () => {
-  it('Sirius, Tocheco and Virgílio with stable ids, numbers and habitats', () => {
-    expect(CAT_IDS).toEqual(['sirius', 'tocheco', 'virgilio']);
+  it('Sirius, Tocheco, Virgílio and Siena with stable ids, numbers and habitats', () => {
+    expect(CAT_IDS).toEqual(['sirius', 'tocheco', 'virgilio', 'siena']);
     expect(CATS.sirius.habitat.scene).toBe('babi_apartment_interior');
     expect(CATS.tocheco.habitat.scene).toBe('luis_apartment_interior');
     expect(CATS.virgilio.habitat.scene).toBe('luis_apartment_interior');
-    expect(new Set(CAT_IDS.map((id) => CATS[id].number)).size).toBe(3);
+    expect(CATS.siena.habitat.scene).toBe('babi_apartment_interior');
+    expect(CATS.siena.number).toBe(4);
+    expect(new Set(CAT_IDS.map((id) => CATS[id].number)).size).toBe(4);
   });
 
   it('appearance matches the sprites; personality comes from the owner, curiosities are open', () => {
@@ -57,6 +59,18 @@ describe('cat definitions', () => {
     expect(traits('sirius').join(' ')).toMatch(/serelepe.*arranha/s);
     expect(traits('virgilio').join(' ')).toMatch(/assustado.*Carente/s);
     expect(traits('tocheco').join(' ')).toMatch(/De boa.*humanos.*carência do Virgílio/s);
+    expect(traits('siena').join(' ')).toMatch(/mais calma.*molinha.*ponta-cabeça/s);
+    expect(CATS.siena.knowledge.find((k) => k.id === 'siena_home')?.text).toMatch(/gata da Gi/);
+    // Siena is a she-cat: her lines are in the feminine.
+    expect(CATEDEX_TEXT.registered('Siena', CATS.siena.feminine)).toBe(
+      'Siena foi registrada no Catedex!',
+    );
+    expect(CATEDEX_TEXT.registered('Sirius')).toBe('Sirius foi registrado no Catedex!');
+    expect(CATS.siena.knowledge.find((k) => k.id === 'siena_seen_sleeping')?.text).toMatch(
+      /^Vista/,
+    );
+    expect(catStateLine('sitting', true)).toBe('está sentada, descansando.');
+    expect(catStateLine('sitting')).toBe('está sentado, descansando.');
   });
 
   it('knowledge ids are unique per cat and every state has a description', () => {
@@ -162,6 +176,20 @@ describe('cat interactions', () => {
       'leave',
     ]);
     expect(catActions({ ...awake, state: 'eating' })).not.toContain('play');
+    // Only a cat calm enough (Siena) can be turned upside down, and never while asleep.
+    expect(catActions(awake)).not.toContain('flip');
+    expect(catActions({ ...awake, flippable: true })).toEqual([
+      'pet',
+      'flip',
+      'play',
+      'observe',
+      'treat',
+      'catedex',
+      'leave',
+    ]);
+    expect(catActions({ ...awake, flippable: true, state: 'sleeping' })).not.toContain('flip');
+    expect(profileById('siena').temperament?.flippable).toBe(true);
+    expect(scratches(profileById('siena'), 0)).toBe(false);
   });
 });
 
@@ -192,12 +220,12 @@ describe('Catedex progression', () => {
   it('list: silhouettes for unknown cats, counter, secret cats hidden', () => {
     const d = emptySave();
     let list = catedexList(d);
-    expect(list.map((e) => e.number)).toEqual(['#001', '#002', '#003']);
+    expect(list.map((e) => e.number)).toEqual(['#001', '#002', '#003', '#004']);
     expect(list.every((e) => !e.registered && e.name === CATEDEX_TEXT.unknownName)).toBe(true);
     registerCat(d, 'virgilio', 'interact', now);
     list = catedexList(d);
     expect(list[2]).toMatchObject({ name: 'Virgílio', habitat: 'Residencial Up Club' });
-    expect(catedexCounter(d)).toBe('01/03');
+    expect(catedexCounter(d)).toBe('01/04');
   });
 
   it('profile sections show placeholders, never hidden text', () => {
@@ -274,7 +302,7 @@ describe('Scenario B: discovering Sirius', () => {
     expect(profileSection(s.data, CATS.sirius, 'habitat').map((l) => l.text)).toContain(
       'Visto descansando no sofá.',
     );
-    expect(catedexCounter(s.data)).toBe('01/03');
+    expect(catedexCounter(s.data)).toBe('01/04');
   });
 });
 
@@ -295,6 +323,6 @@ describe('Scenario C: Tocheco and Virgílio', () => {
       'virgilio_rests_bathroom',
     ]);
     expect(d.catedex.cats.tocheco?.knowledge).not.toContain('virgilio_seen_grooming');
-    expect(catedexCounter(d)).toBe('02/03');
+    expect(catedexCounter(d)).toBe('02/04');
   });
 });

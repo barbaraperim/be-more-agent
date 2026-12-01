@@ -862,7 +862,7 @@
       {
        "name": "message",
        "type": "string",
-       "value": "Hi! I'm a placeholder NPC."
+       "value": "Oi! Eu sou um NPC provisório."
       }
      ]
     }

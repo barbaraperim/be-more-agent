@@ -68,8 +68,8 @@ Sparse layers are loaded with Phaser's `insertNull` so empty cells cost no memor
 | --------------------------------- | ----------------------------------------------------------------------- |
 | D-pad (arrows / WASD)             | Walk. Four directions, the most recently pressed one wins               |
 | A (Z / Space)                     | Talk, read, open a door; advance dialogue; confirm in menus             |
-| START (Enter)                     | Outfit menu (outfits and accessories); START or "Fechar" closes it      |
-| SELECT (Q / M)                    | Open / close the Mapa de Aventuras (see [worldmap.md](worldmap.md))     |
+| START (Enter)                     | Pause menu (save, settings, title); clothes only at Luís's wardrobe     |
+| SELECT (Q / M)                    | BMO's menu: missions, map, cartography, memories, Catedex               |
 | B (X / Esc)                       | Cancel the open menu or dialogue; with nothing open, back to BMO's face |
 | START (Enter), on the face screen | Opens the overworld                                                     |
 
@@ -193,6 +193,22 @@ drawn procedurally by the generator in this repository. No sprites or tiles were
 commercial games. The reference images (hand-drawn layout, UNESP campus map, Villa Borghese
 map and photos) were used only as layout and architectural guidance. They are not in the
 repository and are not used at runtime.
+
+## The ice cream carts
+
+Every ice cream cart in town (`ICE_CREAM.carts`: near the UBA Taverna and in the Villa
+Borghese) has a vendor beside it (`sorveteiro`, a fictional town character:
+`game-design/generator/town_cast.py`). Talking to a vendor, or to the UBA cart
+(`sorvete_cart`), runs `OverworldScene.iceCream` (`overworld/iceCream.ts`):
+
+- he asks "O sorvete de flocos de sempre, guerreiro Luís?";
+- if Princess Babi is with Luís (within 4 tiles), he adds "Para combinar com as pintinhas do
+  rosto dela.", hearts float over them and "Não Trocaria um Sorvete de Flocos Por Você"
+  (Soulstripper) plays from `personal/music/sorvete-de-flocos.mp3`. The song exists only
+  here. It fades out when Luís walks 10 tiles away and stops when he leaves the map. Without
+  the local file (e.g. on the public site) the moment happens without music.
+- either way, Luís leaves with a flocos cone in his hand (drawn in code, it follows his hand
+  in the four directions) until it is gone after 90 s or he changes map.
 
 ## Not yet implemented
 

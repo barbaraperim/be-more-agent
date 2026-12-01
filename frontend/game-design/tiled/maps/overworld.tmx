@@ -2145,9 +2145,9 @@
    <properties>
     <property name="interactionId" value="goethe_statue"/>
     <property name="locationId" value="villa_borghese"/>
-    <property name="displayName" value="Goethe Monument"/>
+    <property name="displayName" value="Monumento a Goethe"/>
     <property name="landmark" type="bool" value="true"/>
-    <property name="dialogue" value="A marble Goethe stands high on his pedestal, surrounded by figures from his works.|Someone left a tiny paper heart at his feet. ♥"/>
+    <property name="dialogue" value="Um Goethe de mármore no alto do pedestal, cercado por personagens das suas obras.|Alguém deixou um coraçãozinho de papel aos pés dele. ♥"/>
    </properties>
   </object>
   <object id="8" name="temple_aesculapius" type="interactable" x="1024" y="1408" width="32" height="16">
@@ -2156,7 +2156,7 @@
     <property name="locationId" value="villa_borghese"/>
     <property name="displayName" value="Tempio di Esculapio"/>
     <property name="landmark" type="bool" value="true"/>
-    <property name="dialogue" value="A little Ionic temple sits on its island in the Laghetto.|Swans glide past. A rowboat bumps gently against the shore."/>
+    <property name="dialogue" value="Um pequeno templo jônico na ilhota do Laghetto.|Cisnes deslizam por perto. Um barquinho bate de leve na margem."/>
    </properties>
   </object>
   <object id="9" name="fontana_cavalli_marini" type="interactable" x="1200" y="2256" width="96" height="16">
@@ -2164,7 +2164,7 @@
     <property name="interactionId" value="fontana_cavalli_marini"/>
     <property name="locationId" value="villa_borghese"/>
     <property name="displayName" value="Fontana dei Cavalli Marini"/>
-    <property name="dialogue" value="Four sea-horses leap out of the water. The spray is cool on your face."/>
+    <property name="dialogue" value="Quatro cavalos-marinhos saltam da água. Os respingos refrescam o rosto."/>
    </properties>
   </object>
   <object id="10" name="tempietto_diana" type="interactable" x="1488" y="960" width="48" height="16">
@@ -2172,7 +2172,7 @@
     <property name="interactionId" value="tempietto_diana"/>
     <property name="locationId" value="villa_borghese"/>
     <property name="displayName" value="Tempietto di Diana"/>
-    <property name="dialogue" value="A round little temple hidden among the pines. A good place for secrets."/>
+    <property name="dialogue" value="Um templozinho redondo escondido entre os pinheiros. Um bom lugar para segredos."/>
    </properties>
   </object>
   <object id="11" name="piazza_di_siena" type="interactable" x="960" y="1616" width="16" height="32">
@@ -2180,7 +2180,7 @@
     <property name="interactionId" value="piazza_di_siena"/>
     <property name="locationId" value="villa_borghese"/>
     <property name="displayName" value="Piazza di Siena"/>
-    <property name="dialogue" value="A sandy oval ringed by stone pines. Horses race here in spring."/>
+    <property name="dialogue" value="Um oval de areia cercado por pinheiros-mansos. Na primavera, tem corrida de cavalos aqui."/>
    </properties>
   </object>
   <object id="12" name="upclub_guardhouse" type="interactable" x="352" y="1376" width="16" height="32">
@@ -2188,7 +2188,7 @@
     <property name="interactionId" value="upclub_guardhouse"/>
     <property name="locationId" value="luis_apartment"/>
     <property name="displayName" value="Portaria"/>
-    <property name="dialogue" value="The doorman waves. &quot;Bom dia, Luís! Have a good walk.&quot;"/>
+    <property name="dialogue" value="O porteiro acena. &quot;Bom dia, Luís! Bom passeio.&quot;"/>
    </properties>
   </object>
   <object id="13" name="bauru_cart" type="interactable" x="1552" y="2768" width="32" height="16">
@@ -2204,7 +2204,7 @@
     <property name="interactionId" value="setor_a"/>
     <property name="locationId" value="unesp"/>
     <property name="displayName" value="Setor A"/>
-    <property name="dialogue" value="Anfiteatro Guilhermão, labs and the Rádio Unesp antenna."/>
+    <property name="dialogue" value="Anfiteatro Guilhermão, laboratórios e a antena da Rádio Unesp."/>
    </properties>
   </object>
   <object id="15" name="setor_b" type="interactable" x="1536" y="3568" width="16" height="16">
@@ -2212,7 +2212,7 @@
     <property name="interactionId" value="setor_b"/>
     <property name="locationId" value="unesp"/>
     <property name="displayName" value="Setor B"/>
-    <property name="dialogue" value="Central de Salas de Aula and the administration buildings."/>
+    <property name="dialogue" value="Central de Salas de Aula e os prédios da administração."/>
    </properties>
   </object>
   <object id="16" name="setor_c" type="interactable" x="1936" y="3568" width="16" height="16">
@@ -2220,7 +2220,7 @@
     <property name="interactionId" value="setor_c"/>
     <property name="locationId" value="unesp"/>
     <property name="displayName" value="Setor C"/>
-    <property name="dialogue" value="The library square, the cantina and the student unions."/>
+    <property name="dialogue" value="A praça da biblioteca, a cantina e os centros acadêmicos."/>
    </properties>
   </object>
   <object id="17" name="setor_d" type="interactable" x="2256" y="3584" width="16" height="16">
@@ -2228,7 +2228,7 @@
     <property name="interactionId" value="setor_d"/>
     <property name="locationId" value="unesp"/>
     <property name="displayName" value="Setor D"/>
-    <property name="dialogue" value="Engineering departments. Someone is testing a robot outside."/>
+    <property name="dialogue" value="Departamentos de engenharia. Alguém está testando um robô lá fora."/>
    </properties>
   </object>
   <object id="18" name="setor_e" type="interactable" x="1936" y="3728" width="16" height="16">
@@ -2236,7 +2236,7 @@
     <property name="interactionId" value="setor_e"/>
     <property name="locationId" value="unesp"/>
     <property name="displayName" value="Setor E"/>
-    <property name="dialogue" value="Sports fields. The football match never really ends."/>
+    <property name="dialogue" value="Campos de esporte. A partida de futebol nunca acaba de verdade."/>
    </properties>
   </object>
   <object id="19" name="portaria_1" type="interactable" x="1392" y="3312" width="32" height="16">
@@ -2245,7 +2245,7 @@
     <property name="locationId" value="unesp"/>
     <property name="displayName" value="Portaria 1"/>
     <property name="landmark" type="bool" value="true"/>
-    <property name="dialogue" value="&quot;Bem-vindo ao Câmpus Bauru!&quot; says the guard, without looking up from the radio."/>
+    <property name="dialogue" value="&quot;Bem-vindo ao Câmpus Bauru!&quot;, diz o vigia, sem tirar os olhos do rádio."/>
    </properties>
   </object>
   <object id="20" name="unesp_lich_mural" type="interactable" x="1632" y="3472" width="32" height="16">
@@ -2277,21 +2277,21 @@
    <properties>
     <property name="interactionId" value="coreto"/>
     <property name="displayName" value="Coreto"/>
-    <property name="dialogue" value="An old bandstand. On Sundays someone always plays a little choro here."/>
+    <property name="dialogue" value="Um coreto antigo. Aos domingos, sempre tem alguém tocando um chorinho aqui."/>
    </properties>
   </object>
   <object id="24" name="banca" type="interactable" x="496" y="1552" width="16" height="16">
    <properties>
     <property name="interactionId" value="banca"/>
     <property name="displayName" value="Banca de jornal"/>
-    <property name="dialogue" value="Comics, crosswords and today's paper. The owner is asleep in his chair."/>
+    <property name="dialogue" value="Gibis, palavras cruzadas e o jornal do dia. O dono cochila na cadeira."/>
    </properties>
   </object>
   <object id="25" name="ponto_onibus" type="interactable" x="1600" y="3152" width="48" height="16">
    <properties>
     <property name="interactionId" value="ponto_onibus"/>
     <property name="displayName" value="Ponto de ônibus"/>
-    <property name="dialogue" value="Next bus: Unesp / Centro. &quot;Any minute now,&quot; says the sign. It has said that for a while."/>
+    <property name="dialogue" value="Próximo ônibus: Unesp / Centro. &quot;A qualquer minuto&quot;, diz a placa. Já faz um tempo que ela diz isso."/>
    </properties>
   </object>
   <object id="59" name="villa_borghese_map_sign" type="interactable" x="1272" y="2496" width="32" height="16">
@@ -2310,7 +2310,7 @@
     <property name="displayName" value="Galleria Borghese"/>
     <property name="targetScene" value="interior:galleria_borghese"/>
     <property name="targetSpawn" value="galleria_borghese"/>
-    <property name="dialogue" value="The museum doors are closed for now. Through the glass you glimpse marble and gold.|(Interiors arrive in a future update.)"/>
+    <property name="dialogue" value="As portas do museu estão fechadas por enquanto. Pelo vidro, dá para ver mármore e ouro.|(Os interiores chegam numa próxima atualização.)"/>
    </properties>
   </object>
   <object id="27" name="peruvian_restaurant_door" type="entrance" x="256" y="256" width="32" height="16">
@@ -2355,7 +2355,7 @@
     <property name="displayName" value="Central de Salas de Aula"/>
     <property name="targetScene" value="interior:unesp_classroom"/>
     <property name="targetSpawn" value="unesp"/>
-    <property name="dialogue" value="Blue pillars, painted murals and a breeze through the corridor.|(Classes start in a future update.)"/>
+    <property name="dialogue" value="Pilares azuis, murais pintados e uma brisa pelo corredor.|(As aulas começam numa próxima atualização.)"/>
    </properties>
   </object>
   <object id="32" name="unesp_library_door" type="entrance" x="2048" y="3584" width="32" height="16">

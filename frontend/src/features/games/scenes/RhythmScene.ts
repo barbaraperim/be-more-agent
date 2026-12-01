@@ -60,6 +60,7 @@ import {
   pendingAnnouncements,
   recordById,
   recordStatus,
+  sleeveFor,
 } from '../rhythm/records';
 import {
   RHYTHM_SOUNDS,
@@ -87,7 +88,7 @@ import {
 import type { GameplayEvent } from '../state/actions';
 import type { SaveData, SaveStore } from '../state/save';
 import type { SettingsStore } from '../state/settings';
-import { loadImage } from '../apartment/media';
+import { knownAudio, loadImage, probeAudio } from '../apartment/media';
 import { GameAudio } from '../worldmap/audio';
 import { getSave, getSettings } from './ExplorationScene';
 
@@ -123,23 +124,6 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const fmtScore = (n: number) => n.toLocaleString('pt-BR');
 const step = (v: number, min = 0) =>
   v >= 0.99 ? min : Math.min(1, Math.round((v + 0.2) * 10) / 10);
-
-/** Owner files found here (personal/ files may be missing): url → available. */
-const ownerFiles = new Map<string, boolean>();
-
-async function probeAudio(url: string): Promise<boolean> {
-  const known = ownerFiles.get(url);
-  if (known !== undefined) return known;
-  let ok = false;
-  try {
-    const r = await fetch(url, { method: 'HEAD' });
-    ok = r.ok && /^audio\//.test(r.headers.get('content-type') ?? '');
-  } catch {
-    ok = false;
-  }
-  ownerFiles.set(url, ok);
-  return ok;
-}
 
 async function probeJson(url: string): Promise<unknown> {
   try {
@@ -494,8 +478,7 @@ export class RhythmScene extends Phaser.Scene {
   private songs(): SongEntry[] {
     const d = this.store.data;
     const entries: SongEntry[] = [];
-    const audioOk = (t: RhythmTrackDefinition) =>
-      !t.audio.personal || ownerFiles.get(t.audio.url) === true;
+    const audioOk = (t: RhythmTrackDefinition) => !t.audio.personal || knownAudio(t.audio.url);
     const playable = (t: RhythmTrackDefinition) =>
       audioOk(t) &&
       trackDifficulties(t).length > 0 &&
@@ -609,7 +592,7 @@ export class RhythmScene extends Phaser.Scene {
       ? challenge.title
       : this.venue.source === 'collection'
         ? RHYTHM_TEXT.collectionTitle
-        : 'Playlist da Uba';
+        : 'Playlist do UBA';
     this.text(8, 6, this.venue.title, RHYTHM_COLORS.text);
     this.text(W - 8, 6, sub, RHYTHM_COLORS.muted).setOrigin(1, 0);
     // The list (left).
@@ -629,37 +612,38 @@ export class RhythmScene extends Phaser.Scene {
         : e.audio
           ? RHYTHM_TEXT.listenOnly
           : RHYTHM_TEXT.noAudioTag;
-      this.text(
+      const second = this.text(
         14,
         y + 10,
         e.record && e.record.title !== e.track.title ? `${e.record.title} · ${tag}` : tag,
         RHYTHM_COLORS.muted,
         166,
-      ).setScale(1);
+      );
+      // One line only: a long record title gives way to the tag.
+      if (second.getTextBounds().lines.lengths.length > 1) second.setText(tag);
     });
     if (first + visible < entries.length) this.text(92, 206, '▼', RHYTHM_COLORS.muted);
     // Details (right): the record, the song, the difficulty and the personal best.
     const e = entries[cursor];
     if (!e) return;
     panel.fillStyle(RHYTHM_COLORS.laneB, 1).fillRect(190, 28, 204, 182);
-    if (e.record) this.showCover(e.record, 200, 36);
+    this.showCover(e.record ?? sleeveFor(e.track.id), 200, 36);
     const x = 272;
-    this.text(x, 36, e.track.title, RHYTHM_COLORS.text, 118);
-    this.text(x, 60, e.track.artist, RHYTHM_COLORS.muted, 118);
-    this.text(
-      x,
-      74,
-      formatDuration(e.track.durationMs || this.durationOf(e.track)),
-      RHYTHM_COLORS.muted,
-    );
+    // Stacked: long titles and artists take two lines and push the rest down.
+    const below = (t: Phaser.GameObjects.BitmapText, gap = 2) => t.y + t.height + gap;
+    const title = this.text(x, 36, e.track.title, RHYTHM_COLORS.text, 118, 2);
+    const artist = this.text(x, below(title, 4), e.track.artist, RHYTHM_COLORS.muted, 118, 2);
     const modes = [
-      e.audio ? RHYTHM_TEXT.modes.listen : null,
+      formatDuration(e.track.durationMs || this.durationOf(e.track)),
+      e.audio ? RHYTHM_TEXT.modes.listen : RHYTHM_TEXT.missingAudio,
       e.playable ? RHYTHM_TEXT.modes.rhythm : null,
     ]
       .filter(Boolean)
       .join(' · ');
-    this.text(x, 86, modes || RHYTHM_TEXT.missingAudio, RHYTHM_COLORS.muted, 118);
-    if (e.record) this.text(200, 108, e.record.description, RHYTHM_COLORS.muted, 186);
+    const info = this.text(x, below(artist), modes, RHYTHM_COLORS.muted, 118, 2);
+    if (e.record) {
+      this.text(200, Math.max(108, below(info, 6)), e.record.description, RHYTHM_COLORS.muted, 186);
+    }
     if (e.playable) {
       const diff = challenge?.difficulty ?? this.difficulty;
       const best = this.store.data.rhythm.tracks[e.track.id]?.best[diff];
@@ -1214,8 +1198,8 @@ export class RhythmScene extends Phaser.Scene {
     this.clearScreen();
     const g = this.addScreen(this.add.graphics());
     g.fillStyle(RHYTHM_COLORS.background, 0.94).fillRect(0, LANES_TOP - 6, W, H - LANES_TOP + 6);
-    const rec = RECORDS.find((x) => x.tracks.includes(track.id));
-    if (rec) this.showCover(rec, 10, LANES_TOP);
+    const rec = RECORDS.find((x) => x.tracks.includes(track.id)) ?? sleeveFor(track.id);
+    this.showCover(rec, 10, LANES_TOP);
     this.text(82, LANES_TOP, track.title, RHYTHM_COLORS.text, 120, 2);
     this.text(82, LANES_TOP + 24, DIFFICULTY_LABELS[difficulty], LANE_COLORS.up);
     this.text(82, LANES_TOP + 38, classLabel(r.className), RHYTHM_COLORS.text, 120);
@@ -1284,8 +1268,8 @@ export class RhythmScene extends Phaser.Scene {
     this.save((d) => void discoverTrack(d, track.id), 'rhythm_listen');
     const g = this.addScreen(this.add.graphics());
     g.fillStyle(RHYTHM_COLORS.background, 0.94).fillRect(0, LANES_TOP, W, H - LANES_TOP);
-    const rec = RECORDS.find((r) => r.tracks.includes(track.id));
-    if (rec) this.showCover(rec, 16, LANES_TOP + 12);
+    const rec = RECORDS.find((r) => r.tracks.includes(track.id)) ?? sleeveFor(track.id);
+    this.showCover(rec, 16, LANES_TOP + 12);
     this.text(
       92,
       LANES_TOP + 14,
@@ -1376,7 +1360,7 @@ export class RhythmScene extends Phaser.Scene {
       const list = RECORDS.filter((r) => recordStatus(d, r).discovered);
       const status = (r: RecordDefinition) =>
         recordStatus(d, r, {
-          audioAvailable: (url) => ownerFiles.get(url) === true,
+          audioAvailable: (url) => knownAudio(url),
           beatmapAvailable: (id) =>
             this.beatmapAvailable.get(id) ?? trackById(id)?.origin === 'original',
         });
@@ -1392,7 +1376,7 @@ export class RhythmScene extends Phaser.Scene {
       const items: ChoiceItem[] = [];
       for (const id of rec.tracks) {
         const t = trackById(id);
-        if (t && (!t.audio.personal || ownerFiles.get(t.audio.url)))
+        if (t && (!t.audio.personal || knownAudio(t.audio.url)))
           items.push({ id: `listen:${id}`, label: `Ouvir: ${t.title}` });
       }
       if (st.collected && st.rhythmPlayable && this.venue.source === 'collection')

@@ -1395,6 +1395,8 @@ def build_interior() -> tuple[BabiInterior, TileMap]:
     it.point("Spawns", "bedroom", "spawn", 29, 26, locationId=LOCATION_ID, facing="down", default=False)
 
     it.point("NPCs", "sirius", "npc", 30, 12, characterId="sirius", facing="left", behavior="cat", wanderRadius=80)
+    # Siena, Gi's cat: the calmest of them all, usually somewhere quiet in the living room.
+    it.point("NPCs", "siena", "npc", 36, 8, characterId="siena", facing="down", behavior="cat", wanderRadius=64)
     it.point("NPCs", "babi", "npc", 25, 10, characterId="babi", facing="down", behavior="resident", wanderRadius=0)
 
     seats = [

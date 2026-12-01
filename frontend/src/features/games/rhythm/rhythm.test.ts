@@ -663,6 +663,9 @@ describe('record collection', () => {
       'passinho_de_sala',
       'cabaret',
       'lover_you_shouldve_come_over',
+      'youll_be_back',
+      'lithium',
+      'science_fiction_double_feature',
       'domingo',
       'chuva',
     ]);

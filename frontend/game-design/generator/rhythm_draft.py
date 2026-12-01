@@ -38,6 +38,12 @@ PERSONAL = ROOT / "public/personal"
 DRAFTS = {
     "maybe_this_time": "music/maybe-this-time.mp3",
     "lover_you_shouldve_come_over": "music/lover-you-shouldve-come-over.mp3",
+    "youll_be_back": "music/youll-be-back.mp3",
+    "lithium": "music/lithium.mp3",
+    "science_fiction_double_feature": "music/science-fiction-double-feature.mp3",
+    "ela_e_profissional": "music/ela-e-profissional.mp3",
+    "bolhas_makiavelicas": "music/bolhas-makiavelicas.mp3",
+    "medo_do_escuro": "music/medo-do-escuro.mp3",
 }
 NEVER = {"all_gummed_up_inside"}
 

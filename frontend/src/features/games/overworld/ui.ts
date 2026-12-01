@@ -478,7 +478,10 @@ export class Toast {
   constructor(private readonly scene: Phaser.Scene) {
     this.panel = scene.add.graphics();
     this.title = bitmapText(scene, 0, 4).setTint(PALETTE.accent);
-    this.subtitle = bitmapText(scene, 0, 16);
+    // Long subtitles (a mission) wrap instead of running off the screen.
+    this.subtitle = bitmapText(scene, 0, 16)
+      .setMaxWidth(scene.scale.width - 44)
+      .setCenterAlign();
     this.container = scene.add
       .container(0, -40, [this.panel, this.title, this.subtitle])
       .setScrollFactor(0)
@@ -504,9 +507,11 @@ export class Toast {
     const x = Math.round((width - w) / 2);
     this.title.setX(x + Math.round((w - this.title.width) / 2));
     this.subtitle.setX(x + Math.round((w - this.subtitle.width) / 2));
+    const h = item.subtitle ? 18 + Math.round(this.subtitle.height) : 30;
     this.panel.clear();
-    drawPanel(this.panel, x, 0, w, 30);
-    this.container.setY(-34);
+    drawPanel(this.panel, x, 0, w, Math.max(30, h));
+    const hidden = -Math.max(30, h) - 4;
+    this.container.setY(hidden);
     item.sparkle?.();
     this.scene.tweens.add({
       targets: this.container,
@@ -517,7 +522,7 @@ export class Toast {
         this.scene.time.delayedCall(2600, () => {
           this.scene.tweens.add({
             targets: this.container,
-            y: -34,
+            y: hidden,
             duration: 240,
             ease: 'Quad.In',
             onComplete: () => this.next(),

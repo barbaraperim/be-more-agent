@@ -5,8 +5,9 @@ import type { TimeOfDay } from '../apartment/content';
  * Princess Babi's apartment (`babi_apartment_interior`): assets and every line of text
  * (Brazilian Portuguese). Pure data, unit-tested in babi.test.ts.
  *
- * Gi (Babi's flatmate) is deliberately absent: nothing here describes Gi, Gi's things or
- * Gi's personality. Gi's rooms exist in the layout and can be closed (see ROOM_ACCESS).
+ * Gi (Babi's flatmate) is in her bedroom with her own look (from a photo the owner shared),
+ * but nothing here invents her personality, things or words (GI below). Gi's rooms exist in the
+ * layout and can be closed (see ROOM_ACCESS).
  */
 export const BABI_MAP_ID = 'babi_apartment_interior';
 export const BABI_LOCATION_ID = 'babi_apartment';
@@ -90,6 +91,18 @@ export const ROOM_ACCESS: Readonly<Record<string, { private: boolean }>> = {
   gi_bathroom: { private: true },
 };
 export const PRIVACY_LINE = 'Melhor respeitar a privacidade deste quarto.';
+
+/**
+ * Gi at home: where she stands (a tile in her bedroom, `gi_bedroom`) and what A in front of
+ * her shows. While her room is private Luís only sees her from the hallway. Only a neutral
+ * narration: her own lines are the owner's to write (add them to `lines`).
+ */
+export const GI = {
+  name: 'Gi',
+  tile: { x: 14, y: 13 },
+  facing: 'down',
+  lines: ['Gi, que divide o apartamento com a Princesa Babi.'],
+} as const;
 
 export function isRoomPrivate(roomId: string): boolean {
   return ROOM_ACCESS[roomId]?.private ?? false;
@@ -281,26 +294,22 @@ export const BED_LINES = {
   up: 'De pé de novo, guerreiro.',
 } as const;
 
-/** Babi's clothes (prepared for her future outfits; Luís's outfit never changes here). */
-export const BABI_WARDROBE: readonly ShelfItem[] = [
-  { id: 'cream_blouse', label: 'Blusa creme', text: 'Uma blusa creme, leve e delicada.' },
-  { id: 'black_top', label: 'Blusa preta justa', text: 'Uma blusa preta justa, elegante.' },
-  {
-    id: 'layered_skirt',
-    label: 'Saia creme em camadas',
-    text: 'Uma saia creme em camadas, que gira quando ela dança.',
-  },
-  {
-    id: 'black_boots',
-    label: 'Botas pretas',
-    text: 'Botas pretas, prontas para qualquer aventura.',
-  },
-  {
-    id: 'crown',
-    label: 'Coroa',
-    text: 'A coroa da princesa, guardada com carinho. Para ocasiões especiais.',
-  },
-];
+/** Luís picks what the princess wears (save: `babiStyle`). */
+export const BABI_STYLE = {
+  title: 'Roupa da princesa',
+  outfits: [
+    { id: 'default', label: 'Roupa do dia a dia' },
+    { id: 'gown', label: 'Princesa Babi' },
+    { id: 'frost', label: 'Rainha Gelada' },
+  ],
+  crownOn: 'Colocar a coroa',
+  crownOff: 'Guardar a coroa',
+  worn: '(usando)',
+  changed: (label: string) => `Agora a princesa está de ${label}.`,
+  crownPut: 'A coroa volta para o lugar dela: na cabeça da princesa.',
+  crownStored: 'A coroa fica guardada para uma ocasião especial.',
+} as const;
+
 export const WARDROBE_LINE = 'O guarda-roupa da princesa. Tudo organizado com muito estilo.';
 
 // --- Sirius --------------------------------------------------------------------------------

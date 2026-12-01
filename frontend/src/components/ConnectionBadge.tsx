@@ -1,9 +1,9 @@
 import type { ConnectionStatus } from '../services/socket';
 
 const LABELS: Record<ConnectionStatus, string> = {
-  connecting: 'connecting…',
-  open: 'online',
-  closed: 'offline — retrying',
+  connecting: 'conectando…',
+  open: 'conectado',
+  closed: 'sem conexão — tentando de novo',
 };
 
 /** Small corner indicator. BMO keeps working offline; this just says so. */

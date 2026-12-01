@@ -319,7 +319,7 @@ export class CatedexView {
     if (at) {
       const day = new Date(at);
       const stamp = `${String(day.getDate()).padStart(2, '0')}/${String(day.getMonth() + 1).padStart(2, '0')}/${day.getFullYear()}`;
-      this.text(32, 180, `Registrado em ${stamp}`, MUTED, 156);
+      this.text(32, 180, `${def?.feminine ? 'Registrada' : 'Registrado'} em ${stamp}`, MUTED, 156);
     }
     // Right page: one section.
     this.renderSection(def, section);

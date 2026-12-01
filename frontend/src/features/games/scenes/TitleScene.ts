@@ -11,8 +11,9 @@ import { getLocation, locationOfScene, topLocationId } from '../worldmap/locatio
 import { TITLE_SCENE, restoreEntry } from './ExplorationScene';
 
 const LAUNCHED_KEY = 'bmo:launched';
-/** Where a new adventure begins (the town, by Luís's building: the existing first scene). */
-const NEW_GAME_SCENE = 'overworld';
+/** Where a new adventure begins: Luís's bed (the prologue, docs/narrative-bible.md §7). */
+const NEW_GAME_SCENE = 'luis_apartment_interior';
+const NEW_GAME_ENTRY = { spawn: 'bedroom', wakeUp: true } as const;
 
 const OUTFIT_NAMES: Readonly<Record<string, string>> = {
   finn: 'Guerreiro Aventureiro',
@@ -181,7 +182,7 @@ export class TitleScene extends Phaser.Scene {
       this.info.setText(MESSAGES.saveFailed);
       return false;
     }
-    this.scene.start(NEW_GAME_SCENE, {});
+    this.scene.start(NEW_GAME_SCENE, NEW_GAME_ENTRY);
     return true;
   }
 
@@ -221,7 +222,7 @@ export class TitleScene extends Phaser.Scene {
           'Nova aventura',
         );
         if (ok === 'yes' && (await session.startOverAfterFailure())) {
-          this.scene.start(NEW_GAME_SCENE, {});
+          this.scene.start(NEW_GAME_SCENE, NEW_GAME_ENTRY);
           return;
         }
         continue;

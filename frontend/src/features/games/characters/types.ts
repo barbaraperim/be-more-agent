@@ -10,6 +10,8 @@ export type CharacterId =
   | 'sirius'
   | 'tocheco'
   | 'virgilio'
+  | 'siena'
+  | 'gi'
   // UBA Taverna patrons (fictional archetypes; loaded only inside the tavern)
   | 'uba_bartender'
   | 'uba_philosopher'
@@ -32,10 +34,12 @@ export type CharacterId =
   | 'lib_student_reader'
   | 'lib_student_sleeper'
   | 'lib_student_pc'
-  | 'lib_student_walker';
+  | 'lib_student_walker'
+  // Town (overworld) people: fictional, loaded with every map
+  | 'sorveteiro';
 
 /** `default` is used by characters that only have one look. */
-export type OutfitId = 'finn' | 'russian' | 'default';
+export type OutfitId = 'finn' | 'russian' | 'default' | 'gown' | 'frost';
 
 export type AccessoryId = 'cap' | 'sunglasses' | 'crown';
 

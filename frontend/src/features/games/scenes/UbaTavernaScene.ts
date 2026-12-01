@@ -31,7 +31,9 @@ import {
   POOL,
   POSTERS,
   SEATING,
+  OWNER_SONGS,
   SONGS,
+  type OwnerSong,
   SPEAKER,
   TREES,
   UBA_AUDIO,
@@ -57,6 +59,8 @@ import {
   type VolumeId,
 } from '../uba/content';
 import { activityById } from '../companions/activities';
+import { GO_FOR_A_WALK, SIXTY_SEVEN } from '../cartography/stories';
+import { completeEvent, isEventDone } from '../state/actions';
 import { hearVenue } from '../rhythm/progress';
 import { ubaMinigame } from '../uba/minigames';
 import {
@@ -72,6 +76,7 @@ import {
   underRoof,
   type Rect,
 } from '../uba/model';
+import { LocalAudio, probeAudio } from '../apartment/media';
 import type { AmbientLoop } from '../worldmap/audio';
 import type { Actor, BabiActivityHandler } from './ExplorationScene';
 import { HomeScene, TILE } from './HomeScene';
@@ -108,7 +113,11 @@ export class UbaTavernaScene extends HomeScene {
   private led?: Phaser.GameObjects.Sprite;
   private ambient: AmbientLoop[] = [];
   private music: AmbientLoop | null = null;
-  private song: Song | null = null;
+  /** The owner's songs (OWNER_SONGS) play through this, not through Phaser. */
+  private readonly ownerAudio = new LocalAudio();
+  /** OWNER_SONGS whose files exist here. */
+  private ownerSongs: OwnerSong[] = [];
+  private song: Song | OwnerSong | null = null;
   private volume: VolumeId = 'mid';
   private stopNotes?: () => void;
   private stoppers: (() => void)[] = [];
@@ -116,6 +125,8 @@ export class UbaTavernaScene extends HomeScene {
   private readonly reacted = new Set<Patron>();
   private greetedByBartender = false;
   private babiTalks = 0;
+  /** "Quão bêbado você está?" comes once per visit (bible §9.1). */
+  private askedSixtySeven = false;
   private bartenderTalks = 0;
   private lineIndex = 0;
 
@@ -177,6 +188,12 @@ export class UbaTavernaScene extends HomeScene {
     this.createFireflies();
     this.createAmbience();
     this.startMusic(SONGS[0] ?? null);
+    // The owner's funk and forró: offered only when their files exist here.
+    void Promise.all(OWNER_SONGS.map(async (s) => ((await probeAudio(s.url)) ? s : null))).then(
+      (found) => {
+        this.ownerSongs = found.filter((s): s is OwnerSong => s !== null);
+      },
+    );
 
     this.showBanner(UBA_NAME, 'A taverna universitária', true);
     this.discoverLocation(UBA_LOCATION_ID);
@@ -195,6 +212,7 @@ export class UbaTavernaScene extends HomeScene {
     this.reacted.clear();
     this.greetedByBartender = false;
     this.babiTalks = 0;
+    this.askedSixtySeven = false;
     this.bartenderTalks = 0;
     this.lineIndex = 0;
   }
@@ -452,11 +470,26 @@ export class UbaTavernaScene extends HomeScene {
 
   // --- music ------------------------------------------------------------------------------
 
-  private startMusic(song: Song | null): void {
+  private startMusic(song: Song | OwnerSong | null): void {
     this.stopMusic();
     if (!song) return;
     const volume = VOLUMES.find((v) => v.id === this.volume)?.volume ?? 0.22;
-    this.music = this.gameAudio.loop(song.key, volume);
+    if ('genre' in song) {
+      // A full mix, not a quiet loop: the speaker's steps scale the recordings volume.
+      const level =
+        (volume / (VOLUMES[VOLUMES.length - 1]?.volume ?? 1)) * this.gameAudio.recordingVolume;
+      const audio = this.ownerAudio;
+      void audio.play(song.url, level, true).then((r) => {
+        if (r !== 'playing' && this.song === song) this.stopMusic();
+      });
+      this.music = {
+        pause: () => audio.pause(),
+        resume: () => audio.resume(),
+        stop: () => audio.stop(),
+      };
+    } else {
+      this.music = this.gameAudio.loop(song.key, volume);
+    }
     this.song = song;
     this.led?.play(LED_ANIM);
     const c = this.zoneCenter('uba_speaker');
@@ -644,14 +677,19 @@ export class UbaTavernaScene extends HomeScene {
     );
     if (choice === 'song') {
       const pick = await this.choose(
-        [...SONGS.map((s) => ({ id: s.id, label: s.title })), { id: 'back', label: 'Voltar' }],
+        [
+          ...SONGS.map((s) => ({ id: s.id, label: s.title })),
+          ...this.ownerSongs.map((s) => ({ id: s.id, label: `${s.title} (${s.genre})` })),
+          { id: 'back', label: 'Voltar' },
+        ],
         { title: 'Escolher música' },
       );
-      const song = SONGS.find((s) => s.id === pick);
+      const song = [...SONGS, ...this.ownerSongs].find((s) => s.id === pick);
       if (!song) return;
       this.startMusic(song);
       this.memoryHook('song');
-      await this.say(SPEAKER.title, `Tocando: ${song.title}.`);
+      const artist = 'genre' in song && song.artist ? ` (${song.artist})` : '';
+      await this.say(SPEAKER.title, `Tocando: ${song.title}${artist}.`);
       // Listening to the tavern's music: its record can be discovered.
       this.save.update((d) => void hearVenue(d, 'uba_taverna_music'), {
         priority: 'important',
@@ -917,5 +955,40 @@ export class UbaTavernaScene extends HomeScene {
     this.carrying = ORDERS[0] ?? null;
     this.memoryHook('counter_drink');
     await this.wait(900);
+    await this.sixtySeven();
+  }
+
+  /** 67% (bible §9.1, [real]): their joke, once per visit, after a drink together. */
+  private async sixtySeven(): Promise<void> {
+    if (this.askedSixtySeven) return;
+    this.askedSixtySeven = true;
+    await this.say(BABI_NAME, SIXTY_SEVEN.babiAsks);
+    await this.scriptChoice(SIXTY_SEVEN.answers);
+    await this.say(BABI_NAME, SIXTY_SEVEN.babiNods);
+    this.save.update((d) => void completeEvent(d, SIXTY_SEVEN.event), { reason: 'piada_67' });
+    this.noteObservation('obs_67');
+  }
+
+  protected override babiMenuExtras(following: boolean): { id: string; label: string }[] {
+    return [
+      ...(isEventDone(this.save.data, SIXTY_SEVEN.event)
+        ? [{ id: 'sixty_seven', label: SIXTY_SEVEN.luisAsks }]
+        : []),
+      ...(following ? [{ id: 'walk', label: GO_FOR_A_WALK.option }] : []),
+    ];
+  }
+
+  protected override async babiMenuExtra(id: string): Promise<'stay' | 'gone'> {
+    if (id === 'sixty_seven') {
+      await this.say(BABI_NAME, SIXTY_SEVEN.babiAnswer);
+      return 'stay';
+    }
+    if (id !== 'walk') return 'stay';
+    // "Vai lá, Lui" (bible §9.4, [real]): she stays and does her own thing in the tavern.
+    await this.say(BABI_NAME, GO_FOR_A_WALK.babi);
+    await this.letBabiStay();
+    this.save.update((d) => void completeEvent(d, GO_FOR_A_WALK.event), { reason: 'vai_la_lui' });
+    this.noteObservation('obs_vai_la_lui');
+    return 'gone';
   }
 }
