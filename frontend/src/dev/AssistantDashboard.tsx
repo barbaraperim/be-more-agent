@@ -11,6 +11,7 @@ import {
 import type { ConnectionStatus } from '../services/socket';
 import type { BmoState } from '../state';
 import { facePreview, useFacePreview } from './facePreview';
+import { AlarmsPanel, MemoryPanel } from './LocalPanels';
 import { VoicePanel } from './VoicePanel';
 
 interface Props {
@@ -30,6 +31,13 @@ const STATE_LABELS: Record<AssistantStateName, string> = {
   interrupted: 'interrompido',
   offline: 'sem internet',
   error: 'erro',
+};
+
+const MODE_LABELS: Record<BmoState['mode'], string> = {
+  companion: 'modo companhia',
+  game: 'modo jogo',
+  sleep: 'modo dormir',
+  alarm: 'alarme tocando',
 };
 
 const SIMULATIONS: { key: keyof Simulation; label: string; effect: string }[] = [
@@ -82,11 +90,16 @@ export function AssistantDashboard({ state, status, send }: Props) {
       <header className="dash-head">
         <strong>Painel do BMO</strong>
         <span className={`pill-state st-${assistant.state}`}>{STATE_LABELS[assistant.state]}</span>
+        <span className="tag" title="Modo do aparelho">
+          {MODE_LABELS[state.mode]}
+        </span>
       </header>
       {problem && <pre className="dash-problem">{problem}</pre>}
 
       <Conversation state={state} send={send} act={act} />
       <VoicePanel open />
+      <AlarmsPanel state={state} />
+      <MemoryPanel state={state} enabled={info?.memoryEnabled ?? true} />
       <Provider info={info} lastError={assistant.lastError} />
       <Tools info={info} state={state} />
       <Expressions />
@@ -94,7 +107,6 @@ export function AssistantDashboard({ state, status, send }: Props) {
       {info?.simulation && <SimulationControls simulation={info.simulation} act={act} />}
       <Section title="Próximos marcos" open={false}>
         <ul className="dash-list">
-          <li>Memória local, alarmes, timers, abrir o jogo: marco 3</li>
           <li>Câmera (webcam, captura, pergunta com imagem): marco 4</li>
         </ul>
       </Section>

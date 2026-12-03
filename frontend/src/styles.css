@@ -213,3 +213,59 @@ body,
   text-decoration: underline;
   margin: 0 4px;
 }
+
+/* A ringing alarm or timer: over the face it fills the screen; over a game, a banner. */
+.alarm {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2em;
+  background: var(--ink);
+  color: #fff;
+  cursor: pointer;
+  animation: alarm-flash 1.5s steps(2, jump-none) infinite;
+  z-index: 20;
+}
+.alarm-time {
+  font-size: clamp(40px, 28cqh, 140px);
+  font-weight: 800;
+  line-height: 1;
+}
+.alarm-title {
+  font-size: clamp(16px, 8cqh, 40px);
+}
+.alarm-hint {
+  margin-top: 0.6em;
+  opacity: 0.75;
+  font-size: clamp(11px, 4cqh, 20px);
+}
+.alarm-banner {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 0.35em 0.9em;
+  border: 0;
+  border-radius: 1em;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: clamp(12px, 4cqh, 20px);
+  font-weight: 700;
+  cursor: pointer;
+  z-index: 20;
+}
+@keyframes alarm-flash {
+  50% {
+    background: #2d6a5f;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alarm {
+    animation: none;
+  }
+}

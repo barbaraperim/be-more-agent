@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.api import assistant, game, routes, ws
+from app.api import assistant, game, local, routes, ws
 from app.core.config import Settings, get_settings
 from app.core.runtime import Runtime
 
@@ -31,6 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ws.router)
     app.include_router(game.router)
     app.include_router(assistant.router)
+    app.include_router(local.router)
     if settings.dev_tools_enabled:
         app.include_router(routes.dev_router)
         app.include_router(assistant.dev_router)

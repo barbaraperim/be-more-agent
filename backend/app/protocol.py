@@ -88,6 +88,8 @@ class SpeakingEvent(_Event):
 class OpenGameEvent(_Event):
     type: Literal["open_game"] = "open_game"
     game_id: GameId
+    # Skip the title screen and continue the saved adventure (asked by voice: "continua").
+    resume: bool = False
 
 
 class CloseGameEvent(_Event):
@@ -201,6 +203,42 @@ class AssistantErrorEvent(_Event):
     detail: Annotated[str, Field(max_length=500)] | None = None
 
 
+# --- Application modes, alarms, memory (assistant milestone 3) -----------------------
+
+AppMode = Literal["companion", "game", "sleep", "alarm"]
+AlarmId = Annotated[str, Field(min_length=1, max_length=16, pattern=r"^[0-9a-f]+$")]
+
+
+class AppModeEvent(_Event):
+    """What the device is doing (also sent once on connect). ``alarm`` while one rings: it
+    is shown over whatever runs (a game is never closed)."""
+
+    type: Literal["app_mode"] = "app_mode"
+    mode: AppMode
+
+
+class AlarmRingingEvent(_Event):
+    type: Literal["alarm_ringing"] = "alarm_ringing"
+    alarm_id: AlarmId
+    kind: Literal["alarm", "timer"]
+    label: Annotated[str, Field(max_length=60)]
+    time: Annotated[str, Field(pattern=r"^\d{2}:\d{2}$")]
+
+
+class AlarmStoppedEvent(_Event):
+    type: Literal["alarm_stopped"] = "alarm_stopped"
+    alarm_id: AlarmId
+    reason: Literal["stopped", "timeout", "cancelled"]
+
+
+class MemoryChangedEvent(_Event):
+    """The assistant memory changed (by BMO or the dashboard). Content is not included."""
+
+    type: Literal["memory_changed"] = "memory_changed"
+    action: Literal["created", "updated", "deleted", "cleared"]
+    memory_id: Annotated[str, Field(min_length=1, max_length=20)] | None = None
+
+
 ServerEvent = Annotated[
     StateEvent
     | ExpressionEvent
@@ -220,7 +258,11 @@ ServerEvent = Annotated[
     | AssistantToolRequestedEvent
     | AssistantToolCompletedEvent
     | AssistantToolFailedEvent
-    | AssistantErrorEvent,
+    | AssistantErrorEvent
+    | AppModeEvent
+    | AlarmRingingEvent
+    | AlarmStoppedEvent
+    | MemoryChangedEvent,
     Field(discriminator="type"),
 ]
 

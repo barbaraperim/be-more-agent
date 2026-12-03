@@ -5,6 +5,8 @@ import type { GameEndReason } from './types';
 
 interface GameHostProps {
   gameId: string;
+  /** Continue the saved adventure directly (asked by voice). */
+  resume?: boolean;
   onStarted: (gameId: string) => void;
   onEnded: (gameId: string, reason: GameEndReason, score?: number) => void;
 }
@@ -15,11 +17,14 @@ interface GameHostProps {
  * Pressing B exits back to the face (games marked `handlesBackButton` do that themselves once
  * running, so B can also cancel their menus), so games work without the backend.
  */
-export function GameHost({ gameId, onStarted, onEnded }: GameHostProps) {
+export function GameHost({ gameId, resume = false, onStarted, onEnded }: GameHostProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const callbacks = useRef({ onStarted, onEnded });
   callbacks.current = { onStarted, onEnded };
+  // Read once when the game starts (not a reason to restart it).
+  const resumeRef = useRef(resume);
+  resumeRef.current = resume;
 
   useEffect(() => {
     const definition = games[gameId];
@@ -57,7 +62,9 @@ export function GameHost({ gameId, onStarted, onEnded }: GameHostProps) {
         session = booted;
         if (cancelled || !parentRef.current) return;
         session?.resume();
-        game = createPhaserGame(parentRef.current, { input: buttons, end }, scenes, session);
+        game = createPhaserGame(parentRef.current, { input: buttons, end }, scenes, session, {
+          resume: resumeRef.current,
+        });
         started = true;
         callbacks.current.onStarted(gameId);
       })

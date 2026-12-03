@@ -51,10 +51,14 @@ def test_message_streams_over_the_websocket(client: TestClient) -> None:
     assert status["provider"]["name"] == "mock"
     assert status["usage"]["today"]["requests"] == 1
     assert status["history"][0]["user"] == "BMO, vamos jogar?"
-    assert {t["name"] for t in status["tools"]} == {
+    assert {t["name"] for t in status["tools"]} >= {
         "get_current_time",
         "set_expression",
         "get_device_status",
+        "create_alarm",
+        "remember_information",
+        "open_game",
+        "start_sleep_mode",
     }
 
 

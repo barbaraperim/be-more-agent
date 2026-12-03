@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     ai_history_turns: int = Field(default=8, ge=0, le=50)
     ai_max_model_iterations: int = Field(default=3, ge=1, le=6)
     ai_max_tool_calls: int = Field(default=4, ge=0, le=10)
+    # --- Memory, alarms (milestone 3) ---
+    # Long-term memory: only what the user explicitly asks BMO to keep (assistant.db).
+    assistant_memory_enabled: bool = True
+    # How long an alarm or timer rings before stopping by itself.
+    alarm_ring_seconds: float = Field(default=120.0, ge=5, le=1800)
+
     # --- Voice (milestone 2) ---
     # browser: the screen transcribes (Web Speech API; Chrome uses Google's servers), and
     #          the backend (Gemini, if a key exists) only for browsers without it.

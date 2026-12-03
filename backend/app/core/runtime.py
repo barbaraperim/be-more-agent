@@ -5,8 +5,13 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
+from pydantic import BaseModel
+
+from app.assistant.alarms import AlarmCallbacks, AlarmService
 from app.assistant.context import ContextBuilder, ConversationHistory
-from app.assistant.orchestrator import ConversationOrchestrator, OrchestratorConfig
+from app.assistant.db import open_db
+from app.assistant.memory import MemoryStore
+from app.assistant.orchestrator import ConversationOrchestrator, OrchestratorConfig, ToolServices
 from app.assistant.personality import load_personality
 from app.assistant.providers import FaultInjectingProvider, LLMProvider, create_provider
 from app.assistant.simulation import Simulation
@@ -17,7 +22,14 @@ from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
 from app.hardware import Hardware, MockHardware, create_hardware
-from app.protocol import ButtonAction, ButtonName, HardwareButtonEvent
+from app.protocol import (
+    AlarmRingingEvent,
+    AlarmStoppedEvent,
+    AssistantStateEvent,
+    ButtonAction,
+    ButtonName,
+    HardwareButtonEvent,
+)
 from app.saves import SaveFileStore
 
 log = logging.getLogger(__name__)
@@ -38,7 +50,9 @@ class RuntimeDevice:
 
     def capabilities(self) -> set[str]:
         sim = self._rt.simulation
-        caps = {"screen", "buttons"}
+        caps = {"screen", "buttons", "alarms", "game"}
+        if self._rt.memory is not None:
+            caps.add("memory")
         if not sim.internet_loss:
             caps.add("internet")
         if not isinstance(self._rt.hardware, MockHardware) and not sim.gpio_unavailable:
@@ -58,7 +72,29 @@ class RuntimeDevice:
             "connectivity": "offline" if sim.internet_loss else "online",
             "battery": battery,
             "gameOpen": self.game_open(),
+            "appMode": self._rt.controller.mode,
         }
+
+
+class RuntimeGame:
+    """The game for the assistant's tools: open it, and metadata only (never save content)."""
+
+    def __init__(self, runtime: "Runtime") -> None:
+        self._rt = runtime
+
+    def status(self) -> dict[str, Any]:
+        slots = self._rt.saves.list_slots()
+        saved = [s["savedAt"] for s in slots if s.get("savedAt")]
+        return {
+            "open": self._rt.controller.state.game_id is not None,
+            "title": "Be More Affection",
+            "hasSave": bool(saved),
+            "lastSavedAt": max(saved) if saved else None,
+        }
+
+    async def open(self, resume: bool) -> None:
+        if self._rt.controller.state.game_id is None:
+            await self._rt.controller.open_game(resume=resume)
 
 
 @dataclass
@@ -74,14 +110,26 @@ class Runtime:
     assistant: ConversationOrchestrator = field(init=False)
     stt: SpeechToTextProvider = field(init=False)
     device: RuntimeDevice = field(init=False)
+    memory: MemoryStore | None = field(init=False)
+    alarms: AlarmService = field(init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
         s = self.settings
-        self.controller = DeviceController(emit=self.hub.broadcast)
+        self.controller = DeviceController(emit=self.emit)
         self.hardware = create_hardware(s)
         self.saves = SaveFileStore(s.save_dir)
         self.device = RuntimeDevice(self)
+
+        db = open_db(s.assistant_data_dir / "assistant.db")
+        self.memory = MemoryStore(db) if s.assistant_memory_enabled else None
+        self.alarms = AlarmService(
+            db,
+            timezone_name=s.timezone,
+            ring_seconds=s.alarm_ring_seconds,
+            callbacks=AlarmCallbacks(ringing=self._alarm_ringing, stopped=self._alarm_stopped),
+        )
+        self.controller.alarms = self.alarms
 
         self.provider = FaultInjectingProvider(create_provider(s), lambda: self.simulation)
         self.stt = create_stt(s)
@@ -103,8 +151,9 @@ class Runtime:
             history=ConversationHistory(s.ai_history_turns),
             usage=self.usage,
             device=self.device,
-            emit=self.hub.broadcast,
+            emit=self.emit,
             simulation=lambda: self.simulation,
+            services=ToolServices(memory=self.memory, alarms=self.alarms, game=RuntimeGame(self)),
             stt=self.stt,
             config=OrchestratorConfig(
                 timezone=s.timezone,
@@ -124,11 +173,33 @@ class Runtime:
             "assistant: provider=%s model=%s configured=%s", caps.name, caps.model, caps.configured
         )
 
+    async def emit(self, event: BaseModel) -> None:
+        """Everything sent to the screens goes through here; the application mode follows
+        the assistant state (sleep)."""
+        await self.hub.broadcast(event)
+        if isinstance(event, AssistantStateEvent):
+            await self.controller.sync_mode()
+
+    async def _alarm_ringing(self, alarm: dict[str, Any]) -> None:
+        await self.assistant.wake()  # an alarm wakes BMO up
+        await self.emit(
+            AlarmRingingEvent(
+                alarm_id=alarm["id"], kind=alarm["kind"], label=alarm["label"], time=alarm["time"]
+            )
+        )
+        await self.controller.sync_mode()
+
+    async def _alarm_stopped(self, alarm: dict[str, Any], reason: str) -> None:
+        await self.emit(AlarmStoppedEvent(alarm_id=alarm["id"], reason=reason))  # type: ignore[arg-type]
+        await self.controller.sync_mode()
+
     def start(self) -> None:
         self._loop = asyncio.get_running_loop()
         self.hardware.start(self._on_hardware_button)
+        self.alarms.start()
 
     async def stop(self) -> None:
+        await self.alarms.stop()
         await self.assistant.shutdown()
         self.hardware.stop()
 

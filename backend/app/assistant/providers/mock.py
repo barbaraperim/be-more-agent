@@ -42,8 +42,79 @@ _TOOL_RULES: list[tuple[tuple[str, ...], str, dict[str, object]]] = [
     (("que horas", "horario", "que dia"), "get_current_time", {}),
     (("fica feliz", "sorri", "feliz"), "set_expression", {"expression": "happy"}),
     (("fica triste", "triste"), "set_expression", {"expression": "sad"}),
+    (("quais alarmes", "meus alarmes", "alarmes ativos", "meus timers"), "list_alarms", {}),
+    (("cancela o alarme", "cancelar o alarme", "desliga o alarme"), "cancel_alarm", {}),
+    (("cancela o timer", "cancelar o timer"), "cancel_timer", {}),
+    (("o que voce lembra", "o que voce sabe sobre mim"), "search_memory", {}),
+    (
+        ("continua o jogo", "continuar o jogo", "continua a aventura", "continuar a aventura"),
+        "resume_game",
+        {},
+    ),
+    (("abre o jogo", "abrir o jogo", "abre a aventura"), "open_game", {}),
+    (("tem jogo salvo", "status do jogo", "aventura salva"), "get_game_status", {}),
+    (("vai dormir", "hora de dormir", "dorme", "modo descanso"), "start_sleep_mode", {}),
     (("status", "como voce esta funcionando", "bateria"), "get_device_status", {}),
 ]
+
+_NUMBERS = {
+    "um": 1,
+    "uma": 1,
+    "dois": 2,
+    "duas": 2,
+    "tres": 3,
+    "quatro": 4,
+    "cinco": 5,
+    "seis": 6,
+    "sete": 7,
+    "oito": 8,
+    "nove": 9,
+    "dez": 10,
+    "onze": 11,
+    "doze": 12,
+    "quinze": 15,
+    "vinte": 20,
+    "trinta": 30,
+    "quarenta": 40,
+}
+
+
+def _number(word: str) -> int | None:
+    return int(word) if word.isdigit() else _NUMBERS.get(word)
+
+
+def _param_rules(text: str, available: set[str]) -> tuple[str, dict[str, object]] | None:
+    """Rules with arguments taken from the words (the real model does this itself)."""
+    if "create_timer" in available:
+        if "meia hora" in text and "timer" in text:
+            return "create_timer", {"duration_seconds": 1800}
+        m = re.search(r"timer de (\w+) (minuto|segundo|hora)", text)
+        if m and (n := _number(m.group(1))):
+            unit = {"minuto": 60, "segundo": 1, "hora": 3600}[m.group(2)]
+            return "create_timer", {"duration_seconds": n * unit}
+    if "create_alarm" in available:
+        m = re.search(r"alarme .*?\bas (\w+)(?:h|:(\d\d))?(?: e (meia))?", text)
+        if m and (h := _number(m.group(1))) is not None and h < 24:
+            minute = int(m.group(2) or (30 if m.group(3) else 0))
+            return "create_alarm", {"time": f"{h:02d}:{minute:02d}"}
+    if "o que voce" in text:
+        return None  # a question ("o que você lembra?"), handled by the keyword rules
+    if "forget_information" in available and "nao esquece" not in text:
+        m = re.search(r"\besquece (?:que |de que |o |a )?(.{3,})", text)
+        if m:
+            return "forget_information", {"query": m.group(1)}
+    if "remember_information" in available:
+        m = re.search(r"\b(?:me chama de|pode me chamar de|meu nome e) (\w+)", text)
+        if m:
+            return "remember_information", {
+                "content": f"Prefere ser chamado de {m.group(1).capitalize()}",
+                "category": "nome",
+            }
+        m = re.search(r"\b(?:lembra|guarda|anota) (?:que |de que )?(.{3,})", text)
+        if m:
+            return "remember_information", {"content": m.group(1).strip(" .!"), "category": "outro"}
+    return None
+
 
 _REPLIES: list[tuple[tuple[str, ...], str]] = [
     (
@@ -63,16 +134,62 @@ _REPLIES: list[tuple[tuple[str, ...], str]] = [
 ]
 
 
+_FAILURE_REPLIES = {
+    "no_save": "Ainda não tem nenhuma aventura salva. Quer começar uma nova?",
+    "already_open": "O jogo já está aberto!",
+    "ambiguous": "Tem mais de um. Qual deles você quer?",
+    "not_found": "BMO procurou, mas não achou nada assim.",
+    "not_requested": "BMO só guarda ou apaga lembranças quando você pede.",
+    "in_the_past": "Esse horário já passou! Quer outro?",
+    "too_many": "BMO já tem alarmes demais para cuidar.",
+    "unavailable": "BMO ainda não sabe fazer isso neste aparelho.",
+}
+
+
 def _tool_reply(result: ToolResult) -> str:
-    if not result.ok:
-        return "BMO tentou fazer isso, mas alguma coisa deu errado. Podemos tentar de novo?"
     data = result.data
-    if result.name == "get_current_time":
+    if not result.ok:
+        return _FAILURE_REPLIES.get(
+            str(data.get("error")),
+            "BMO tentou fazer isso, mas alguma coisa deu errado. Podemos tentar de novo?",
+        )
+    name = result.name
+    if name == "get_current_time":
         return f"Agora são {data.get('time', '?')}. O relógio do BMO nunca dorme!"
-    if result.name == "set_expression":
+    if name == "set_expression":
         return "Pronto! Olha a cara do BMO!"
-    if result.name == "get_device_status":
+    if name == "get_device_status":
         return "BMO conferiu os circuitos: está tudo funcionando por aqui!"
+    if name == "create_alarm":
+        return f"Prontinho! Alarme para {data.get('day')} às {data.get('time')}."
+    if name == "create_timer":
+        secs = int(data.get("secondsLeft") or 0)
+        span = f"{secs // 60} minutos" if secs >= 120 else f"{secs} segundos"
+        return f"Timer ligado! Daqui a {span} BMO avisa."
+    if name == "list_alarms":
+        active = data.get("active") or []
+        if not active:
+            return "Não tem nenhum alarme nem timer ligado."
+        return "Tem " + ", ".join(f"{a['kind']} às {a['time']}" for a in active) + "."
+    if name in ("cancel_alarm", "cancel_timer"):
+        return "Cancelado!"
+    if name == "remember_information":
+        return "Anotado! BMO vai lembrar disso."
+    if name == "search_memory":
+        found = data.get("memories") or []
+        if not found:
+            return "Você ainda não pediu para BMO lembrar de nada."
+        return "BMO lembra que: " + "; ".join(m["content"] for m in found) + "."
+    if name == "forget_information":
+        return "Pronto, BMO esqueceu isso."
+    if name == "open_game":
+        return "Uma aventura! Abrindo o jogo!"
+    if name == "resume_game":
+        return "Vamos continuar de onde paramos!"
+    if name == "get_game_status":
+        return "Tem uma aventura salva esperando!" if data.get("hasSave") else "Nada salvo ainda."
+    if name == "start_sleep_mode":
+        return "Boa noite! BMO vai descansar um pouquinho."
     return "Pronto!"
 
 
@@ -83,6 +200,13 @@ def default_reply(request: LLMRequest) -> Message:
 
     text = _fold(last.text)
     available = {t.name for t in request.tools}
+    param = _param_rules(text, available)
+    if param:
+        name, args = param
+        return Message(
+            role="assistant",
+            tool_calls=(ToolCall(id=f"mock-{name}", name=name, arguments=dict(args)),),
+        )
     for keywords, name, args in _TOOL_RULES:
         if name in available and any(k in text for k in keywords):
             return Message(

@@ -46,8 +46,9 @@ def test_release_is_ignored() -> None:
 def test_start_opens_the_overworld_and_buttons_go_quiet_while_playing() -> None:
     controller, sent = make_controller()
     run(controller.handle_button("start", "press"))
-    assert types(sent) == ["open_game"]
+    assert types(sent) == ["open_game", "app_mode"]
     assert controller.state.game_id == START_GAME_ID
+    assert controller.mode == "game"
 
     sent.clear()
     run(controller.handle_button("select", "press"))
@@ -69,7 +70,7 @@ def test_game_lifecycle_updates_state() -> None:
     run(controller.handle_client_event(GameEndedEvent(game_id="demo", reason="completed")))
     assert controller.state.game_id is None
     assert controller.state.expression == "happy"
-    assert types(sent) == ["expression", "show_message"]
+    assert types(sent) == ["app_mode", "app_mode", "expression", "show_message"]
 
 
 def test_client_button_event_routes_to_button_handler() -> None:

@@ -67,6 +67,8 @@ export interface AssistantStatus {
   }[];
   history: { user: string; assistant: string }[];
   speech: SpeechConfig;
+  mode: string;
+  memoryEnabled: boolean;
   simulation: Simulation | null;
 }
 
@@ -90,6 +92,62 @@ export interface BackendCapabilities {
   speaker: boolean;
   wakeWord: boolean;
 }
+
+export interface AlarmView {
+  id: string;
+  kind: 'alarm' | 'timer';
+  label: string;
+  status: 'scheduled' | 'ringing' | 'done' | 'cancelled' | 'missed';
+  fireAt: string;
+  time: string;
+  date: string;
+  day: string;
+  durationSeconds: number | null;
+  secondsLeft: number;
+  endReason: string | null;
+}
+
+export const memoryCategories = [
+  'nome',
+  'preferencia',
+  'musica',
+  'jogos',
+  'lembrete',
+  'aparelho',
+  'outro',
+] as const;
+export type MemoryCategory = (typeof memoryCategories)[number];
+
+export interface MemoryView {
+  id: string;
+  content: string;
+  category: MemoryCategory;
+  createdAt: string;
+  updatedAt: string;
+  source: 'conversation' | 'dashboard';
+  userApproved: boolean;
+}
+
+export const localApi = {
+  alarms: () => request<{ active: AlarmView[]; recent: AlarmView[] }>('GET', '/api/alarms'),
+  createTimer: (durationSeconds: number, label = '') =>
+    request<AlarmView>('POST', '/api/alarms', { kind: 'timer', durationSeconds, label }),
+  createAlarm: (time: string, label = '') =>
+    request<AlarmView>('POST', '/api/alarms', { kind: 'alarm', time, label }),
+  cancelAlarm: (id: string) => request<AlarmView>('DELETE', `/api/alarms/${id}`),
+  stopRinging: () => request<{ stopped: number }>('POST', '/api/alarms/stop'),
+  memories: (q?: string) =>
+    request<{ memories: MemoryView[]; total: number }>(
+      'GET',
+      q ? `/api/memory?q=${encodeURIComponent(q)}` : '/api/memory',
+    ),
+  addMemory: (content: string, category: MemoryCategory) =>
+    request<MemoryView>('POST', '/api/memory', { content, category }),
+  editMemory: (id: string, patch: { content?: string; category?: MemoryCategory }) =>
+    request<MemoryView>('PATCH', `/api/memory/${id}`, patch),
+  deleteMemory: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/memory/${id}`),
+  clearMemory: () => request<{ deleted: number }>('DELETE', '/api/memory'),
+};
 
 export const assistantApi = {
   status: () => request<AssistantStatus>('GET', '/api/assistant/status'),

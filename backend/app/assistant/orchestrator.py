@@ -20,12 +20,14 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
+from app.assistant.alarms import AlarmService
 from app.assistant.context import MAX_USER_TEXT, AppContext, ContextBuilder, ConversationHistory
+from app.assistant.memory import MemoryStore
 from app.assistant.providers.base import LLMProvider
 from app.assistant.simulation import Simulation
 from app.assistant.speech import AudioClip, InvalidAudio, SpeechToTextProvider, parse_wav
 from app.assistant.state import AssistantState, AssistantStateMachine
-from app.assistant.tools import ToolContext, ToolRegistry
+from app.assistant.tools import Action, GameControl, ToolContext, ToolRegistry
 from app.assistant.types import (
     Completed,
     LLMRequest,
@@ -46,6 +48,7 @@ from app.protocol import (
     AssistantToolFailedEvent,
     AssistantToolRequestedEvent,
     AssistantUserMessageEvent,
+    MemoryChangedEvent,
 )
 
 log = logging.getLogger(__name__)
@@ -106,6 +109,18 @@ class OrchestratorConfig:
     stt_max_seconds: float = 15.0
 
 
+@dataclass(frozen=True)
+class ToolServices:
+    """Local services tools can use (absent ones make their tools unavailable)."""
+
+    memory: MemoryStore | None = None
+    alarms: AlarmService | None = None
+    game: GameControl | None = None
+
+
+MEMORY_TOOLS = {"remember_information": "created", "forget_information": "deleted"}
+
+
 def speech_time_s(text: str) -> float:
     """Generous upper bound for presenting an answer (voice at ~11 chars/s, or reading)."""
     return 10.0 + len(text) * 0.09
@@ -125,6 +140,7 @@ class ConversationOrchestrator:
         simulation: Callable[[], Simulation] = Simulation,
         stt: SpeechToTextProvider | None = None,
         config: OrchestratorConfig | None = None,
+        services: ToolServices | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,  # retry backoff
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ) -> None:
@@ -138,12 +154,15 @@ class ConversationOrchestrator:
         self._simulation = simulation
         self.stt = stt
         self.config = config or OrchestratorConfig()
+        self.services = services or ToolServices()
         self._sleep = sleep
         self._now = now
         self.sm = AssistantStateMachine()
         self._task: asyncio.Task[None] | None = None
         self._speech_timer: asyncio.Task[None] | None = None
         self._awaiting_speech: dict[str, AssistantState] = {}
+        # Actions confirmed by a tool that run once BMO has said its answer (open the game).
+        self._after_speech: dict[str, list[Action]] = {}
         self._ptt_watchdog: asyncio.Task[None] | None = None
 
     # --- public API ----------------------------------------------------------------------
@@ -169,7 +188,9 @@ class ConversationOrchestrator:
         self.sm.begin(rid, "thinking")
         await self._emit(AssistantUserMessageEvent(request_id=rid, text=text, source=source))
         await self._emit(self.state_event())
-        self._task = asyncio.create_task(self._run(rid, text), name=f"assistant-{rid}")
+        self._task = asyncio.create_task(
+            self._run(rid, text, voice=source == "voice"), name=f"assistant-{rid}"
+        )
         return rid
 
     async def submit_audio(self, wav: bytes) -> str:
@@ -253,6 +274,22 @@ class ConversationOrchestrator:
             return True
         return False
 
+    async def sleep(self) -> None:
+        """Go to sleep (calm face). Not while answering: that answer comes first."""
+        if self.busy or self.sm.state == "sleeping" or not self.sm.can("sleeping"):
+            return
+        self._cancel_watchdog()
+        self.sm.force("sleeping")
+        await self._emit(self.state_event())
+
+    async def wake(self) -> bool:
+        """Leave sleep. Returns True if BMO was asleep."""
+        if self.sm.state != "sleeping":
+            return False
+        self.sm.force("idle")
+        await self._emit(self.state_event())
+        return True
+
     def clear_history(self) -> None:
         self.history.clear()
 
@@ -277,6 +314,7 @@ class ConversationOrchestrator:
         if rid is None:
             return False
         self._awaiting_speech.pop(rid, None)
+        self._after_speech.pop(rid, None)  # an interrupted answer does not act
         self.sm.request_id = None  # from now on, rid is stale: nothing of it gets out
         if self.sm.can("interrupted"):
             self.sm.force("interrupted")
@@ -301,6 +339,11 @@ class ConversationOrchestrator:
         self._cancel_speech_timer()
         if self.sm.finish(rid, final):
             await self._emit(self.state_event())
+        for action in self._after_speech.pop(rid, []):
+            try:
+                await action()
+            except Exception:
+                log.exception("after-speech action of %s failed", rid)
 
     def _arm_watchdog(self, delay: float) -> None:
         self._cancel_watchdog()
@@ -371,12 +414,12 @@ class ConversationOrchestrator:
             rid, AssistantUserMessageEvent(request_id=rid, text=text, source="voice")
         )
         await self._set_state(rid, "thinking")
-        await self._run(rid, text)
+        await self._run(rid, text, voice=True)
 
-    async def _run(self, rid: str, text: str) -> None:
+    async def _run(self, rid: str, text: str, *, voice: bool = False) -> None:
         user = Message(role="user", text=text)
         try:
-            reply = await self._converse(rid, user)
+            reply = await self._converse(rid, user, voice=voice)
             if not reply:
                 reply = EMPTY_REPLY
             if self.sm.is_current(rid):
@@ -390,6 +433,7 @@ class ConversationOrchestrator:
 
     async def _fail(self, rid: str, exc: Exception) -> None:
         """Say an in-character line; the technical detail goes to the dashboard."""
+        self._after_speech.pop(rid, None)  # BMO says it failed: nothing happens afterwards
         err = exc if isinstance(exc, ProviderError) else ProviderError("unknown", repr(exc))
         if not isinstance(exc, ProviderError):
             log.exception("assistant request %s failed", rid)
@@ -428,13 +472,16 @@ class ConversationOrchestrator:
         delay = min(self.config.speech_safety_timeout_s, speech_time_s(reply))
         self._speech_timer = asyncio.create_task(self._speech_safety(rid, delay))
 
-    async def _converse(self, rid: str, user: Message) -> str:
+    async def _converse(self, rid: str, user: Message, *, voice: bool = False) -> str:
         cfg = self.config
         shown: list[str] = []
         turn: list[Message] = []
         tool_calls_used = 0
         capabilities = self.device.capabilities()
         specs = [t.spec() for t in self.tools.available(capabilities)]
+        memories: tuple[str, ...] = ()
+        if self.services.memory is not None and "memory" in capabilities:
+            memories = tuple(self.services.memory.for_context(user.text))
 
         for _ in range(cfg.max_model_iterations):
             if not self.usage.allowed():
@@ -444,7 +491,10 @@ class ConversationOrchestrator:
                 history=self.history,
                 tools=specs if tool_calls_used < cfg.max_tool_calls else [],
                 app=AppContext(
-                    game_open=self.device.game_open(), capabilities=tuple(sorted(capabilities))
+                    game_open=self.device.game_open(),
+                    capabilities=tuple(sorted(capabilities)),
+                    memories=memories,
+                    voice=voice,
                 ),
                 now=self._now(),
                 turn=turn,
@@ -461,14 +511,16 @@ class ConversationOrchestrator:
                     results.append(ToolResult(call.id, call.name, False, {"error": "tool_limit"}))
                     continue
                 tool_calls_used += 1
-                results.append(await self._run_tool(rid, call.id, call.name, call.arguments))
+                results.append(
+                    await self._run_tool(rid, call.id, call.name, call.arguments, user.text)
+                )
             turn.append(Message(role="tool", tool_results=tuple(results)))
             await self._set_state(rid, "thinking")
 
         raise ProviderError("tool_limit", f"no final answer after {cfg.max_model_iterations} calls")
 
     async def _run_tool(
-        self, rid: str, call_id: str, name: str, arguments: dict[str, Any]
+        self, rid: str, call_id: str, name: str, arguments: dict[str, Any], user_text: str = ""
     ) -> ToolResult:
         call_id = call_id[:64]
         await self._emit_for(
@@ -482,6 +534,12 @@ class ConversationOrchestrator:
             device_status=self.device.device_status,
             timezone=self.config.timezone,
             now=self._now,
+            user_text=user_text,
+            memory=self.services.memory,
+            alarms=self.services.alarms,
+            game=self.services.game,
+            after_speech=lambda action: self._after_speech.setdefault(rid, []).append(action),
+            sleep=self.sleep,
         )
         outcome = await self.tools.execute(
             name,
@@ -500,6 +558,13 @@ class ConversationOrchestrator:
         }
         if outcome.ok:
             await self._emit_for(rid, AssistantToolCompletedEvent(**common))
+            if name in MEMORY_TOOLS:
+                await self._emit(
+                    MemoryChangedEvent(
+                        action=MEMORY_TOOLS[name],  # type: ignore[arg-type]
+                        memory_id=str(outcome.data.get("id", ""))[:20] or None,
+                    )
+                )
         else:
             await self._emit_for(rid, AssistantToolFailedEvent(**common, status=outcome.status))
         return ToolResult(call_id=call_id, name=name, ok=outcome.ok, data=outcome.data)

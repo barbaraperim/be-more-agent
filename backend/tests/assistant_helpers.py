@@ -63,6 +63,7 @@ class FakeDevice:
     def __init__(self) -> None:
         self.expressions: list[str] = []
         self.game = False
+        self.extra_caps: set[str] = set()  # e.g. {"alarms", "memory", "game"}
 
     async def set_expression(self, value: str) -> None:
         self.expressions.append(value)
@@ -71,7 +72,7 @@ class FakeDevice:
         return self.game
 
     def capabilities(self) -> set[str]:
-        return {"screen", "buttons", "internet"}
+        return {"screen", "buttons", "internet", *self.extra_caps}
 
     def device_status(self) -> dict[str, Any]:
         return {"connectivity": "online", "battery": {"available": False}}
@@ -133,6 +134,7 @@ def make_orchestrator(
     history_turns: int = 8,
     stt: Any = None,
     token_budget: int = 4000,
+    services: Any = None,
     **config: Any,
 ) -> tuple[ConversationOrchestrator, Recorder, FakeDevice]:
     rec = Recorder()
@@ -155,6 +157,7 @@ def make_orchestrator(
         emit=rec,
         simulation=simulation,
         stt=stt,
+        services=services,
         config=OrchestratorConfig(**cfg),
         sleep=sleep or asyncio.sleep,
         now=lambda: FIXED_NOW,

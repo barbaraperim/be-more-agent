@@ -2,23 +2,27 @@
 
 The model may request a call; the backend validates the arguments against a strict Pydantic
 model, checks capabilities, runs a fixed handler with a timeout, and reports the real result.
-No tool runs shell commands or touches paths chosen by the model. Milestone 1 ships only
-harmless tools; more arrive with their features (alarms, music, game, memory, camera).
+No tool runs shell commands or touches paths chosen by the model. Tools that need a service
+(memory, alarms, the game) are only offered when that service exists here (capabilities).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.assistant.alarms import AlarmError, AlarmService
+from app.assistant.memory import MemoryCategory, MemoryFull, MemoryStore
 from app.assistant.types import ToolSpec
 
 log = logging.getLogger(__name__)
@@ -31,6 +35,27 @@ class ToolArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ToolError(Exception):
+    """A handler refusing honestly (no save to resume, ambiguous request...). The model
+    receives ``{"error": code, **data}`` and must not claim success."""
+
+    def __init__(self, code: str, **data: Any) -> None:
+        super().__init__(code)
+        self.code = code
+        self.data = data
+
+
+class GameControl(Protocol):
+    """The game as tools see it: open it, and spoiler-free metadata. Nothing else."""
+
+    def status(self) -> dict[str, Any]: ...
+
+    async def open(self, resume: bool) -> None: ...
+
+
+Action = Callable[[], Awaitable[None]]
+
+
 @dataclass(frozen=True)
 class ToolContext:
     """What handlers may use. Built by the orchestrator for every call."""
@@ -39,6 +64,14 @@ class ToolContext:
     device_status: Callable[[], dict[str, Any]]
     timezone: str
     now: Callable[[], datetime] = field(default=lambda: datetime.now().astimezone())
+    # What the user said in this interaction (explicit-intent checks).
+    user_text: str = ""
+    memory: MemoryStore | None = None
+    alarms: AlarmService | None = None
+    game: GameControl | None = None
+    # Run an action once BMO has finished saying its answer (open the game, go to sleep).
+    after_speech: Callable[[Action], None] | None = None
+    sleep: Action | None = None
 
 
 Handler = Callable[[Any, ToolContext], Awaitable[dict[str, Any]]]
@@ -134,13 +167,15 @@ class ToolRegistry:
             data = await asyncio.wait_for(tool.handler(args, ctx), tool.timeout_s)
         except asyncio.TimeoutError:
             return done("timeout", False, {"error": "timeout"}, validated)
+        except ToolError as exc:
+            return done("failed", False, {"error": exc.code, **exc.data}, validated)
         except Exception:
             log.exception("tool %s failed", name)
             return done("failed", False, {"error": "failed"}, validated)
         return done("completed", True, data, validated)
 
 
-# --- Milestone 1 tools ------------------------------------------------------------------
+# --- Core tools ------------------------------------------------------------------
 
 WEEKDAYS = [
     "segunda-feira",
@@ -183,7 +218,237 @@ async def _device_status(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
     return ctx.device_status()
 
 
+# --- Milestone 3: intent checks ---------------------------------------------------------
+
+
+def fold(text: str) -> str:
+    """Lowercase without accents."""
+    norm = unicodedata.normalize("NFKD", text.lower())
+    return "".join(c for c in norm if not unicodedata.combining(c))
+
+
+# Memory is written or erased only when the user asked for it in this very message. Checked
+# in code: the model alone can never decide to store (or erase) something about a person.
+REMEMBER_INTENT = re.compile(
+    r"\b(lembr\w*|anot\w*|guard\w*|memoriz\w*|grav\w*|salv\w*|nao esquec\w*|"
+    r"registr\w*|meu nome e|me chama\w*|pode me chamar)"
+)
+FORGET_INTENT = re.compile(r"\b(esquec\w*|apag\w*|remov\w*|delet\w*|tir\w*|limp\w*)")
+
+
+def _require(intent: re.Pattern[str], ctx: ToolContext, code: str) -> None:
+    text = fold(ctx.user_text)
+    if not intent.search(text) or (
+        intent is REMEMBER_INTENT and re.search(r"\bnao (lembr|guard|anot|grav|salv)", text)
+    ):
+        raise ToolError(code, hint="só quando a pessoa pedir isso explicitamente nesta mensagem")
+
+
+def _service(value: Any) -> Any:
+    if value is None:
+        raise ToolError("unavailable")
+    return value
+
+
+# --- Memory -------------------------------------------------------------------------------
+
+
+class RememberArgs(ToolArgs):
+    content: str = Field(
+        min_length=2,
+        max_length=300,
+        description="O fato a guardar, curto e na terceira pessoa (ex.: 'Gosta de jazz').",
+    )
+    category: MemoryCategory = "outro"
+
+
+async def _remember(args: RememberArgs, ctx: ToolContext) -> dict[str, Any]:
+    store: MemoryStore = _service(ctx.memory)
+    _require(REMEMBER_INTENT, ctx, "not_requested")
+    try:
+        m = store.add(args.content, args.category)
+    except MemoryFull as exc:
+        raise ToolError("memory_full") from exc
+    return {"saved": True, "id": m["id"], "content": m["content"], "category": m["category"]}
+
+
+class SearchMemoryArgs(ToolArgs):
+    query: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Palavras a procurar. Vazio: as lembranças mais recentes.",
+    )
+
+
+async def _search_memory(args: SearchMemoryArgs, ctx: ToolContext) -> dict[str, Any]:
+    store: MemoryStore = _service(ctx.memory)
+    found = store.search(args.query, 5) if args.query else store.list(limit=8)
+    return {
+        "memories": [
+            {"id": m["id"], "content": m["content"], "category": m["category"]} for m in found
+        ],
+        "total": store.count(),
+    }
+
+
+class ForgetArgs(ToolArgs):
+    memory_id: str | None = Field(default=None, max_length=20, pattern=r"^[0-9a-f]+$")
+    query: str | None = Field(default=None, max_length=200)
+
+
+async def _forget(args: ForgetArgs, ctx: ToolContext) -> dict[str, Any]:
+    store: MemoryStore = _service(ctx.memory)
+    _require(FORGET_INTENT, ctx, "not_requested")
+    if args.memory_id:
+        target = store.get(args.memory_id)
+        if target is None:
+            raise ToolError("not_found")
+    elif args.query:
+        matches = store.search(args.query, 5)
+        if not matches:
+            raise ToolError("not_found")
+        if len(matches) > 1:
+            # Never guess which one: list them and let the person choose.
+            raise ToolError(
+                "ambiguous",
+                candidates=[{"id": m["id"], "content": m["content"]} for m in matches],
+            )
+        target = matches[0]
+    else:
+        raise ToolError("missing_target", hint="informe memory_id ou query")
+    store.delete(target["id"])
+    return {"forgotten": True, "id": target["id"], "content": target["content"]}
+
+
+# --- Alarms and timers ----------------------------------------------------------------------
+
+
+class CreateAlarmArgs(ToolArgs):
+    time: str = Field(
+        pattern=r"^([01]?\d|2[0-3]):[0-5]\d$", description="Hora local, 24 h: 'HH:MM'."
+    )
+    date: str | None = Field(
+        default=None,
+        pattern=r"^\d{4}-\d{2}-\d{2}$",
+        description="Dia 'YYYY-MM-DD'. Vazio: a próxima vez que esse horário chegar.",
+    )
+    label: str = Field(default="", max_length=60)
+
+
+def _alarm_view(a: dict[str, Any]) -> dict[str, Any]:
+    keys = ("id", "kind", "label", "time", "date", "day", "secondsLeft", "status")
+    return {k: a[k] for k in keys}
+
+
+async def _create_alarm(args: CreateAlarmArgs, ctx: ToolContext) -> dict[str, Any]:
+    service: AlarmService = _service(ctx.alarms)
+    try:
+        a = service.create_alarm(args.time, args.date, args.label)
+    except AlarmError as exc:
+        raise ToolError(exc.code, detail=exc.detail) from exc
+    return {"created": True, **_alarm_view(a)}
+
+
+class CreateTimerArgs(ToolArgs):
+    duration_seconds: int = Field(ge=5, le=86400, description="Duração em segundos.")
+    label: str = Field(default="", max_length=60)
+
+
+async def _create_timer(args: CreateTimerArgs, ctx: ToolContext) -> dict[str, Any]:
+    service: AlarmService = _service(ctx.alarms)
+    try:
+        a = service.create_timer(args.duration_seconds, args.label)
+    except AlarmError as exc:
+        raise ToolError(exc.code, detail=exc.detail) from exc
+    return {"created": True, **_alarm_view(a)}
+
+
+async def _list_alarms(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    service: AlarmService = _service(ctx.alarms)
+    return {"active": [_alarm_view(a) for a in service.active()]}
+
+
+class CancelArgs(ToolArgs):
+    id: str | None = Field(default=None, max_length=12, pattern=r"^[0-9a-f]+$")
+    time: str | None = Field(
+        default=None,
+        pattern=r"^([01]?\d|2[0-3]):[0-5]\d$",
+        description="Para alarmes: cancela o alarme desse horário.",
+    )
+
+
+async def _cancel(kind: str, args: CancelArgs, ctx: ToolContext) -> dict[str, Any]:
+    service: AlarmService = _service(ctx.alarms)
+    active = service.active(kind)  # type: ignore[arg-type]
+    if args.id:
+        targets = [a for a in active if a["id"] == args.id]
+    elif args.time:
+        hhmm = args.time.zfill(5)
+        targets = [a for a in active if a["time"] == hhmm]
+    else:
+        targets = active
+    if not targets:
+        raise ToolError("not_found", active=[_alarm_view(a) for a in active])
+    if len(targets) > 1:
+        raise ToolError("ambiguous", candidates=[_alarm_view(a) for a in targets])
+    done = await service.cancel(targets[0]["id"])
+    if done is None:
+        raise ToolError("not_found")
+    return {"cancelled": True, **_alarm_view(done)}
+
+
+async def _cancel_alarm(args: CancelArgs, ctx: ToolContext) -> dict[str, Any]:
+    return await _cancel("alarm", args, ctx)
+
+
+async def _cancel_timer(args: CancelArgs, ctx: ToolContext) -> dict[str, Any]:
+    return await _cancel("timer", args, ctx)
+
+
+# --- Game and modes -------------------------------------------------------------------------
+
+
+async def _game_status(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    return _service(ctx.game).status()
+
+
+async def _open(resume: bool, ctx: ToolContext) -> dict[str, Any]:
+    game: GameControl = _service(ctx.game)
+    status = game.status()
+    if status.get("open"):
+        raise ToolError("already_open")
+    if resume and not status.get("hasSave"):
+        raise ToolError("no_save", hint="não há aventura salva; dá para começar uma nova")
+    if ctx.after_speech is None:
+        await game.open(resume)
+        return {"opened": True, "resume": resume}
+    # Opens right after BMO finishes this answer (cancelled if the answer is interrupted).
+    ctx.after_speech(lambda: game.open(resume))
+    return {"opening": True, "resume": resume, "when": "after_this_answer"}
+
+
+async def _open_game(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    return await _open(False, ctx)
+
+
+async def _resume_game(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    return await _open(True, ctx)
+
+
+async def _sleep_mode(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    sleep: Action = _service(ctx.sleep)
+    if ctx.after_speech is None:
+        await sleep()
+        return {"sleeping": True}
+    ctx.after_speech(sleep)
+    return {"sleeping": True, "when": "after_this_answer"}
+
+
 def default_tools() -> list[ToolDefinition]:
+    return [*core_tools(), *memory_tools(), *alarm_tools(), *game_tools()]
+
+
+def core_tools() -> list[ToolDefinition]:
     return [
         ToolDefinition(
             name="get_current_time",
@@ -209,5 +474,141 @@ def default_tools() -> list[ToolDefinition]:
             ),
             args=NoArgs,
             handler=_device_status,
+        ),
+    ]
+
+
+def memory_tools() -> list[ToolDefinition]:
+    need = frozenset({"memory"})
+    return [
+        ToolDefinition(
+            name="remember_information",
+            description=(
+                "Guarda um fato que a pessoa PEDIU explicitamente para o BMO lembrar nesta "
+                "mensagem (ex.: 'lembra que eu gosto de jazz', 'me chama de Lu'). Nunca guarde "
+                "por conta própria, nem coisas deduzidas, nem dados sensíveis."
+            ),
+            args=RememberArgs,
+            handler=_remember,
+            side_effect="persistent",
+            required_capabilities=need,
+        ),
+        ToolDefinition(
+            name="search_memory",
+            description=(
+                "Procura no que a pessoa pediu para o BMO lembrar. Use para 'o que você lembra "
+                "sobre mim?' (sem query) ou antes de esquecer algo."
+            ),
+            args=SearchMemoryArgs,
+            handler=_search_memory,
+            required_capabilities=need,
+        ),
+        ToolDefinition(
+            name="forget_information",
+            description=(
+                "Apaga uma lembrança quando a pessoa pede ('esquece isso'). Use o id de "
+                "search_memory, ou uma query; se houver várias, pergunte qual."
+            ),
+            args=ForgetArgs,
+            handler=_forget,
+            side_effect="persistent",
+            required_capabilities=need,
+        ),
+    ]
+
+
+def alarm_tools() -> list[ToolDefinition]:
+    need = frozenset({"alarms"})
+    return [
+        ToolDefinition(
+            name="create_alarm",
+            description=(
+                "Cria um alarme num horário (fuso do aparelho). 'Amanhã às oito' para acordar "
+                "é 08:00 do dia seguinte. Se não der para saber se é manhã ou noite, pergunte "
+                "antes. Só confirme depois do sucesso."
+            ),
+            args=CreateAlarmArgs,
+            handler=_create_alarm,
+            side_effect="persistent",
+            required_capabilities=need,
+        ),
+        ToolDefinition(
+            name="create_timer",
+            description="Cria um timer (contagem regressiva), ex.: 'timer de cinco minutos'.",
+            args=CreateTimerArgs,
+            handler=_create_timer,
+            side_effect="persistent",
+            required_capabilities=need,
+        ),
+        ToolDefinition(
+            name="list_alarms",
+            description="Lista os alarmes e timers ativos.",
+            args=NoArgs,
+            handler=_list_alarms,
+            required_capabilities=need,
+        ),
+        ToolDefinition(
+            name="cancel_alarm",
+            description=(
+                "Cancela um alarme (pelo id ou pelo horário). Sem nada: cancela o único "
+                "alarme ativo; se houver vários, pergunte qual."
+            ),
+            args=CancelArgs,
+            handler=_cancel_alarm,
+            side_effect="persistent",
+            required_capabilities=need,
+        ),
+        ToolDefinition(
+            name="cancel_timer",
+            description="Cancela um timer (pelo id; sem id, o único timer ativo).",
+            args=CancelArgs,
+            handler=_cancel_timer,
+            side_effect="persistent",
+            required_capabilities=need,
+        ),
+    ]
+
+
+def game_tools() -> list[ToolDefinition]:
+    need = frozenset({"game"})
+    return [
+        ToolDefinition(
+            name="get_game_status",
+            description=(
+                "Diz se o jogo de aventura está aberto e se existe uma aventura salva (com a "
+                "data). Não diz nada sobre a história."
+            ),
+            args=NoArgs,
+            handler=_game_status,
+            required_capabilities=need,
+        ),
+        ToolDefinition(
+            name="open_game",
+            description=("Abre o jogo de aventura na tela de título, logo depois desta resposta."),
+            args=NoArgs,
+            handler=_open_game,
+            side_effect="device",
+            required_capabilities=need,
+        ),
+        ToolDefinition(
+            name="resume_game",
+            description=(
+                "Continua a aventura salva de onde parou, logo depois desta resposta. Falha se "
+                "não houver aventura salva."
+            ),
+            args=NoArgs,
+            handler=_resume_game,
+            side_effect="device",
+            required_capabilities=need,
+        ),
+        ToolDefinition(
+            name="start_sleep_mode",
+            description=(
+                "Coloca o BMO para dormir (tela calma) depois desta resposta. Qualquer botão "
+                "acorda."
+            ),
+            args=NoArgs,
+            handler=_sleep_mode,
+            side_effect="device",
         ),
     ]

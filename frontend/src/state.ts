@@ -4,12 +4,26 @@ import {
   isAssistantEvent,
   type AssistantView,
 } from './features/assistant/assistantState';
-import type { Expression, ServerEvent } from './protocol/events';
+import type { AppMode, Expression, ServerEvent } from './protocol/events';
+
+export interface RingingAlarm {
+  alarmId: string;
+  kind: 'alarm' | 'timer';
+  label: string;
+  time: string;
+}
 
 export interface BmoState {
   expression: Expression;
   speaking: boolean;
   gameId: string | null;
+  /** The game was opened to continue the saved adventure (skips the title screen). */
+  resumeGame: boolean;
+  mode: AppMode;
+  /** Alarms and timers ringing now (shown over anything). */
+  ringing: RingingAlarm[];
+  /** Increments when the assistant memory changes (the dashboard refetches). */
+  memoryRev: number;
   /** `id` changes on every new message/animation so the UI can re-trigger effects. */
   message: { text: string; id: number } | null;
   animation: { name: string; id: number } | null;
@@ -26,6 +40,10 @@ export const initialState: BmoState = {
   expression: 'neutral',
   speaking: false,
   gameId: null,
+  resumeGame: false,
+  mode: 'companion',
+  ringing: [],
+  memoryRev: 0,
   message: null,
   animation: null,
   assistant: initialAssistant,
@@ -45,10 +63,26 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
     case 'speaking':
       return { ...state, speaking: action.active };
     case 'open_game':
-      return { ...state, gameId: action.gameId };
+      return { ...state, gameId: action.gameId, resumeGame: action.resume ?? false };
     case 'close_game':
     case 'game_closed_locally':
-      return { ...state, gameId: null };
+      return { ...state, gameId: null, resumeGame: false };
+    case 'app_mode':
+      return { ...state, mode: action.mode };
+    case 'alarm_ringing': {
+      const alarm: RingingAlarm = {
+        alarmId: action.alarmId,
+        kind: action.kind,
+        label: action.label,
+        time: action.time,
+      };
+      const others = state.ringing.filter((a) => a.alarmId !== alarm.alarmId);
+      return { ...state, ringing: [...others, alarm] };
+    }
+    case 'alarm_stopped':
+      return { ...state, ringing: state.ringing.filter((a) => a.alarmId !== action.alarmId) };
+    case 'memory_changed':
+      return { ...state, memoryRev: state.memoryRev + 1 };
     case 'show_message':
       return { ...state, message: { text: action.text, id: ++seq } };
     case 'message_expired':

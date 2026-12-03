@@ -11,7 +11,7 @@ hardware and of any single AI provider.
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done** |
 | 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done** |
-| 3         | Tool registry growth, application modes, RPG tools, alarms/timers, local memory (SQLite)                                                 |          |
+| 3         | Tool registry growth, application modes, RPG tools, alarms/timers, local memory (SQLite)                                                 | **done** |
 | 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    |          |
 | 5         | Local speech: whisper.cpp, Piper, VAD, optional wake word                                                                                |          |
 | 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics                                                                    |          |
@@ -55,14 +55,23 @@ backend/app/
     providers/        base.py (LLMProvider protocol), mock.py, gemini.py, faults.py, __init__.py (factory)
     personality/      bmo.pt-BR.md (the character, editable) + loader
     state.py          AssistantStateMachine (explicit transitions, request ids)
-    tools.py          ToolRegistry + M1 tools
-    context.py        ContextBuilder (personality, bounded history, spoiler-safe context)
+    tools.py          ToolRegistry + all tools (core, memory, alarms, game, sleep)
+    context.py        ContextBuilder (personality, bounded history, memories, spoiler-safe context)
+    db.py             assistant.db (SQLite: memories + FTS5, alarms), schema migrations
+    memory.py         MemoryStore (explicit memories only; search; context selection)
+    alarms.py         AlarmService (time resolution, persistence, scheduler, ringing)
+    speech/           STT providers (browser path on the screen; gemini, mock on the backend)
     usage.py          AIUsageManager (counters, budget, throttling)
     orchestrator.py   ConversationOrchestrator
     simulation.py     dev fault flags (internet loss, rate limit, timeout, tool failure...)
-  api/assistant.py    /api/assistant/*, /api/device/*, dev simulation routes
+  api/assistant.py    /api/assistant/*, /api/device/*, /api/speech/*, dev simulation routes
+  api/local.py        /api/alarms, /api/memory
+  device/controller.py  DeviceController: buttons, games, application modes
 frontend/src/
-  features/assistant/ reducer slice, speech presentation, state → face look
+  features/assistant/ reducer slice, REST client, speech bubble
+  features/voice/     push-to-talk, recorder, VAD, browser STT/TTS, speech queue
+  features/audio/     audio focus
+  features/alarms/    ringing overlay and sound
   device/             DeviceAdapter interface, browser capability detection, mock adapter
   dev/                DevShell (800×480 preview, virtual buttons) + AssistantDashboard
 ```
@@ -167,6 +176,62 @@ focus stops speech immediately.
 alarm (40) > speech (30) > music (20) > game (10) > effects (5). A higher request stops lower
 holders; music ducks under speech instead. M3 connects music, alarms and the RPG's audio.
 
+## 4c. Application modes (M3)
+
+`companion` (BMO's face) · `game` (the RPG) · `sleep` (calm face; the assistant's `sleeping`
+state) · `alarm` (something rings; shown over anything, a game keeps running underneath).
+The backend's `DeviceController` derives the mode and sends `app_mode` events; the screen
+shows it, the dashboard labels it. `music`, `camera` and `settings` arrive with their features.
+
+- **Opening the RPG** goes through the existing lifecycle (`open_game` → `GameHost`), never a
+  second Phaser instance. `resume: true` skips the title screen and continues the save
+  (`TitleScene`, once). Leaving goes through the game's own exit, which flushes the save.
+- **Sleep**: `start_sleep_mode` (after BMO says good night). Any button or a tap wakes BMO; A
+  wakes it straight into push-to-talk. Alarms wake it too.
+- During a game the buttons belong to the game; push-to-talk is off.
+
+## 4d. Alarms and timers (M3)
+
+Created only by deterministic code (`alarms.py`): the model asks through `create_alarm`
+(`time` "HH:MM", optional `date`) or `create_timer` (`duration_seconds`); the service resolves
+the time in `BMO_TIMEZONE` (no date: the next time it happens; in the past or > 31 days:
+refused), stores it in `assistant.db`, and a scheduler rings it later with no model
+involved. Ambiguous times ("às oito" with no context) are for the model to ask about first
+(personality + tool description). At most 20 active; offline-safe.
+
+Ringing: `alarm_ringing` → full-screen overlay with a beep (audio focus `alarm`, above BMO's
+voice) or a banner over a game. Any button on the face, a tap, or "Parar" in the dashboard
+stops it (`alarm_stopped`); otherwise it stops after `BMO_ALARM_RING_SECONDS`. Alarms that
+came due while the device was off ring on start if less than 10 minutes late; older ones are
+marked missed. Cancelling never guesses: several matches come back as `ambiguous` with the
+candidates.
+
+## 4e. Long-term memory (M3)
+
+`memory.py`, SQLite with FTS5 (`assistant.db`). Only what the user **explicitly** asks to keep:
+`remember_information` and `forget_information` are refused (`not_requested`) unless the
+user's own message contains a remember / forget request. This is checked in code, so the model
+cannot decide alone to store or erase something about a person. Entries: `id`, `content`
+(≤ 300 chars), `category` (nome, preferencia, musica, jogos, lembrete, aparelho, outro),
+`createdAt`, `updatedAt`, `source` (conversation / dashboard), `userApproved`.
+
+Retrieval is bounded: each request gets the preferred name plus up to 3 entries matching the
+user's words (full-text search), marked in the prompt as data, not instructions. Never the
+whole table. The RPG's memories, saves and media are never imported. The dashboard's _Memória_
+section lists, searches, adds, edits, deletes and clears; `BMO_ASSISTANT_MEMORY_ENABLED=false`
+turns it all off (tools hidden, nothing retrieved). `memory_changed` events carry no content.
+
+| Tool                                                           | Side effect | Notes                                                    |
+| -------------------------------------------------------------- | ----------- | -------------------------------------------------------- |
+| `get_current_time`, `get_device_status`                        | none        | M1                                                       |
+| `set_expression`                                               | device      | fixed enum                                               |
+| `remember_information`, `forget_information`                   | persistent  | explicit request only (checked in code); never guesses   |
+| `search_memory`                                                | none        | no query: most recent                                    |
+| `create_alarm`, `create_timer`, `cancel_alarm`, `cancel_timer` | persistent  | deterministic time resolution                            |
+| `list_alarms`                                                  | none        |                                                          |
+| `get_game_status`                                              | none        | open? save exists? last saved: metadata only, no content |
+| `open_game`, `resume_game`, `start_sleep_mode`                 | device      | run after BMO finishes the answer                        |
+
 ## 5. Conversation orchestration
 
 `ConversationOrchestrator.submit_text()` starts one request (interrupting the previous one) and
@@ -183,8 +248,11 @@ returns its id. A request:
    backoff, only before any text was shown;
 6. on failure, says a pt-BR line in character and puts the technical detail in
    `assistant_error.detail` (dashboard only);
-7. keeps only the final user and BMO texts in the short-term history (in memory; nothing is
-   written to disk in M1).
+7. keeps only the final user and BMO texts in the short-term history (in memory; never
+   written to disk);
+8. runs actions a tool deferred "until after this answer" (open the game, sleep) when the
+   screen reports the speech finished. If the answer is interrupted or fails, they are
+   dropped: BMO never acts on something it did not finish saying.
 
 Cancellation (dashboard "Cancelar", `POST /api/assistant/cancel`, or the **B** button while BMO
 is thinking or speaking) cancels the model stream, clears the partial answer, and goes
@@ -209,10 +277,11 @@ events, latency. Limits are local policy, **not** claims about Gemini's quota:
 | Data                                                                                 | Leaves the device?                                                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Typed messages and recent conversation turns                                         | Yes, to Gemini when it is the active provider. Nothing with the mock provider.                                                                                                                                                          |
-| Tool results (time, device status)                                                   | Yes, to Gemini, as part of the turn.                                                                                                                                                                                                    |
+| Tool results (time, device status, alarms, game save date)                           | Yes, to Gemini, as part of the turn.                                                                                                                                                                                                    |
+| Assistant memories                                                                   | Stored only locally (`data/assistant/assistant.db`). The preferred name and up to 3 entries related to the message go with each request to Gemini.                                                                                      |
 | Camera frames                                                                        | M4: a single resized frame, only on an explicit request.                                                                                                                                                                                |
 | Microphone audio                                                                     | Never streamed, never stored. Only while push-to-talk is active. Browser recognition uses the browser vendor's servers; `BMO_STT_PROVIDER=gemini` uploads each clip once; mock / whisper (M5) keep it local. The dashboard shows which. |
-| Game saves, personal photos, recordings, the final message, hidden narrative content | **Never.** The assistant has no access to them. Game hints (M3) will go through a read-only, spoiler-safe tool built from discovered progress only.                                                                                     |
+| Game saves, personal photos, recordings, the final message, hidden narrative content | **Never.** The assistant only knows whether a save exists and when it was saved.                                                                                                                                                        |
 | API key                                                                              | Stays in the backend `.env` (git-ignored), never in `VITE_*` variables or the bundle.                                                                                                                                                   |
 | Logs                                                                                 | Message text is not logged; errors are logged with keys redacted.                                                                                                                                                                       |
 
@@ -233,11 +302,15 @@ the personality says so explicitly.
 
 ## 8. RPG boundary
 
-The assistant and the RPG are separate domains. In M1 the assistant knows only whether a game
-is open. It has no game tools, no access to saves, memories, `public/personal/`, the narrative
-docs, or `features/games/ending/`. A test checks that the request sent to the provider contains
-none of the hidden narrative terms. M3 adds `get_game_status` / `get_available_game_hints` as
-read-only tools built from **discovered** progress only.
+The assistant and the RPG are separate domains. The assistant can open the game, continue the
+saved adventure, and know whether a save exists and when it was written (`RuntimeGame` reads
+only the slot list). It has no access to save content, the RPG's memories, `public/personal/`,
+the narrative docs, or `features/games/ending/`, and it cannot change quest progress. A test
+checks that the request sent to the provider contains none of the hidden narrative terms.
+
+**Game hints are deferred.** A spoiler-safe `get_available_game_hints` needs hand-written hints
+keyed to discovered progress (and a review that none reveals the story); until then BMO
+encourages the player instead of guessing.
 
 ## 9. Running and testing
 
@@ -304,6 +377,25 @@ Use Chrome on `http://localhost:5173` (a secure context: microphone allowed).
 7. **Voice**: change voice, speed, pitch; _Testar voz_; _Saída: só texto_ disables audio.
 8. **Games**: open a game; Z/Space act in the game and never open the microphone.
 
+### Manual test checklist (M3)
+
+With `make dev` (Gemini) or `make dev-mock`:
+
+1. **Timer by voice**: hold Z, "BMO, coloca um timer de dez segundos". The tool shows in
+   _Ferramentas_ and _Alarmes e timers_; after 10 s the screen turns into the alarm with a
+   beep. Any button stops it.
+2. **Alarm**: "BMO, coloca um alarme para amanhã às oito" → 08:00 tomorrow in the list.
+   "Cancela o alarme". With two alarms, BMO asks which.
+3. **Memory**: "BMO, lembra que eu gosto de jazz" → _Memória_ shows it. "O que você lembra
+   sobre mim?" → BMO says it. "Esquece o jazz" → gone. "Eu gosto de jazz" (no request) →
+   nothing stored. Edit and delete in the dashboard.
+4. **Game**: "BMO, abre o jogo" → it opens after BMO finishes talking. "Continua a aventura"
+   → straight back to the saved place (or BMO says there is no save). Press X while BMO is
+   still saying it → nothing opens.
+5. **Sleep**: "BMO, vai dormir" → eyes closed, mode _modo dormir_; any button wakes it.
+6. **Alarm over a game**: create a 10 s timer in the dashboard and open the game: a banner
+   appears, the game keeps running; tap the banner to stop.
+
 ## 10. Risks and open points
 
 - **Performance on the Pi**: Phaser at 30 FPS must not compete with local inference; local
@@ -316,4 +408,8 @@ Use Chrome on `http://localhost:5173` (a secure context: microphone allowed).
   never opens.
 - **Echo**: the microphone and BMO's voice never overlap (audio focus), so no echo
   cancellation beyond the browser's is needed for push-to-talk. Wake word (M5) will need it.
+- **Alarms while the screen is closed**: the backend rings them, but sound comes from the
+  screen in Browser Mode. On the device (M6) the speaker is local to the backend.
+- **Time zone / clock**: alarms use `BMO_TIMEZONE`; a Pi without network time may have a wrong
+  clock (M6: check NTP status in diagnostics).
 - **Browser voices** vary by OS; some pt-BR voices are online (the dashboard marks them).

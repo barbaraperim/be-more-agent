@@ -37,6 +37,7 @@ export const assistantErrorKinds = [
   'invalid_audio',
   'unknown',
 ] as const;
+export const appModes = ['companion', 'game', 'sleep', 'alarm'] as const;
 export const buttonNames = ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select'] as const;
 
 const expression = z.enum(expressions);
@@ -55,6 +56,11 @@ const requestId = z
   .regex(/^[a-z0-9-]+$/);
 const assistantState = z.enum(assistantStates);
 const callId = z.string().min(1).max(64);
+const alarmId = z
+  .string()
+  .min(1)
+  .max(16)
+  .regex(/^[0-9a-f]+$/);
 const toolName = z.string().min(1).max(64);
 const jsonObject = z.record(z.string(), z.json());
 
@@ -69,7 +75,8 @@ export const serverEventSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('expression'), value: expression }),
   z.strictObject({ type: z.literal('speaking'), active: z.boolean() }),
-  z.strictObject({ type: z.literal('open_game'), gameId }),
+  /** `resume`: skip the title screen and continue the saved adventure. */
+  z.strictObject({ type: z.literal('open_game'), gameId, resume: z.boolean().optional() }),
   z.strictObject({ type: z.literal('close_game') }),
   z.strictObject({ type: z.literal('animation'), name: z.string().min(1).max(64) }),
   z.strictObject({ type: z.literal('show_message'), text: shortText }),
@@ -138,6 +145,28 @@ export const serverEventSchema = z.discriminatedUnion('type', [
     message: shortText,
     detail: z.string().max(500).nullable(),
   }),
+
+  // --- Modes, alarms, memory (assistant milestone 3) ---
+  /** What the device is doing; `alarm` is shown over anything (a game keeps running). */
+  z.strictObject({ type: z.literal('app_mode'), mode: z.enum(appModes) }),
+  z.strictObject({
+    type: z.literal('alarm_ringing'),
+    alarmId,
+    kind: z.enum(['alarm', 'timer']),
+    label: z.string().max(60),
+    time: z.string().regex(/^\d{2}:\d{2}$/),
+  }),
+  z.strictObject({
+    type: z.literal('alarm_stopped'),
+    alarmId,
+    reason: z.enum(['stopped', 'timeout', 'cancelled']),
+  }),
+  /** The assistant memory changed; the content is fetched over REST when needed. */
+  z.strictObject({
+    type: z.literal('memory_changed'),
+    action: z.enum(['created', 'updated', 'deleted', 'cleared']),
+    memoryId: z.string().min(1).max(20).nullable(),
+  }),
 ]);
 
 // --- Client -> server ------------------------------------------------------------------
@@ -174,6 +203,7 @@ export type Expression = z.infer<typeof expression>;
 export type ButtonName = z.infer<typeof buttonName>;
 export type ButtonAction = z.infer<typeof buttonAction>;
 export type AssistantStateName = z.infer<typeof assistantState>;
+export type AppMode = (typeof appModes)[number];
 export type AssistantErrorKind = (typeof assistantErrorKinds)[number];
 
 /** Parse and validate a raw WebSocket message. Returns `null` for anything invalid. */

@@ -101,6 +101,8 @@ async def assistant_status(request: Request) -> dict[str, object]:
             for t in tools
         ],
         "speech": _speech_config(rt),
+        "mode": rt.controller.mode,
+        "memoryEnabled": rt.memory is not None,
         "history": [{"user": u.text, "assistant": a.text} for u, a in orch.history.turns()],
         "simulation": rt.simulation.model_dump(by_alias=True)
         if rt.settings.dev_tools_enabled

@@ -18,10 +18,11 @@ def make_client(**overrides: object) -> TestClient:
     return TestClient(create_app(settings))
 
 
-def skip_snapshot(ws: object) -> dict:
-    """On connect the backend sends the device snapshot, then the assistant state."""
+def skip_snapshot(ws: object, mode: str = "companion") -> dict:
+    """On connect the backend sends the device snapshot, the assistant state, the mode."""
     first = ws.receive_json()  # type: ignore[attr-defined]
     assert ws.receive_json() == {"type": "assistant_state", "state": "idle", "requestId": None}  # type: ignore[attr-defined]
+    assert ws.receive_json() == {"type": "app_mode", "mode": mode}  # type: ignore[attr-defined]
     return first
 
 
@@ -79,7 +80,7 @@ def test_dev_mock_event_is_broadcast_to_all_screens(client: TestClient) -> None:
 def test_dev_mock_event_updates_snapshot_for_new_screens(client: TestClient) -> None:
     client.post("/api/dev/events", json={"type": "open_game", "gameId": "demo"})
     with client.websocket_connect("/ws") as ws:
-        assert skip_snapshot(ws)["gameId"] == "demo"
+        assert skip_snapshot(ws, mode="game")["gameId"] == "demo"
 
 
 def test_dev_mock_event_rejects_invalid(client: TestClient) -> None:
@@ -92,7 +93,7 @@ def test_mock_hardware_button_reaches_screen_and_behavior(client: TestClient) ->
         skip_snapshot(ws)
         assert client.post("/api/dev/hardware/buttons/start").status_code == 200
         assert ws.receive_json() == {"type": "button", "button": "start", "action": "press"}
-        assert ws.receive_json() == {"type": "open_game", "gameId": "overworld"}
+        assert ws.receive_json() == {"type": "open_game", "gameId": "overworld", "resume": False}
 
 
 def test_dev_endpoints_absent_in_production() -> None:
