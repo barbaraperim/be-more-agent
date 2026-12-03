@@ -5,8 +5,9 @@ an expressive face, voice conversations with an AI agent, physical buttons, and 
 games.
 
 Inspired by [brenpoly/be-more-agent](https://github.com/brenpoly/be-more-agent) (MIT). That
-project runs the LLM locally. This one talks through a **provider interface**: Google Gemini by
-default, an offline mock for development, and local models later. Games and predefined
+project runs the LLM locally. This one talks through a **provider router**: Groq by default,
+Google Gemini for images and as fallback, an optional local model (Ollama), and an offline mock
+for development. Games and predefined
 interactions stay **fully offline**. The original code is kept in
 [`legacy/`](legacy) for reference. See [docs/original-review.md](docs/original-review.md).
 
@@ -14,8 +15,9 @@ interactions stay **fully offline**. The original code is kept in
 > **assistant's Milestones 1–4** are done: text and voice conversation with BMO's personality
 > (push-to-talk: hold A on BMO's face; BMO answers aloud, sentence by sentence), alarms and
 > timers, local memory of what you ask BMO to remember, opening or continuing the RPG by voice,
-> sleep mode, "o que é isso?" with one webcam photo, Gemini or mock provider, usage limits, and a browser dashboard with an
-> 800 × 480 device preview. Local speech and real GPIO are next.
+> sleep mode, "o que é isso?" with one webcam photo, hybrid AI routing (Groq, Gemini fallback
+> and vision, optional Ollama, whisper.cpp and Piper, local-only mode), usage limits, and a
+> browser dashboard with an 800 × 480 device preview. Wake word and real GPIO are next.
 > Architecture, privacy and setup: **[docs/assistant.md](docs/assistant.md)**.
 
 ## Architecture

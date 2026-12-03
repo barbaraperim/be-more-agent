@@ -16,7 +16,7 @@ import { forSpeech } from './pronounce';
 import { MIC_ERROR_LINES, MicError, type RecorderOptions } from './recorder';
 import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from './settings';
 import { SpeechQueue, takeSentences, type SpeechPlaybackEvent } from './speechQueue';
-import { BrowserTTSProvider, MockTTSProvider, TextOnlyTTSProvider } from './tts';
+import { BrowserTTSProvider, MockTTSProvider, PiperTTSProvider, TextOnlyTTSProvider } from './tts';
 import { EndOfSpeechDetector } from './vad';
 import { TARGET_RATE, concat, downsample, encodeWav, rms } from './wav';
 
@@ -638,5 +638,123 @@ describe('thinking sounds', () => {
     expect(h.c.get().talking).toBe(true);
     await h.c.press();
     await vi.waitFor(() => expect(h.c.get().talking).toBe(false));
+  });
+});
+
+describe('hybrid routing: local voice and latency', () => {
+  it('local-only mode never uses Web Speech, even when asked to', async () => {
+    const h = makeController({ stt: 'browser', config: { localOnly: true } });
+    await h.c.press();
+    h.advance(TAP_MS + 500);
+    await h.c.release();
+    expect(h.calls).toEqual(['ptt:start', 'ptt:end', 'audio:44']);
+  });
+
+  it('local-only browser speech refuses online voices', async () => {
+    vi.stubGlobal(
+      'SpeechSynthesisUtterance',
+      class {
+        constructor(readonly text: string) {}
+      },
+    );
+    const voices = [
+      { voiceURI: 'pt-br', name: 'Luciana', lang: 'pt-BR', localService: false },
+      { voiceURI: 'en', name: 'English', lang: 'en-US', localService: true },
+    ] as unknown as SpeechSynthesisVoice[];
+    const synth = { getVoices: () => voices, speak: vi.fn(), cancel: vi.fn() };
+    try {
+      const p = new BrowserTTSProvider(synth as never);
+      expect(p.pickVoice(null, 'pt-BR', true)).toBeNull();
+      expect(p.pickVoice(null, 'pt-BR')?.voiceURI).toBe('pt-br');
+      const res = p.speak('Oi', { ...DEFAULT_OPTS, localOnly: true }, new AbortController().signal);
+      await expect(res).rejects.toMatchObject({ reason: 'no_local_voice' });
+      expect(synth.speak).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('Piper: synthesized on the backend, played as audio, stops on abort', async () => {
+    const played: { src: string; paused: boolean; onended?: () => void }[] = [];
+    class FakeAudio {
+      volume = 1;
+      playbackRate = 1;
+      paused = false;
+      onplaying?: () => void;
+      onended?: () => void;
+      onerror?: () => void;
+      constructor(readonly src: string) {
+        played.push(this);
+      }
+      play() {
+        queueMicrotask(() => this.onplaying?.());
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:wav');
+    const bodies: string[] = [];
+    const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      bodies.push(String(init?.body));
+      return new Response(new Blob(['RIFF']), { status: 200 });
+    });
+    try {
+      const p = new PiperTTSProvider(() => true, fetchImpl as unknown as typeof fetch);
+      expect(p.available()).toBe(true);
+      expect(new PiperTTSProvider(() => false).available()).toBe(false);
+      const onStart = vi.fn();
+      const first = p.speak('Oi!', { ...DEFAULT_OPTS, onStart }, new AbortController().signal);
+      await vi.waitFor(() => expect(onStart).toHaveBeenCalled());
+      played[0]?.onended?.();
+      await first;
+      expect(bodies).toEqual([JSON.stringify({ text: 'Oi!' })]);
+      expect(fetchImpl.mock.calls[0]?.[0]).toBe('/api/speech/synthesize');
+      expect(p.lastSynthesisMs).not.toBeNull();
+      expect(revoke).toHaveBeenCalledWith('blob:wav');
+
+      const ctrl = new AbortController();
+      const second = p.speak('Tchau', DEFAULT_OPTS, ctrl.signal);
+      await vi.waitFor(() => expect(played).toHaveLength(2));
+      ctrl.abort();
+      await expect(second).rejects.toMatchObject({ name: 'AbortError' });
+      expect(played[1]?.paused).toBe(true);
+
+      const broken = new PiperTTSProvider(
+        () => true,
+        (async () => new Response('x', { status: 503 })) as unknown as typeof fetch,
+      );
+      await expect(
+        broken.speak('Oi', DEFAULT_OPTS, new AbortController().signal),
+      ).rejects.toMatchObject({ reason: 'piper' });
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('without Piper installed, the browser voice speaks instead', () => {
+    const browser = new MockTTSProvider();
+    const h = makeController({
+      config: { ttsProvider: 'piper', piper: { available: false, note: 'não instalado' } },
+      deps: { ttsProviders: { browser: browser as never } },
+    });
+    // The mock stands in the browser slot here.
+    expect(h.c.get().tts).toBe('mock');
+  });
+
+  it('measures how long until BMO starts talking after the user stops', async () => {
+    const h = makeController();
+    await h.c.press();
+    h.advance(TAP_MS + 500);
+    await h.c.release(); // the user stopped talking at this moment
+    h.advance(900); // transcription + model
+    h.c.speech({ requestId: 'r1', text: 'Oi!', done: true });
+    await vi.waitFor(() => expect(h.speech).toContain('r1:completed'));
+    expect(h.c.get().metrics.e2eMs).toBe(900);
+    expect(h.c.get().metrics.ttsMs).toBe(0);
   });
 });

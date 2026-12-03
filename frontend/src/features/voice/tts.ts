@@ -7,7 +7,8 @@ import { readingTimeMs } from '../assistant/speech';
  *   OS and browser, some are online voices).
  * - `TextOnlyTTSProvider`: no audio; the answer stays on screen for a reading time.
  * - `MockTTSProvider`: deterministic, for tests.
- * - Piper on the backend (milestone 5) will play WAV through the same interface.
+ * - `PiperTTSProvider`: Piper on the backend synthesizes each sentence (local, offline);
+ *   the screen plays the WAV.
  */
 
 export interface VoiceInfo {
@@ -23,10 +24,16 @@ export interface SpeakOptions {
   pitch: number;
   volume: number;
   lang: string;
+  /** Local-only mode: never an online browser voice. */
+  localOnly?: boolean;
+  /** Called when sound actually starts (latency metrics). */
+  onStart?: () => void;
 }
 
+export type TTSName = 'piper' | 'browser' | 'text' | 'mock';
+
 export interface TextToSpeechProvider {
-  readonly name: 'browser' | 'text' | 'mock';
+  readonly name: TTSName;
   /** Produces sound (the mouth then follows real playback). */
   readonly audible: boolean;
   available(): boolean;
@@ -93,9 +100,10 @@ export class MockTTSProvider implements TextToSpeechProvider {
   voices() {
     return [{ id: 'mock', name: 'Mock', lang: 'pt-BR', local: true }];
   }
-  async speak(text: string, _options: SpeakOptions, signal: AbortSignal): Promise<void> {
+  async speak(text: string, options: SpeakOptions, signal: AbortSignal): Promise<void> {
     if (this.fail) throw new TTSError('mock', 'mock failure');
     this.spoken.push(text);
+    options.onStart?.();
     await wait(text.length * this.msPerChar, signal);
   }
 }
@@ -130,8 +138,8 @@ export class BrowserTTSProvider implements TextToSpeechProvider {
   }
 
   /** A Brazilian Portuguese voice if there is one, then any Portuguese voice. */
-  pickVoice(id: string | null, lang: string): SpeechSynthesisVoice | null {
-    const all = this.synth?.getVoices() ?? [];
+  pickVoice(id: string | null, lang: string, localOnly = false): SpeechSynthesisVoice | null {
+    const all = (this.synth?.getVoices() ?? []).filter((v) => !localOnly || v.localService);
     const norm = (l: string) => l.replace('_', '-').toLowerCase();
     return (
       all.find((v) => v.voiceURI === id) ??
@@ -149,8 +157,13 @@ export class BrowserTTSProvider implements TextToSpeechProvider {
     return new Promise((resolve, reject) => {
       if (signal.aborted) return reject(abortError());
       const u = new SpeechSynthesisUtterance(text);
-      const voice = this.pickVoice(o.voiceId, o.lang);
+      const voice = this.pickVoice(o.voiceId, o.lang, o.localOnly);
+      if (!voice && o.localOnly) {
+        // The default voice might be an online one: in local-only mode, stay silent.
+        return reject(new TTSError('no_local_voice', 'nenhuma voz local em português'));
+      }
       if (voice) u.voice = voice;
+      u.onstart = () => o.onStart?.();
       u.lang = voice?.lang ?? o.lang;
       u.rate = o.rate;
       u.pitch = o.pitch;
@@ -183,5 +196,67 @@ export class BrowserTTSProvider implements TextToSpeechProvider {
       );
       synth.speak(u);
     });
+  }
+}
+
+/**
+ * Piper, on the backend: each sentence becomes a WAV (``POST /api/speech/synthesize``) that
+ * the screen plays. Local synthesis: the text never leaves the device.
+ */
+export class PiperTTSProvider implements TextToSpeechProvider {
+  readonly name = 'piper' as const;
+  readonly audible = true;
+  lastSynthesisMs: number | null = null;
+
+  constructor(
+    private readonly installed: () => boolean,
+    private readonly fetchImpl: typeof fetch = (...args) => fetch(...args),
+  ) {}
+
+  available() {
+    return this.installed() && typeof Audio !== 'undefined';
+  }
+
+  voices(): VoiceInfo[] {
+    return [{ id: 'piper', name: 'Piper (local)', lang: 'pt-BR', local: true }];
+  }
+
+  async speak(text: string, o: SpeakOptions, signal: AbortSignal): Promise<void> {
+    const started = performance.now();
+    const res = await this.fetchImpl('/api/speech/synthesize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+      signal,
+    });
+    if (!res.ok) throw new TTSError('piper', `Piper falhou (${res.status})`);
+    const url = URL.createObjectURL(await res.blob());
+    this.lastSynthesisMs = Math.round(performance.now() - started);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        if (signal.aborted) return reject(abortError());
+        const audio = new Audio(url);
+        audio.volume = o.volume;
+        audio.playbackRate = o.rate;
+        audio.onplaying = () => o.onStart?.();
+        audio.onended = () => resolve();
+        audio.onerror = () => reject(new TTSError('playback', 'não deu para tocar o áudio'));
+        signal.addEventListener(
+          'abort',
+          () => {
+            audio.pause();
+            reject(abortError());
+          },
+          { once: true },
+        );
+        audio
+          .play()
+          .catch((err: unknown) =>
+            reject(err instanceof Error ? err : new TTSError('playback', String(err))),
+          );
+      });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 }

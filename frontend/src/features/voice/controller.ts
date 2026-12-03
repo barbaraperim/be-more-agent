@@ -7,7 +7,9 @@ import { SpeechQueue, type SpeechPlaybackEvent } from './speechQueue';
 import {
   BrowserTTSProvider,
   MockTTSProvider,
+  PiperTTSProvider,
   TextOnlyTTSProvider,
+  type TTSName,
   type TextToSpeechProvider,
 } from './tts';
 
@@ -41,10 +43,14 @@ export const THINKING_CHANCE = 0.5;
 export interface SpeechConfig {
   sttMode: 'browser' | 'backend';
   backendStt: { name: string; local: boolean; configured: boolean; note: string | null };
-  ttsProvider: 'browser' | 'text' | 'mock';
+  ttsProvider: TTSName;
   language: string;
   maxSeconds: number;
   microphoneAvailable: boolean;
+  /** Piper on the backend (local synthesis), if installed. */
+  piper?: { available: boolean; note: string | null };
+  /** Local-only mode: nothing goes to the cloud (no Web Speech, no online voices). */
+  localOnly?: boolean;
 }
 
 export const DEFAULT_SPEECH_CONFIG: SpeechConfig = {
@@ -71,6 +77,17 @@ export interface VoiceStatus {
   talking: boolean;
   /** Recent playback events, newest last (dashboard). */
   log: SpeechPlaybackEvent[];
+  /** Latest measured latencies on this screen (ms; null: not measured yet). */
+  metrics: VoiceMetrics;
+}
+
+export interface VoiceMetrics {
+  /** Browser recognition: end of speech to transcript. */
+  sttMs: number | null;
+  /** First sentence handed to the voice -> sound starts (includes Piper synthesis). */
+  ttsMs: number | null;
+  /** End of push-to-talk -> BMO's voice starts. */
+  e2eMs: number | null;
 }
 
 const LOG_MAX = 20;
@@ -132,10 +149,16 @@ export class VoiceController {
   private filler: AbortController | null = null;
   private held: { requestId: string; text: string; done: boolean } | null = null;
   private lastFiller = -1;
+  // Latency metrics: when the user stopped talking, when the first sentence was handed over.
+  private spokeAt: number | null = null;
+  private firstChunkAt: number | null = null;
   private decidedFor: string | null = null;
 
   constructor(private readonly deps: VoiceDeps) {
     this.tts = {
+      piper:
+        deps.ttsProviders?.piper ??
+        new PiperTTSProvider(() => this.deps.config().piper?.available ?? false),
       browser: deps.ttsProviders?.browser ?? new BrowserTTSProvider(),
       text: deps.ttsProviders?.text ?? new TextOnlyTTSProvider(),
       mock: deps.ttsProviders?.mock ?? new MockTTSProvider(),
@@ -149,15 +172,29 @@ export class VoiceController {
       tts: this.ttsProvider().name,
       talking: false,
       log: [],
+      metrics: { sttMs: null, ttsMs: null, e2eMs: null },
     };
     this.queue = new SpeechQueue({
       provider: () => this.ttsProvider(),
       options: () => this.speakOptions(),
       focus: deps.focus,
       onActive: (talking) => this.patch({ talking }),
+      onAudioStart: (_rid, index) => {
+        if (index !== 0) return;
+        const now = this.clock();
+        const metrics = { ...this.status.metrics };
+        if (this.firstChunkAt !== null) metrics.ttsMs = Math.round(now - this.firstChunkAt);
+        if (this.spokeAt !== null) metrics.e2eMs = Math.round(now - this.spokeAt);
+        this.firstChunkAt = null;
+        this.spokeAt = null;
+        this.patch({ metrics });
+      },
       onEvent: (event) => {
         this.patch({ log: [...this.status.log, event].slice(-LOG_MAX) });
-        if (event.name === 'speech.chunkStarted') return;
+        if (event.name === 'speech.chunkStarted') {
+          if (event.index === 0) this.firstChunkAt = this.clock();
+          return;
+        }
         const status = event.name.slice('speech.'.length) as
           'started' | 'completed' | 'cancelled' | 'failed';
         deps.speechEvent(event.requestId, status);
@@ -173,7 +210,12 @@ export class VoiceController {
       pitch: s.pitch,
       volume: s.volume,
       lang: this.deps.config().language,
+      localOnly: this.deps.config().localOnly ?? false,
     };
+  }
+
+  private clock(): number {
+    return (this.deps.now ?? performance.now.bind(performance))();
   }
 
   // --- state for React -----------------------------------------------------------------
@@ -200,6 +242,8 @@ export class VoiceController {
   // --- providers -----------------------------------------------------------------------
 
   sttMode(): 'browser' | 'backend' {
+    // Web Speech sends audio to the browser vendor: never in local-only mode.
+    if (this.deps.config().localOnly) return 'backend';
     const wanted = this.deps.settings().sttMode ?? this.deps.config().sttMode;
     const available = this.deps.recognitionAvailable ?? browserRecognitionAvailable;
     // No Web Speech here (Firefox, some kiosks): record and let the backend transcribe.
@@ -209,7 +253,10 @@ export class VoiceController {
   ttsProvider(): TextToSpeechProvider {
     const name = this.deps.settings().tts ?? this.deps.config().ttsProvider;
     const provider = this.tts[name];
-    return provider.available() ? provider : this.tts.text;
+    if (provider.available()) return provider;
+    // Piper not installed: the browser's voices (only local ones in local-only mode).
+    if (name === 'piper' && this.tts.browser.available()) return this.tts.browser;
+    return this.tts.text;
   }
 
   voices() {
@@ -397,12 +444,16 @@ export class VoiceController {
     if (this.status.mic !== 'recording' && this.status.mic !== 'opening') return;
     const session = this.session;
     this.patch({ mic: 'sending', level: 0 });
+    this.spokeAt = this.clock();
     try {
       if (this.recognizer) {
         const recognizer = this.recognizer;
         recognizer.stop();
         const text = await recognizer.done;
         if (session !== this.session) return;
+        this.patch({
+          metrics: { ...this.status.metrics, sttMs: Math.round(this.clock() - this.spokeAt) },
+        });
         if (!text) return this.nothingHeard();
         this.deps.pushToTalk('end');
         await this.deps.sendText(text);

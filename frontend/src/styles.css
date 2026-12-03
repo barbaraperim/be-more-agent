@@ -344,3 +344,18 @@ body,
     animation: none;
   }
 }
+
+/* Cloud indicator: what the current answer sends to a cloud provider. */
+.cloud-badge {
+  position: absolute;
+  bottom: 6px;
+  right: 8px;
+  padding: 0.2em 0.6em;
+  border-radius: 1em;
+  background: rgb(255 255 255 / 85%);
+  color: var(--ink);
+  font-size: clamp(10px, 3cqh, 15px);
+  font-weight: 700;
+  z-index: 24;
+  pointer-events: none;
+}

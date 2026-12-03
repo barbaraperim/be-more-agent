@@ -59,6 +59,8 @@ export interface SpeechQueueDeps {
   onEvent: (event: SpeechPlaybackEvent) => void;
   /** True while sound is actually playing (drives the mouth). */
   onActive: (active: boolean) => void;
+  /** Sound of chunk `index` really started (latency metrics). */
+  onAudioStart?: (requestId: string, index: number) => void;
 }
 
 export class SpeechQueue {
@@ -165,7 +167,12 @@ export class SpeechQueue {
       this.index += 1;
       if (provider.audible) this.deps.onActive(true);
       try {
-        await provider.speak(forSpeech(chunk), this.deps.options(), abort.signal);
+        const index = this.index - 1;
+        await provider.speak(
+          forSpeech(chunk),
+          { ...this.deps.options(), onStart: () => this.deps.onAudioStart?.(rid, index) },
+          abort.signal,
+        );
       } catch (err) {
         if (abort.signal.aborted || this.requestId !== rid) return; // cancelled or replaced
         this.deps.onEvent({

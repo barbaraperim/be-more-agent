@@ -24,6 +24,32 @@ export interface ToolCallView {
   result?: Record<string, unknown>;
 }
 
+/** Who is answering (or transcribing) right now, and whether data leaves the device. */
+export interface RouteView {
+  requestId: string | null;
+  provider: string;
+  model: string | null;
+  reason: string;
+  cloud: boolean;
+  sends: ('text' | 'image' | 'audio')[];
+  fallbackFrom: string | null;
+}
+
+export interface ModelCallView {
+  requestId: string | null;
+  provider: string;
+  model: string | null;
+  ok: boolean;
+  error: AssistantErrorKind | null;
+  ttftMs: number | null;
+  totalMs: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  tokensPerSecond: number | null;
+}
+
+export const MAX_MODEL_CALLS = 30;
+
 export interface AssistantView {
   state: AssistantStateName;
   requestId: string | null;
@@ -37,6 +63,9 @@ export interface AssistantView {
   } | null;
   /** What BMO is saying on screen right now. */
   speech: { requestId: string; text: string; done: boolean; fallback: boolean } | null;
+  /** The last provider chosen (cleared when the assistant is back at rest). */
+  route: RouteView | null;
+  calls: ModelCallView[];
 }
 
 export const MAX_TRANSCRIPT = 60;
@@ -49,6 +78,8 @@ export const initialAssistant: AssistantView = {
   tools: [],
   lastError: null,
   speech: null,
+  route: null,
+  calls: [],
 };
 
 type AssistantEvent = Extract<ServerEvent, { type: `assistant_${string}` }>;
@@ -79,7 +110,14 @@ export function assistantReducer(view: AssistantView, event: AssistantEvent): As
     case 'assistant_state': {
       // Back at rest (no request): nothing is being said anymore.
       const speech = event.requestId === null ? null : view.speech;
-      return { ...view, state: event.state, requestId: event.requestId, speech };
+      const rest = event.state === 'idle' || event.state === 'sleeping';
+      return {
+        ...view,
+        state: event.state,
+        requestId: event.requestId,
+        speech,
+        route: rest ? null : view.route,
+      };
     }
     case 'assistant_user_message':
       return {
@@ -168,6 +206,38 @@ export function assistantReducer(view: AssistantView, event: AssistantEvent): As
         ),
       };
     }
+    case 'assistant_route':
+      return {
+        ...view,
+        route: {
+          requestId: event.requestId ?? null,
+          provider: event.provider,
+          model: event.model ?? null,
+          reason: event.reason,
+          cloud: event.cloud,
+          sends: event.sends,
+          fallbackFrom: event.fallbackFrom ?? null,
+        },
+      };
+    case 'assistant_model_call':
+      return {
+        ...view,
+        calls: [
+          ...view.calls,
+          {
+            requestId: event.requestId ?? null,
+            provider: event.provider,
+            model: event.model ?? null,
+            ok: event.ok,
+            error: event.error ?? null,
+            ttftMs: event.ttftMs ?? null,
+            totalMs: event.totalMs,
+            inputTokens: event.inputTokens ?? null,
+            outputTokens: event.outputTokens ?? null,
+            tokensPerSecond: event.tokensPerSecond ?? null,
+          },
+        ].slice(-MAX_MODEL_CALLS),
+      };
     case 'assistant_error':
       return {
         ...view,

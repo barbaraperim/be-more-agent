@@ -35,6 +35,7 @@ export const assistantErrorKinds = [
   'tool_limit',
   'no_speech',
   'invalid_audio',
+  'local_unavailable',
   'unknown',
 ] as const;
 export const appModes = ['companion', 'game', 'sleep', 'alarm'] as const;
@@ -66,6 +67,11 @@ const captureId = z
   .min(1)
   .max(32)
   .regex(/^[0-9a-f]+$/);
+const providerName = z
+  .string()
+  .min(1)
+  .max(32)
+  .regex(/^[a-z_]+$/);
 const toolName = z.string().min(1).max(64);
 const jsonObject = z.record(z.string(), z.json());
 
@@ -190,6 +196,36 @@ export const serverEventSchema = z.discriminatedUnion('type', [
     captureId,
     reason: z.enum(['done', 'timeout', 'cancelled', 'failed']),
   }),
+
+  // --- AI routing ---
+  /**
+   * A model (or transcription) call starts: who answers, why, and whether data leaves the
+   * device (`cloud`; `sends`: text, image, audio). The screen shows a cloud badge.
+   */
+  z.strictObject({
+    type: z.literal('assistant_route'),
+    requestId: requestId.nullable().optional(),
+    provider: providerName,
+    model: z.string().max(100).nullable().optional(),
+    reason: z.string().max(200),
+    cloud: z.boolean(),
+    sends: z.array(z.enum(['text', 'image', 'audio'])),
+    fallbackFrom: providerName.nullable().optional(),
+  }),
+  /** A model call ended (dashboard metrics). */
+  z.strictObject({
+    type: z.literal('assistant_model_call'),
+    requestId: requestId.nullable().optional(),
+    provider: providerName,
+    model: z.string().max(100).nullable().optional(),
+    ok: z.boolean(),
+    error: z.enum(assistantErrorKinds).nullable().optional(),
+    ttftMs: z.number().int().min(0).nullable().optional(),
+    totalMs: z.number().int().min(0),
+    inputTokens: z.number().int().min(0).nullable().optional(),
+    outputTokens: z.number().int().min(0).nullable().optional(),
+    tokensPerSecond: z.number().min(0).nullable().optional(),
+  }),
 ]);
 
 // --- Client -> server ------------------------------------------------------------------
@@ -218,6 +254,8 @@ export const clientEventSchema = z.discriminatedUnion('type', [
    * transcript or the recording follows over HTTP), `cancel` discards it.
    */
   z.strictObject({ type: z.literal('push_to_talk'), action: z.enum(['start', 'end', 'cancel']) }),
+  /** The screen's frame rate while a game runs (local inference must not slow the RPG). */
+  z.strictObject({ type: z.literal('screen_metrics'), fps: z.number().min(0).max(500) }),
 ]);
 
 export type ServerEvent = z.infer<typeof serverEventSchema>;

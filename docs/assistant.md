@@ -7,16 +7,17 @@ decisions. Setup and testing are in [§9](#9-running-and-testing).
 **Guiding principle:** BMO's intelligence, personality and behavior are independent of the
 hardware and of any single AI provider.
 
-| Milestone | Scope                                                                                                                                    | Status   |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done** |
-| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done** |
-| 3         | Tool registry growth, application modes, RPG tools, alarms/timers, local memory (SQLite)                                                 | **done** |
-| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done** |
-| 5         | Local speech: whisper.cpp, Piper, VAD, optional wake word                                                                                |          |
-| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics                                                                    |          |
-| 7         | Offline intelligence: deterministic command router, optional Ollama, benchmarks                                                          |          |
-| 8         | Production polish                                                                                                                        |          |
+| Milestone | Scope                                                                                                                                    | Status                           |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done**                         |
+| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done**                         |
+| 3         | Tool registry growth, application modes, RPG tools, alarms/timers, local memory (SQLite)                                                 | **done**                         |
+| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done**                         |
+| H         | Hybrid AI routing: Groq (LLM + Whisper), Gemini fallback and vision, optional Ollama, whisper.cpp, Piper, resource policy, AI dashboard  | **done** (Pi benchmarks pending) |
+| 5         | Local speech: VAD, optional wake word                                                                                                    |                                  |
+| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics                                                                    |                                  |
+| 7         | Offline intelligence: benchmarks on the Pi, production defaults (router and Ollama landed with H)                                        |                                  |
+| 8         | Production polish                                                                                                                        |                                  |
 
 ## 1. Assessment of the existing repository
 
@@ -52,7 +53,12 @@ LLM) become realistic, so they stay behind the same interfaces as the cloud prov
 backend/app/
   assistant/
     types.py          provider-independent messages, tool calls, events, errors
-    providers/        base.py (LLMProvider protocol), mock.py, gemini.py, faults.py, __init__.py (factory)
+    providers/        base.py (LLMProvider protocol), groq.py, gemini.py, ollama.py, mock.py,
+                      commands.py (deterministic device commands), router.py (AIProviderRouter),
+                      faults.py (simulation), __init__.py (build_router)
+    local_models.py   LocalModelManager (Ollama: detect, list, load/unload, keep_alive, cancel)
+    resources.py      ResourceMonitor + ResourcePolicy (memory, CPU, temperature, throttling, fps)
+    compare.py        provider comparison for the dashboard
     personality/      bmo.pt-BR.md (the character, editable) + loader
     state.py          AssistantStateMachine (explicit transitions, request ids)
     tools.py          ToolRegistry + all tools (core, memory, alarms, game, sleep)
@@ -60,11 +66,13 @@ backend/app/
     db.py             assistant.db (SQLite: memories + FTS5, alarms), schema migrations
     memory.py         MemoryStore (explicit memories only; search; context selection)
     alarms.py         AlarmService (time resolution, persistence, scheduler, ringing)
-    speech/           STT providers (browser path on the screen; gemini, mock on the backend)
+    speech/           STT providers behind SpeechRouter (groq, gemini, whisper.cpp, mock) and
+                      Piper TTS (local.py); browser STT/TTS run on the screen
     usage.py          AIUsageManager (counters, budget, throttling)
     orchestrator.py   ConversationOrchestrator
     simulation.py     dev fault flags (internet loss, rate limit, timeout, tool failure...)
   api/assistant.py    /api/assistant/*, /api/device/*, /api/speech/*, dev simulation routes
+  api/ai.py           /api/dev/ai/* (routing status and preferences, Ollama, cancel, compare)
   api/local.py        /api/alarms, /api/memory
   device/controller.py  DeviceController: buttons, games, application modes
 frontend/src/
@@ -73,7 +81,7 @@ frontend/src/
   features/audio/     audio focus
   features/alarms/    ringing overlay and sound
   device/             DeviceAdapter interface, browser capability detection, mock adapter
-  dev/                DevShell (800×480 preview, virtual buttons) + AssistantDashboard
+  dev/                DevShell (800×480 preview, virtual buttons) + AssistantDashboard + AiPanel
 ```
 
 ## 3. Providers
@@ -82,25 +90,103 @@ frontend/src/
 Everything the rest of the app sees is normalized: `Message` (text, images, tool calls, tool
 results), `ToolSpec` (name, description, JSON schema), `TextDelta` / `Completed` events,
 `Usage`, and `ProviderError` with a `kind` (`offline`, `timeout`, `rate_limit`, `auth`,
-`not_found`, `unavailable`, `invalid_request`, `not_configured`, `unknown`).
+`not_found`, `unavailable`, `invalid_request`, `not_configured`, `local_unavailable`,
+`unknown`).
 
-| Provider          | Status | Notes                                                                                                                                                                                                                                                                |
-| ----------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GeminiProvider`  | M1     | Official Google Gen AI SDK (`google-genai`, async streaming). Automatic function calling is off: the backend executes tools. The model's own parts (including thought signatures, required for function calling on Gemini 3.x) are replayed unchanged within a turn. |
-| `MockLLMProvider` | M1     | Offline and deterministic: canned personality lines, keyword-triggered tool calls, scripted responses for tests, configurable streaming delay.                                                                                                                       |
-| `OllamaProvider`  | M7     | Optional, never required.                                                                                                                                                                                                                                            |
-| Groq / OpenRouter | later  | Same protocol; nothing above the provider changes.                                                                                                                                                                                                                   |
+| Provider               | Role                        | Notes                                                                                                                                                                                                                                   |
+| ---------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GroqProvider`         | primary LLM                 | OpenAI-compatible Chat Completions (`/openai/v1/chat/completions`) over `httpx`, SSE streaming, OpenAI-format tools, `max_completion_tokens`. `reasoning_effort` and `include_reasoning: false` for gpt-oss. 429 `retry-after` honored. |
+| `GeminiProvider`       | vision + fallback           | Official Google Gen AI SDK (`google-genai`). Automatic function calling is off: the backend executes tools. Thought signatures replayed within a turn; tool turns from another provider are replayed as text.                           |
+| `OllamaProvider`       | optional local LLM          | `/api/chat` NDJSON streaming through `LocalModelManager`. Off unless `OLLAMA_ENABLED=true`; localhost only; never downloads models. Tools only with `OLLAMA_TOOLS=true`.                                                                |
+| `LocalCommandProvider` | deterministic commands      | Anchored pt-BR patterns: time, timers, alarms, list/cancel, sleep, open/continue the game. Calls the same tools; no model, no network.                                                                                                  |
+| `MockLLMProvider`      | tests / offline development | Deterministic canned lines and keyword-triggered tool calls. With `PRIMARY_LLM_PROVIDER=mock` nothing else is ever called.                                                                                                              |
 
-**Model choice.** Default `BMO_GEMINI_MODEL=gemini-3.5-flash-lite`: stable, multimodal input
-(text, image, audio, video, PDF), function calling, low latency, and listed with a free tier
-for the Standard tier (checked 2026-12-03 on the official model page). The identifier is
-configuration, not code. Free-tier quotas per model are not published in the docs (only in
-AI Studio), so the app makes **no assumption** about them; it enforces its own local budget
-(§6).
+**Models** (configuration, not code; checked 2026-12-03 against the official docs):
 
-If `BMO_LLM_PROVIDER=gemini` but there is no key or the SDK is not installed, the backend
-still starts: the provider reports `not_configured`, BMO answers with an in-character
-"can't reach the internet" line, and the dashboard says what to fix.
+| Variable               | Default                  | Why                                                                                                                      |
+| ---------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `GROQ_MODEL`           | `openai/gpt-oss-20b`     | Production model on Groq, fast, tool use, 131k context. Alternatives: `llama-3.1-8b-instant`, `llama-3.3-70b-versatile`. |
+| `GROQ_REASONING_MODEL` | `openai/gpt-oss-120b`    | Complex questions (`GROQ_REASONING_EFFORT=low` by default).                                                              |
+| `GROQ_STT_MODEL`       | `whisper-large-v3-turbo` | Groq speech-to-text (`/openai/v1/audio/transcriptions`), `language=pt`.                                                  |
+| `GEMINI_MODEL`         | `gemini-3.5-flash-lite`  | Multimodal input (camera), function calling, free tier listed.                                                           |
+| `OLLAMA_MODEL`         | `qwen2.5:1.5b`           | Small, Portuguese-capable, supports tools. `qwen2.5:0.5b` for a busy Pi; `gemma3:1b` has no tool support.                |
+
+Groq vision models exist (`VISION_PROVIDER=groq` works with one in `GROQ_MODEL`), but Gemini
+stays the default for images. Free-tier quotas are not assumed anywhere: each cloud provider
+has a local daily budget (§6).
+
+A provider without a key, an uninstalled Ollama or a missing SDK never stops the backend: the
+router skips it, the dashboard says what to fix, and BMO answers in character if nothing is
+left.
+
+## 3a. Routing (`AIProviderRouter`)
+
+The router implements the same `LLMProvider` protocol, so the orchestrator did not change; it
+only passes `RouteHints` (interaction id, user text, app mode). For each model call it builds
+an ordered candidate list, skips what is unusable (with the reason), and tries at most 3:
+
+| Situation                                                    | Goes to                                                    |
+| ------------------------------------------------------------ | ---------------------------------------------------------- |
+| "Que horas são?", "põe um timer de 5 minutos", "vai dormir"… | local command router (`LOCAL_COMMANDS=true`), no model     |
+| ordinary conversation                                        | `PRIMARY_LLM_PROVIDER` (Groq)                              |
+| complex question (long, or "explica / por que / compare…")   | `REASONING_PROVIDER` (Groq gpt-oss-120b), then the primary |
+| a camera photo is in the request                             | `VISION_PROVIDER` (Gemini)                                 |
+| primary fails (rate limit, 5xx, timeout, budget, cooldown)   | `SECONDARY_LLM_PROVIDER` (Gemini), then Ollama if usable   |
+| no internet                                                  | Ollama if enabled, installed and allowed by resources      |
+| `LOCAL_ONLY_MODE=true`                                       | Ollama and local commands only; never a cloud provider     |
+| nothing usable                                               | a predefined BMO line explaining why (offline, budget, …)  |
+
+Rules that keep this safe:
+
+- **Fallback only before any text was shown**; after that the error surfaces as usual. Auth,
+  budget and invalid-request errors do not switch provider.
+- **No duplicated side effects.** Tools run in the orchestrator, never in a provider. Within one
+  interaction the provider is sticky; if another one takes over after a tool ran, it receives
+  the tool results ("já feito, não repita"), and the orchestrator refuses to run the same
+  side-effect tool with the same arguments twice (`alreadyDone`).
+- **Health cooldowns**: a failing provider is paused (`retry-after`, or 10–300 s by error kind).
+- **Local-only is never overridden silently**: if nothing local can answer, BMO says so
+  ("BMO não consegue pensar sozinho agora…"), it does not quietly use the cloud.
+- Every choice is reported: `assistant_route` (provider, model, reason, `cloud`, what is sent:
+  text / image / audio, `fallbackFrom`) and `assistant_model_call` (TTFT, total latency,
+  tokens, tokens/s, error). The screen shows a small **☁ Groq · texto** badge while a cloud
+  provider is working; the dashboard shows the reason.
+
+## 3b. Local models (`LocalModelManager`, Ollama)
+
+Ollama is an optional enhancement, never a dependency. `OLLAMA_ENABLED=false` by default; the
+base URL must be localhost; BMO never runs `ollama pull`. The manager:
+
+- detects Ollama (`/api/version`, `/api/tags`, `/api/ps`) every 30 s while enabled, and lists
+  installed and loaded models (size, context, expiry);
+- loads (`messages: []`) and unloads (`keep_alive: 0`) on request; otherwise models load on
+  demand and unload after `OLLAMA_KEEP_ALIVE` (60 s) idle, so nothing stays resident;
+- runs **one generation at a time** (`OLLAMA_MAX_CONCURRENT_REQUESTS=1`; a second one is
+  refused, not queued), with `num_ctx=2048`, short `num_predict`, optional `num_thread`;
+- cancels generations (dashboard, or B while BMO thinks) and **unloads everything when a game
+  opens** (`OLLAMA_UNLOAD_IN_GAME`).
+
+Small models are not trusted with tools (`OLLAMA_TOOLS=false`): timers, alarms and the other
+device actions go through the deterministic command router instead.
+
+## 3c. Resources (`ResourceMonitor`, `ResourcePolicy`)
+
+The monitor reads system memory, the backend's memory, CPU load, temperature, Pi throttling
+(`vcgencmd get_throttled`), active local inferences, the app mode, and the RPG's frame rate
+(the screen reports `screen_metrics` every 5 s while a game is open). The policy allows local
+inference only with ≥ `LOCAL_MIN_FREE_MEMORY_MB` free, CPU ≤ `LOCAL_MAX_CPU_TEMP_C` and
+≤ `LOCAL_MAX_CPU_PERCENT`, and no game open (unless `LOCAL_ALLOW_DURING_GAME=true`). The
+reason is shown in the dashboard. Measurements say whether they come from the development
+computer or a Raspberry Pi.
+
+## 3d. Offline behavior
+
+| Missing           | What still works                                                                                               |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| internet          | local commands, alarms, games, memory; Ollama for conversation if enabled; whisper.cpp for speech; Piper voice |
+| internet + Ollama | local commands and a predefined BMO line for everything else                                                   |
+| whisper.cpp       | voice input needs the internet (Groq or Gemini); typing still works                                            |
+| Piper             | the browser's voice (local voices only in local-only mode), or text on screen                                  |
 
 ## 4. Assistant state machine
 
@@ -140,13 +226,15 @@ Nothing listens in the background. The microphone opens only on an explicit acti
 - Client events: `push_to_talk` `start` → `end` (the transcript or recording follows over
   HTTP) or `cancel`. A backend watchdog returns to `idle` if nothing follows.
 
-Two transcription paths, chosen by `BMO_STT_PROVIDER` (overridable per screen in the
-dashboard's _Voz_ section):
+Two transcription paths, chosen by `STT_PROVIDER` (overridable per screen in the
+dashboard's _Voz_ section). The backend path is a `SpeechRouter`: the chosen provider, the other
+cloud one as fallback, then whisper.cpp (`OFFLINE_STT_PROVIDER`) when offline or in local-only
+mode:
 
-| Path                      | How                                                                                                                                                    | Leaves the device                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `browser` (default)       | Web Speech API on the screen, interim words shown live; the text goes to `POST /api/assistant/message` with `source: "voice"`.                         | Chrome/Edge send the audio to their vendor. Not offline.           |
-| backend (`gemini`/`mock`) | AudioWorklet capture → 16 kHz mono 16-bit WAV in the browser → one `POST /api/assistant/audio` (≤ 15 s, ≤ 1 MB). Backend: `transcribing` → `thinking`. | `gemini`: the clip, once, to Gemini. `mock`/whisper (M5): nothing. |
+| Path                                                      | How                                                                                                                                                    | Leaves the device                                               |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `browser`                                                 | Web Speech API on the screen, interim words shown live; the text goes to `POST /api/assistant/message` with `source: "voice"`.                         | Chrome/Edge send the audio to their vendor. Not offline.        |
+| backend (`groq` default, `gemini`, `whisper_cpp`, `mock`) | AudioWorklet capture → 16 kHz mono 16-bit WAV in the browser → one `POST /api/assistant/audio` (≤ 15 s, ≤ 1 MB). Backend: `transcribing` → `thinking`. | `groq`/`gemini`: the clip, once. `whisper_cpp`/`mock`: nothing. |
 
 Browsers without Web Speech (Firefox) fall back to the backend path. An energy-based detector
 (`vad.ts`, adaptive to background noise) ends hands-free recordings; recordings without any
@@ -164,7 +252,11 @@ transcripts that heard "Bimo"/"Beemo" are normalized to "BMO" on the backend
 
 `TextToSpeechProvider` (frontend, `features/voice/tts.ts`): `BrowserTTSProvider`
 (speechSynthesis; prefers a pt-BR voice; pitch 1.35 for a small-robot voice), `TextOnlyTTSProvider`
-(no audio) and `MockTTSProvider`. Piper (M5) will plug in behind the same interface.
+(no audio), `MockTTSProvider`, and `PiperTTSProvider`: each sentence goes to
+`POST /api/speech/synthesize`, the backend runs Piper locally (`PIPER_MODEL`) and returns a WAV
+that the screen plays. `TTS_PROVIDER=piper` is the default; without Piper installed the screen
+uses the browser voice. In local-only mode browser voices that are not `localService` are
+refused, and Web Speech recognition is never used.
 
 The `SpeechQueue` speaks **sentence by sentence while the answer streams**, so BMO starts
 talking after the first sentence. It emits `speech.started`, `speech.chunkStarted`,
@@ -312,26 +404,35 @@ is thinking or speaking) cancels the model stream, clears the partial answer, an
 requests, input and output tokens (when reported), image requests, errors, rate-limit
 events, latency. Limits are local policy, **not** claims about Gemini's quota:
 
-- `BMO_AI_DAILY_REQUEST_LIMIT` (default 30 model calls per day); over it, BMO says so in
-  character and the dashboard shows why.
+- Per provider: `GROQ_DAILY_REQUEST_LIMIT` (300) and `GEMINI_DAILY_REQUEST_LIMIT` (50), in
+  `usage-groq.json` / `usage-gemini.json`. A provider over its budget is skipped by the router
+  (so Gemini takes over from Groq); when none is left BMO says so in character.
+- `BMO_AI_DAILY_REQUEST_LIMIT` (default 400 model calls per day across providers).
 - `BMO_AI_MIN_INTERVAL_MS` throttles consecutive requests.
 - `BMO_AI_MAX_OUTPUT_TOKENS`, `BMO_AI_CONTEXT_TOKEN_BUDGET` bound each request.
-- `BMO_ALLOW_PAID_AI_USAGE=false` (default) refuses an unlimited budget and never selects a
-  paid service tier. The app cannot see whether a key's project has billing enabled: use a
+- `ALLOW_PAID_AI_USAGE=false` (default) refuses any unlimited (0) budget and never selects a
+  paid service tier. Ollama, whisper.cpp and Piper cost nothing and have no budget. The app cannot see whether a key's project has billing enabled: use a
   key from a project **without billing** to stay on the free tier.
 
 ## 7. Privacy and what leaves the device
 
-| Data                                                                                 | Leaves the device?                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Typed messages and recent conversation turns                                         | Yes, to Gemini when it is the active provider. Nothing with the mock provider.                                                                                                                                                          |
-| Tool results (time, device status, alarms, game save date)                           | Yes, to Gemini, as part of the turn.                                                                                                                                                                                                    |
-| Assistant memories                                                                   | Stored only locally (`data/assistant/assistant.db`). The preferred name and up to 3 entries related to the message go with each request to Gemini.                                                                                      |
-| Camera frames                                                                        | One resized frame (≤ 768 px JPEG) per explicit request, sent to Gemini with that answer only. Never stored, logged or kept in history. Mock: nothing leaves.                                                                            |
-| Microphone audio                                                                     | Never streamed, never stored. Only while push-to-talk is active. Browser recognition uses the browser vendor's servers; `BMO_STT_PROVIDER=gemini` uploads each clip once; mock / whisper (M5) keep it local. The dashboard shows which. |
-| Game saves, personal photos, recordings, the final message, hidden narrative content | **Never.** The assistant only knows whether a save exists and when it was saved.                                                                                                                                                        |
-| API key                                                                              | Stays in the backend `.env` (git-ignored), never in `VITE_*` variables or the bundle.                                                                                                                                                   |
-| Logs                                                                                 | Message text is not logged; errors are logged with keys redacted.                                                                                                                                                                       |
+| Data                                                                                 | Leaves the device?                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Typed messages and recent conversation turns                                         | Yes, to the provider that answers: Groq by default, Gemini on fallback. Nothing with Ollama, local commands, the mock, or in local-only mode. The screen shows **☁ provider · texto** while it happens.                                                               |
+| Tool results (time, device status, alarms, game save date)                           | Yes, to the answering cloud provider, as part of the turn.                                                                                                                                                                                                            |
+| Assistant memories                                                                   | Stored only locally (`data/assistant/assistant.db`). The preferred name and up to 3 entries related to the message go with each request to the answering provider.                                                                                                    |
+| Camera frames                                                                        | One resized frame (≤ 768 px JPEG) per explicit request, sent to the vision provider (Gemini) with that answer only. Never stored, logged or kept in history. Mock: nothing leaves.                                                                                    |
+| Microphone audio                                                                     | Never streamed, never stored. Only while push-to-talk is active. Default `STT_PROVIDER=groq` uploads each clip once to Groq (Gemini on fallback); browser recognition uses the browser vendor's servers; whisper.cpp / mock keep it local. The dashboard shows which. |
+| Game saves, personal photos, recordings, the final message, hidden narrative content | **Never.** The assistant only knows whether a save exists and when it was saved.                                                                                                                                                                                      |
+| API key                                                                              | Stays in the backend `.env` (git-ignored), never in `VITE_*` variables or the bundle.                                                                                                                                                                                 |
+| Logs                                                                                 | Message text is not logged; errors are logged with keys redacted.                                                                                                                                                                                                     |
+
+**Local-only mode** (`LOCAL_ONLY_MODE=true` or the dashboard toggle): no text, audio or image
+goes to any cloud provider, including Web Speech and online browser voices. There is no wake
+word yet; when one arrives it will run locally, and nothing listens in the background.
+
+**Groq.** Text and audio clips sent to Groq are processed under GroqCloud's terms; read its
+current data-retention policy (in the GroqCloud console documentation) before relying on it.
 
 **Gemini free tier policy.** Under the Gemini API Additional Terms, content sent to unpaid
 services (the free quota and AI Studio) may be used by Google to improve its products, and
@@ -370,13 +471,25 @@ make install                         # backend venv (+ Gemini SDK) and frontend 
 cp .env.example .env
 ```
 
-Get a Gemini API key at <https://aistudio.google.com/apikey>, preferably from a project
-without billing, and put it in `.env`:
+Get a Groq API key at <https://console.groq.com/keys> and a Gemini key at
+<https://aistudio.google.com/apikey> (preferably from projects without billing), and put them in
+`.env`:
 
 ```dotenv
-BMO_LLM_PROVIDER=gemini
+PRIMARY_LLM_PROVIDER=groq
+GROQ_API_KEY=...
 GEMINI_API_KEY=...
 ```
+
+Either key alone works: without Groq, Gemini answers (and transcribes); without Gemini there is
+no camera and no fallback.
+
+**Optional local pieces** (none is downloaded by BMO):
+
+- Ollama: install from <https://ollama.com>, then `ollama pull qwen2.5:1.5b` and
+  `OLLAMA_ENABLED=true`.
+- whisper.cpp: build `whisper-cli` and download a ggml model; set `WHISPER_CPP_MODEL`.
+- Piper: install `piper` and a pt_BR voice (`.onnx` + `.onnx.json`); set `PIPER_MODEL`.
 
 ### Start
 
@@ -460,10 +573,38 @@ With `make dev` (Gemini) or `make dev-mock`, a webcam, on `http://localhost:5173
 6. **Dashboard**: _Câmera_ → Ligar prévia, Testar captura (resolution and size), Perguntar ao
    BMO; "Esquecer" removes the last frame.
 
+### Manual test checklist (hybrid routing)
+
+With `make dev` and the _Roteamento de IA_ section of the dashboard open:
+
+1. **Groq**: with `GROQ_API_KEY`, ask "Oi, BMO!" → the screen shows **☁ Groq · texto**, the
+   dashboard shows `groq` with reason "conversa normal" and the TTFT / total / tok/s.
+2. **Local command**: "Que horas são?" → answered by `commands`, no model call.
+3. **Fallback**: in _Simular falha_ tick `groq` → Gemini answers ("reserva do principal").
+   Toggle _Limite de requisições_ in _Simulação_ → same.
+4. **Image**: "o que é isso?" → the photo goes to Gemini (**☁ Gemini · texto e imagem**).
+5. **Complex**: "Explica por que o céu é azul e compara com o pôr do sol" → `groq_reasoning`.
+6. **Local only**: tick _Só local_ → without Ollama BMO says it cannot think alone; timers and
+   the time still work; no ☁ badge ever appears; voice uses whisper.cpp or reports it missing.
+7. **Ollama** (if installed): enable it, pick a model, _Carregar_, ask something with _Principal_
+   = Ollama; open a game → the model is unloaded and _Pode rodar agora?_ says why.
+8. **Compare**: _Comparar provedores_ with groq + gemini (+ ollama) → same prompt and
+   personality, latencies and tokens side by side; with tools the requested calls are listed,
+   not executed.
+
+Raspberry Pi measurements (Ollama tokens/s with the RPG closed and open, whisper.cpp and Piper
+latency, memory and temperature) are still pending: the dashboard marks every number as
+"computador de desenvolvimento" until it runs on the device.
+
 ## 10. Risks and open points
 
-- **Performance on the Pi**: Phaser at 30 FPS must not compete with local inference; local
-  STT/TTS/LLM will be loaded on demand and paused during gameplay (M5–M7), measured first.
+- **Performance on the Pi**: Phaser at 30 FPS must not compete with local inference. Ollama is
+  unloaded when a game opens and refused while it is open; the thresholds are guesses until
+  measured on the Pi 5 (benchmarks pending).
+- **Small local models** answer worse and misuse tools; they are a fallback, not the default,
+  and tools stay with the deterministic router.
+- **Groq / Gemini limits** change without notice; the per-provider budgets are local policy
+  only. Groq model IDs get deprecated: they are configuration.
 - **Wake word "BMO"**: no pretrained openWakeWord model is known for it; plan a custom model
   (M5) without blocking push-to-talk.
 - **Browser speech recognition** is not offline in Chrome; it is a development convenience only.

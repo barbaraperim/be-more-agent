@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react';
 export interface VoiceSettings {
   /** Where speech is transcribed: the browser (Web Speech) or the backend. */
   sttMode: 'browser' | 'backend' | null;
-  tts: 'browser' | 'text' | 'mock' | null;
+  tts: 'piper' | 'browser' | 'text' | 'mock' | null;
   voiceId: string | null;
   rate: number;
   /** BMO's voice is a bit higher than the default. */

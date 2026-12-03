@@ -12,13 +12,14 @@ fi
 
 # Load .env so BMO_PORT etc. apply to both processes. Providers given on the command
 # line (make dev-mock) win over the ones in .env.
-PROVIDER_OVERRIDE="${BMO_LLM_PROVIDER:-}"
+PROVIDER_OVERRIDE="${BMO_PRIMARY_LLM_PROVIDER:-${BMO_LLM_PROVIDER:-}}"
 STT_OVERRIDE="${BMO_STT_PROVIDER:-}"
 if [[ -f "$ROOT/.env" ]]; then
   set -a; source "$ROOT/.env"; set +a
 fi
 if [[ -n "$PROVIDER_OVERRIDE" ]]; then
-  export BMO_LLM_PROVIDER="$PROVIDER_OVERRIDE"
+  # BMO_PRIMARY_LLM_PROVIDER is read first, before PRIMARY_LLM_PROVIDER from .env.
+  export BMO_PRIMARY_LLM_PROVIDER="$PROVIDER_OVERRIDE" BMO_LLM_PROVIDER="$PROVIDER_OVERRIDE"
 fi
 if [[ -n "$STT_OVERRIDE" ]]; then
   export BMO_STT_PROVIDER="$STT_OVERRIDE"

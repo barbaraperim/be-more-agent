@@ -5,6 +5,7 @@ import { MessageBubble } from './components/MessageBubble';
 import { useFacePreview } from './dev/facePreview';
 import { AlarmOverlay } from './features/alarms/AlarmOverlay';
 import { localApi } from './features/assistant/api';
+import { CloudBadge } from './features/assistant/CloudBadge';
 import { CameraCapture, CameraIndicator } from './features/camera/CameraCapture';
 import { SpeechBubble } from './features/assistant/SpeechBubble';
 import { Face } from './features/face/Face';
@@ -14,6 +15,7 @@ import type { GameEndReason } from './features/games/core/types';
 import { MicIndicator } from './features/voice/MicIndicator';
 import { useVoice } from './features/voice/useVoice';
 import { useBmo } from './hooks/useBmo';
+import { useFpsReport } from './hooks/useFpsReport';
 import { buttons } from './services/input';
 import { STANDALONE, STANDALONE_GAME } from './standalone';
 
@@ -28,6 +30,8 @@ export function App() {
   const preview = useFacePreview();
 
   useEffect(() => buttons.attachKeyboard(window), []);
+  // While a game is open: its frame rate, so the backend keeps local AI out of its way.
+  useFpsReport(!STANDALONE && state.gameId !== null && status === 'open', send);
   const say = useCallback((text: string) => dispatch({ type: 'show_message', text }), [dispatch]);
   const voice = useVoice(state, send, say, !STANDALONE && status === 'open');
 
@@ -86,6 +90,7 @@ export function App() {
       <MicIndicator voice={voice} />
       {state.capture && <CameraCapture key={state.capture.captureId} request={state.capture} />}
       <CameraIndicator />
+      {!STANDALONE && <CloudBadge route={state.assistant.route} />}
       <AlarmOverlay
         ringing={state.ringing}
         gameOpen={state.gameId !== null}

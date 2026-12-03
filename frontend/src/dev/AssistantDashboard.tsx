@@ -11,6 +11,7 @@ import {
 import type { ConnectionStatus } from '../services/socket';
 import type { BmoState } from '../state';
 import { facePreview, useFacePreview } from './facePreview';
+import { AiPanel } from './AiPanel';
 import { CameraPanel } from './CameraPanel';
 import { AlarmsPanel, MemoryPanel } from './LocalPanels';
 import { VoicePanel } from './VoicePanel';
@@ -41,10 +42,12 @@ const MODE_LABELS: Record<BmoState['mode'], string> = {
   alarm: 'alarme tocando',
 };
 
-const SIMULATIONS: { key: keyof Simulation; label: string; effect: string }[] = [
+type SimulationFlag = Exclude<keyof Simulation, 'failingProviders'>;
+
+const SIMULATIONS: { key: SimulationFlag; label: string; effect: string }[] = [
   { key: 'internetLoss', label: 'Sem internet', effect: 'provedor falha como offline' },
-  { key: 'rateLimit', label: 'Limite de requisições (429)', effect: 'provedor recusa' },
-  { key: 'providerTimeout', label: 'Provedor lento (timeout)', effect: 'a resposta não chega' },
+  { key: 'rateLimit', label: 'Limite de requisições (429)', effect: 'o principal recusa' },
+  { key: 'providerTimeout', label: 'Provedor lento (timeout)', effect: 'o principal não responde' },
   { key: 'toolFailure', label: 'Ferramentas falham', effect: 'toda ferramenta falha' },
   { key: 'lowBattery', label: 'Bateria fraca', effect: 'get_device_status' },
   { key: 'missingMicrophone', label: 'Sem microfone', effect: 'push-to-talk recusado' },
@@ -103,13 +106,15 @@ export function AssistantDashboard({ state, status, send }: Props) {
       <MemoryPanel state={state} enabled={info?.memoryEnabled ?? true} />
       <CameraPanel camera={info?.camera} capturing={state.capture !== null} />
       <Provider info={info} lastError={assistant.lastError} />
+      <AiPanel simulation={info?.simulation ?? null} Section={Section} />
       <Tools info={info} state={state} />
       <Expressions />
       <Environment status={status} />
       {info?.simulation && <SimulationControls simulation={info.simulation} act={act} />}
       <Section title="Próximos marcos" open={false}>
         <ul className="dash-list">
-          <li>Voz local (whisper.cpp, Piper) e palavra de ativação: marco 5</li>
+          <li>Palavra de ativação local: marco 5</li>
+          <li>Medições de IA local no Raspberry Pi (Ollama, whisper.cpp, Piper)</li>
           <li>Raspberry Pi (GPIO, Picamera2, áudio USB): marco 6</li>
         </ul>
       </Section>
