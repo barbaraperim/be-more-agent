@@ -58,6 +58,20 @@ class Settings(BaseSettings):
     ai_history_turns: int = Field(default=8, ge=0, le=50)
     ai_max_model_iterations: int = Field(default=3, ge=1, le=6)
     ai_max_tool_calls: int = Field(default=4, ge=0, le=10)
+    # --- Voice (milestone 2) ---
+    # browser: the screen transcribes (Web Speech API; Chrome uses Google's servers), and
+    #          the backend (Gemini, if a key exists) only for browsers without it.
+    # gemini:  the screen records the push-to-talk clip; Gemini transcribes it (cloud).
+    # mock:    deterministic transcription (silence -> "", anything else -> mock_transcript).
+    stt_provider: Literal["browser", "gemini", "mock"] = "browser"
+    stt_gemini_model: str | None = None  # defaults to gemini_model
+    stt_language: str = Field(default="pt-BR", pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
+    stt_max_seconds: float = Field(default=15.0, gt=1, le=60)
+    mock_transcript: str = Field(default="Oi, BMO! Que horas são?", min_length=1, max_length=200)
+    # Where BMO's voice comes from (the screen in Browser Mode): browser speechSynthesis,
+    # "text" (no audio: the answer stays on screen for a reading time), or "mock".
+    tts_provider: Literal["browser", "text", "mock"] = "browser"
+
     # Never leave BMO "speaking" longer than this if the screen never reports the end.
     speech_safety_timeout_s: float = Field(default=45.0, gt=0)
     assistant_data_dir: Path = REPO_ROOT / "data" / "assistant"

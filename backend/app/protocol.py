@@ -45,6 +45,8 @@ AssistantErrorKind = Literal[
     "not_configured",
     "budget",
     "tool_limit",
+    "no_speech",
+    "invalid_audio",
     "unknown",
 ]
 ToolStatus = Literal["invalid_arguments", "unavailable", "failed", "timeout"]
@@ -266,13 +268,22 @@ class AssistantListeningEvent(_Event):
     active: bool
 
 
+class PushToTalkEvent(_Event):
+    """The push-to-talk button: ``start`` interrupts BMO and opens the microphone, ``end``
+    closes it (the recording or transcript follows over HTTP), ``cancel`` discards it."""
+
+    type: Literal["push_to_talk"] = "push_to_talk"
+    action: Literal["start", "end", "cancel"]
+
+
 ClientEvent = Annotated[
     ButtonInputEvent
     | GameStartedEvent
     | GameEndedEvent
     | TouchEvent
     | SpeechEvent
-    | AssistantListeningEvent,
+    | AssistantListeningEvent
+    | PushToTalkEvent,
     Field(discriminator="type"),
 ]
 

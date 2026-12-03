@@ -10,7 +10,7 @@ hardware and of any single AI provider.
 | Milestone | Scope                                                                                                                                    | Status   |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done** |
-| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | next     |
+| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done** |
 | 3         | Tool registry growth, application modes, RPG tools, alarms/timers, local memory (SQLite)                                                 |          |
 | 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    |          |
 | 5         | Local speech: whisper.cpp, Piper, VAD, optional wake word                                                                                |          |
@@ -115,10 +115,57 @@ Visuals are driven only by the state and validated events. The LLM can change th
 through the `set_expression` tool (a fixed enum); it never produces animation frames or UI
 code.
 
-**Speaking in M1.** There is no audio yet, so "speaking" is the answer appearing on screen.
-The screen reports `speech` `completed` (a client event) after a reading delay; M2's
-text-to-speech will send the same event when playback really ends. The backend also has a
-safety timeout so BMO can never stay stuck in `thinking` or `speaking`.
+**Speaking.** The screen speaks the answer (M2, §4b) and reports `speech` `completed` (a
+client event) when playback really ends; with text-only output, after a reading delay. The
+backend also has a safety timeout so BMO can never stay stuck in `thinking` or `speaking`.
+
+## 4a. Voice input (M2): push-to-talk
+
+Nothing listens in the background. The microphone opens only on an explicit action and a red
+**Ouvindo** indicator is on BMO's screen (and in the dev shell) the whole time it is open.
+
+- **Hold A** with BMO's face on screen (Z or Space in development): BMO stops talking (the
+  microphone has the highest audio focus), the backend goes `listening`. **Release** to send.
+- **Tap A** (< 350 ms): hands-free; recording ends after ~1.2 s of silence, on a second tap,
+  or at `BMO_STT_MAX_SECONDS`. **B** discards it. With a game open, A belongs to the game.
+- Client events: `push_to_talk` `start` → `end` (the transcript or recording follows over
+  HTTP) or `cancel`. A backend watchdog returns to `idle` if nothing follows.
+
+Two transcription paths, chosen by `BMO_STT_PROVIDER` (overridable per screen in the
+dashboard's _Voz_ section):
+
+| Path                      | How                                                                                                                                                    | Leaves the device                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `browser` (default)       | Web Speech API on the screen, interim words shown live; the text goes to `POST /api/assistant/message` with `source: "voice"`.                         | Chrome/Edge send the audio to their vendor. Not offline.           |
+| backend (`gemini`/`mock`) | AudioWorklet capture → 16 kHz mono 16-bit WAV in the browser → one `POST /api/assistant/audio` (≤ 15 s, ≤ 1 MB). Backend: `transcribing` → `thinking`. | `gemini`: the clip, once, to Gemini. `mock`/whisper (M5): nothing. |
+
+Browsers without Web Speech (Firefox) fall back to the backend path. An energy-based detector
+(`vad.ts`, adaptive to background noise) ends hands-free recordings; recordings without any
+speech are **not uploaded** ("Hmm, BMO não ouviu nada"). Microphone problems (permission
+denied, no device, busy, insecure page) become BMO lines in pt-BR. `POST /api/speech/transcribe`
+transcribes without starting a conversation (dashboard microphone test);
+`GET /api/speech/config` tells the screen which path to use. Recordings are never stored.
+
+## 4b. Voice output (M2)
+
+`TextToSpeechProvider` (frontend, `features/voice/tts.ts`): `BrowserTTSProvider`
+(speechSynthesis; prefers a pt-BR voice; pitch 1.35 for a small-robot voice), `TextOnlyTTSProvider`
+(no audio) and `MockTTSProvider`. Piper (M5) will plug in behind the same interface.
+
+The `SpeechQueue` speaks **sentence by sentence while the answer streams**, so BMO starts
+talking after the first sentence. It emits `speech.started`, `speech.chunkStarted`,
+`speech.completed`, `speech.cancelled`, `speech.failed` (shown in the dashboard; all but
+`chunkStarted` go to the backend). The mouth follows real playback (`faceState`): it moves
+while sound plays, also during `thinking` if the answer is still streaming, and rests between
+sentences. If the final text replaces a partial answer (an error line), BMO stops and says the
+new text. A stuck engine (a known Chrome bug where `end` never fires) is bounded by a timer.
+
+**Interruption**: pressing A (push-to-talk), B, a new message, or the microphone taking audio
+focus stops speech immediately.
+
+**Audio focus** (`features/audio/focus.ts`): one owner table with priorities microphone (50) >
+alarm (40) > speech (30) > music (20) > game (10) > effects (5). A higher request stops lower
+holders; music ducks under speech instead. M3 connects music, alarms and the RPG's audio.
 
 ## 5. Conversation orchestration
 
@@ -159,15 +206,15 @@ events, latency. Limits are local policy, **not** claims about Gemini's quota:
 
 ## 7. Privacy and what leaves the device
 
-| Data                                                                                 | Leaves the device?                                                                                                                                                  |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Typed messages and recent conversation turns                                         | Yes, to Gemini when it is the active provider. Nothing with the mock provider.                                                                                      |
-| Tool results (time, device status)                                                   | Yes, to Gemini, as part of the turn.                                                                                                                                |
-| Camera frames                                                                        | M4: a single resized frame, only on an explicit request.                                                                                                            |
-| Microphone audio                                                                     | Never streamed to the cloud. M2/M5: transcribed locally or by the browser (browser speech recognition may use the browser vendor's servers; the dashboard says so). |
-| Game saves, personal photos, recordings, the final message, hidden narrative content | **Never.** The assistant has no access to them. Game hints (M3) will go through a read-only, spoiler-safe tool built from discovered progress only.                 |
-| API key                                                                              | Stays in the backend `.env` (git-ignored), never in `VITE_*` variables or the bundle.                                                                               |
-| Logs                                                                                 | Message text is not logged; errors are logged with keys redacted.                                                                                                   |
+| Data                                                                                 | Leaves the device?                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Typed messages and recent conversation turns                                         | Yes, to Gemini when it is the active provider. Nothing with the mock provider.                                                                                                                                                          |
+| Tool results (time, device status)                                                   | Yes, to Gemini, as part of the turn.                                                                                                                                                                                                    |
+| Camera frames                                                                        | M4: a single resized frame, only on an explicit request.                                                                                                                                                                                |
+| Microphone audio                                                                     | Never streamed, never stored. Only while push-to-talk is active. Browser recognition uses the browser vendor's servers; `BMO_STT_PROVIDER=gemini` uploads each clip once; mock / whisper (M5) keep it local. The dashboard shows which. |
+| Game saves, personal photos, recordings, the final message, hidden narrative content | **Never.** The assistant has no access to them. Game hints (M3) will go through a read-only, spoiler-safe tool built from discovered progress only.                                                                                     |
+| API key                                                                              | Stays in the backend `.env` (git-ignored), never in `VITE_*` variables or the bundle.                                                                                                                                                   |
+| Logs                                                                                 | Message text is not logged; errors are logged with keys redacted.                                                                                                                                                                       |
 
 **Gemini free tier policy.** Under the Gemini API Additional Terms, content sent to unpaid
 services (the free quota and AI Studio) may be used by Google to improve its products, and
@@ -239,7 +286,23 @@ device.
 6. **Budget**: lower `BMO_AI_DAILY_REQUEST_LIMIT` and check the over-budget line.
 
 Keyboard on the preview: arrows (directions), Z (A), X (B), Enter (START), Q (SELECT).
-Space is A today (games use it); push-to-talk gets its own key in M2.
+Space is also A.
+
+### Manual test checklist (M2)
+
+Use Chrome on `http://localhost:5173` (a secure context: microphone allowed).
+
+1. **Push-to-talk**: hold **Z** with the face on screen, say "Que horas são?", release. The
+   red _Ouvindo_ indicator appears with the words as you speak; BMO answers aloud and the
+   mouth moves with the voice.
+2. **Hands-free**: tap Z, talk, stop talking: it sends by itself after a short silence.
+3. **Interrupt**: while BMO talks, press Z (it stops and listens) or X (it stops).
+4. **Nothing said**: tap Z and stay quiet: "Hmm, BMO não ouviu nada…", nothing uploaded.
+5. **Permission denied**: block the microphone in the site settings, press Z: BMO explains.
+6. **Backend path**: in _Voz_, set _Reconhecimento_ to _backend_ (or `make dev-mock`, which
+   transcribes everything as "Oi, BMO! Que horas são?"). The level meter moves while recording.
+7. **Voice**: change voice, speed, pitch; _Testar voz_; _Saída: só texto_ disables audio.
+8. **Games**: open a game; Z/Space act in the game and never open the microphone.
 
 ## 10. Risks and open points
 
@@ -249,5 +312,8 @@ Space is A today (games use it); push-to-talk gets its own key in M2.
   (M5) without blocking push-to-talk.
 - **Browser speech recognition** is not offline in Chrome; it is a development convenience only.
 - **Battery**: unavailable unless the power supply exposes it; reported as unavailable.
-- **Space key**: shared with the A button in games; push-to-talk must not steal it during
-  gameplay.
+- **Space key**: A in games and push-to-talk on the face; with a game open the microphone
+  never opens.
+- **Echo**: the microphone and BMO's voice never overlap (audio focus), so no echo
+  cancellation beyond the browser's is needed for push-to-talk. Wake word (M5) will need it.
+- **Browser voices** vary by OS; some pt-BR voices are online (the dashboard marks them).

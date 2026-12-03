@@ -10,6 +10,7 @@ from app.assistant.orchestrator import ConversationOrchestrator, OrchestratorCon
 from app.assistant.personality import load_personality
 from app.assistant.providers import FaultInjectingProvider, LLMProvider, create_provider
 from app.assistant.simulation import Simulation
+from app.assistant.speech import SpeechToTextProvider, create_stt
 from app.assistant.tools import ToolRegistry, default_tools
 from app.assistant.usage import AIUsageManager
 from app.core.config import Settings
@@ -71,6 +72,7 @@ class Runtime:
     provider: LLMProvider = field(init=False)
     usage: AIUsageManager = field(init=False)
     assistant: ConversationOrchestrator = field(init=False)
+    stt: SpeechToTextProvider = field(init=False)
     device: RuntimeDevice = field(init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
 
@@ -82,6 +84,7 @@ class Runtime:
         self.device = RuntimeDevice(self)
 
         self.provider = FaultInjectingProvider(create_provider(s), lambda: self.simulation)
+        self.stt = create_stt(s)
         self.usage = AIUsageManager(
             s.assistant_data_dir / "usage.json",
             daily_limit=s.ai_daily_request_limit,
@@ -102,6 +105,7 @@ class Runtime:
             device=self.device,
             emit=self.hub.broadcast,
             simulation=lambda: self.simulation,
+            stt=self.stt,
             config=OrchestratorConfig(
                 timezone=s.timezone,
                 timeout_s=s.ai_timeout_s,
@@ -110,6 +114,8 @@ class Runtime:
                 max_model_iterations=s.ai_max_model_iterations,
                 max_tool_calls=s.ai_max_tool_calls,
                 speech_safety_timeout_s=s.speech_safety_timeout_s,
+                stt_language=s.stt_language,
+                stt_max_seconds=s.stt_max_seconds,
             ),
         )
         self.controller.assistant = self.assistant

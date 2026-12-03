@@ -31,7 +31,9 @@
       { "type": "assistant_tool_completed", "requestId": "3f2a9c1b7d4e", "callId": "c1", "name": "get_current_time", "arguments": {}, "durationMs": 2, "result": { "time": "15:30", "date": "03/12/2026", "nested": [1, null, true] } },
       { "type": "assistant_tool_failed", "requestId": "3f2a9c1b7d4e", "callId": "c1", "name": "set_expression", "arguments": { "expression": "angry" }, "durationMs": 0, "status": "invalid_arguments", "result": { "error": "invalid_arguments" } },
       { "type": "assistant_error", "requestId": "3f2a9c1b7d4e", "kind": "rate_limit", "message": "BMO precisa recuperar o fôlego.", "detail": "429 Resource exhausted" },
-      { "type": "assistant_error", "requestId": null, "kind": "offline", "message": "BMO está sem internet.", "detail": null }
+      { "type": "assistant_error", "requestId": null, "kind": "offline", "message": "BMO está sem internet.", "detail": null },
+      { "type": "assistant_error", "requestId": "3f2a9c1b7d4e", "kind": "no_speech", "message": "Hmm, BMO não ouviu nada.", "detail": "empty transcript (0.5 s)" },
+      { "type": "assistant_user_message", "requestId": "3f2a9c1b7d4e", "text": "BMO, vamos jogar?", "source": "voice" }
     ],
     "invalid": [
       {},
@@ -63,7 +65,10 @@
       { "type": "touch", "target": "face" },
       { "type": "speech", "requestId": "3f2a9c1b7d4e", "status": "completed" },
       { "type": "speech", "requestId": "3f2a9c1b7d4e", "status": "started" },
-      { "type": "assistant_listening", "active": true }
+      { "type": "assistant_listening", "active": true },
+      { "type": "push_to_talk", "action": "start" },
+      { "type": "push_to_talk", "action": "end" },
+      { "type": "push_to_talk", "action": "cancel" }
     ],
     "invalid": [
       {},
@@ -75,7 +80,9 @@
       { "type": "touch", "target": "nose" },
       { "type": "speech", "requestId": "3f2a9c1b7d4e", "status": "done" },
       { "type": "speech", "status": "completed" },
-      { "type": "assistant_listening", "active": "yes" }
+      { "type": "assistant_listening", "active": "yes" },
+      { "type": "push_to_talk", "action": "hold" },
+      { "type": "push_to_talk" }
     ]
   }
 }

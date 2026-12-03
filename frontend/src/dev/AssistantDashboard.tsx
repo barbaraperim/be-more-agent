@@ -11,6 +11,7 @@ import {
 import type { ConnectionStatus } from '../services/socket';
 import type { BmoState } from '../state';
 import { facePreview, useFacePreview } from './facePreview';
+import { VoicePanel } from './VoicePanel';
 
 interface Props {
   state: BmoState;
@@ -37,7 +38,7 @@ const SIMULATIONS: { key: keyof Simulation; label: string; effect: string }[] = 
   { key: 'providerTimeout', label: 'Provedor lento (timeout)', effect: 'a resposta não chega' },
   { key: 'toolFailure', label: 'Ferramentas falham', effect: 'toda ferramenta falha' },
   { key: 'lowBattery', label: 'Bateria fraca', effect: 'get_device_status' },
-  { key: 'missingMicrophone', label: 'Sem microfone', effect: 'capacidades (marco 2)' },
+  { key: 'missingMicrophone', label: 'Sem microfone', effect: 'push-to-talk recusado' },
   { key: 'missingCamera', label: 'Sem câmera', effect: 'capacidades (marco 4)' },
   { key: 'gpioUnavailable', label: 'GPIO indisponível', effect: 'capacidades' },
 ];
@@ -85,6 +86,7 @@ export function AssistantDashboard({ state, status, send }: Props) {
       {problem && <pre className="dash-problem">{problem}</pre>}
 
       <Conversation state={state} send={send} act={act} />
+      <VoicePanel open />
       <Provider info={info} lastError={assistant.lastError} />
       <Tools info={info} state={state} />
       <Expressions />
@@ -92,7 +94,6 @@ export function AssistantDashboard({ state, status, send }: Props) {
       {info?.simulation && <SimulationControls simulation={info.simulation} act={act} />}
       <Section title="Próximos marcos" open={false}>
         <ul className="dash-list">
-          <li>Fala (microfone, reconhecimento, voz, push-to-talk): marco 2</li>
           <li>Memória local, alarmes, timers, abrir o jogo: marco 3</li>
           <li>Câmera (webcam, captura, pergunta com imagem): marco 4</li>
         </ul>

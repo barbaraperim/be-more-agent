@@ -114,6 +114,8 @@ ErrorKind = Literal[
     "not_configured",
     "budget",
     "tool_limit",
+    "no_speech",
+    "invalid_audio",
     "unknown",
 ]
 

@@ -1,7 +1,7 @@
 """Assistant and device API (docs/assistant.md). Streaming goes over ``/ws``."""
 
 from dataclasses import asdict
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -9,7 +9,10 @@ from pydantic.alias_generators import to_camel
 
 from app.assistant.context import MAX_USER_TEXT
 from app.assistant.simulation import SimulationPatch
+from app.assistant.speech import InvalidAudio
+from app.assistant.speech.audio import MAX_UPLOAD_BYTES
 from app.assistant.state import POLICIES
+from app.assistant.types import ProviderError
 from app.core.runtime import Runtime
 
 router = APIRouter(prefix="/api", tags=["assistant"])
@@ -26,6 +29,21 @@ class _Body(BaseModel):
 
 class MessageBody(_Body):
     text: Annotated[str, Field(min_length=1, max_length=MAX_USER_TEXT)]
+    # "voice": transcribed on the screen (browser speech recognition).
+    source: Literal["text", "voice"] = "text"
+
+
+async def _read_wav(request: Request) -> bytes:
+    """Raw ``audio/wav`` body, size-capped while reading."""
+    ctype = request.headers.get("content-type", "").split(";")[0].strip()
+    if ctype not in ("audio/wav", "audio/x-wav", "audio/wave"):
+        raise HTTPException(status_code=415, detail="send 16-bit PCM WAV as audio/wav")
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="audio too large")
+    return bytes(data)
 
 
 def _camel(d: dict[str, object]) -> dict[str, object]:
@@ -82,6 +100,7 @@ async def assistant_status(request: Request) -> dict[str, object]:
             }
             for t in tools
         ],
+        "speech": _speech_config(rt),
         "history": [{"user": u.text, "assistant": a.text} for u, a in orch.history.turns()],
         "simulation": rt.simulation.model_dump(by_alias=True)
         if rt.settings.dev_tools_enabled
@@ -93,10 +112,55 @@ async def assistant_status(request: Request) -> dict[str, object]:
 async def assistant_message(request: Request, body: MessageBody) -> dict[str, str]:
     """Start an interaction. The answer streams over /ws (assistant_* events)."""
     try:
-        request_id = await _rt(request).assistant.submit_text(body.text)
+        request_id = await _rt(request).assistant.submit_text(body.text, source=body.source)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"requestId": request_id}
+
+
+@router.post("/assistant/audio", status_code=status.HTTP_202_ACCEPTED)
+async def assistant_audio(request: Request) -> dict[str, str]:
+    """A push-to-talk recording (16-bit PCM WAV). Transcribed, then answered over /ws."""
+    wav = await _read_wav(request)
+    try:
+        request_id = await _rt(request).assistant.submit_audio(wav)
+    except InvalidAudio as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"requestId": request_id}
+
+
+@router.post("/speech/transcribe")
+async def speech_transcribe(request: Request) -> dict[str, object]:
+    """Transcription only, for testing the microphone path (no conversation)."""
+    rt = _rt(request)
+    wav = await _read_wav(request)
+    try:
+        text = await rt.assistant.transcribe(wav)
+    except InvalidAudio as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ProviderError as exc:
+        raise HTTPException(status_code=502, detail=f"{exc.kind}: {exc.detail}") from exc
+    return {"text": text, "provider": rt.stt.capabilities().name}
+
+
+@router.get("/speech/config")
+async def speech_config(request: Request) -> dict[str, object]:
+    """How the screen should listen and speak."""
+    return _speech_config(_rt(request))
+
+
+def _speech_config(rt: Runtime) -> dict[str, object]:
+    s = rt.settings
+    stt = rt.stt.capabilities()
+    return {
+        # Where transcription happens: "browser" (Web Speech, on the screen) or "backend".
+        "sttMode": "browser" if s.stt_provider == "browser" else "backend",
+        "backendStt": _camel(asdict(stt)),
+        "ttsProvider": s.tts_provider,
+        "language": s.stt_language,
+        "maxSeconds": s.stt_max_seconds,
+        "microphoneAvailable": not rt.simulation.missing_microphone,
+    }
 
 
 @router.post("/assistant/cancel")

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { ClientEvent, ButtonName } from '../protocol/events';
 import { buttons } from '../services/input';
 import type { ConnectionStatus } from '../services/socket';
+import { useVoiceStatus } from '../features/voice/useVoice';
 import type { BmoState } from '../state';
 import { AssistantDashboard } from './AssistantDashboard';
 import './dev.css';
@@ -36,12 +37,17 @@ export default function DevShell({ children, state, status, send }: DevShellProp
 
 function Indicators({ state, status }: { state: BmoState; status: ConnectionStatus }) {
   const offline = state.assistant.state === 'offline' || status !== 'open';
+  const voice = useVoiceStatus();
+  const micOn = voice.mic !== 'off';
   return (
     <div className="device-indicators" role="status">
-      {/* Microphone and camera are never used in milestone 1. */}
-      <span className="ind ind-off" title="Microfone desligado">
-        ● microfone
+      <span
+        className={`ind ${micOn ? 'ind-rec' : 'ind-off'}`}
+        title={micOn ? 'Microfone ligado' : 'Microfone desligado'}
+      >
+        ● microfone{micOn ? ' (ouvindo)' : ''}
       </span>
+      {/* The camera arrives in milestone 4. */}
       <span className="ind ind-off" title="Câmera desligada">
         ● câmera
       </span>

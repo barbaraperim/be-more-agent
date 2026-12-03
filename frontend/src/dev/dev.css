@@ -278,3 +278,18 @@ body,
 button[aria-pressed='true'] {
   outline: 2px solid #f2d14b;
 }
+
+.ind-rec {
+  color: #b00;
+  font-weight: 700;
+}
+.dash .field {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.dash .field select,
+.dash .field input[type='range'] {
+  width: 100%;
+}

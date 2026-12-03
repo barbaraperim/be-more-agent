@@ -1,0 +1,196 @@
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, assistantApi } from '../features/assistant/api';
+import {
+  MIC_ERROR_LINES,
+  MicRecorder,
+  listMicrophones,
+  micErrorFrom,
+} from '../features/voice/recorder';
+import { voiceSettings, useVoiceSettings, type VoiceSettings } from '../features/voice/settings';
+import { speechConfig, useVoiceStatus, voiceController } from '../features/voice/useVoice';
+import type { VoiceInfo } from '../features/voice/tts';
+
+const SAMPLE = 'Oi! Eu sou o BMO. Vamos jogar alguma coisa?';
+
+/** Dashboard section "Voz" (milestone 2): listening, speaking and the playback log. */
+export function VoicePanel({ open }: { open: boolean }) {
+  const voice = useVoiceStatus();
+  const settings = useVoiceSettings();
+  const [voices, setVoices] = useState<VoiceInfo[]>([]);
+  const [mics, setMics] = useState<{ id: string; label: string }[]>([]);
+  const [probe, setProbe] = useState<string | null>(null);
+  const testing = useRef<MicRecorder | null>(null);
+  const config = speechConfig();
+
+  useEffect(() => {
+    const load = () => setVoices(voiceController().voices() ?? []);
+    load();
+    // Chrome fills the voice list asynchronously.
+    if (typeof speechSynthesis === 'undefined') return;
+    speechSynthesis.addEventListener('voiceschanged', load);
+    return () => speechSynthesis.removeEventListener('voiceschanged', load);
+  }, []);
+  useEffect(() => {
+    listMicrophones().then(setMics, () => setMics([]));
+  }, [voice?.mic]);
+
+  const set = (patch: Partial<VoiceSettings>) => voiceSettings.set(patch);
+  const ptBr = voices.filter((v) => v.lang.toLowerCase().startsWith('pt'));
+
+  /** Record 3 s and transcribe on the backend, outside the conversation. */
+  const testMic = async () => {
+    if (testing.current) return;
+    const rec = new MicRecorder();
+    testing.current = rec;
+    setProbe('Gravando 3 s…');
+    try {
+      await rec.start({ deviceId: settings.micDeviceId, vad: { noSpeechMs: 60_000 } });
+      await new Promise((r) => setTimeout(r, 3000));
+      const wav = await rec.stop();
+      setProbe('Transcrevendo…');
+      const out = await assistantApi.transcribe(wav);
+      setProbe(`${out.provider}: “${out.text || '(nada)'}”`);
+    } catch (err) {
+      rec.abort();
+      setProbe(err instanceof ApiError ? err.message : MIC_ERROR_LINES[micErrorFrom(err).reason]);
+    } finally {
+      testing.current = null;
+    }
+  };
+
+  return (
+    <details className="dash-section" open={open}>
+      <summary>Voz</summary>
+      <dl className="kv">
+        <dt>Microfone</dt>
+        <dd>
+          {voice.mic === 'off' ? 'desligado' : voice.mic}
+          {voice.interim && <> · “{voice.interim}”</>}
+        </dd>
+        <dt>Reconhecimento</dt>
+        <dd>
+          {voice.sttMode === 'browser'
+            ? 'navegador (Web Speech — o Chrome envia o áudio ao Google)'
+            : `backend: ${config.backendStt.name} ${config.backendStt.local ? '(local)' : '(nuvem)'}`}
+          {voice.sttMode === 'backend' && !config.backendStt.configured && (
+            <span className="bad"> não configurado</span>
+          )}
+        </dd>
+        <dt>Síntese</dt>
+        <dd>
+          {voice.tts}
+          {voice.talking && ' · falando'}
+        </dd>
+      </dl>
+
+      <div className="row">
+        <button
+          onClick={() =>
+            void (voice.mic === 'off' ? voiceController().start(false) : voiceController().finish())
+          }
+        >
+          {voice.mic === 'off' ? 'Falar com o BMO' : 'Terminar'}
+        </button>
+        <button disabled={voice.mic === 'off'} onClick={() => voiceController().cancel()}>
+          Cancelar
+        </button>
+        <span className="muted">Ou segure A (Z / espaço) com o rosto do BMO na tela.</span>
+      </div>
+
+      <label className="field">
+        Reconhecimento de fala
+        <select
+          value={settings.sttMode ?? ''}
+          onChange={(e) => set({ sttMode: (e.target.value || null) as VoiceSettings['sttMode'] })}
+        >
+          <option value="">padrão do backend ({config.sttMode})</option>
+          <option value="browser">navegador (Web Speech)</option>
+          <option value="backend">backend (envia a gravação)</option>
+        </select>
+      </label>
+      <label className="field">
+        Microfone
+        <select
+          value={settings.micDeviceId ?? ''}
+          onChange={(e) => set({ micDeviceId: e.target.value || null })}
+        >
+          <option value="">padrão do sistema</option>
+          {mics.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="row">
+        <button onClick={() => void testMic()}>Testar microfone (3 s → backend)</button>
+        {probe && <span className="muted">{probe}</span>}
+      </div>
+
+      <label className="field">
+        Saída
+        <select
+          value={settings.tts ?? ''}
+          onChange={(e) => set({ tts: (e.target.value || null) as VoiceSettings['tts'] })}
+        >
+          <option value="">padrão do backend ({config.ttsProvider})</option>
+          <option value="browser">voz do navegador</option>
+          <option value="text">só texto</option>
+        </select>
+      </label>
+      <label className="field">
+        Voz
+        <select
+          value={settings.voiceId ?? ''}
+          onChange={(e) => set({ voiceId: e.target.value || null })}
+        >
+          <option value="">automática (pt-BR)</option>
+          {(ptBr.length ? ptBr : voices).map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name} ({v.lang}
+              {v.local ? '' : ', online'})
+            </option>
+          ))}
+        </select>
+      </label>
+      {(['rate', 'pitch', 'volume'] as const).map((k) => (
+        <label key={k} className="field">
+          {k === 'rate' ? 'Velocidade' : k === 'pitch' ? 'Tom' : 'Volume'} {settings[k].toFixed(2)}
+          <input
+            type="range"
+            min={k === 'volume' ? 0 : 0.5}
+            max={k === 'volume' ? 1 : 2}
+            step={0.05}
+            value={settings[k]}
+            onChange={(e) => set({ [k]: Number(e.target.value) })}
+          />
+        </label>
+      ))}
+      <div className="row">
+        <button
+          onClick={() =>
+            void voiceController()
+              ?.preview(SAMPLE)
+              .catch(() => undefined)
+          }
+        >
+          Testar voz
+        </button>
+        <button disabled={!voice.talking} onClick={() => voiceController().silence()}>
+          Parar
+        </button>
+      </div>
+
+      <ol className="tool-log">
+        {voice.log.length === 0 && <li className="muted">Nenhuma fala ainda.</li>}
+        {[...voice.log].reverse().map((e, i) => (
+          <li key={`${e.requestId}-${voice.log.length - i}`}>
+            <code>{e.name}</code>
+            {e.chunk && <span className="muted"> “{e.chunk}”</span>}
+            {e.error && <span className="bad"> {e.error}</span>}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}

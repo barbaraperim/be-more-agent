@@ -68,3 +68,20 @@ export function faceLook(
       };
   }
 }
+
+/**
+ * The assistant state the face shows, with BMO's real voice taken into account (milestone 2):
+ * when the answer is spoken aloud, the mouth follows actual playback (it talks while sound
+ * plays, also while the rest of the answer is still streaming, and rests between
+ * sentences). With text-only output, the backend's `speaking` state drives it as before.
+ */
+export function faceState(
+  state: AssistantStateName,
+  talking: boolean,
+  audible: boolean,
+): AssistantStateName {
+  if (!audible) return state;
+  if (talking && (state === 'thinking' || state === 'executing_tool')) return 'speaking';
+  if (!talking && state === 'speaking') return 'idle';
+  return state;
+}

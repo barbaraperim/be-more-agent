@@ -33,6 +33,8 @@ export const assistantErrorKinds = [
   'not_configured',
   'budget',
   'tool_limit',
+  'no_speech',
+  'invalid_audio',
   'unknown',
 ] as const;
 export const buttonNames = ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select'] as const;
@@ -159,6 +161,11 @@ export const clientEventSchema = z.discriminatedUnion('type', [
   }),
   /** The user is composing input (typing now; push-to-talk held in M2). */
   z.strictObject({ type: z.literal('assistant_listening'), active: z.boolean() }),
+  /**
+   * Push-to-talk: `start` interrupts BMO and opens the microphone, `end` closes it (the
+   * transcript or the recording follows over HTTP), `cancel` discards it.
+   */
+  z.strictObject({ type: z.literal('push_to_talk'), action: z.enum(['start', 'end', 'cancel']) }),
 ]);
 
 export type ServerEvent = z.infer<typeof serverEventSchema>;

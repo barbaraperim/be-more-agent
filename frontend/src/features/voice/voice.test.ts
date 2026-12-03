@@ -1,0 +1,566 @@
+import { describe, expect, it, vi } from 'vitest';
+import { clientEventSchema } from '../../protocol/events';
+import { AudioFocus } from '../audio/focus';
+import { faceState } from '../face/look';
+import { BrowserRecognizer, RecognitionError } from './browserStt';
+import {
+  DEFAULT_SPEECH_CONFIG,
+  TAP_MS,
+  VOICE_LINES,
+  VoiceController,
+  type SpeechConfig,
+  type VoiceDeps,
+} from './controller';
+import { MIC_ERROR_LINES, MicError, type RecorderOptions } from './recorder';
+import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from './settings';
+import { SpeechQueue, takeSentences, type SpeechPlaybackEvent } from './speechQueue';
+import { BrowserTTSProvider, MockTTSProvider, TextOnlyTTSProvider } from './tts';
+import { EndOfSpeechDetector } from './vad';
+import { TARGET_RATE, concat, downsample, encodeWav, rms } from './wav';
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const settle = async (n = 5) => {
+  for (let i = 0; i < n; i++) await tick();
+};
+
+describe('wav', () => {
+  it('encodes 16-bit mono PCM with a valid header', () => {
+    const buf = encodeWav(new Float32Array([0, 1, -1, 0.5]), TARGET_RATE);
+    const v = new DataView(buf);
+    const tag = (o: number) => String.fromCharCode(...new Uint8Array(buf, o, 4));
+    expect(tag(0)).toBe('RIFF');
+    expect(tag(8)).toBe('WAVE');
+    expect(v.getUint16(20, true)).toBe(1);
+    expect(v.getUint16(22, true)).toBe(1);
+    expect(v.getUint32(24, true)).toBe(16_000);
+    expect(v.getUint16(34, true)).toBe(16);
+    expect(v.getUint32(40, true)).toBe(8);
+    expect(v.getInt16(46, true)).toBe(0x7fff);
+    expect(v.getInt16(48, true)).toBe(-0x8000);
+    expect(buf.byteLength).toBe(44 + 8);
+  });
+
+  it('downsamples 48 kHz to 16 kHz and concatenates chunks', () => {
+    const input = concat([new Float32Array(480).fill(0.5), new Float32Array(480).fill(0.5)]);
+    const out = downsample(input, 48_000);
+    expect(out.length).toBe(320);
+    expect(out[10]).toBeCloseTo(0.5);
+    expect(() => downsample(input, 8_000)).toThrow();
+    expect(downsample(input, 16_000)).toBe(input);
+  });
+
+  it('measures level', () => {
+    expect(rms(new Float32Array([]))).toBe(0);
+    expect(rms(new Float32Array([0.5, -0.5]))).toBeCloseTo(0.5);
+  });
+});
+
+describe('end of speech detector', () => {
+  const opts = {
+    silenceMs: 1000,
+    noSpeechMs: 3000,
+    maxMs: 10_000,
+    minThreshold: 0.02,
+    maxThreshold: 0.1,
+  };
+
+  it('ends after silence following speech', () => {
+    const d = new EndOfSpeechDetector(opts);
+    for (let t = 0; t < 300; t += 50) expect(d.push(0.001, t)).toBe('continue');
+    expect(d.push(0.2, 400)).toBe('continue');
+    expect(d.heardSpeech).toBe(true);
+    expect(d.push(0.001, 1300)).toBe('continue');
+    expect(d.push(0.001, 1400)).toBe('end');
+  });
+
+  it('gives up when nobody speaks, and stops at the limit', () => {
+    const quiet = new EndOfSpeechDetector(opts);
+    expect(quiet.push(0, 0)).toBe('continue');
+    expect(quiet.push(0, 3000)).toBe('no_speech');
+    const talker = new EndOfSpeechDetector(opts);
+    // Talking from the very first frame (during calibration) still counts as speech.
+    for (let t = 0; t <= 9_900; t += 100) expect(talker.push(0.3, t)).toBe('continue');
+    expect(talker.heardSpeech).toBe(true);
+    expect(talker.push(0.3, 10_000)).toBe('max');
+  });
+
+  it('adapts to background noise', () => {
+    const d = new EndOfSpeechDetector(opts);
+    for (let t = 0; t < 300; t += 20) d.push(0.03, t); // noisy room
+    expect(d.push(0.08, 400)).toBe('continue');
+    expect(d.heardSpeech).toBe(false); // below 3× the noise floor
+    d.push(0.3, 500);
+    expect(d.heardSpeech).toBe(true);
+  });
+});
+
+describe('audio focus', () => {
+  it('stops lower priorities, ducks music under speech, ignores higher ones', () => {
+    const focus = new AudioFocus();
+    const lost: string[] = [];
+    focus.request('music', (kind) => lost.push(`music:${kind}`));
+    const speech = focus.request('speech', (kind, by) => lost.push(`speech:${kind}:${by}`));
+    expect(lost).toEqual(['music:duck']);
+    expect(focus.owners()).toEqual(['music', 'speech']);
+    focus.request('microphone', () => lost.push('mic'));
+    expect(lost).toContain('speech:stop:microphone');
+    expect(lost).toContain('music:stop');
+    expect(focus.owners()).toEqual(['microphone']);
+    expect(focus.canPlay('speech')).toBe(false);
+    speech.release(); // already gone: harmless
+    expect(focus.canPlay('alarm')).toBe(false);
+  });
+
+  it('notifies listeners and frees on release', () => {
+    const focus = new AudioFocus();
+    const seen: string[][] = [];
+    focus.subscribe((o) => seen.push(o));
+    const h = focus.request('alarm', () => undefined);
+    h.release();
+    expect(seen).toEqual([['alarm'], []]);
+    expect(focus.canPlay('effects')).toBe(true);
+  });
+});
+
+describe('sentence splitting', () => {
+  it('splits finished sentences and keeps the rest', () => {
+    expect(takeSentences('Oi! Tudo bem? Eu sou')).toEqual([['Oi!', 'Tudo bem?'], 'Eu sou']);
+    expect(takeSentences('Oi! Tudo bem? Eu sou', true)).toEqual([
+      ['Oi!', 'Tudo bem?', 'Eu sou'],
+      '',
+    ]);
+    expect(takeSentences('São 15:30 agora')[0]).toEqual([]); // no space after ':'
+    expect(takeSentences('Fim.')).toEqual([[], 'Fim.']); // might continue
+  });
+
+  it('cuts very long runs without punctuation', () => {
+    const long = 'palavra '.repeat(60);
+    const [parts, rest] = takeSentences(long);
+    expect(parts.length).toBeGreaterThan(0);
+    for (const p of parts) expect(p.length).toBeLessThanOrEqual(220);
+    expect((parts.join(' ') + ' ' + rest).split(/\s+/).filter(Boolean)).toHaveLength(60);
+  });
+});
+
+function makeQueue(tts = new MockTTSProvider(1)) {
+  const events: SpeechPlaybackEvent[] = [];
+  const active: boolean[] = [];
+  const focus = new AudioFocus();
+  const queue = new SpeechQueue({
+    provider: () => tts,
+    options: () => ({ voiceId: null, rate: 1, pitch: 1, volume: 1, lang: 'pt-BR' }),
+    focus,
+    onEvent: (e) => events.push(e),
+    onActive: (a) => active.push(a),
+  });
+  const names = () => events.map((e) => e.name.replace('speech.', ''));
+  return { queue, events, names, active, tts, focus };
+}
+
+describe('speech queue', () => {
+  it('speaks sentences while the answer streams, then completes', async () => {
+    const q = makeQueue();
+    q.queue.update('r1', 'Oi! Eu', false);
+    q.queue.update('r1', 'Oi! Eu sou o BMO. Vamos', false);
+    q.queue.update('r1', 'Oi! Eu sou o BMO. Vamos jogar?', true);
+    await vi.waitFor(() => expect(q.names()).toContain('completed'));
+    expect(q.tts.spoken).toEqual(['Oi!', 'Eu sou o BMO.', 'Vamos jogar?']);
+    expect(q.names()).toEqual([
+      'started',
+      'chunkStarted',
+      'chunkStarted',
+      'chunkStarted',
+      'completed',
+    ]);
+    expect(q.active.at(-1)).toBe(false);
+    expect(q.focus.owners()).toEqual([]);
+  });
+
+  it('is cancelled by a new request and by the microphone taking focus', async () => {
+    const q = makeQueue(new MockTTSProvider(20));
+    q.queue.update('r1', 'Uma frase bem longa para falar. Outra.', true);
+    await tick();
+    q.queue.update('r2', 'Nova!', true);
+    await vi.waitFor(() => expect(q.names()).toContain('completed'));
+    expect(q.events.find((e) => e.name === 'speech.cancelled')?.requestId).toBe('r1');
+    expect(q.events.at(-1)).toMatchObject({ name: 'speech.completed', requestId: 'r2' });
+
+    q.queue.update('r3', 'Falando sem parar agora mesmo.', true);
+    await tick();
+    q.focus.request('microphone', () => undefined);
+    expect(q.events.at(-1)).toMatchObject({ name: 'speech.cancelled', requestId: 'r3' });
+    expect(q.queue.current).toBeNull();
+  });
+
+  it('restarts when the final text replaces a partial answer', async () => {
+    const q = makeQueue();
+    q.queue.update('r1', 'Começando a ', false);
+    q.queue.update('r1', 'BMO precisa recuperar o fôlego.', true);
+    await vi.waitFor(() => expect(q.names()).toContain('completed'));
+    expect(q.tts.spoken).toEqual(['BMO precisa recuperar o fôlego.']);
+  });
+
+  it('reports completion for an empty answer, and failures', async () => {
+    const q = makeQueue();
+    q.queue.update('r1', '', true);
+    expect(q.events).toEqual([{ name: 'speech.completed', requestId: 'r1' }]);
+
+    const f = makeQueue(new MockTTSProvider(0, true));
+    f.queue.update('r2', 'Oi!', true);
+    await vi.waitFor(() => expect(f.names()).toContain('failed'));
+    expect(f.queue.current).toBeNull();
+  });
+});
+
+describe('tts providers', () => {
+  it('text-only waits a reading time and can be aborted', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = new TextOnlyTTSProvider();
+      const ctrl = new AbortController();
+      const done = p.speak('Oi', DEFAULT_OPTS, ctrl.signal);
+      ctrl.abort();
+      await expect(done).rejects.toMatchObject({ name: 'AbortError' });
+      expect(p.audible).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('browser speech picks a Brazilian voice and stops on abort', async () => {
+    const spoken: { text: string; voice: unknown; pitch: number }[] = [];
+    let current: { onend?: () => void; onerror?: (e: unknown) => void } | null = null;
+    class Utterance {
+      voice: unknown = null;
+      lang = '';
+      rate = 1;
+      pitch = 1;
+      volume = 1;
+      onend?: () => void;
+      onerror?: (e: unknown) => void;
+      constructor(readonly text: string) {}
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', Utterance);
+    const voices = [
+      { voiceURI: 'en', name: 'English', lang: 'en-US', localService: true },
+      { voiceURI: 'pt-pt', name: 'Joana', lang: 'pt-PT', localService: true },
+      { voiceURI: 'pt-br', name: 'Luciana', lang: 'pt_BR', localService: false },
+    ] as unknown as SpeechSynthesisVoice[];
+    const synth = {
+      getVoices: () => voices,
+      speak: (u: Utterance) => {
+        spoken.push({ text: u.text, voice: u.voice, pitch: u.pitch });
+        current = u;
+      },
+      cancel: vi.fn(),
+    };
+    try {
+      const p = new BrowserTTSProvider(synth as never);
+      expect(p.available()).toBe(true);
+      expect(p.voices().map((v) => v.id)).toEqual(['en', 'pt-pt', 'pt-br']);
+      const first = p.speak('Oi!', { ...DEFAULT_OPTS, pitch: 1.4 }, new AbortController().signal);
+      current!.onend?.();
+      await first;
+      expect(spoken[0]).toMatchObject({ text: 'Oi!', pitch: 1.4 });
+      expect((spoken[0]!.voice as SpeechSynthesisVoice).voiceURI).toBe('pt-br');
+
+      const ctrl = new AbortController();
+      const second = p.speak('Tchau!', DEFAULT_OPTS, ctrl.signal);
+      ctrl.abort();
+      await expect(second).rejects.toMatchObject({ name: 'AbortError' });
+      expect(synth.cancel).toHaveBeenCalled();
+
+      const third = p.speak('Erro', DEFAULT_OPTS, new AbortController().signal);
+      current!.onerror?.({ error: 'synthesis-failed' });
+      await expect(third).rejects.toMatchObject({ reason: 'synthesis-failed' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+const DEFAULT_OPTS = { voiceId: null, rate: 1, pitch: 1, volume: 1, lang: 'pt-BR' };
+
+describe('browser recognizer', () => {
+  class FakeRecognition {
+    static last: FakeRecognition;
+    lang = '';
+    interimResults = false;
+    continuous = true;
+    maxAlternatives = 0;
+    onresult: ((e: unknown) => void) | null = null;
+    onerror: ((e: { error: string }) => void) | null = null;
+    onend: (() => void) | null = null;
+    started = false;
+    constructor() {
+      FakeRecognition.last = this;
+    }
+    start() {
+      this.started = true;
+    }
+    stop() {
+      this.onend?.();
+    }
+    abort() {
+      this.onerror?.({ error: 'aborted' });
+      this.onend?.();
+    }
+    say(text: string, isFinal: boolean) {
+      this.onresult?.({ resultIndex: 0, results: [{ isFinal, 0: { transcript: text } }] });
+    }
+  }
+
+  it('collects interim and final text in pt-BR', async () => {
+    const interim: string[] = [];
+    const r = new BrowserRecognizer('pt-BR', (t) => interim.push(t), FakeRecognition as never);
+    const fake = FakeRecognition.last;
+    expect(fake).toMatchObject({ lang: 'pt-BR', interimResults: true, started: true });
+    fake.say('oi', false);
+    fake.say('oi BMO', true);
+    r.stop();
+    await expect(r.done).resolves.toBe('oi BMO');
+    expect(interim).toEqual(['oi', 'oi BMO']);
+  });
+
+  it('keeps interim text when stopped early, and rejects real errors', async () => {
+    const r = new BrowserRecognizer('pt-BR', () => undefined, FakeRecognition as never);
+    FakeRecognition.last.say('que horas', false);
+    r.stop();
+    await expect(r.done).resolves.toBe('que horas');
+
+    const denied = new BrowserRecognizer('pt-BR', () => undefined, FakeRecognition as never);
+    FakeRecognition.last.onerror?.({ error: 'not-allowed' });
+    await expect(denied.done).rejects.toBeInstanceOf(RecognitionError);
+    expect(() => new BrowserRecognizer('pt-BR', () => undefined, null)).toThrow(RecognitionError);
+  });
+});
+
+// --- controller --------------------------------------------------------------------------
+
+class FakeRecorder {
+  heardSpeech = true;
+  started = false;
+  aborted = false;
+  options: RecorderOptions = {};
+  fail: unknown = null;
+  async start(options: RecorderOptions = {}) {
+    if (this.fail) throw this.fail;
+    this.options = options;
+    this.started = true;
+  }
+  async stop() {
+    return new Blob([new Uint8Array(44)], { type: 'audio/wav' });
+  }
+  abort() {
+    this.aborted = true;
+  }
+}
+
+function makeController(
+  opts: {
+    stt?: 'browser' | 'backend';
+    config?: Partial<SpeechConfig>;
+    recognizerText?: string;
+    recognizerError?: unknown;
+    settings?: Partial<VoiceSettings>;
+  } = {},
+) {
+  const calls: string[] = [];
+  const lines: string[] = [];
+  const speech: string[] = [];
+  const recorder = new FakeRecorder();
+  let clock = 0;
+  let resolveRecognition: ((t: string) => void) | null = null;
+  const tts = new MockTTSProvider(1);
+  const config: SpeechConfig = {
+    ...DEFAULT_SPEECH_CONFIG,
+    sttMode: opts.stt ?? 'backend',
+    ttsProvider: 'mock',
+    ...opts.config,
+  };
+  const deps: VoiceDeps = {
+    focus: new AudioFocus(),
+    settings: () => ({ ...DEFAULT_VOICE_SETTINGS, ...opts.settings }),
+    config: () => config,
+    pushToTalk: (a) => calls.push(`ptt:${a}`),
+    speechEvent: (rid, s) => speech.push(`${rid}:${s}`),
+    sendText: async (t) => calls.push(`text:${t}`),
+    sendAudio: async (wav) => calls.push(`audio:${wav.size}`),
+    say: (l) => lines.push(l),
+    recorder: () => recorder,
+    recognitionAvailable: () => true,
+    recognizer: () => {
+      if (opts.recognizerError) throw opts.recognizerError;
+      let reject: (e: unknown) => void = () => undefined;
+      const done = new Promise<string>((res, rej) => {
+        resolveRecognition = res;
+        reject = rej;
+      });
+      return {
+        done,
+        stop: () => resolveRecognition?.(opts.recognizerText ?? 'que horas são'),
+        abort: () => reject(new RecognitionError('aborted')),
+      };
+    },
+    ttsProviders: { mock: tts },
+    now: () => clock,
+  };
+  const c = new VoiceController(deps);
+  return {
+    c,
+    calls,
+    lines,
+    speech,
+    recorder,
+    tts,
+    advance: (ms: number) => (clock += ms),
+    endRecognition: (t: string) => resolveRecognition?.(t),
+  };
+}
+
+describe('voice controller', () => {
+  it('hold A to talk: records, uploads WAV on release', async () => {
+    const h = makeController();
+    await h.c.press();
+    expect(h.c.get().mic).toBe('recording');
+    expect(h.recorder.started).toBe(true);
+    h.advance(TAP_MS + 500);
+    await h.c.release();
+    expect(h.calls).toEqual(['ptt:start', 'ptt:end', 'audio:44']);
+    expect(h.c.get().mic).toBe('off');
+  });
+
+  it('tap A: keeps listening until end of speech', async () => {
+    const h = makeController();
+    await h.c.press();
+    h.advance(100);
+    await h.c.release();
+    expect(h.c.get()).toMatchObject({ mic: 'recording', hold: false });
+    h.recorder.options.onAutoStop?.('end');
+    await settle();
+    expect(h.calls).toEqual(['ptt:start', 'ptt:end', 'audio:44']);
+    expect(h.c.get().mic).toBe('off');
+  });
+
+  it('a second tap finishes a hands-free recording', async () => {
+    const h = makeController();
+    await h.c.press();
+    await h.c.release(); // tap
+    await h.c.press(); // done
+    expect(h.calls.at(-1)).toBe('audio:44');
+  });
+
+  it('silence is not uploaded', async () => {
+    const h = makeController();
+    h.recorder.heardSpeech = false;
+    await h.c.start(true);
+    await h.c.finish();
+    expect(h.calls).toEqual(['ptt:start', 'ptt:cancel']);
+    expect(h.lines).toEqual([VOICE_LINES.noSpeech]);
+  });
+
+  it('browser recognition sends the transcript as a voice message', async () => {
+    const h = makeController({ stt: 'browser' });
+    await h.c.start(true);
+    await h.c.finish();
+    expect(h.calls).toEqual(['ptt:start', 'ptt:end', 'text:que horas são']);
+  });
+
+  it('browser recognition finishing on its own sends too', async () => {
+    const h = makeController({ stt: 'browser' });
+    await h.c.start(false);
+    h.endRecognition('oi BMO');
+    await settle();
+    expect(h.calls).toEqual(['ptt:start', 'ptt:end', 'text:oi BMO']);
+  });
+
+  it('falls back to backend transcription without Web Speech', () => {
+    const h = makeController({ stt: 'browser' });
+    expect(h.c.sttMode()).toBe('browser');
+    const none = new VoiceController({
+      ...({} as VoiceDeps),
+      focus: new AudioFocus(),
+      settings: () => DEFAULT_VOICE_SETTINGS,
+      config: () => DEFAULT_SPEECH_CONFIG,
+      recognitionAvailable: () => false,
+    });
+    expect(none.sttMode()).toBe('backend');
+  });
+
+  it('settings override the backend default', () => {
+    const h = makeController({ stt: 'browser', settings: { sttMode: 'backend', tts: 'text' } });
+    expect(h.c.sttMode()).toBe('backend');
+    expect(h.c.ttsProvider().name).toBe('text');
+  });
+
+  it('cancel discards the recording', async () => {
+    const h = makeController();
+    await h.c.start(true);
+    h.c.cancel();
+    expect(h.recorder.aborted).toBe(true);
+    expect(h.calls).toEqual(['ptt:start', 'ptt:cancel']);
+    await h.c.finish(); // nothing left
+    expect(h.calls).toHaveLength(2);
+  });
+
+  it('explains microphone problems in pt-BR', async () => {
+    const h = makeController();
+    h.recorder.fail = new MicError('denied', 'nope');
+    await h.c.start(true);
+    expect(h.calls).toEqual(['ptt:start', 'ptt:cancel']);
+    expect(h.lines).toEqual([MIC_ERROR_LINES.denied]);
+    expect(h.c.get().mic).toBe('off');
+
+    const r = makeController({ stt: 'browser', recognizerError: new RecognitionError('network') });
+    await r.c.start(true);
+    expect(r.lines).toEqual([VOICE_LINES.recognitionNetwork]);
+  });
+
+  it('refuses when the microphone is disabled', async () => {
+    const h = makeController({ config: { microphoneAvailable: false } });
+    await h.c.press();
+    expect(h.calls).toEqual([]);
+    expect(h.lines).toEqual([VOICE_LINES.disabled]);
+  });
+
+  it('speaks answers and reports playback; pressing A interrupts BMO', async () => {
+    const h = makeController();
+    h.c.speech({ requestId: 'r1', text: 'Oi! Tudo bem?', done: true });
+    await vi.waitFor(() => expect(h.speech).toContain('r1:completed'));
+    expect(h.speech).toEqual(['r1:started', 'r1:completed']);
+    expect(h.tts.spoken).toEqual(['Oi!', 'Tudo bem?']);
+
+    h.c.speech({
+      requestId: 'r2',
+      text: 'Uma resposta bem comprida, para ser interrompida.',
+      done: true,
+    });
+    await tick();
+    expect(h.c.get().talking).toBe(true);
+    await h.c.press();
+    expect(h.speech.slice(-2)).toEqual(['r2:started', 'r2:cancelled']);
+    expect(h.c.get().talking).toBe(false);
+    expect(h.c.get().log.map((e) => e.name)).toContain('speech.chunkStarted');
+  });
+});
+
+describe('face follows the voice', () => {
+  it('talks while audio plays and rests between sentences', () => {
+    expect(faceState('thinking', true, true)).toBe('speaking');
+    expect(faceState('speaking', false, true)).toBe('idle');
+    expect(faceState('speaking', true, true)).toBe('speaking');
+    expect(faceState('speaking', false, false)).toBe('speaking');
+    expect(faceState('listening', false, true)).toBe('listening');
+  });
+});
+
+describe('protocol', () => {
+  it('validates push_to_talk', () => {
+    expect(clientEventSchema.safeParse({ type: 'push_to_talk', action: 'start' }).success).toBe(
+      true,
+    );
+    expect(clientEventSchema.safeParse({ type: 'push_to_talk', action: 'hold' }).success).toBe(
+      false,
+    );
+  });
+});

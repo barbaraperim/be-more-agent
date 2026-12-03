@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from app.assistant.context import MAX_USER_TEXT, AppContext, ContextBuilder, ConversationHistory
 from app.assistant.providers.base import LLMProvider
 from app.assistant.simulation import Simulation
+from app.assistant.speech import AudioClip, InvalidAudio, SpeechToTextProvider, parse_wav
 from app.assistant.state import AssistantState, AssistantStateMachine
 from app.assistant.tools import ToolContext, ToolRegistry
 from app.assistant.types import (
@@ -68,11 +69,15 @@ FRIENDLY: dict[str, str] = {
     "Alguém precisa olhar as configurações.",
     "tool_limit": "BMO se enrolou com tarefas demais de uma vez. "
     "Vamos tentar de um jeito mais simples?",
+    "no_speech": "Hmm, BMO não ouviu nada. Pode falar de novo?",
+    "invalid_audio": "BMO não conseguiu entender essa gravação. Vamos tentar de novo?",
     "unknown": "BMO tentou fazer isso, mas alguma coisa deu errado. Podemos tentar de novo?",
 }
 EMPTY_REPLY = "BMO ficou sem palavras! Pode perguntar de outro jeito?"
 # Resting state after the line is shown, and the state while it is shown.
 OFFLINE_KINDS = {"offline", "not_configured"}
+# Said with a normal face (not the puzzled error face).
+GENTLE_KINDS = {"budget", "no_speech"}
 
 
 class DeviceBridge(Protocol):
@@ -97,11 +102,13 @@ class OrchestratorConfig:
     max_model_iterations: int = 3
     max_tool_calls: int = 4
     speech_safety_timeout_s: float = 45.0
+    stt_language: str = "pt-BR"
+    stt_max_seconds: float = 15.0
 
 
-def reading_time_s(text: str) -> float:
-    """How long the screen shows an answer before it counts as 'spoken' (M1, no audio)."""
-    return min(12.0, 1.5 + len(text) * 0.06)
+def speech_time_s(text: str) -> float:
+    """Generous upper bound for presenting an answer (voice at ~11 chars/s, or reading)."""
+    return 10.0 + len(text) * 0.09
 
 
 class ConversationOrchestrator:
@@ -116,6 +123,7 @@ class ConversationOrchestrator:
         device: DeviceBridge,
         emit: Emit,
         simulation: Callable[[], Simulation] = Simulation,
+        stt: SpeechToTextProvider | None = None,
         config: OrchestratorConfig | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,  # retry backoff
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
@@ -128,6 +136,7 @@ class ConversationOrchestrator:
         self.device = device
         self._emit = emit
         self._simulation = simulation
+        self.stt = stt
         self.config = config or OrchestratorConfig()
         self._sleep = sleep
         self._now = now
@@ -135,6 +144,7 @@ class ConversationOrchestrator:
         self._task: asyncio.Task[None] | None = None
         self._speech_timer: asyncio.Task[None] | None = None
         self._awaiting_speech: dict[str, AssistantState] = {}
+        self._ptt_watchdog: asyncio.Task[None] | None = None
 
     # --- public API ----------------------------------------------------------------------
 
@@ -161,6 +171,47 @@ class ConversationOrchestrator:
         await self._emit(self.state_event())
         self._task = asyncio.create_task(self._run(rid, text), name=f"assistant-{rid}")
         return rid
+
+    async def submit_audio(self, wav: bytes) -> str:
+        """A push-to-talk recording: transcribe it, then answer it. Returns the request id.
+        Raises ``InvalidAudio`` (and returns to rest) if the recording is not usable."""
+        try:
+            clip = parse_wav(wav, max_seconds=self.config.stt_max_seconds)
+        except InvalidAudio:
+            await self.push_to_talk("cancel")
+            raise
+        await self._interrupt()
+        self._cancel_watchdog()
+        rid = uuid.uuid4().hex[:12]
+        self.sm.begin(rid, "transcribing")
+        await self._emit(self.state_event())
+        self._task = asyncio.create_task(self._run_audio(rid, clip), name=f"assistant-{rid}")
+        return rid
+
+    async def transcribe(self, wav: bytes) -> str:
+        """Transcription only (dashboard test upload): no conversation, no state change."""
+        clip = parse_wav(wav, max_seconds=self.config.stt_max_seconds)
+        return await self._transcribe(clip)
+
+    async def push_to_talk(self, action: str) -> None:
+        """``start``: interrupt BMO and listen. ``end``: the clip or transcript is on its way
+        (transcribing). ``cancel``: back to rest. A watchdog never lets BMO wait forever."""
+        if action == "start":
+            await self._interrupt()
+            if self.sm.state != "listening" and self.sm.can("listening"):
+                self.sm.force("listening")
+                await self._emit(self.state_event())
+            self._arm_watchdog(self.config.stt_max_seconds + 5)
+        elif action == "end":
+            if not self.busy and self.sm.state == "listening":
+                self.sm.force("transcribing")
+                await self._emit(self.state_event())
+                self._arm_watchdog(self.config.timeout_s + 5)
+        elif action == "cancel":
+            self._cancel_watchdog()
+            if not self.busy and self.sm.state in ("listening", "transcribing"):
+                self.sm.force("idle")
+                await self._emit(self.state_event())
 
     async def cancel(self) -> bool:
         """User cancellation. Returns False if nothing was running."""
@@ -191,15 +242,22 @@ class ConversationOrchestrator:
         await self._finish_speech(request_id)
 
     async def handle_button(self, button: str) -> bool:
-        """B interrupts BMO while it thinks or talks. Returns True if consumed."""
-        if button == "b" and self.busy:
+        """B interrupts BMO while it thinks or talks, or discards a recording.
+        Returns True if consumed."""
+        if button != "b":
+            return False
+        if self.busy:
             return await self.cancel()
+        if self.sm.state in ("listening", "transcribing"):
+            await self.push_to_talk("cancel")
+            return True
         return False
 
     def clear_history(self) -> None:
         self.history.clear()
 
     async def shutdown(self) -> None:
+        self._cancel_watchdog()
         await self._interrupt(notify=False)
 
     # --- internals -----------------------------------------------------------------------
@@ -244,16 +302,79 @@ class ConversationOrchestrator:
         if self.sm.finish(rid, final):
             await self._emit(self.state_event())
 
+    def _arm_watchdog(self, delay: float) -> None:
+        self._cancel_watchdog()
+        self._ptt_watchdog = asyncio.create_task(self._watchdog(delay))
+
+    def _cancel_watchdog(self) -> None:
+        task, self._ptt_watchdog = self._ptt_watchdog, None
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+
+    async def _watchdog(self, delay: float) -> None:
+        await asyncio.sleep(delay)
+        if not self.busy and self.sm.state in ("listening", "transcribing"):
+            log.info("push-to-talk never completed; returning to rest")
+            self.sm.force("idle")
+            await self._emit(self.state_event())
+
     async def _speech_safety(self, rid: str, delay: float) -> None:
         await asyncio.sleep(delay)  # wall clock, independent of the (injectable) retry sleep
         if self.sm.is_current(rid):
             log.info("speech of %s never reported as finished; returning to rest", rid)
             await self._finish_speech(rid)
 
+    async def _transcribe(self, clip: AudioClip) -> str:
+        if self.stt is None:
+            raise ProviderError("not_configured", "no speech-to-text provider")
+        cloud = not self.stt.capabilities().local
+        if cloud:
+            if self._simulation().internet_loss:
+                raise ProviderError("offline", "simulated: internet loss")
+            if not self.usage.allowed():
+                raise ProviderError("budget", f"daily limit of {self.usage.daily_limit} reached")
+            await self.usage.throttle()
+        start = time.monotonic()
+        try:
+            result = await asyncio.wait_for(
+                self.stt.transcribe(clip, language=self.config.stt_language),
+                self.config.timeout_s,
+            )
+        except asyncio.TimeoutError:
+            err = ProviderError("timeout", "transcription took too long")
+        except ProviderError as exc:
+            err = exc
+        else:
+            if cloud:
+                self.usage.record_request(
+                    latency_ms=int((time.monotonic() - start) * 1000),
+                    input_tokens=None,
+                    output_tokens=None,
+                )
+            return " ".join(result.text.split())[:MAX_USER_TEXT]
+        if cloud:
+            self.usage.record_error(err.kind, err.detail)
+            err.recorded = True  # type: ignore[attr-defined]
+        raise err
+
+    async def _run_audio(self, rid: str, clip: AudioClip) -> None:
+        try:
+            text = await self._transcribe(clip)
+            if not text:
+                raise ProviderError("no_speech", f"empty transcript ({clip.duration_s:.1f} s)")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            await self._fail(rid, exc)
+            return
+        await self._emit_for(
+            rid, AssistantUserMessageEvent(request_id=rid, text=text, source="voice")
+        )
+        await self._set_state(rid, "thinking")
+        await self._run(rid, text)
+
     async def _run(self, rid: str, text: str) -> None:
         user = Message(role="user", text=text)
-        fallback = False
-        final: AssistantState = "idle"
         try:
             reply = await self._converse(rid, user)
             if not reply:
@@ -263,28 +384,38 @@ class ConversationOrchestrator:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            err = exc if isinstance(exc, ProviderError) else ProviderError("unknown", repr(exc))
-            if not isinstance(exc, ProviderError):
-                log.exception("assistant request %s failed", rid)
-            if not getattr(err, "recorded", False):
-                self.usage.record_error(err.kind, err.detail)
-            log.info("assistant request %s: %s", rid, err.kind)
-            fallback = True
-            reply = FRIENDLY.get(err.kind, FRIENDLY["unknown"])
-            await self._emit_for(
-                rid,
-                AssistantErrorEvent(
-                    request_id=rid, kind=err.kind, message=reply, detail=err.detail[:500] or None
-                ),
-            )
-            if err.kind in OFFLINE_KINDS:
-                final = "offline"
-                await self._set_state(rid, "offline")
-            elif err.kind == "budget":
-                await self._set_state(rid, "speaking")
-            else:
-                await self._set_state(rid, "error")
+            await self._fail(rid, exc)
+            return
+        await self._deliver(rid, reply, fallback=False, final="idle")
 
+    async def _fail(self, rid: str, exc: Exception) -> None:
+        """Say an in-character line; the technical detail goes to the dashboard."""
+        err = exc if isinstance(exc, ProviderError) else ProviderError("unknown", repr(exc))
+        if not isinstance(exc, ProviderError):
+            log.exception("assistant request %s failed", rid)
+        if not getattr(err, "recorded", False) and err.kind not in ("no_speech", "invalid_audio"):
+            self.usage.record_error(err.kind, err.detail)
+        log.info("assistant request %s: %s", rid, err.kind)
+        reply = FRIENDLY.get(err.kind, FRIENDLY["unknown"])
+        await self._emit_for(
+            rid,
+            AssistantErrorEvent(
+                request_id=rid, kind=err.kind, message=reply, detail=err.detail[:500] or None
+            ),
+        )
+        final: AssistantState = "idle"
+        if err.kind in OFFLINE_KINDS:
+            final = "offline"
+            await self._set_state(rid, "offline")
+        elif err.kind in GENTLE_KINDS:
+            await self._set_state(rid, "speaking")
+        else:
+            await self._set_state(rid, "error")
+        await self._deliver(rid, reply, fallback=True, final=final)
+
+    async def _deliver(
+        self, rid: str, reply: str, *, fallback: bool, final: AssistantState
+    ) -> None:
         if not self.sm.is_current(rid):
             return
         await self._emit(
@@ -294,7 +425,7 @@ class ConversationOrchestrator:
             await self._set_state(rid, "speaking")
         # Wait for the screen to finish presenting it; never longer than the safety timeout.
         self._awaiting_speech[rid] = final
-        delay = min(self.config.speech_safety_timeout_s, reading_time_s(reply) + 10)
+        delay = min(self.config.speech_safety_timeout_s, speech_time_s(reply))
         self._speech_timer = asyncio.create_task(self._speech_safety(rid, delay))
 
     async def _converse(self, rid: str, user: Message) -> str:

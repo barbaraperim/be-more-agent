@@ -24,6 +24,7 @@ from app.protocol import (
     GameEndedEvent,
     GameStartedEvent,
     OpenGameEvent,
+    PushToTalkEvent,
     ShowMessageEvent,
     SpeechEvent,
     StateEvent,
@@ -45,6 +46,8 @@ class AssistantInputs(Protocol):
     async def speech_event(self, request_id: str, status: str) -> None: ...
 
     async def set_listening(self, active: bool) -> None: ...
+
+    async def push_to_talk(self, action: str) -> None: ...
 
 
 @dataclass
@@ -98,6 +101,8 @@ class DeviceController:
             await self.assistant.speech_event(event.request_id, event.status)
         elif isinstance(event, AssistantListeningEvent):
             await self.assistant.set_listening(event.active)
+        elif isinstance(event, PushToTalkEvent):
+            await self.assistant.push_to_talk(event.action)
 
     async def handle_button(self, button: ButtonName, action: ButtonAction) -> None:
         """Same entry point for keyboard-simulated and physical buttons."""
@@ -106,10 +111,9 @@ class DeviceController:
         if self.assistant is not None and await self.assistant.handle_button(button):
             return  # e.g. B interrupted BMO
 
-        if button == "a":
-            await self.set_expression("happy")
-            await self._emit(ShowMessageEvent(text="Oi, amigo!"))
-        elif button == "start":
+        # A is push-to-talk on the face. It is handled where the microphone is: the screen in
+        # Browser Mode (it sends push_to_talk), the backend in Device Mode (milestone 6).
+        if button == "start":
             self.state.game_id = START_GAME_ID
             await self._emit(OpenGameEvent(game_id=START_GAME_ID))
         elif button == "select":

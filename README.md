@@ -11,9 +11,10 @@ interactions stay **fully offline**. The original code is kept in
 [`legacy/`](legacy) for reference. See [docs/original-review.md](docs/original-review.md).
 
 > **Status:** the RPG is playable (see [docs/overworld.md](docs/overworld.md)), and the
-> **assistant's Milestone 1** is done: text conversation with BMO's personality, Gemini or
+> **assistant's Milestones 1–2** are done: text and voice conversation with BMO's personality
+> (push-to-talk: hold A on BMO's face; BMO answers aloud, sentence by sentence), Gemini or
 > mock provider, state machine and face states, validated tools, usage limits, and a browser
-> dashboard with an 800 × 480 device preview. Voice, memory, camera and real GPIO are next.
+> dashboard with an 800 × 480 device preview. Memory, alarms, camera and real GPIO are next.
 > Architecture, privacy and setup: **[docs/assistant.md](docs/assistant.md)**.
 
 ## Architecture
@@ -101,8 +102,10 @@ scripts/dev.sh         starts both apps
 ```
 
 The assistant lives in `backend/app/assistant/` (providers, personality, state machine, tools,
-orchestrator) and `frontend/src/features/assistant/`; the development preview and dashboard in
-`frontend/src/dev/`. Voice and memory modules arrive with their milestones
+orchestrator, `speech/` for transcription) and `frontend/src/features/assistant/`,
+`features/voice/` (microphone, push-to-talk, speech queue, TTS) and `features/audio/` (audio
+focus); the development preview and dashboard in `frontend/src/dev/`. Memory and camera
+modules arrive with their milestones
 ([docs/assistant.md](docs/assistant.md)).
 
 ## Play in the browser
@@ -133,7 +136,7 @@ Open http://localhost:5173. The dot in the top-right corner shows the connection
 | Command        | What it does                                                                                                   |
 | -------------- | -------------------------------------------------------------------------------------------------------------- |
 | `make dev`     | Both apps with live reload (dev preview + assistant dashboard at http://localhost:5173)                        |
-| `make dev-mock` | Same, with the offline mock AI provider (no key, no internet)                                                 |
+| `make dev-mock` | Same, with the offline mock AI and speech-to-text (no key, no internet)                                       |
 | `make test-gemini` | Optional live test against Gemini (needs `GEMINI_API_KEY`)                                                 |
 | `make test`    | pytest + vitest                                                                                                |
 | `make lint`    | ruff, ESLint, Prettier check, `tsc`                                                                            |
@@ -271,7 +274,7 @@ B always exits.
 Not done yet, roughly in suggested order:
 
 1. **Real buttons**: `GpioHardware` + pin map, tested with gpiozero's `MockFactory`.
-2. **Assistant milestones 2–8** (voice, tools and memory, camera, local speech, Pi hardware,
+2. **Assistant milestones 3–8** (tools and memory, camera, local speech, Pi hardware,
    offline intelligence, polish): see the roadmap in [docs/assistant.md](docs/assistant.md).
 3. **Pi deployment**: systemd unit, kiosk session, and RAM measurements on the board.
 

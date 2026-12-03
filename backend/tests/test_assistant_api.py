@@ -155,3 +155,82 @@ def test_websocket_refuses_foreign_origins(client: TestClient) -> None:
 )
 def test_origin_rules(origin: str | None, host: str, ok: bool) -> None:
     assert origin_allowed(origin, host) is ok
+
+
+# --- voice (milestone 2) ----------------------------------------------------------------
+
+
+@pytest.fixture
+def voice_client() -> Any:
+    with make_client(env="development", ai_min_interval_ms=0, stt_provider="mock") as c:
+        c.app.state.runtime.assistant.provider.inner._chunk_delay = 0  # type: ignore[attr-defined]
+        yield c
+
+
+def test_push_to_talk_recording_is_transcribed_and_answered(voice_client: TestClient) -> None:
+    from tests.test_assistant_voice import wav
+
+    with voice_client.websocket_connect("/ws") as ws:
+        skip_snapshot(ws)
+        ws.send_json({"type": "push_to_talk", "action": "start"})
+        assert ws.receive_json()["state"] == "listening"
+        ws.send_json({"type": "push_to_talk", "action": "end"})
+        assert ws.receive_json()["state"] == "transcribing"
+        res = voice_client.post(
+            "/api/assistant/audio", content=wav(), headers={"content-type": "audio/wav"}
+        )
+        assert res.status_code == 202
+        events = receive_until(ws, "assistant_response_completed")
+        user = next(e for e in events if e["type"] == "assistant_user_message")
+        assert user["source"] == "voice" and user["text"] == "Oi, BMO! Que horas são?"
+        assert any(e["type"] == "assistant_tool_completed" for e in events)
+
+
+def test_audio_upload_validation(voice_client: TestClient) -> None:
+    from tests.test_assistant_voice import wav
+
+    post = voice_client.post
+    assert (
+        post(
+            "/api/assistant/audio", content=wav(), headers={"content-type": "audio/webm"}
+        ).status_code
+        == 415
+    )
+    assert (
+        post(
+            "/api/assistant/audio", content=b"junk", headers={"content-type": "audio/wav"}
+        ).status_code
+        == 422
+    )
+    too_big = b"\0" * (4 * 1024 * 1024 + 1)
+    assert (
+        post(
+            "/api/assistant/audio", content=too_big, headers={"content-type": "audio/wav"}
+        ).status_code
+        == 413
+    )
+
+
+def test_transcribe_endpoint_and_speech_config(voice_client: TestClient) -> None:
+    from tests.test_assistant_voice import wav
+
+    res = voice_client.post(
+        "/api/speech/transcribe", content=wav(), headers={"content-type": "audio/wav"}
+    )
+    assert res.json() == {"text": "Oi, BMO! Que horas são?", "provider": "mock"}
+    config = voice_client.get("/api/speech/config").json()
+    assert config["sttMode"] == "backend" and config["backendStt"]["name"] == "mock"
+    assert config["ttsProvider"] == "browser" and config["language"] == "pt-BR"
+    voice_client.patch("/api/dev/assistant/simulation", json={"missingMicrophone": True})
+    assert voice_client.get("/api/speech/config").json()["microphoneAvailable"] is False
+
+
+def test_browser_transcripts_arrive_as_voice_messages(client: TestClient) -> None:
+    with client.websocket_connect("/ws") as ws:
+        skip_snapshot(ws)
+        client.post("/api/assistant/message", json={"text": "oi", "source": "voice"})
+        events = receive_until(ws, "assistant_user_message")
+        assert events[-1]["source"] == "voice"
+    config = client.get("/api/speech/config").json()
+    assert config["sttMode"] == "browser"
+    assert config["backendStt"]["configured"] is False  # no key in tests: honest about it

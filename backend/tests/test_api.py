@@ -51,9 +51,8 @@ def test_ws_sends_state_snapshot_on_connect(client: TestClient) -> None:
 def test_ws_button_event_triggers_behavior(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
         skip_snapshot(ws)
-        ws.send_json({"type": "button", "button": "a", "action": "press"})
-        assert ws.receive_json() == {"type": "expression", "value": "happy"}
-        assert ws.receive_json()["type"] == "show_message"
+        ws.send_json({"type": "button", "button": "select", "action": "press"})
+        assert ws.receive_json() == {"type": "expression", "value": "sleepy"}
 
 
 def test_ws_invalid_event_returns_error_and_keeps_connection(client: TestClient) -> None:

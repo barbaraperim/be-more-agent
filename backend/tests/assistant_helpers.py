@@ -131,6 +131,7 @@ def make_orchestrator(
     simulation: Callable[[], Simulation] = Simulation,
     sleep: Callable[[float], Any] | None = None,
     history_turns: int = 8,
+    stt: Any = None,
     token_budget: int = 4000,
     **config: Any,
 ) -> tuple[ConversationOrchestrator, Recorder, FakeDevice]:
@@ -153,6 +154,7 @@ def make_orchestrator(
         device=device,
         emit=rec,
         simulation=simulation,
+        stt=stt,
         config=OrchestratorConfig(**cfg),
         sleep=sleep or asyncio.sleep,
         now=lambda: FIXED_NOW,

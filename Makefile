@@ -9,8 +9,8 @@ install: ## Create the backend venv and install all dependencies
 dev: ## Run backend + frontend with live reload (http://localhost:5173)
 	./scripts/dev.sh
 
-dev-mock: ## Like dev, but with the offline mock AI provider (no key, no internet)
-	BMO_LLM_PROVIDER=mock ./scripts/dev.sh
+dev-mock: ## Like dev, but with the offline mock AI and speech-to-text (no key, no internet)
+	BMO_LLM_PROVIDER=mock BMO_STT_PROVIDER=mock ./scripts/dev.sh
 
 backend: ## Run only the backend (auto-reload)
 	cd backend && .venv/bin/uvicorn app.main:app --reload

@@ -30,11 +30,11 @@ def run(coro) -> None:
     asyncio.run(coro)
 
 
-def test_a_button_makes_bmo_happy() -> None:
+def test_a_button_is_push_to_talk_handled_by_the_screen() -> None:
+    # In Browser Mode the microphone is on the screen, which sends push_to_talk itself.
     controller, sent = make_controller()
     run(controller.handle_button("a", "press"))
-    assert types(sent) == ["expression", "show_message"]
-    assert controller.state.expression == "happy"
+    assert sent == []
 
 
 def test_release_is_ignored() -> None:
@@ -50,7 +50,7 @@ def test_start_opens_the_overworld_and_buttons_go_quiet_while_playing() -> None:
     assert controller.state.game_id == START_GAME_ID
 
     sent.clear()
-    run(controller.handle_button("a", "press"))
+    run(controller.handle_button("select", "press"))
     assert sent == []
 
 
@@ -74,8 +74,8 @@ def test_game_lifecycle_updates_state() -> None:
 
 def test_client_button_event_routes_to_button_handler() -> None:
     controller, _ = make_controller()
-    run(controller.handle_client_event(ButtonInputEvent(button="a", action="press")))
-    assert controller.state.expression == "happy"
+    run(controller.handle_client_event(ButtonInputEvent(button="select", action="press")))
+    assert controller.state.expression == "sleepy"
 
 
 def test_touching_face_surprises_bmo() -> None:

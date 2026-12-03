@@ -4,10 +4,12 @@ import { DevPanel } from './components/DevPanel';
 import { MessageBubble } from './components/MessageBubble';
 import { useFacePreview } from './dev/facePreview';
 import { SpeechBubble } from './features/assistant/SpeechBubble';
-import { useSpeechPresenter } from './features/assistant/speech';
 import { Face } from './features/face/Face';
+import { faceState } from './features/face/look';
 import { GameHost } from './features/games/core/GameHost';
 import type { GameEndReason } from './features/games/core/types';
+import { MicIndicator } from './features/voice/MicIndicator';
+import { useVoice } from './features/voice/useVoice';
 import { useBmo } from './hooks/useBmo';
 import { buttons } from './services/input';
 import { STANDALONE, STANDALONE_GAME } from './standalone';
@@ -23,7 +25,8 @@ export function App() {
   const preview = useFacePreview();
 
   useEffect(() => buttons.attachKeyboard(window), []);
-  useSpeechPresenter(state.assistant.speech, send);
+  const say = useCallback((text: string) => dispatch({ type: 'show_message', text }), [dispatch]);
+  const voice = useVoice(state, send, say, !STANDALONE && status === 'open');
 
   // Standalone (GitHub Pages): back on the face, START / A or a tap opens the game again.
   const openGame = useCallback(
@@ -66,13 +69,17 @@ export function App() {
       ) : (
         <Face
           expression={state.expression}
-          speaking={state.speaking}
+          speaking={state.speaking || voice.talking}
           animation={state.animation}
-          assistantState={(import.meta.env.DEV && preview) || state.assistant.state}
+          assistantState={
+            (import.meta.env.DEV && preview) ||
+            faceState(state.assistant.state, voice.talking, voice.tts !== 'text')
+          }
           onTouch={() => (STANDALONE ? openGame() : send({ type: 'touch', target: 'face' }))}
         />
       )}
       <SpeechBubble speech={speech} />
+      <MicIndicator voice={voice} />
       {!speech && <MessageBubble message={state.message} onExpire={expireMessage} />}
       {!STANDALONE && <ConnectionBadge status={status} />}
       {import.meta.env.DEV && <DevPanel />}
