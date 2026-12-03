@@ -415,7 +415,8 @@ events, latency. Limits are local policy, **not** claims about Gemini's quota:
 - Per provider: `GROQ_DAILY_REQUEST_LIMIT` (300) and `GEMINI_DAILY_REQUEST_LIMIT` (50), in
   `usage-groq.json` / `usage-gemini.json`. A provider over its budget is skipped by the router
   (so Gemini takes over from Groq); when none is left BMO says so in character.
-- `BMO_AI_DAILY_REQUEST_LIMIT` (default 400 model calls per day across providers).
+- `BMO_AI_DAILY_REQUEST_LIMIT` (default 400 model calls per day across the providers that use
+  the internet). Ollama and local commands are free: never counted, never blocked.
 - `BMO_AI_MIN_INTERVAL_MS` throttles consecutive requests.
 - `BMO_AI_MAX_OUTPUT_TOKENS`, `BMO_AI_CONTEXT_TOKEN_BUDGET` bound each request.
 - `ALLOW_PAID_AI_USAGE=false` (default) refuses any unlimited (0) budget and never selects a

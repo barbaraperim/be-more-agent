@@ -283,6 +283,38 @@ async def test_each_cloud_provider_has_its_own_budget(tmp_path: Path) -> None:
     assert groq.calls == 1 and gemini.calls == 1
 
 
+async def test_overall_budget_counts_only_internet_providers(tmp_path: Path) -> None:
+    """BMO_AI_DAILY_REQUEST_LIMIT never blocks (or counts) Ollama and local commands."""
+    overall = AIUsageManager(
+        tmp_path / "all.json", daily_limit=1, min_interval_ms=0, timezone="UTC"
+    )
+    groq, gemini, ollama = Named("groq"), Named("gemini"), Named("ollama")
+    router, _ = make_router(groq=groq, gemini=gemini, ollama=ollama)
+    router.metered = overall
+    await collect(router, req(iid="a"))
+    assert groq.calls == 1 and overall.snapshot()["today"]["requests"] == 1
+    # Budget spent: the cloud is skipped, the local model still answers.
+    text, _ = await collect(router, req(iid="b"))
+    assert text == "resposta de ollama" and gemini.calls == 0
+    assert router.usable("groq") == (False, "limite diário local atingido")
+    router.prefs.primary = "ollama"
+    for i in range(3):
+        await collect(router, req(iid=f"o{i}"))
+    assert ollama.calls == 4 and overall.snapshot()["today"]["requests"] == 1
+
+
+def test_the_app_meters_the_overall_budget_in_the_router(tmp_path: Path) -> None:
+    with make_client(
+        env="development",
+        llm_provider="mock",
+        ai_daily_request_limit=1,
+        ai_min_interval_ms=0,
+        assistant_data_dir=tmp_path,
+    ) as c:
+        rt = c.app.state.runtime
+        assert rt.provider.metered is rt.usage and rt.assistant._router_meters
+
+
 async def test_mock_mode_calls_nothing_else() -> None:
     groq = Named("groq")
     router, _ = make_router(groq=groq, prefs=RoutingPreferences(primary="mock", reasoning=None))

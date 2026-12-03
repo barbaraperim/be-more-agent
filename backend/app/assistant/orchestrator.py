@@ -513,7 +513,7 @@ class ConversationOrchestrator:
             memories = tuple(self.services.memory.for_context(user.text))
 
         for _ in range(cfg.max_model_iterations):
-            if not self.usage.allowed():
+            if not self._router_meters and not self.usage.allowed():
                 raise ProviderError("budget", f"daily limit of {self.usage.daily_limit} reached")
             request = self.context.build(
                 user=user,
@@ -634,6 +634,12 @@ class ConversationOrchestrator:
             await self._emit_for(rid, AssistantToolFailedEvent(**common, status=outcome.status))
         return ToolResult(call_id=call_id, name=name, ok=outcome.ok, data=outcome.data)
 
+    @property
+    def _router_meters(self) -> bool:
+        """The router counts the budget per call, and only for providers using the internet
+        (a local Ollama answer is free and never blocked by BMO_AI_DAILY_REQUEST_LIMIT)."""
+        return getattr(self.provider, "metered", None) is self.usage
+
     async def _call_model(self, rid: str, request: LLMRequest, shown: list[str]) -> Message:
         cfg = self.config
         attempt = 0
@@ -650,15 +656,17 @@ class ConversationOrchestrator:
             except ProviderError as exc:
                 err = exc
             else:
-                self.usage.record_request(
-                    latency_ms=int((time.monotonic() - start) * 1000),
-                    input_tokens=completed.usage.input_tokens,
-                    output_tokens=completed.usage.output_tokens,
-                    images=sum(len(m.images) for m in request.messages),
-                )
+                if not self._router_meters:
+                    self.usage.record_request(
+                        latency_ms=int((time.monotonic() - start) * 1000),
+                        input_tokens=completed.usage.input_tokens,
+                        output_tokens=completed.usage.output_tokens,
+                        images=sum(len(m.images) for m in request.messages),
+                    )
                 return completed.message
 
-            self.usage.record_error(err.kind, err.detail)
+            if not self._router_meters:
+                self.usage.record_error(err.kind, err.detail)
             err.recorded = True  # type: ignore[attr-defined]
             # Retry only if nothing was shown yet: a half answer must not be repeated.
             if err.retryable and attempt < cfg.max_retries and len(shown) == shown_before:

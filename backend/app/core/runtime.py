@@ -187,6 +187,12 @@ class Runtime:
                 allow_during_game=s.local_allow_during_game,
             ),
         )
+        self.usage = AIUsageManager(
+            s.assistant_data_dir / "usage.json",
+            daily_limit=s.ai_daily_request_limit,
+            min_interval_ms=s.ai_min_interval_ms,
+            timezone=s.timezone,
+        )
         self.provider = build_router(
             s,
             lambda: self.simulation,
@@ -196,15 +202,10 @@ class Runtime:
             timezone=s.timezone,
         )
         self.provider.on_event = self._route_event
+        self.provider.metered = self.usage
         self.stt = create_stt(s, lambda: self.simulation, lambda: self.provider.prefs.local_only)
         self.stt.on_event = self._route_event
         self.tts = PiperTTS(s.piper_bin, s.piper_model, length_scale=s.piper_length_scale)
-        self.usage = AIUsageManager(
-            s.assistant_data_dir / "usage.json",
-            daily_limit=s.ai_daily_request_limit,
-            min_interval_ms=s.ai_min_interval_ms,
-            timezone=s.timezone,
-        )
         self.assistant = ConversationOrchestrator(
             provider=self.provider,
             tools=ToolRegistry(default_tools()),

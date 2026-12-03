@@ -124,6 +124,7 @@ class AIProviderRouter:
         simulation: Callable[[], Simulation] = Simulation,
         policy: ResourcePolicy | None = None,
         local: LocalModelManager | None = None,
+        metered: AIUsageManager | None = None,
         on_event: RouteCallback | None = None,
         max_attempts: int = 3,
         clock: Callable[[], float] = time.monotonic,
@@ -133,6 +134,9 @@ class AIProviderRouter:
         self._simulation = simulation
         self.policy = policy
         self.local = local
+        # The overall daily budget (BMO_AI_DAILY_REQUEST_LIMIT). It counts and limits only
+        # providers that use the internet; Ollama and local commands are free and unmetered.
+        self.metered = metered
         self.on_event = on_event
         self.max_attempts = max_attempts
         self._clock = clock
@@ -175,6 +179,8 @@ class AIProviderRouter:
         health = self._health.setdefault(name, _Health())
         if self._clock() < health.until:
             return False, f"em pausa depois de {health.kind}"
+        if entry.needs_internet and self.metered is not None and not self.metered.allowed():
+            return False, "limite diário local atingido"
         if entry.usage is not None and not entry.usage.allowed():
             return False, "limite diário local atingido"
         if images and not caps.images:
@@ -287,6 +293,12 @@ class AIProviderRouter:
         if err.kind == "offline" and entry is not None and entry.needs_internet:
             self._offline_until = self._clock() + COOLDOWN["offline"]
 
+    def _meters(self, entry: RouteEntry) -> list[AIUsageManager]:
+        meters = [entry.usage] if entry.usage is not None else []
+        if entry.needs_internet and self.metered is not None:
+            meters.append(self.metered)
+        return meters
+
     def _remember(self, interaction: str | None, name: str) -> None:
         if not interaction:
             return
@@ -353,8 +365,8 @@ class AIProviderRouter:
                         # Estimate only over a long enough window (bursty streams lie).
                         if tps is None and usage.output_tokens and end - (first or start) > 0.5:
                             tps = round(usage.output_tokens / (end - (first or start)), 1)
-                        if entry.usage is not None:
-                            entry.usage.record_request(
+                        for meter in self._meters(entry):
+                            meter.record_request(
                                 latency_ms=total_ms,
                                 input_tokens=usage.input_tokens,
                                 output_tokens=usage.output_tokens,
@@ -383,8 +395,8 @@ class AIProviderRouter:
                         return
             except ProviderError as err:
                 self._mark(name, err)
-                if entry.usage is not None:
-                    entry.usage.record_error(err.kind, err.detail)
+                for meter in self._meters(entry):
+                    meter.record_error(err.kind, err.detail)
                 record = {
                     "requestId": h.interaction_id,
                     "provider": name,
