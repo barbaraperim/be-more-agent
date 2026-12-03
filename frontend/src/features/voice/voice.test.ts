@@ -11,6 +11,7 @@ import {
   type SpeechConfig,
   type VoiceDeps,
 } from './controller';
+import { forSpeech } from './pronounce';
 import { MIC_ERROR_LINES, MicError, type RecorderOptions } from './recorder';
 import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from './settings';
 import { SpeechQueue, takeSentences, type SpeechPlaybackEvent } from './speechQueue';
@@ -164,7 +165,7 @@ describe('speech queue', () => {
     q.queue.update('r1', 'Oi! Eu sou o BMO. Vamos', false);
     q.queue.update('r1', 'Oi! Eu sou o BMO. Vamos jogar?', true);
     await vi.waitFor(() => expect(q.names()).toContain('completed'));
-    expect(q.tts.spoken).toEqual(['Oi!', 'Eu sou o BMO.', 'Vamos jogar?']);
+    expect(q.tts.spoken).toEqual(['Oi!', 'Eu sou o Bimo.', 'Vamos jogar?']);
     expect(q.names()).toEqual([
       'started',
       'chunkStarted',
@@ -197,7 +198,7 @@ describe('speech queue', () => {
     q.queue.update('r1', 'Começando a ', false);
     q.queue.update('r1', 'BMO precisa recuperar o fôlego.', true);
     await vi.waitFor(() => expect(q.names()).toContain('completed'));
-    expect(q.tts.spoken).toEqual(['BMO precisa recuperar o fôlego.']);
+    expect(q.tts.spoken).toEqual(['Bimo precisa recuperar o fôlego.']);
   });
 
   it('reports completion for an empty answer, and failures', async () => {
@@ -562,5 +563,20 @@ describe('protocol', () => {
     expect(clientEventSchema.safeParse({ type: 'push_to_talk', action: 'hold' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('pronunciation', () => {
+  it('says BMO as "Bimo" and leaves other words alone', () => {
+    expect(forSpeech('BMO acha que sim! O bmo, BMO.')).toBe('Bimo acha que sim! O Bimo, Bimo.');
+    expect(forSpeech('BMOX e SUBMODO')).toBe('BMOX e SUBMODO');
+  });
+
+  it('is applied to what the speech queue says, not to what it reports', async () => {
+    const q = makeQueue();
+    q.queue.update('r1', 'Oi, eu sou o BMO!', true);
+    await vi.waitFor(() => expect(q.names()).toContain('completed'));
+    expect(q.tts.spoken).toEqual(['Oi, eu sou o Bimo!']);
+    expect(q.events.find((e) => e.chunk)?.chunk).toBe('Oi, eu sou o BMO!');
   });
 });

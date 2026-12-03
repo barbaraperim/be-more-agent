@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 import wave
 from array import array
 from dataclasses import dataclass
@@ -77,3 +78,12 @@ def parse_wav(data: bytes, *, max_seconds: float) -> AudioClip:
             "h", ((samples[i] + samples[i + 1]) // 2 for i in range(0, len(samples) - 1, 2))
         )
     return AudioClip(samples=samples, sample_rate=rate)
+
+
+# Speech recognition writes BMO's name the way it is said ("Bimo", "Beemo"...). The conversation
+# uses the written name, so tools and memories see "BMO" (docs/assistant.md §4a).
+_NAME_HEARD = re.compile(r"\b(?:bimo|bimô|bímo|beemo|bemo|bmo|b\.m\.o\.?)(?![\w])", re.IGNORECASE)
+
+
+def normalize_transcript(text: str) -> str:
+    return _NAME_HEARD.sub("BMO", text)

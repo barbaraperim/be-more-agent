@@ -157,6 +157,11 @@ transcribes without starting a conversation (dashboard microphone test);
 
 ## 4b. Voice output (M2)
 
+**Pronunciation.** BMO is written "BMO" and said "Bimo". `features/voice/pronounce.ts`
+rewrites the spoken text only (the screen keeps "BMO"); in the other direction, voice
+transcripts that heard "Bimo"/"Beemo" are normalized to "BMO" on the backend
+(`normalize_transcript`), so tools and memories always see the written name.
+
 `TextToSpeechProvider` (frontend, `features/voice/tts.ts`): `BrowserTTSProvider`
 (speechSynthesis; prefers a pt-BR voice; pitch 1.35 for a small-robot voice), `TextOnlyTTSProvider`
 (no audio) and `MockTTSProvider`. Piper (M5) will plug in behind the same interface.

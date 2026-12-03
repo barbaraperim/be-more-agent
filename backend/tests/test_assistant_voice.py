@@ -244,3 +244,11 @@ async def test_gemini_stt_sends_the_clip_as_wav_and_skips_silence() -> None:
 
     silent = await stt.transcribe(parse_wav(wav(amplitude=0), max_seconds=5), language="pt-BR")
     assert silent.text == "" and len(calls) == 1
+
+
+def test_transcripts_write_the_name_as_bmo() -> None:
+    from app.assistant.speech import normalize_transcript
+
+    assert normalize_transcript("Bimo, que horas são?") == "BMO, que horas são?"
+    assert normalize_transcript("oi beemo e bimô") == "oi BMO e BMO"
+    assert normalize_transcript("bimotor e Bimodal") == "bimotor e Bimodal"

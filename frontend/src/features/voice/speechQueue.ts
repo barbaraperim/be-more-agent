@@ -1,4 +1,5 @@
 import type { AudioFocus, FocusHandle } from '../audio/focus';
+import { forSpeech } from './pronounce';
 import type { SpeakOptions, TextToSpeechProvider } from './tts';
 
 /**
@@ -164,7 +165,7 @@ export class SpeechQueue {
       this.index += 1;
       if (provider.audible) this.deps.onActive(true);
       try {
-        await provider.speak(chunk, this.deps.options(), abort.signal);
+        await provider.speak(forSpeech(chunk), this.deps.options(), abort.signal);
       } catch (err) {
         if (abort.signal.aborted || this.requestId !== rid) return; // cancelled or replaced
         this.deps.onEvent({

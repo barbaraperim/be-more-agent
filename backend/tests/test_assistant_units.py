@@ -117,7 +117,7 @@ def test_personality_and_context_are_in_the_system_text() -> None:
         app=AppContext(game_open=True, capabilities=("screen", "internet")),
         now=FIXED_NOW,
     )
-    assert req.system.startswith("# Quem você é")
+    assert req.system.startswith("# Instrução principal")
     assert "português do Brasil" in req.system
     assert "03/12/2026 15:30" in req.system
     assert "um jogo está aberto" in req.system

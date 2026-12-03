@@ -1,6 +1,7 @@
 import type { AudioFocus, FocusHandle } from '../audio/focus';
 import { BrowserRecognizer, RecognitionError, browserRecognitionAvailable } from './browserStt';
 import { MIC_ERROR_LINES, MicError, MicRecorder, micErrorFrom } from './recorder';
+import { forSpeech } from './pronounce';
 import type { VoiceSettings } from './settings';
 import { SpeechQueue, type SpeechPlaybackEvent } from './speechQueue';
 import {
@@ -211,7 +212,7 @@ export class VoiceController {
     const focus = this.deps.focus.request('speech', () => ctrl.abort());
     this.patch({ talking: true });
     try {
-      await this.ttsProvider().speak(text, this.speakOptions(), ctrl.signal);
+      await this.ttsProvider().speak(forSpeech(text), this.speakOptions(), ctrl.signal);
     } finally {
       focus.release();
       this.patch({ talking: false });

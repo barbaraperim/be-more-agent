@@ -25,7 +25,13 @@ from app.assistant.context import MAX_USER_TEXT, AppContext, ContextBuilder, Con
 from app.assistant.memory import MemoryStore
 from app.assistant.providers.base import LLMProvider
 from app.assistant.simulation import Simulation
-from app.assistant.speech import AudioClip, InvalidAudio, SpeechToTextProvider, parse_wav
+from app.assistant.speech import (
+    AudioClip,
+    InvalidAudio,
+    SpeechToTextProvider,
+    normalize_transcript,
+    parse_wav,
+)
 from app.assistant.state import AssistantState, AssistantStateMachine
 from app.assistant.tools import Action, GameControl, ToolContext, ToolRegistry
 from app.assistant.types import (
@@ -181,6 +187,8 @@ class ConversationOrchestrator:
     async def submit_text(self, text: str, source: str = "text") -> str:
         """Start a new interaction (interrupting the current one). Returns its request id."""
         text = " ".join(text.split())[:MAX_USER_TEXT]
+        if source == "voice":
+            text = normalize_transcript(text)
         if not text:
             raise ValueError("empty message")
         await self._interrupt()
@@ -402,7 +410,7 @@ class ConversationOrchestrator:
 
     async def _run_audio(self, rid: str, clip: AudioClip) -> None:
         try:
-            text = await self._transcribe(clip)
+            text = normalize_transcript(await self._transcribe(clip))
             if not text:
                 raise ProviderError("no_speech", f"empty transcript ({clip.duration_s:.1f} s)")
         except asyncio.CancelledError:

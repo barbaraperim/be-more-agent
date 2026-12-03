@@ -3,7 +3,7 @@ in Browser Mode (milestone 2); Piper on the backend arrives with milestone 5."""
 
 import logging
 
-from app.assistant.speech.audio import AudioClip, InvalidAudio, parse_wav
+from app.assistant.speech.audio import AudioClip, InvalidAudio, normalize_transcript, parse_wav
 from app.assistant.speech.stt import (
     GeminiSpeechToText,
     MockSpeechToText,
@@ -44,5 +44,6 @@ __all__ = [
     "SpeechToTextProvider",
     "Transcription",
     "create_stt",
+    "normalize_transcript",
     "parse_wav",
 ]
