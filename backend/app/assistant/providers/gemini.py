@@ -10,6 +10,7 @@ unchanged (signatures included). The parts streamed by the model are kept in ord
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from collections.abc import AsyncIterator
@@ -100,8 +101,13 @@ class GeminiProvider:
     # --- conversion ----------------------------------------------------------------------
 
     def to_contents(self, messages: list[Message]) -> list[Any]:
+        """Neutral messages to Gemini contents. Tool calls made by *another* provider (the
+        router switched mid-interaction, e.g. Groq asked for a photo and Gemini looks at it)
+        carry no Gemini thought signature, so they are replayed as plain text instead of
+        function-call parts; their results come back as a user turn of text."""
         t = self._types
         contents: list[Any] = []
+        foreign: set[str] = set()
         for m in messages:
             if m.role == "user":
                 parts = [t.Part(text=m.text)] if m.text else []
@@ -112,22 +118,37 @@ class GeminiProvider:
                     contents.append(t.Content(role="model", parts=list(m.provider_data)))
                     continue
                 parts = [t.Part(text=m.text)] if m.text else []
-                parts += [
-                    t.Part(function_call=t.FunctionCall(name=c.name, args=c.arguments))
-                    for c in m.tool_calls
-                ]
+                if m.tool_calls and m.provider not in (None, PROVIDER):
+                    foreign.update(c.id for c in m.tool_calls)
+                    names = ", ".join(
+                        f"{c.name}({json.dumps(c.arguments, ensure_ascii=False)})"
+                        for c in m.tool_calls
+                    )
+                    parts.append(t.Part(text=f"(BMO usou as ferramentas: {names})"))
+                else:
+                    parts += [
+                        t.Part(function_call=t.FunctionCall(name=c.name, args=c.arguments))
+                        for c in m.tool_calls
+                    ]
                 contents.append(t.Content(role="model", parts=parts))
             else:  # tool results go back as a user turn of function responses
-                parts = [
-                    t.Part(
-                        function_response=t.FunctionResponse(
-                            id=None if r.call_id.startswith("gen-") else r.call_id,
-                            name=r.name,
-                            response={"ok": r.ok, **r.data},
+                parts = []
+                for r in m.tool_results:
+                    if r.call_id in foreign:
+                        result = json.dumps({"ok": r.ok, **r.data}, ensure_ascii=False)
+                        parts.append(
+                            t.Part(text=f"Resultado de {r.name} (já feito, não repita): {result}")
                         )
-                    )
-                    for r in m.tool_results
-                ]
+                    else:
+                        parts.append(
+                            t.Part(
+                                function_response=t.FunctionResponse(
+                                    id=None if r.call_id.startswith("gen-") else r.call_id,
+                                    name=r.name,
+                                    response={"ok": r.ok, **r.data},
+                                )
+                            )
+                        )
                 parts += [t.Part.from_bytes(data=i.data, mime_type=i.mime_type) for i in m.images]
                 contents.append(t.Content(role="user", parts=parts))
         return contents

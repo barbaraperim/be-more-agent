@@ -206,6 +206,12 @@ def _tool_reply(result: ToolResult) -> str:
     return "Pronto!"
 
 
+# Shared with the deterministic command router.
+fold = _fold
+number = _number
+tool_reply = _tool_reply
+
+
 def default_reply(request: LLMRequest) -> Message:
     last = request.messages[-1] if request.messages else Message(role="user", text="")
     if last.role == "tool" and last.tool_results:

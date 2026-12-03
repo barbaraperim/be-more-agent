@@ -27,6 +27,7 @@ from app.protocol import (
     GameStartedEvent,
     OpenGameEvent,
     PushToTalkEvent,
+    ScreenMetricsEvent,
     ShowMessageEvent,
     SpeechEvent,
     StateEvent,
@@ -85,6 +86,7 @@ class DeviceController:
         self.state = DeviceState()
         self.assistant: AssistantInputs | None = None  # set by the runtime
         self.alarms: AlarmControl | None = None  # set by the runtime
+        self.on_fps: Callable[[float], None] | None = None  # resource monitor (runtime)
         self._mode: AppMode = "companion"
 
     @property
@@ -134,7 +136,10 @@ class DeviceController:
     # --- inputs ----------------------------------------------------------------------
 
     async def handle_client_event(self, event: ClientEvent) -> None:
-        if isinstance(event, ButtonInputEvent):
+        if isinstance(event, ScreenMetricsEvent):
+            if self.on_fps is not None:
+                self.on_fps(event.fps)
+        elif isinstance(event, ButtonInputEvent):
             await self.handle_button(event.button, event.action)
         elif isinstance(event, GameStartedEvent):
             self.state.game_id = event.game_id

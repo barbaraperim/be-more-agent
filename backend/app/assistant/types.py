@@ -54,6 +54,19 @@ class ToolSpec:
     parameters: dict[str, Any]  # JSON schema of the arguments object
 
 
+@dataclass(frozen=True)
+class RouteHints:
+    """What the router may use to choose a provider (never sent to any provider)."""
+
+    interaction_id: str | None = None
+    # The user's own words for this interaction (deterministic command matching).
+    user_text: str = ""
+    app_mode: str = "companion"
+    voice: bool = False
+    # A dev comparison or an explicit choice: use exactly this provider, no fallback.
+    force_provider: str | None = None
+
+
 @dataclass
 class LLMRequest:
     system: str
@@ -61,12 +74,15 @@ class LLMRequest:
     tools: list[ToolSpec] = field(default_factory=list)
     max_output_tokens: int = 400
     temperature: float | None = None
+    hints: RouteHints = field(default_factory=RouteHints)
 
 
 @dataclass(frozen=True)
 class Usage:
     input_tokens: int | None = None
     output_tokens: int | None = None
+    # Generation speed when the provider measures it (Ollama); otherwise computed.
+    tokens_per_second: float | None = None
 
 
 @dataclass(frozen=True)
@@ -118,6 +134,7 @@ ErrorKind = Literal[
     "tool_limit",
     "no_speech",
     "invalid_audio",
+    "local_unavailable",
     "unknown",
 ]
 
@@ -127,10 +144,14 @@ RETRYABLE: frozenset[ErrorKind] = frozenset({"timeout", "rate_limit", "unavailab
 class ProviderError(Exception):
     """A normalized provider failure. ``detail`` is technical (dashboard), never spoken."""
 
-    def __init__(self, kind: ErrorKind, detail: str = "") -> None:
+    def __init__(
+        self, kind: ErrorKind, detail: str = "", *, retry_after: float | None = None
+    ) -> None:
         super().__init__(f"{kind}: {detail}" if detail else kind)
         self.kind: ErrorKind = kind
         self.detail = detail
+        # Seconds the provider asked us to wait (HTTP retry-after), if it said so.
+        self.retry_after = retry_after
 
     @property
     def retryable(self) -> bool:

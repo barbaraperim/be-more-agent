@@ -9,12 +9,20 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
+LLMName = Literal["groq", "gemini", "ollama", "mock"]
+
+
+def _alias(name: str) -> AliasChoices:
+    """Accept ``BMO_<NAME>`` and the bare ``<NAME>`` (docs/assistant.md §3 uses both)."""
+    return AliasChoices(f"BMO_{name}", name)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="BMO_",
         env_file=REPO_ROOT / ".env",
         extra="ignore",
+        populate_by_name=True,
     )
 
     env: Literal["development", "production"] = "development"
@@ -35,20 +43,123 @@ class Settings(BaseSettings):
     # --- Assistant (docs/assistant.md) -------------------------------------------------
     # "browser": development computer (browser mic/camera). "device": Raspberry Pi.
     device_mode: Literal["browser", "device"] = "browser"
-    # "gemini" needs GEMINI_API_KEY; without it the backend still starts (BMO says it is
-    # offline). "mock" is offline and deterministic (development and tests).
-    llm_provider: Literal["gemini", "mock"] = "gemini"
-    gemini_api_key: SecretStr | None = Field(
-        default=None, validation_alias=AliasChoices("BMO_GEMINI_API_KEY", "GEMINI_API_KEY")
+    # --- AI providers and routing (docs/assistant.md §3) ---
+    # Ordinary conversation goes to the primary provider; the secondary takes over when it
+    # is unavailable or rate-limited; images go to the vision provider; offline or in
+    # local-only mode, Ollama (if enabled). A provider without a key is simply skipped, so
+    # the backend always starts. "mock" makes everything offline and deterministic.
+    llm_provider: LLMName = Field(
+        default="groq",
+        validation_alias=AliasChoices(
+            "BMO_PRIMARY_LLM_PROVIDER", "PRIMARY_LLM_PROVIDER", "BMO_LLM_PROVIDER"
+        ),
     )
-    gemini_model: str = Field(default="gemini-3.5-flash-lite", min_length=1, max_length=100)
+    secondary_llm_provider: LLMName | Literal["none"] = Field(
+        default="gemini", validation_alias=_alias("SECONDARY_LLM_PROVIDER")
+    )
+    vision_provider: Literal["gemini", "groq", "ollama", "none"] = Field(
+        default="gemini", validation_alias=_alias("VISION_PROVIDER")
+    )
+    # Long or "explain step by step" questions may go to a stronger model (empty: never).
+    reasoning_provider: Literal["groq", "gemini", "none"] = Field(
+        default="groq", validation_alias=_alias("REASONING_PROVIDER")
+    )
+    # Choose the provider per request (off: always the primary, fallback still applies).
+    auto_routing: bool = Field(default=True, validation_alias=_alias("AUTO_ROUTING"))
+    # Simple device commands ("que horas são", "timer de 5 minutos") are handled by a
+    # deterministic local router, without any model.
+    local_commands: bool = Field(default=True, validation_alias=_alias("LOCAL_COMMANDS"))
+    # Nothing leaves the device: no cloud LLM, speech, or vision. Never overridden silently.
+    local_only_mode: bool = Field(default=False, validation_alias=_alias("LOCAL_ONLY_MODE"))
+
+    groq_api_key: SecretStr | None = Field(default=None, validation_alias=_alias("GROQ_API_KEY"))
+    groq_base_url: str = Field(
+        default="https://api.groq.com/openai/v1", validation_alias=_alias("GROQ_BASE_URL")
+    )
+    groq_model: str = Field(
+        default="openai/gpt-oss-20b",
+        min_length=1,
+        max_length=100,
+        validation_alias=_alias("GROQ_MODEL"),
+    )
+    groq_reasoning_model: str = Field(
+        default="openai/gpt-oss-120b",
+        max_length=100,
+        validation_alias=_alias("GROQ_REASONING_MODEL"),
+    )
+    # gpt-oss models think before answering; "low" keeps conversation fast.
+    groq_reasoning_effort: Literal["low", "medium", "high", "none"] = Field(
+        default="low", validation_alias=_alias("GROQ_REASONING_EFFORT")
+    )
+    groq_daily_request_limit: int = Field(
+        default=300, ge=0, validation_alias=_alias("GROQ_DAILY_REQUEST_LIMIT")
+    )
+
+    gemini_api_key: SecretStr | None = Field(
+        default=None, validation_alias=_alias("GEMINI_API_KEY")
+    )
+    gemini_model: str = Field(
+        default="gemini-3.5-flash-lite",
+        min_length=1,
+        max_length=100,
+        validation_alias=_alias("GEMINI_MODEL"),
+    )
+    gemini_daily_request_limit: int = Field(
+        default=50, ge=0, validation_alias=_alias("GEMINI_DAILY_REQUEST_LIMIT")
+    )
+
+    # Optional local model server. The app works the same without it.
+    ollama_enabled: bool = Field(default=False, validation_alias=_alias("OLLAMA_ENABLED"))
+    ollama_base_url: str = Field(
+        default="http://127.0.0.1:11434", validation_alias=_alias("OLLAMA_BASE_URL")
+    )
+    ollama_model: str = Field(
+        default="qwen2.5:1.5b", max_length=100, validation_alias=_alias("OLLAMA_MODEL")
+    )
+    ollama_context_size: int = Field(
+        default=2048, ge=256, le=32768, validation_alias=_alias("OLLAMA_CONTEXT_SIZE")
+    )
+    # How long a model stays in memory after a request ("60s", "5m", "0" = unload at once).
+    ollama_keep_alive: str = Field(
+        default="60s",
+        pattern=r"^(-1|0|\d+(\.\d+)?(ms|s|m|h)?)$",
+        validation_alias=_alias("OLLAMA_KEEP_ALIVE"),
+    )
+    ollama_max_concurrent_requests: int = Field(
+        default=1, ge=1, le=4, validation_alias=_alias("OLLAMA_MAX_CONCURRENT_REQUESTS")
+    )
+    ollama_num_thread: int = Field(
+        default=0, ge=0, le=64, validation_alias=_alias("OLLAMA_NUM_THREAD")
+    )
+    # Small models are unreliable with tools: device commands use the local router instead.
+    ollama_tools: bool = Field(default=False, validation_alias=_alias("OLLAMA_TOOLS"))
+    ollama_timeout_s: float = Field(default=90.0, gt=0, validation_alias=_alias("OLLAMA_TIMEOUT_S"))
+    # Unload local models when the RPG opens (the game gets the memory and the CPU).
+    ollama_unload_in_game: bool = Field(
+        default=True, validation_alias=_alias("OLLAMA_UNLOAD_IN_GAME")
+    )
+
+    # Resource policy for local inference (initial guesses, not measured Pi targets).
+    local_min_free_memory_mb: int = Field(
+        default=1200, ge=0, validation_alias=_alias("LOCAL_MIN_FREE_MEMORY_MB")
+    )
+    local_max_cpu_temp_c: float = Field(
+        default=80.0, gt=0, validation_alias=_alias("LOCAL_MAX_CPU_TEMP_C")
+    )
+    local_max_cpu_percent: float = Field(
+        default=95.0, gt=0, le=100, validation_alias=_alias("LOCAL_MAX_CPU_PERCENT")
+    )
+    local_allow_during_game: bool = Field(
+        default=False, validation_alias=_alias("LOCAL_ALLOW_DURING_GAME")
+    )
     personality_file: Path = (
         Path(__file__).resolve().parents[1] / "assistant" / "personality" / "bmo.pt-BR.md"
     )
     timezone: str = "America/Sao_Paulo"
-    # Local policy, NOT a claim about the provider's free-tier quota.
-    ai_daily_request_limit: int = Field(default=30, ge=0)
-    allow_paid_ai_usage: bool = False
+    # Local policy, NOT a claim about any provider's free-tier quota: all model calls of a
+    # day (each cloud provider also has its own limit above).
+    ai_daily_request_limit: int = Field(default=400, ge=0)
+    allow_paid_ai_usage: bool = Field(default=False, validation_alias=_alias("ALLOW_PAID_AI_USAGE"))
     ai_min_interval_ms: int = Field(default=1000, ge=0)
     ai_timeout_s: float = Field(default=20.0, gt=0)
     ai_max_retries: int = Field(default=2, ge=0, le=5)
@@ -71,19 +182,45 @@ class Settings(BaseSettings):
     # The visible countdown before the photo, so the person sees what BMO will look at.
     camera_countdown_ms: int = Field(default=2000, ge=0, le=5000)
 
-    # --- Voice (milestone 2) ---
-    # browser: the screen transcribes (Web Speech API; Chrome uses Google's servers), and
-    #          the backend (Gemini, if a key exists) only for browsers without it.
-    # gemini:  the screen records the push-to-talk clip; Gemini transcribes it (cloud).
-    # mock:    deterministic transcription (silence -> "", anything else -> mock_transcript).
-    stt_provider: Literal["browser", "gemini", "mock"] = "browser"
+    # --- Voice ---
+    # groq:        the screen records the push-to-talk clip; Groq Whisper transcribes it
+    #              (cloud); Gemini, then whisper.cpp, if that fails.
+    # gemini:      same, with Gemini.
+    # whisper_cpp: local transcription (whisper.cpp installed, see docs/assistant.md §4a).
+    # browser:     the screen transcribes (Web Speech API; Chrome uses Google's servers).
+    # mock:        deterministic (silence -> "", anything else -> mock_transcript).
+    stt_provider: Literal["groq", "gemini", "whisper_cpp", "browser", "mock"] = Field(
+        default="groq", validation_alias=_alias("STT_PROVIDER")
+    )
+    offline_stt_provider: Literal["whisper_cpp", "none"] = Field(
+        default="whisper_cpp", validation_alias=_alias("OFFLINE_STT_PROVIDER")
+    )
     stt_gemini_model: str | None = None  # defaults to gemini_model
+    groq_stt_model: str = Field(
+        default="whisper-large-v3-turbo", validation_alias=_alias("GROQ_STT_MODEL")
+    )
+    whisper_cpp_bin: str = Field(default="whisper-cli", validation_alias=_alias("WHISPER_CPP_BIN"))
+    whisper_cpp_model: Path | None = Field(
+        default=None, validation_alias=_alias("WHISPER_CPP_MODEL")
+    )
+    whisper_cpp_threads: int = Field(
+        default=4, ge=1, le=16, validation_alias=_alias("WHISPER_CPP_THREADS")
+    )
     stt_language: str = Field(default="pt-BR", pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
     stt_max_seconds: float = Field(default=15.0, gt=1, le=60)
     mock_transcript: str = Field(default="Oi, BMO! Que horas são?", min_length=1, max_length=200)
-    # Where BMO's voice comes from (the screen in Browser Mode): browser speechSynthesis,
-    # "text" (no audio: the answer stays on screen for a reading time), or "mock".
-    tts_provider: Literal["browser", "text", "mock"] = "browser"
+    # Where BMO's voice comes from: "piper" (local synthesis on the backend, if installed;
+    # otherwise the browser), browser speechSynthesis, "text" (no audio: the answer stays on
+    # screen for a reading time), or "mock".
+    tts_provider: Literal["piper", "browser", "text", "mock"] = Field(
+        default="piper", validation_alias=_alias("TTS_PROVIDER")
+    )
+    piper_bin: str = Field(default="piper", validation_alias=_alias("PIPER_BIN"))
+    piper_model: Path | None = Field(default=None, validation_alias=_alias("PIPER_MODEL"))
+    # >1 is slower speech.
+    piper_length_scale: float = Field(
+        default=1.0, gt=0.3, le=3, validation_alias=_alias("PIPER_LENGTH_SCALE")
+    )
 
     # Never leave BMO "speaking" longer than this if the screen never reports the end.
     speech_safety_timeout_s: float = Field(default=45.0, gt=0)
@@ -91,11 +228,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_budget(self) -> "Settings":
-        if self.ai_daily_request_limit == 0 and not self.allow_paid_ai_usage:
-            raise ValueError(
-                "BMO_AI_DAILY_REQUEST_LIMIT=0 means unlimited AI requests; that needs "
-                "BMO_ALLOW_PAID_AI_USAGE=true (explicit opt-in)."
-            )
+        limits = {
+            "BMO_AI_DAILY_REQUEST_LIMIT": self.ai_daily_request_limit,
+            "GROQ_DAILY_REQUEST_LIMIT": self.groq_daily_request_limit,
+            "GEMINI_DAILY_REQUEST_LIMIT": self.gemini_daily_request_limit,
+        }
+        for name, value in limits.items():
+            if value == 0 and not self.allow_paid_ai_usage:
+                raise ValueError(
+                    f"{name}=0 means unlimited AI requests; that needs "
+                    "ALLOW_PAID_AI_USAGE=true (explicit opt-in)."
+                )
         return self
 
     @property

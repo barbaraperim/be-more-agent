@@ -41,7 +41,12 @@
       { "type": "memory_changed", "action": "created", "memoryId": "0f1e2d3c4b" },
       { "type": "memory_changed", "action": "cleared", "memoryId": null },
       { "type": "camera_capture", "captureId": "3fa2b1c0d9e8", "maxSize": 768, "countdownMs": 2000 },
-      { "type": "camera_capture_ended", "captureId": "3fa2b1c0d9e8", "reason": "done" }
+      { "type": "camera_capture_ended", "captureId": "3fa2b1c0d9e8", "reason": "done" },
+      { "type": "assistant_route", "requestId": "3f2a9c1b7d4e", "provider": "groq", "model": "openai/gpt-oss-20b", "reason": "conversa normal", "cloud": true, "sends": ["text"], "fallbackFrom": null },
+      { "type": "assistant_route", "requestId": null, "provider": "whisper_cpp", "model": null, "reason": "transcrição da fala", "cloud": false, "sends": ["audio"], "fallbackFrom": "groq" },
+      { "type": "assistant_model_call", "requestId": "3f2a9c1b7d4e", "provider": "ollama", "model": "qwen2.5:1.5b", "ok": true, "error": null, "ttftMs": 820, "totalMs": 2400, "inputTokens": 512, "outputTokens": 30, "tokensPerSecond": 14.2 },
+      { "type": "assistant_model_call", "requestId": "3f2a9c1b7d4e", "provider": "groq", "model": null, "ok": false, "error": "rate_limit", "ttftMs": null, "totalMs": 120, "inputTokens": null, "outputTokens": null, "tokensPerSecond": null },
+      { "type": "assistant_error", "requestId": "3f2a9c1b7d4e", "kind": "local_unavailable", "message": "BMO não consegue pensar sozinho agora.", "detail": null }
     ],
     "invalid": [
       {},
@@ -60,6 +65,9 @@
       { "type": "memory_changed", "action": "edited", "memoryId": null },
       { "type": "camera_capture", "captureId": "../etc", "maxSize": 768 },
       { "type": "camera_capture_ended", "captureId": "ab12", "reason": "exploded" },
+      { "type": "assistant_route", "provider": "Groq!", "reason": "x", "cloud": true, "sends": ["text"] },
+      { "type": "assistant_route", "provider": "groq", "reason": "x", "cloud": true, "sends": ["video"] },
+      { "type": "assistant_model_call", "provider": "groq", "ok": true, "totalMs": -1 },
       { "type": "show_message", "text": "" },
       { "type": "button", "button": "turbo", "action": "press" },
       { "type": "assistant_state", "state": "dancing", "requestId": null },
@@ -84,7 +92,8 @@
       { "type": "assistant_listening", "active": true },
       { "type": "push_to_talk", "action": "start" },
       { "type": "push_to_talk", "action": "end" },
-      { "type": "push_to_talk", "action": "cancel" }
+      { "type": "push_to_talk", "action": "cancel" },
+      { "type": "screen_metrics", "fps": 29.7 }
     ],
     "invalid": [
       {},
@@ -98,7 +107,8 @@
       { "type": "speech", "status": "completed" },
       { "type": "assistant_listening", "active": "yes" },
       { "type": "push_to_talk", "action": "hold" },
-      { "type": "push_to_talk" }
+      { "type": "push_to_talk" },
+      { "type": "screen_metrics", "fps": -3 }
     ]
   }
 }

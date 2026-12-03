@@ -17,20 +17,38 @@ from app.assistant.types import (
 
 
 class FaultInjectingProvider:
-    def __init__(self, inner: LLMProvider, simulation: Callable[[], Simulation]) -> None:
+    """``name``: this provider's route name. Internet loss hits every provider that needs the
+    internet; rate limit and timeout hit the primary (``primary()``); ``failing_providers``
+    makes the listed ones fail."""
+
+    def __init__(
+        self,
+        inner: LLMProvider,
+        simulation: Callable[[], Simulation],
+        *,
+        name: str | None = None,
+        primary: Callable[[], str] | None = None,
+        needs_internet: bool = True,
+    ) -> None:
         self.inner = inner
         self._simulation = simulation
+        self._name = name
+        self._primary = primary
+        self._needs_internet = needs_internet
 
     def capabilities(self) -> ProviderCapabilities:
         return self.inner.capabilities()
 
     async def stream(self, request: LLMRequest) -> AsyncIterator[LLMEvent]:
         sim = self._simulation()
-        if sim.internet_loss:
+        is_primary = self._primary is None or self._primary() == self._name
+        if sim.internet_loss and self._needs_internet:
             raise ProviderError("offline", "simulated: internet loss")
-        if sim.rate_limit:
+        if self._name is not None and self._name in sim.failing_providers:
+            raise ProviderError("unavailable", f"simulated: {self._name} failing")
+        if sim.rate_limit and is_primary:
             raise ProviderError("rate_limit", "simulated: 429 rate limit")
-        if sim.provider_timeout:
+        if sim.provider_timeout and is_primary:
             await asyncio.sleep(3600)  # the orchestrator's timeout fires first
         async for event in self.inner.stream(request):
             yield event

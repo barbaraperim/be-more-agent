@@ -13,7 +13,7 @@ from tests.test_api import make_client, skip_snapshot
 @pytest.fixture
 def client() -> Any:
     with make_client(env="development", ai_min_interval_ms=0) as c:
-        c.app.state.runtime.assistant.provider.inner._chunk_delay = 0  # type: ignore[attr-defined]
+        c.app.state.runtime.assistant.provider.entries["mock"].provider.inner._chunk_delay = 0  # type: ignore[attr-defined]
         yield c
 
 
@@ -109,7 +109,7 @@ def test_simulation_toggles_reach_device_and_provider(client: TestClient) -> Non
         client.post("/api/assistant/message", json={"text": "oi"})
         events = receive_until(ws, "assistant_response_completed")
         error = next(e for e in events if e["type"] == "assistant_error")
-        assert error["kind"] == "offline" and error["detail"].startswith("simulated")
+        assert error["kind"] == "offline" and "sem internet" in error["detail"]
     assert client.patch("/api/dev/assistant/simulation", json={"bogus": True}).status_code == 422
 
 
@@ -167,7 +167,7 @@ def test_origin_rules(origin: str | None, host: str, ok: bool) -> None:
 @pytest.fixture
 def voice_client() -> Any:
     with make_client(env="development", ai_min_interval_ms=0, stt_provider="mock") as c:
-        c.app.state.runtime.assistant.provider.inner._chunk_delay = 0  # type: ignore[attr-defined]
+        c.app.state.runtime.assistant.provider.entries["mock"].provider.inner._chunk_delay = 0  # type: ignore[attr-defined]
         yield c
 
 
@@ -236,5 +236,7 @@ def test_browser_transcripts_arrive_as_voice_messages(client: TestClient) -> Non
         events = receive_until(ws, "assistant_user_message")
         assert events[-1]["source"] == "voice"
     config = client.get("/api/speech/config").json()
-    assert config["sttMode"] == "browser"
+    # Default STT_PROVIDER=groq: the screen records, the backend transcribes.
+    assert config["sttMode"] == "backend"
     assert config["backendStt"]["configured"] is False  # no key in tests: honest about it
+    assert config["ttsProvider"] == "browser"  # Piper not installed here

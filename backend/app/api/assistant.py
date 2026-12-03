@@ -1,9 +1,10 @@
 """Assistant and device API (docs/assistant.md). Streaming goes over ``/ws``."""
 
+import re
 from dataclasses import asdict
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
@@ -160,15 +161,43 @@ async def speech_config(request: Request) -> dict[str, object]:
 def _speech_config(rt: Runtime) -> dict[str, object]:
     s = rt.settings
     stt = rt.stt.capabilities()
+    local_only = rt.provider.prefs.local_only
+    tts = s.tts_provider
+    if tts == "piper" and not rt.tts.available:
+        tts = "browser"  # Piper not installed: the browser's voices (local ones in local-only)
     return {
         # Where transcription happens: "browser" (Web Speech, on the screen) or "backend".
-        "sttMode": "browser" if s.stt_provider == "browser" else "backend",
+        # Web Speech sends audio to the browser vendor, so local-only mode never uses it.
+        "sttMode": "browser" if s.stt_provider == "browser" and not local_only else "backend",
         "backendStt": _camel(asdict(stt)),
-        "ttsProvider": s.tts_provider,
+        "ttsProvider": tts,
+        "piper": {"available": rt.tts.available, "note": rt.tts.missing()},
+        # Only voices that run on this machine (no online browser voices).
+        "localOnly": local_only,
         "language": s.stt_language,
         "maxSeconds": s.stt_max_seconds,
         "microphoneAvailable": not rt.simulation.missing_microphone,
     }
+
+
+class SynthesizeBody(BaseModel):
+    text: Annotated[str, Field(min_length=1, max_length=1000)]
+
+
+@router.post("/speech/synthesize")
+async def speech_synthesize(request: Request, body: SynthesizeBody) -> Response:
+    """Piper (local): one sentence of BMO's answer as WAV, for the screen to play."""
+    rt = _rt(request)
+    try:
+        wav = await rt.tts.synthesize(re.sub(r"\bBMO\b", "Bimo", body.text))
+    except ProviderError as exc:
+        status = 503 if exc.kind == "not_configured" else 502
+        raise HTTPException(status_code=status, detail=f"{exc.kind}: {exc.detail}") from exc
+    return Response(
+        content=wav,
+        media_type="audio/wav",
+        headers={"X-Synthesis-Ms": str(rt.tts.last_latency_ms or 0), "Cache-Control": "no-store"},
+    )
 
 
 @router.post("/assistant/cancel")
@@ -186,13 +215,21 @@ async def assistant_clear(request: Request) -> dict[str, bool]:
 async def assistant_providers(request: Request) -> dict[str, object]:
     rt = _rt(request)
     active = rt.provider.capabilities()
+    status = rt.provider.status(rt.controller.mode)
     return {
         "active": _camel(asdict(active)),
         "available": [
-            {"name": "gemini", "implemented": True, "local": False},
-            {"name": "mock", "implemented": True, "local": True},
-            {"name": "ollama", "implemented": False, "local": True},
+            {
+                "name": p["name"],
+                "implemented": True,
+                "local": not p["cloud"],
+                "configured": p["configured"],
+                "usable": p["usable"],
+                "why": p["why"],
+            }
+            for p in status["providers"]
         ],
+        "routing": status["preferences"],
         "allowPaidUsage": rt.settings.allow_paid_ai_usage,
     }
 

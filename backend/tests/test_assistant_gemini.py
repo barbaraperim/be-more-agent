@@ -224,3 +224,32 @@ async def test_a_photo_taken_by_a_tool_goes_with_the_results() -> None:
     assert contents[0].role == "user"
     assert contents[0].parts[0].function_response.name == "capture_image"
     assert contents[0].parts[1].inline_data.mime_type == "image/jpeg"
+
+
+async def test_tool_calls_from_another_provider_are_replayed_as_text() -> None:
+    """Groq asked for the photo; Gemini looks at it. Groq's call has no Gemini thought
+    signature, so it goes back as text, never as a function-call part."""
+    from app.assistant.types import ImageAttachment, ToolCall
+
+    p, _ = provider_with([])
+    contents = p.to_contents(
+        [
+            Message(role="user", text="o que é isso?"),
+            Message(
+                role="assistant",
+                tool_calls=(ToolCall("call_1", "capture_image", {}),),
+                provider="groq",
+            ),
+            Message(
+                role="tool",
+                tool_results=(ToolResult("call_1", "capture_image", True, {"width": 4}),),
+                images=(ImageAttachment("image/jpeg", b"\xff\xd8\xff"),),
+            ),
+        ]
+    )
+    model_turn, results = contents[1], contents[2]
+    assert model_turn.parts[0].function_call is None
+    assert "capture_image" in model_turn.parts[0].text
+    assert results.parts[0].function_response is None
+    assert "já feito" in results.parts[0].text
+    assert results.parts[1].inline_data.mime_type == "image/jpeg"

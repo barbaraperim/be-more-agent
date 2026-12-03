@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import time
 import uuid
@@ -41,6 +42,7 @@ from app.assistant.types import (
     LLMRequest,
     Message,
     ProviderError,
+    RouteHints,
     TextDelta,
     ToolResult,
 )
@@ -82,11 +84,13 @@ FRIENDLY: dict[str, str] = {
     "Vamos tentar de um jeito mais simples?",
     "no_speech": "Hmm, BMO não ouviu nada. Pode falar de novo?",
     "invalid_audio": "BMO não conseguiu entender essa gravação. Vamos tentar de novo?",
+    "local_unavailable": "BMO não consegue pensar sozinho agora. "
+    "Mas ainda dá para jogar, pôr alarmes e timers!",
     "unknown": "BMO tentou fazer isso, mas alguma coisa deu errado. Podemos tentar de novo?",
 }
 EMPTY_REPLY = "BMO ficou sem palavras! Pode perguntar de outro jeito?"
 # Resting state after the line is shown, and the state while it is shown.
-OFFLINE_KINDS = {"offline", "not_configured"}
+OFFLINE_KINDS = {"offline", "not_configured", "local_unavailable"}
 # Said with a normal face (not the puzzled error face).
 GENTLE_KINDS = {"budget", "no_speech"}
 
@@ -487,6 +491,7 @@ class ConversationOrchestrator:
         cfg = self.config
         shown: list[str] = []
         turn: list[Message] = []
+        done_effects: dict[str, ToolResult] = {}
         tool_calls_used = 0
         capabilities = self.device.capabilities()
         specs = [t.spec() for t in self.tools.available(capabilities)]
@@ -510,6 +515,12 @@ class ConversationOrchestrator:
                 now=self._now(),
                 turn=turn,
             )
+            request.hints = RouteHints(
+                interaction_id=rid,
+                user_text=user.text,
+                app_mode=str(self.device.device_status().get("appMode", "companion")),
+                voice=voice,
+            )
             message = await self._call_model(rid, request, shown)
             if not message.tool_calls:
                 return "".join(shown).strip() or message.text.strip()
@@ -525,15 +536,32 @@ class ConversationOrchestrator:
                     results.append(ToolResult(call.id, call.name, False, {"error": "tool_limit"}))
                     continue
                 tool_calls_used += 1
-                results.append(
-                    await self._run_tool(
-                        rid, call.id, call.name, call.arguments, user.text, images.append
+                key = self._effect_key(call.name, call.arguments)
+                if key is not None and key in done_effects:
+                    # The same action again in this interaction (e.g. after a provider
+                    # switch): never run twice, report what already happened.
+                    prev = done_effects[key]
+                    results.append(
+                        ToolResult(call.id, call.name, prev.ok, {**prev.data, "alreadyDone": True})
                     )
+                    continue
+                result = await self._run_tool(
+                    rid, call.id, call.name, call.arguments, user.text, images.append
                 )
+                if key is not None and result.ok:
+                    done_effects[key] = result
+                results.append(result)
             turn.append(Message(role="tool", tool_results=tuple(results), images=tuple(images)))
             await self._set_state(rid, "thinking")
 
         raise ProviderError("tool_limit", f"no final answer after {cfg.max_model_iterations} calls")
+
+    def _effect_key(self, name: str, arguments: dict[str, Any]) -> str | None:
+        """Identity of a call with side effects (None for read-only tools)."""
+        tool = self.tools.get(name)
+        if tool is None or tool.side_effect == "none":
+            return None
+        return f"{name}:{json.dumps(arguments, sort_keys=True, default=str)}"
 
     async def _run_tool(
         self,

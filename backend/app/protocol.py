@@ -47,6 +47,7 @@ AssistantErrorKind = Literal[
     "tool_limit",
     "no_speech",
     "invalid_audio",
+    "local_unavailable",
     "unknown",
 ]
 ToolStatus = Literal["invalid_arguments", "unavailable", "failed", "timeout"]
@@ -262,6 +263,41 @@ class CameraCaptureEndedEvent(_Event):
     reason: Literal["done", "timeout", "cancelled", "failed"]
 
 
+# --- AI routing (which provider answers, and what leaves the device) ------------------
+
+ProviderName = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[a-z_]+$")]
+
+
+class AssistantRouteEvent(_Event):
+    """A model call is starting: who answers, why, and whether data leaves the device
+    (``cloud``; ``sends`` lists what goes: text, image). The screen shows a cloud badge."""
+
+    type: Literal["assistant_route"] = "assistant_route"
+    request_id: RequestId | None = None
+    provider: ProviderName
+    model: Annotated[str, Field(max_length=100)] | None = None
+    reason: Annotated[str, Field(max_length=200)]
+    cloud: bool
+    sends: list[Literal["text", "image", "audio"]]
+    fallback_from: ProviderName | None = None
+
+
+class AssistantModelCallEvent(_Event):
+    """A model call ended (dashboard metrics)."""
+
+    type: Literal["assistant_model_call"] = "assistant_model_call"
+    request_id: RequestId | None = None
+    provider: ProviderName
+    model: Annotated[str, Field(max_length=100)] | None = None
+    ok: bool
+    error: AssistantErrorKind | None = None
+    ttft_ms: Annotated[int, Field(ge=0)] | None = None
+    total_ms: Annotated[int, Field(ge=0)]
+    input_tokens: Annotated[int, Field(ge=0)] | None = None
+    output_tokens: Annotated[int, Field(ge=0)] | None = None
+    tokens_per_second: Annotated[float, Field(ge=0)] | None = None
+
+
 ServerEvent = Annotated[
     StateEvent
     | ExpressionEvent
@@ -287,7 +323,9 @@ ServerEvent = Annotated[
     | AlarmStoppedEvent
     | MemoryChangedEvent
     | CameraCaptureEvent
-    | CameraCaptureEndedEvent,
+    | CameraCaptureEndedEvent
+    | AssistantRouteEvent
+    | AssistantModelCallEvent,
     Field(discriminator="type"),
 ]
 
@@ -343,6 +381,14 @@ class PushToTalkEvent(_Event):
     action: Literal["start", "end", "cancel"]
 
 
+class ScreenMetricsEvent(_Event):
+    """The screen's frame rate while a game runs (resource policy: local inference must
+    not slow the RPG down)."""
+
+    type: Literal["screen_metrics"] = "screen_metrics"
+    fps: Annotated[float, Field(ge=0, le=500)]
+
+
 ClientEvent = Annotated[
     ButtonInputEvent
     | GameStartedEvent
@@ -350,7 +396,8 @@ ClientEvent = Annotated[
     | TouchEvent
     | SpeechEvent
     | AssistantListeningEvent
-    | PushToTalkEvent,
+    | PushToTalkEvent
+    | ScreenMetricsEvent,
     Field(discriminator="type"),
 ]
 

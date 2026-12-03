@@ -1,0 +1,220 @@
+"""Speech providers that need no internet, and Groq Whisper (docs/assistant.md §4a, §4b).
+
+- ``GroqSpeechToText``: one push-to-talk clip to Groq's Whisper (cloud).
+- ``WhisperCppSpeechToText``: whisper.cpp's command-line tool, fully local.
+- ``PiperTTS``: Piper's command-line tool, fully local; WAV bytes for the screen to play.
+
+The local tools are optional binaries: when missing (or without a model file) they report
+themselves unconfigured and the app keeps working. Temporary audio files live in a private
+temporary directory and are deleted right after use.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import os
+import shutil
+import tempfile
+import time
+from pathlib import Path
+
+import httpx
+
+from app.assistant.speech.audio import AudioClip
+from app.assistant.speech.stt import SILENCE_RMS, STTCapabilities, Transcription
+from app.assistant.types import ProviderError
+
+GROQ_PROMPT = "BMO (pronuncia-se Bimo), o console de Hora de Aventura."
+
+
+def _lang(language: str) -> str:
+    return language.split("-")[0].lower()
+
+
+class GroqSpeechToText:
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        *,
+        base_url: str = "https://api.groq.com/openai/v1",
+        timeout_s: float = 20.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._key = api_key
+        self._model = model
+        self._base = base_url.rstrip("/")
+        self._timeout = timeout_s
+        self._transport = transport
+
+    def capabilities(self) -> STTCapabilities:
+        return STTCapabilities(
+            name="groq",
+            configured=True,
+            local=False,
+            note=f"Whisper no Groq ({self._model}): o trecho gravado vai para a nuvem.",
+        )
+
+    async def transcribe(self, clip: AudioClip, *, language: str) -> Transcription:
+        from app.assistant.providers.groq import map_status, redact
+
+        if clip.rms() < SILENCE_RMS:
+            return Transcription(text="", provider="groq")
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._timeout, transport=self._transport
+            ) as client:
+                resp = await client.post(
+                    f"{self._base}/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {self._key}"},
+                    files={"file": ("clip.wav", clip.to_wav(), "audio/wav")},
+                    data={
+                        "model": self._model,
+                        "language": _lang(language),
+                        "response_format": "json",
+                        "temperature": "0",
+                        "prompt": GROQ_PROMPT,
+                    },
+                )
+        except httpx.TimeoutException as exc:
+            raise ProviderError("timeout", f"groq stt: {type(exc).__name__}") from exc
+        except httpx.TransportError as exc:
+            raise ProviderError("offline", redact(f"groq stt: {exc}")) from exc
+        if resp.status_code != 200:
+            raise map_status(resp.status_code, resp.text[:300], resp.headers.get("retry-after"))
+        try:
+            text = str(resp.json().get("text", ""))
+        except ValueError as exc:
+            raise ProviderError("unknown", "groq stt: invalid JSON") from exc
+        return Transcription(text=text.strip(), provider="groq")
+
+
+class WhisperCppSpeechToText:
+    """``whisper-cli -m MODEL -f clip.wav -l pt -nt -np``: the transcript on stdout."""
+
+    def __init__(
+        self, binary: str, model: Path | None, *, threads: int = 4, timeout_s: float = 30.0
+    ) -> None:
+        self._bin = binary
+        self._model = model
+        self._threads = threads
+        self._timeout = timeout_s
+
+    def _missing(self) -> str | None:
+        if shutil.which(self._bin) is None:
+            return f"whisper.cpp não encontrado ({self._bin})"
+        if self._model is None or not Path(self._model).is_file():
+            return "modelo do whisper.cpp não configurado (WHISPER_CPP_MODEL)"
+        return None
+
+    def capabilities(self) -> STTCapabilities:
+        missing = self._missing()
+        return STTCapabilities(
+            name="whisper_cpp",
+            configured=missing is None,
+            local=True,
+            note=missing or "Local (whisper.cpp): o áudio não sai do aparelho.",
+        )
+
+    async def transcribe(self, clip: AudioClip, *, language: str) -> Transcription:
+        missing = self._missing()
+        if missing:
+            raise ProviderError("not_configured", missing)
+        if clip.rms() < SILENCE_RMS:
+            return Transcription(text="", provider="whisper_cpp")
+        with tempfile.TemporaryDirectory(prefix="bmo-stt-") as tmp:
+            path = Path(tmp) / "clip.wav"
+            path.write_bytes(clip.to_wav())
+            os.chmod(path, 0o600)
+            out = await _run(
+                [
+                    self._bin,
+                    "-m",
+                    str(self._model),
+                    "-f",
+                    str(path),
+                    "-l",
+                    _lang(language),
+                    "-t",
+                    str(self._threads),
+                    "-nt",
+                    "-np",
+                ],
+                timeout=self._timeout,
+            )
+        return Transcription(
+            text=" ".join(out.decode(errors="replace").split()), provider="whisper_cpp"
+        )
+
+
+async def _run(cmd: list[str], *, timeout: float, stdin: bytes | None = None) -> bytes:
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except OSError as exc:
+        raise ProviderError("not_configured", f"{cmd[0]}: {exc}") from exc
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(stdin), timeout)
+    except (asyncio.TimeoutError, asyncio.CancelledError):
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        await proc.wait()
+        raise
+    if proc.returncode != 0:
+        raise ProviderError(
+            "unavailable", f"{Path(cmd[0]).name} falhou: {err.decode(errors='replace')[-200:]}"
+        )
+    return out
+
+
+class PiperTTS:
+    """``piper --model M --output_file out.wav`` with the text on stdin."""
+
+    def __init__(
+        self, binary: str, model: Path | None, *, length_scale: float = 1.0, timeout_s: float = 20.0
+    ) -> None:
+        self._bin = binary
+        self._model = model
+        self._length = length_scale
+        self._timeout = timeout_s
+        self.last_latency_ms: int | None = None
+
+    def missing(self) -> str | None:
+        if shutil.which(self._bin) is None:
+            return f"Piper não encontrado ({self._bin})"
+        if self._model is None or not Path(self._model).is_file():
+            return "voz do Piper não configurada (PIPER_MODEL)"
+        return None
+
+    @property
+    def available(self) -> bool:
+        return self.missing() is None
+
+    async def synthesize(self, text: str) -> bytes:
+        missing = self.missing()
+        if missing:
+            raise ProviderError("not_configured", missing)
+        start = time.monotonic()
+        with tempfile.TemporaryDirectory(prefix="bmo-tts-") as tmp:
+            path = Path(tmp) / "speech.wav"
+            await _run(
+                [
+                    self._bin,
+                    "--model",
+                    str(self._model),
+                    "--output_file",
+                    str(path),
+                    "--length_scale",
+                    f"{self._length:g}",
+                ],
+                timeout=self._timeout,
+                stdin=text.encode(),
+            )
+            data = path.read_bytes()
+        self.last_latency_ms = int((time.monotonic() - start) * 1000)
+        return data

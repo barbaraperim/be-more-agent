@@ -11,12 +11,14 @@ from app.assistant.alarms import AlarmCallbacks, AlarmService
 from app.assistant.camera import CameraBroker
 from app.assistant.context import ContextBuilder, ConversationHistory
 from app.assistant.db import open_db
+from app.assistant.local_models import LocalModelManager, LocalModelOptions
 from app.assistant.memory import MemoryStore
 from app.assistant.orchestrator import ConversationOrchestrator, OrchestratorConfig, ToolServices
 from app.assistant.personality import load_personality
-from app.assistant.providers import FaultInjectingProvider, LLMProvider, create_provider
+from app.assistant.providers import AIProviderRouter, build_router
+from app.assistant.resources import ResourceMonitor, ResourcePolicy, ResourceThresholds
 from app.assistant.simulation import Simulation
-from app.assistant.speech import SpeechToTextProvider, create_stt
+from app.assistant.speech import PiperTTS, SpeechRouter, create_stt
 from app.assistant.tools import ToolRegistry, default_tools
 from app.assistant.usage import AIUsageManager
 from app.core.config import Settings
@@ -26,6 +28,9 @@ from app.hardware import Hardware, MockHardware, create_hardware
 from app.protocol import (
     AlarmRingingEvent,
     AlarmStoppedEvent,
+    AppModeEvent,
+    AssistantModelCallEvent,
+    AssistantRouteEvent,
     AssistantStateEvent,
     ButtonAction,
     ButtonName,
@@ -56,7 +61,12 @@ class RuntimeDevice:
             caps.add("memory")
         # The screen's camera (Browser Mode). A missing or refused camera is found out when
         # BMO tries, and explained in its own words.
-        if self._rt.settings.camera_enabled and self._rt.hub.client_count > 0:
+        # ... and only if some provider can look at a photo now (not in local-only mode).
+        if (
+            self._rt.settings.camera_enabled
+            and self._rt.hub.client_count > 0
+            and self._rt.provider.can_see()
+        ):
             caps.add("camera")
         if not sim.internet_loss:
             caps.add("internet")
@@ -111,15 +121,20 @@ class Runtime:
     controller: DeviceController = field(init=False)
     saves: SaveFileStore = field(init=False)
     simulation: Simulation = field(default_factory=Simulation)
-    provider: LLMProvider = field(init=False)
+    provider: AIProviderRouter = field(init=False)
+    local_models: LocalModelManager = field(init=False)
+    resources: ResourceMonitor = field(init=False)
+    policy: ResourcePolicy = field(init=False)
     usage: AIUsageManager = field(init=False)
     assistant: ConversationOrchestrator = field(init=False)
-    stt: SpeechToTextProvider = field(init=False)
+    stt: SpeechRouter = field(init=False)
+    tts: PiperTTS = field(init=False)
     device: RuntimeDevice = field(init=False)
     memory: MemoryStore | None = field(init=False)
     alarms: AlarmService = field(init=False)
     camera: CameraBroker = field(init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
+    _background: set[asyncio.Task[None]] = field(default_factory=set, init=False)
 
     def __post_init__(self) -> None:
         s = self.settings
@@ -145,8 +160,45 @@ class Runtime:
             countdown_ms=s.camera_countdown_ms,
         )
 
-        self.provider = FaultInjectingProvider(create_provider(s), lambda: self.simulation)
-        self.stt = create_stt(s)
+        self.local_models = LocalModelManager(
+            s.ollama_base_url,
+            LocalModelOptions(
+                enabled=s.ollama_enabled,
+                model=s.ollama_model,
+                context_size=s.ollama_context_size,
+                keep_alive=s.ollama_keep_alive,
+                num_thread=s.ollama_num_thread,
+                tools=s.ollama_tools,
+            ),
+            max_concurrent=s.ollama_max_concurrent_requests,
+            timeout_s=s.ollama_timeout_s,
+        )
+        self.resources = ResourceMonitor(
+            active_inference=lambda: self.local_models.active_count,
+            app_mode=lambda: self.controller.mode,
+        )
+        self.controller.on_fps = self.resources.report_fps
+        self.policy = ResourcePolicy(
+            self.resources,
+            ResourceThresholds(
+                min_free_memory_mb=s.local_min_free_memory_mb,
+                max_cpu_temp_c=s.local_max_cpu_temp_c,
+                max_cpu_percent=s.local_max_cpu_percent,
+                allow_during_game=s.local_allow_during_game,
+            ),
+        )
+        self.provider = build_router(
+            s,
+            lambda: self.simulation,
+            local=self.local_models,
+            policy=self.policy,
+            usage_dir=s.assistant_data_dir,
+            timezone=s.timezone,
+        )
+        self.provider.on_event = self._route_event
+        self.stt = create_stt(s, lambda: self.simulation, lambda: self.provider.prefs.local_only)
+        self.stt.on_event = self._route_event
+        self.tts = PiperTTS(s.piper_bin, s.piper_model, length_scale=s.piper_length_scale)
         self.usage = AIUsageManager(
             s.assistant_data_dir / "usage.json",
             daily_limit=s.ai_daily_request_limit,
@@ -194,10 +246,48 @@ class Runtime:
 
     async def emit(self, event: BaseModel) -> None:
         """Everything sent to the screens goes through here; the application mode follows
-        the assistant state (sleep)."""
+        the assistant state (sleep). Opening the RPG unloads local models."""
         await self.hub.broadcast(event)
         if isinstance(event, AssistantStateEvent):
             await self.controller.sync_mode()
+        if (
+            isinstance(event, AppModeEvent)
+            and event.mode == "game"
+            and self.settings.ollama_unload_in_game
+        ):
+            task = asyncio.create_task(self.local_models.unload_all_if_loaded())
+            self._background.add(task)
+            task.add_done_callback(self._background.discard)
+
+    async def _route_event(self, kind: str, data: dict[str, Any]) -> None:
+        rid = data.get("requestId")
+        if kind == "route":
+            await self.emit(
+                AssistantRouteEvent(
+                    request_id=rid,
+                    provider=data["provider"],
+                    model=data.get("model"),
+                    reason=data["reason"][:200],
+                    cloud=data["cloud"],
+                    sends=data["sends"],
+                    fallback_from=data.get("fallbackFrom"),
+                )
+            )
+        else:
+            await self.emit(
+                AssistantModelCallEvent(
+                    request_id=rid,
+                    provider=data["provider"],
+                    model=data.get("model"),
+                    ok=data["ok"],
+                    error=data.get("error"),
+                    ttft_ms=data.get("ttftMs"),
+                    total_ms=data["totalMs"],
+                    input_tokens=data.get("inputTokens"),
+                    output_tokens=data.get("outputTokens"),
+                    tokens_per_second=data.get("tokensPerSecond"),
+                )
+            )
 
     async def _alarm_ringing(self, alarm: dict[str, Any]) -> None:
         await self.assistant.wake()  # an alarm wakes BMO up
@@ -216,8 +306,11 @@ class Runtime:
         self._loop = asyncio.get_running_loop()
         self.hardware.start(self._on_hardware_button)
         self.alarms.start()
+        if self.settings.ollama_enabled:
+            self.local_models.start()
 
     async def stop(self) -> None:
+        await self.local_models.stop()
         await self.alarms.stop()
         await self.assistant.shutdown()
         self.hardware.stop()
