@@ -36,6 +36,8 @@ class ToolResult:
 class Message:
     role: Role
     text: str = ""
+    # On a user message, or on a tool message (a photo a tool just took; sent with the
+    # results). Never kept in the conversation history.
     images: tuple[ImageAttachment, ...] = ()
     tool_calls: tuple[ToolCall, ...] = ()
     tool_results: tuple[ToolResult, ...] = ()

@@ -53,6 +53,11 @@ _TOOL_RULES: list[tuple[tuple[str, ...], str, dict[str, object]]] = [
     ),
     (("abre o jogo", "abrir o jogo", "abre a aventura"), "open_game", {}),
     (("tem jogo salvo", "status do jogo", "aventura salva"), "get_game_status", {}),
+    (
+        ("o que e isso", "o que e isto", "o que voce esta vendo", "o que voce ve", "que cor e"),
+        "capture_image",
+        {},
+    ),
     (("vai dormir", "hora de dormir", "dorme", "modo descanso"), "start_sleep_mode", {}),
     (("status", "como voce esta funcionando", "bateria"), "get_device_status", {}),
 ]
@@ -143,6 +148,8 @@ _FAILURE_REPLIES = {
     "in_the_past": "Esse horário já passou! Quer outro?",
     "too_many": "BMO já tem alarmes demais para cuidar.",
     "unavailable": "BMO ainda não sabe fazer isso neste aparelho.",
+    "camera_unavailable": "BMO está sem conseguir enxergar agora. "
+    "Você pode verificar se a câmera está conectada?",
 }
 
 
@@ -190,6 +197,12 @@ def _tool_reply(result: ToolResult) -> str:
         return "Tem uma aventura salva esperando!" if data.get("hasSave") else "Nada salvo ainda."
     if name == "start_sleep_mode":
         return "Boa noite! BMO vai descansar um pouquinho."
+    if name == "capture_image":
+        # The mock cannot see: it says so, with what it really received.
+        return (
+            f"BMO tirou uma foto de {data.get('width')} por {data.get('height')}! "
+            "Mas no modo de teste BMO não consegue ver o que tem nela."
+        )
     return "Pronto!"
 
 

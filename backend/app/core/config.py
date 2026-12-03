@@ -63,6 +63,13 @@ class Settings(BaseSettings):
     assistant_memory_enabled: bool = True
     # How long an alarm or timer rings before stopping by itself.
     alarm_ring_seconds: float = Field(default=120.0, ge=5, le=1800)
+    # --- Camera (milestone 4) ---
+    # One photo when the person asks ("o que é isso?"); never video, never saved to disk.
+    camera_enabled: bool = True
+    # Longest side of the frame sent to the AI provider (resized on the screen).
+    camera_max_size: int = Field(default=768, ge=128, le=2048)
+    # The visible countdown before the photo, so the person sees what BMO will look at.
+    camera_countdown_ms: int = Field(default=2000, ge=0, le=5000)
 
     # --- Voice (milestone 2) ---
     # browser: the screen transcribes (Web Speech API; Chrome uses Google's servers), and

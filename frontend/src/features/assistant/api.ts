@@ -69,6 +69,8 @@ export interface AssistantStatus {
   speech: SpeechConfig;
   mode: string;
   memoryEnabled: boolean;
+  /** `available`: enabled and a screen is connected (BMO may ask it for a photo). */
+  camera: { enabled: boolean; available: boolean; maxSize: number; countdownMs: number };
   simulation: Simulation | null;
 }
 

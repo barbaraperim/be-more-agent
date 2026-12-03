@@ -128,6 +128,7 @@ class GeminiProvider:
                     )
                     for r in m.tool_results
                 ]
+                parts += [t.Part.from_bytes(data=i.data, mime_type=i.mime_type) for i in m.images]
                 contents.append(t.Content(role="user", parts=parts))
         return contents
 

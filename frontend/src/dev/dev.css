@@ -293,3 +293,16 @@ button[aria-pressed='true'] {
 .dash .field input[type='range'] {
   width: 100%;
 }
+
+.cam-preview video,
+.cam-last img {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  margin: 0.4em 0;
+  border-radius: 6px;
+  background: #000;
+}
+.cam-last {
+  margin: 0;
+}

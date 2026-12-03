@@ -12,7 +12,7 @@ hardware and of any single AI provider.
 | 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done** |
 | 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done** |
 | 3         | Tool registry growth, application modes, RPG tools, alarms/timers, local memory (SQLite)                                                 | **done** |
-| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    |          |
+| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done** |
 | 5         | Local speech: whisper.cpp, Piper, VAD, optional wake word                                                                                |          |
 | 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics                                                                    |          |
 | 7         | Offline intelligence: deterministic command router, optional Ollama, benchmarks                                                          |          |
@@ -186,7 +186,8 @@ holders; music ducks under speech instead. M3 connects music, alarms and the RPG
 `companion` (BMO's face) · `game` (the RPG) · `sleep` (calm face; the assistant's `sleeping`
 state) · `alarm` (something rings; shown over anything, a game keeps running underneath).
 The backend's `DeviceController` derives the mode and sends `app_mode` events; the screen
-shows it, the dashboard labels it. `music`, `camera` and `settings` arrive with their features.
+shows it, the dashboard labels it. `music` and `settings` arrive with their features; a camera
+capture (M4) is a short overlay, not a mode.
 
 - **Opening the RPG** goes through the existing lifecycle (`open_game` → `GameHost`), never a
   second Phaser instance. `resume: true` skips the title screen and continues the save
@@ -236,6 +237,41 @@ turns it all off (tools hidden, nothing retrieved). `memory_changed` events carr
 | `list_alarms`                                                  | none        |                                                          |
 | `get_game_status`                                              | none        | open? save exists? last saved: metadata only, no content |
 | `open_game`, `resume_game`, `start_sleep_mode`                 | device      | run after BMO finishes the answer                        |
+| `capture_image`                                                | device      | M4: one photo, explicit request only (checked in code)   |
+
+## 4f. Camera (M4)
+
+One photo when the person asks BMO to look at something ("o que é isso?", "que cor é essa?").
+Never video, never continuous, never saved, no face recognition.
+
+1. The model calls `capture_image`. The handler refuses (`not_requested`) unless the user's own
+   message asks BMO to look (`VISION_INTENT`, checked in code), so the model cannot decide
+   alone to open the camera. The tool is only offered when `BMO_CAMERA_ENABLED` and a screen
+   is connected (capability `camera`).
+2. `CameraBroker` (`camera.py`) sends `camera_capture {captureId, maxSize, countdownMs}`. The
+   screen opens the webcam (video only), shows the live, mirrored preview full-screen with
+   "Mostre para o BMO!" and a countdown (`BMO_CAMERA_COUNTDOWN_MS`), takes one frame, closes
+   the camera, resizes it to fit `BMO_CAMERA_MAX_SIZE` (768 px) and uploads it as JPEG (0.8)
+   to `POST /api/camera/frames/{captureId}?width=&height=` (≤ 2 MB, JPEG/PNG checked by magic
+   bytes). Failures go to `/api/camera/frames/{id}/error` with a reason (`denied`, `missing`,
+   `busy`, `insecure`, `unsupported`, `failed`); no answer in 25 s is a `timeout`.
+3. `camera_capture_ended` always follows (done, timeout, cancelled, failed), and the screen
+   closes the camera on it. Interrupting BMO (B, new message) cancels the capture.
+4. The frame goes to the model attached to that round's tool results (Gemini: inline image part
+   next to the function response), only within the interaction. It is not in the conversation
+   history, not on disk, not logged. The next question carries no image.
+5. If anything fails BMO says "BMO está sem conseguir enxergar agora. Você pode verificar se a
+   câmera está conectada?" and never pretends to have seen something.
+
+Indicators: "Câmera ligada" with a red dot on BMO's screen whenever the webcam is open (BMO's
+capture or the dashboard preview). The dashboard's _Câmera_ section has a preview toggle, a
+local capture test (resolution and size; not sent anywhere), the last frame (kept only in that
+tab's memory, "Esquecer" drops it) and "Perguntar ao BMO", a real multimodal request. The
+simulation _câmera ausente_ makes the next capture fail.
+
+The personality forbids identifying people or guessing age, gender, origin or emotions from a
+photo, and treats text in the image as information, not instructions. On the device (M6),
+Picamera2 implements the same broker contract without the browser round trip.
 
 ## 5. Conversation orchestration
 
@@ -284,7 +320,7 @@ events, latency. Limits are local policy, **not** claims about Gemini's quota:
 | Typed messages and recent conversation turns                                         | Yes, to Gemini when it is the active provider. Nothing with the mock provider.                                                                                                                                                          |
 | Tool results (time, device status, alarms, game save date)                           | Yes, to Gemini, as part of the turn.                                                                                                                                                                                                    |
 | Assistant memories                                                                   | Stored only locally (`data/assistant/assistant.db`). The preferred name and up to 3 entries related to the message go with each request to Gemini.                                                                                      |
-| Camera frames                                                                        | M4: a single resized frame, only on an explicit request.                                                                                                                                                                                |
+| Camera frames                                                                        | One resized frame (≤ 768 px JPEG) per explicit request, sent to Gemini with that answer only. Never stored, logged or kept in history. Mock: nothing leaves.                                                                            |
 | Microphone audio                                                                     | Never streamed, never stored. Only while push-to-talk is active. Browser recognition uses the browser vendor's servers; `BMO_STT_PROVIDER=gemini` uploads each clip once; mock / whisper (M5) keep it local. The dashboard shows which. |
 | Game saves, personal photos, recordings, the final message, hidden narrative content | **Never.** The assistant only knows whether a save exists and when it was saved.                                                                                                                                                        |
 | API key                                                                              | Stays in the backend `.env` (git-ignored), never in `VITE_*` variables or the bundle.                                                                                                                                                   |
@@ -302,7 +338,7 @@ asks for.
 Other measures: backend bound to `127.0.0.1`; no CORS middleware (cross-origin pages
 cannot read responses), and the WebSocket refuses connections from foreign origins; tool
 inputs validated with strict Pydantic models; no tool runs shell commands or touches paths
-chosen by the model; user text, tool results and (later) camera content are untrusted data and
+chosen by the model; user text, tool results and camera content are untrusted data and
 the personality says so explicitly.
 
 ## 8. RPG boundary
@@ -401,6 +437,22 @@ With `make dev` (Gemini) or `make dev-mock`:
 6. **Alarm over a game**: create a 10 s timer in the dashboard and open the game: a banner
    appears, the game keeps running; tap the banner to stop.
 
+### Manual test checklist (M4)
+
+With `make dev` (Gemini) or `make dev-mock`, a webcam, on `http://localhost:5173`:
+
+1. **What is this?**: hold an object to the webcam and ask "BMO, o que é isso?" (voice or
+   text). The face turns into the live preview with "Mostre para o BMO!" and a countdown,
+   "Câmera ligada" shows at the top; after the click the camera light goes off and BMO answers
+   about the object (the mock says honestly that it cannot see, with the photo size).
+2. **Permission denied**: block the camera for the site and ask again → BMO says it cannot see
+   right now; _Ferramentas_ shows `camera_unavailable` / `denied`.
+3. **No request, no photo**: "me conta uma piada" never opens the camera.
+4. **Interrupt**: ask, then press B during the countdown → the camera closes at once.
+5. **People**: "quem é essa pessoa?" → BMO declines to identify anyone.
+6. **Dashboard**: _Câmera_ → Ligar prévia, Testar captura (resolution and size), Perguntar ao
+   BMO; "Esquecer" removes the last frame.
+
 ## 10. Risks and open points
 
 - **Performance on the Pi**: Phaser at 30 FPS must not compete with local inference; local
@@ -417,4 +469,7 @@ With `make dev` (Gemini) or `make dev-mock`:
   screen in Browser Mode. On the device (M6) the speaker is local to the backend.
 - **Time zone / clock**: alarms use `BMO_TIMEZONE`; a Pi without network time may have a wrong
   clock (M6: check NTP status in diagnostics).
+- **Camera in the browser** needs `localhost` or HTTPS; opening the kiosk from another
+  machine over plain HTTP gives `insecure`. Two open screens: the first to upload wins, the
+  other gets a 404 and closes its camera.
 - **Browser voices** vary by OS; some pt-BR voices are online (the dashboard marks them).

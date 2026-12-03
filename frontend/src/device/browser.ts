@@ -1,3 +1,4 @@
+import { captureOnce, type MediaEnv } from '../features/camera/camera';
 import {
   DeviceUnavailableError,
   type AudioSource,
@@ -85,8 +86,13 @@ export class BrowserDeviceAdapter implements DeviceAdapter {
     return Promise.resolve();
   }
 
-  captureImage(): Promise<CapturedImage> {
-    return Promise.reject(new DeviceUnavailableError('camera', 'milestone 4'));
+  /** One frame from the webcam, resized to fit `maxSize`; the camera closes right after. */
+  captureImage(maxSize = 768): Promise<CapturedImage> {
+    const env = this.env;
+    return captureOnce(maxSize, {
+      isSecureContext: env.isSecureContext,
+      mediaDevices: env.navigator.mediaDevices as MediaEnv['mediaDevices'],
+    });
   }
 
   playAudio(audio: AudioSource): Promise<void> {

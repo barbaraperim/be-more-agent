@@ -206,3 +206,21 @@ async def test_live_gemini_answers_in_portuguese_and_calls_a_tool() -> None:
     )
     final = await p.generate(follow)
     assert "15" in final.message.text
+
+
+async def test_a_photo_taken_by_a_tool_goes_with_the_results() -> None:
+    from app.assistant.types import ImageAttachment
+
+    p, _ = provider_with([])
+    contents = p.to_contents(
+        [
+            Message(
+                role="tool",
+                tool_results=(ToolResult("c1", "capture_image", True, {"width": 4}),),
+                images=(ImageAttachment("image/jpeg", b"\xff\xd8\xff"),),
+            )
+        ]
+    )
+    assert contents[0].role == "user"
+    assert contents[0].parts[0].function_response.name == "capture_image"
+    assert contents[0].parts[1].inline_data.mime_type == "image/jpeg"

@@ -61,6 +61,11 @@ const alarmId = z
   .min(1)
   .max(16)
   .regex(/^[0-9a-f]+$/);
+const captureId = z
+  .string()
+  .min(1)
+  .max(32)
+  .regex(/^[0-9a-f]+$/);
 const toolName = z.string().min(1).max(64);
 const jsonObject = z.record(z.string(), z.json());
 
@@ -166,6 +171,24 @@ export const serverEventSchema = z.discriminatedUnion('type', [
     type: z.literal('memory_changed'),
     action: z.enum(['created', 'updated', 'deleted', 'cleared']),
     memoryId: z.string().min(1).max(20).nullable(),
+  }),
+
+  // --- Camera (assistant milestone 4) ---
+  /**
+   * BMO needs one photo: open the camera with a visible preview, count down, upload one
+   * resized frame to `/api/camera/frames/{captureId}`, close the camera.
+   */
+  z.strictObject({
+    type: z.literal('camera_capture'),
+    captureId,
+    maxSize: z.number().int().min(64).max(4096),
+    countdownMs: z.number().int().min(0).max(10000).optional(),
+  }),
+  /** The capture is over, whatever happened: close the camera now. */
+  z.strictObject({
+    type: z.literal('camera_capture_ended'),
+    captureId,
+    reason: z.enum(['done', 'timeout', 'cancelled', 'failed']),
   }),
 ]);
 

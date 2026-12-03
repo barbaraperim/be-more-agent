@@ -11,6 +11,7 @@ import {
 import type { ConnectionStatus } from '../services/socket';
 import type { BmoState } from '../state';
 import { facePreview, useFacePreview } from './facePreview';
+import { CameraPanel } from './CameraPanel';
 import { AlarmsPanel, MemoryPanel } from './LocalPanels';
 import { VoicePanel } from './VoicePanel';
 
@@ -100,6 +101,7 @@ export function AssistantDashboard({ state, status, send }: Props) {
       <VoicePanel open />
       <AlarmsPanel state={state} />
       <MemoryPanel state={state} enabled={info?.memoryEnabled ?? true} />
+      <CameraPanel camera={info?.camera} capturing={state.capture !== null} />
       <Provider info={info} lastError={assistant.lastError} />
       <Tools info={info} state={state} />
       <Expressions />
@@ -107,7 +109,8 @@ export function AssistantDashboard({ state, status, send }: Props) {
       {info?.simulation && <SimulationControls simulation={info.simulation} act={act} />}
       <Section title="Próximos marcos" open={false}>
         <ul className="dash-list">
-          <li>Câmera (webcam, captura, pergunta com imagem): marco 4</li>
+          <li>Voz local (whisper.cpp, Piper) e palavra de ativação: marco 5</li>
+          <li>Raspberry Pi (GPIO, Picamera2, áudio USB): marco 6</li>
         </ul>
       </Section>
     </aside>

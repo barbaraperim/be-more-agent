@@ -24,6 +24,8 @@ export interface BmoState {
   ringing: RingingAlarm[];
   /** Increments when the assistant memory changes (the dashboard refetches). */
   memoryRev: number;
+  /** BMO asked for one photo (the camera is open while this is set). */
+  capture: { captureId: string; maxSize: number; countdownMs: number } | null;
   /** `id` changes on every new message/animation so the UI can re-trigger effects. */
   message: { text: string; id: number } | null;
   animation: { name: string; id: number } | null;
@@ -44,6 +46,7 @@ export const initialState: BmoState = {
   mode: 'companion',
   ringing: [],
   memoryRev: 0,
+  capture: null,
   message: null,
   animation: null,
   assistant: initialAssistant,
@@ -83,6 +86,17 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
       return { ...state, ringing: state.ringing.filter((a) => a.alarmId !== action.alarmId) };
     case 'memory_changed':
       return { ...state, memoryRev: state.memoryRev + 1 };
+    case 'camera_capture':
+      return {
+        ...state,
+        capture: {
+          captureId: action.captureId,
+          maxSize: action.maxSize,
+          countdownMs: action.countdownMs ?? 0,
+        },
+      };
+    case 'camera_capture_ended':
+      return state.capture?.captureId === action.captureId ? { ...state, capture: null } : state;
     case 'show_message':
       return { ...state, message: { text: action.text, id: ++seq } };
     case 'message_expired':

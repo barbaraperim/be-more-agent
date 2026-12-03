@@ -239,6 +239,29 @@ class MemoryChangedEvent(_Event):
     memory_id: Annotated[str, Field(min_length=1, max_length=20)] | None = None
 
 
+# --- Camera (assistant milestone 4) --------------------------------------------------
+
+CaptureId = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[0-9a-f]+$")]
+
+
+class CameraCaptureEvent(_Event):
+    """BMO needs one photo: the screen opens the camera with a visible preview, counts down,
+    uploads one resized frame to ``/api/camera/frames/{captureId}`` and closes the camera."""
+
+    type: Literal["camera_capture"] = "camera_capture"
+    capture_id: CaptureId
+    max_size: Annotated[int, Field(ge=64, le=4096)]
+    countdown_ms: Annotated[int, Field(ge=0, le=10000)] = 0
+
+
+class CameraCaptureEndedEvent(_Event):
+    """The capture is over (whatever happened): the screen must close the camera now."""
+
+    type: Literal["camera_capture_ended"] = "camera_capture_ended"
+    capture_id: CaptureId
+    reason: Literal["done", "timeout", "cancelled", "failed"]
+
+
 ServerEvent = Annotated[
     StateEvent
     | ExpressionEvent
@@ -262,7 +285,9 @@ ServerEvent = Annotated[
     | AppModeEvent
     | AlarmRingingEvent
     | AlarmStoppedEvent
-    | MemoryChangedEvent,
+    | MemoryChangedEvent
+    | CameraCaptureEvent
+    | CameraCaptureEndedEvent,
     Field(discriminator="type"),
 ]
 

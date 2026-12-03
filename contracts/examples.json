@@ -39,7 +39,9 @@
       { "type": "alarm_ringing", "alarmId": "a1b2c3d4", "kind": "timer", "label": "", "time": "08:00" },
       { "type": "alarm_stopped", "alarmId": "a1b2c3d4", "reason": "timeout" },
       { "type": "memory_changed", "action": "created", "memoryId": "0f1e2d3c4b" },
-      { "type": "memory_changed", "action": "cleared", "memoryId": null }
+      { "type": "memory_changed", "action": "cleared", "memoryId": null },
+      { "type": "camera_capture", "captureId": "3fa2b1c0d9e8", "maxSize": 768, "countdownMs": 2000 },
+      { "type": "camera_capture_ended", "captureId": "3fa2b1c0d9e8", "reason": "done" }
     ],
     "invalid": [
       {},
@@ -56,6 +58,8 @@
       { "type": "alarm_ringing", "alarmId": "a1", "kind": "alarm", "label": "", "time": "8h" },
       { "type": "alarm_stopped", "alarmId": "a1", "reason": "exploded" },
       { "type": "memory_changed", "action": "edited", "memoryId": null },
+      { "type": "camera_capture", "captureId": "../etc", "maxSize": 768 },
+      { "type": "camera_capture_ended", "captureId": "ab12", "reason": "exploded" },
       { "type": "show_message", "text": "" },
       { "type": "button", "button": "turbo", "action": "press" },
       { "type": "assistant_state", "state": "dancing", "requestId": null },

@@ -21,6 +21,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel
 
 from app.assistant.alarms import AlarmService
+from app.assistant.camera import CameraBroker
 from app.assistant.context import MAX_USER_TEXT, AppContext, ContextBuilder, ConversationHistory
 from app.assistant.memory import MemoryStore
 from app.assistant.providers.base import LLMProvider
@@ -36,6 +37,7 @@ from app.assistant.state import AssistantState, AssistantStateMachine
 from app.assistant.tools import Action, GameControl, ToolContext, ToolRegistry
 from app.assistant.types import (
     Completed,
+    ImageAttachment,
     LLMRequest,
     Message,
     ProviderError,
@@ -122,6 +124,7 @@ class ToolServices:
     memory: MemoryStore | None = None
     alarms: AlarmService | None = None
     game: GameControl | None = None
+    camera: CameraBroker | None = None
 
 
 MEMORY_TOOLS = {"remember_information": "created", "forget_information": "deleted"}
@@ -514,21 +517,32 @@ class ConversationOrchestrator:
             turn.append(message)
             await self._set_state(rid, "executing_tool")
             results: list[ToolResult] = []
+            # Photos taken by tools in this round go to the model with the results, only
+            # within this interaction (``turn`` is never stored in the history).
+            images: list[ImageAttachment] = []
             for call in message.tool_calls:
                 if tool_calls_used >= cfg.max_tool_calls:
                     results.append(ToolResult(call.id, call.name, False, {"error": "tool_limit"}))
                     continue
                 tool_calls_used += 1
                 results.append(
-                    await self._run_tool(rid, call.id, call.name, call.arguments, user.text)
+                    await self._run_tool(
+                        rid, call.id, call.name, call.arguments, user.text, images.append
+                    )
                 )
-            turn.append(Message(role="tool", tool_results=tuple(results)))
+            turn.append(Message(role="tool", tool_results=tuple(results), images=tuple(images)))
             await self._set_state(rid, "thinking")
 
         raise ProviderError("tool_limit", f"no final answer after {cfg.max_model_iterations} calls")
 
     async def _run_tool(
-        self, rid: str, call_id: str, name: str, arguments: dict[str, Any], user_text: str = ""
+        self,
+        rid: str,
+        call_id: str,
+        name: str,
+        arguments: dict[str, Any],
+        user_text: str = "",
+        attach_image: Callable[[ImageAttachment], None] | None = None,
     ) -> ToolResult:
         call_id = call_id[:64]
         await self._emit_for(
@@ -548,6 +562,8 @@ class ConversationOrchestrator:
             game=self.services.game,
             after_speech=lambda action: self._after_speech.setdefault(rid, []).append(action),
             sleep=self.sleep,
+            camera=self.services.camera,
+            attach_image=attach_image,
         )
         outcome = await self.tools.execute(
             name,

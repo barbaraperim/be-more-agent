@@ -103,6 +103,12 @@ async def assistant_status(request: Request) -> dict[str, object]:
         "speech": _speech_config(rt),
         "mode": rt.controller.mode,
         "memoryEnabled": rt.memory is not None,
+        "camera": {
+            "enabled": rt.settings.camera_enabled,
+            "available": "camera" in rt.device.capabilities(),
+            "maxSize": rt.camera.max_size,
+            "countdownMs": rt.camera.countdown_ms,
+        },
         "history": [{"user": u.text, "assistant": a.text} for u, a in orch.history.turns()],
         "simulation": rt.simulation.model_dump(by_alias=True)
         if rt.settings.dev_tools_enabled

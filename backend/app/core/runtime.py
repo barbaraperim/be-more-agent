@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.assistant.alarms import AlarmCallbacks, AlarmService
+from app.assistant.camera import CameraBroker
 from app.assistant.context import ContextBuilder, ConversationHistory
 from app.assistant.db import open_db
 from app.assistant.memory import MemoryStore
@@ -53,6 +54,10 @@ class RuntimeDevice:
         caps = {"screen", "buttons", "alarms", "game"}
         if self._rt.memory is not None:
             caps.add("memory")
+        # The screen's camera (Browser Mode). A missing or refused camera is found out when
+        # BMO tries, and explained in its own words.
+        if self._rt.settings.camera_enabled and self._rt.hub.client_count > 0:
+            caps.add("camera")
         if not sim.internet_loss:
             caps.add("internet")
         if not isinstance(self._rt.hardware, MockHardware) and not sim.gpio_unavailable:
@@ -71,6 +76,7 @@ class RuntimeDevice:
             "gpio": "gpio" in self.capabilities(),
             "connectivity": "offline" if sim.internet_loss else "online",
             "battery": battery,
+            "camera": "camera" in self.capabilities(),
             "gameOpen": self.game_open(),
             "appMode": self._rt.controller.mode,
         }
@@ -112,6 +118,7 @@ class Runtime:
     device: RuntimeDevice = field(init=False)
     memory: MemoryStore | None = field(init=False)
     alarms: AlarmService = field(init=False)
+    camera: CameraBroker = field(init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
@@ -130,6 +137,13 @@ class Runtime:
             callbacks=AlarmCallbacks(ringing=self._alarm_ringing, stopped=self._alarm_stopped),
         )
         self.controller.alarms = self.alarms
+        self.camera = CameraBroker(
+            self.emit,
+            screens=lambda: self.hub.client_count,
+            available=lambda: s.camera_enabled and not self.simulation.missing_camera,
+            max_size=s.camera_max_size,
+            countdown_ms=s.camera_countdown_ms,
+        )
 
         self.provider = FaultInjectingProvider(create_provider(s), lambda: self.simulation)
         self.stt = create_stt(s)
@@ -153,7 +167,12 @@ class Runtime:
             device=self.device,
             emit=self.emit,
             simulation=lambda: self.simulation,
-            services=ToolServices(memory=self.memory, alarms=self.alarms, game=RuntimeGame(self)),
+            services=ToolServices(
+                memory=self.memory,
+                alarms=self.alarms,
+                game=RuntimeGame(self),
+                camera=self.camera,
+            ),
             stt=self.stt,
             config=OrchestratorConfig(
                 timezone=s.timezone,

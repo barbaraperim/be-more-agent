@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CameraError } from '../features/camera/camera';
 import { BrowserDeviceAdapter, detectBrowserCapabilities, type BrowserEnv } from './browser';
 import { MockDeviceAdapter } from './mock';
 import { DeviceUnavailableError } from './types';
@@ -44,10 +45,11 @@ describe('browser capability detection', () => {
     expect((await detectBrowserCapabilities(refusing)).camera).toBe(false);
   });
 
-  it('never pretends listening or capture work before their milestone', async () => {
+  it('never pretends listening or capture work without the hardware', async () => {
     const adapter = new BrowserDeviceAdapter(env());
     await expect(adapter.startListening()).rejects.toBeInstanceOf(DeviceUnavailableError);
-    await expect(adapter.captureImage()).rejects.toBeInstanceOf(DeviceUnavailableError);
+    // No camera API in the test environment: a clear camera error, not a fake image.
+    await expect(adapter.captureImage()).rejects.toBeInstanceOf(CameraError);
     expect((await adapter.getStatus()).battery).toEqual({ available: false });
   });
 });

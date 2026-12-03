@@ -68,6 +68,21 @@ describe('bmoReducer', () => {
     expect(s.memoryRev).toBe(2);
   });
 
+  it('opens the camera for one capture and closes it when that capture ends', () => {
+    let s = bmoReducer(initialState, {
+      type: 'camera_capture',
+      captureId: 'abc1',
+      maxSize: 768,
+      countdownMs: 2000,
+    });
+    expect(s.capture).toEqual({ captureId: 'abc1', maxSize: 768, countdownMs: 2000 });
+    // An older capture ending does not close the current one.
+    s = bmoReducer(s, { type: 'camera_capture_ended', captureId: 'ffff', reason: 'timeout' });
+    expect(s.capture?.captureId).toBe('abc1');
+    s = bmoReducer(s, { type: 'camera_capture_ended', captureId: 'abc1', reason: 'done' });
+    expect(s.capture).toBeNull();
+  });
+
   it('titles alarms in pt-BR', () => {
     const base = { alarmId: 'a', time: '08:00' };
     expect(alarmTitle({ ...base, kind: 'timer', label: '' })).toBe('O timer acabou!');

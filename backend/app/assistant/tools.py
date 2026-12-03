@@ -22,8 +22,9 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.assistant.alarms import AlarmError, AlarmService
+from app.assistant.camera import CameraBroker, CameraError
 from app.assistant.memory import MemoryCategory, MemoryFull, MemoryStore
-from app.assistant.types import ToolSpec
+from app.assistant.types import ImageAttachment, ToolSpec
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +73,9 @@ class ToolContext:
     # Run an action once BMO has finished saying its answer (open the game, go to sleep).
     after_speech: Callable[[Action], None] | None = None
     sleep: Action | None = None
+    camera: CameraBroker | None = None
+    # Send a photo to the model together with this round's tool results (memory only).
+    attach_image: Callable[[ImageAttachment], None] | None = None
 
 
 Handler = Callable[[Any, ToolContext], Awaitable[dict[str, Any]]]
@@ -444,8 +448,70 @@ async def _sleep_mode(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
     return {"sleeping": True, "when": "after_this_answer"}
 
 
+# --- Milestone 4: camera ------------------------------------------------------------------
+
+# A photo is taken only when the person asked BMO to look at something in this message.
+VISION_INTENT = re.compile(
+    r"\b(isso|isto|aqui|ve|vendo|vej\w*|enxerg\w*|olh\w*|identific\w*|reconhec\w*|"
+    r"camera|foto\w*|mostr\w*|segur\w*|objeto|cor|que cor|o que e|qual e (esse|essa|este|esta))\b"
+)
+
+CAMERA_FAILURES = {
+    "missing": "a câmera não foi encontrada",
+    "denied": "a permissão da câmera foi negada no navegador",
+    "busy": "a câmera está ocupada (outro programa ou outra foto)",
+    "insecure": "o navegador só libera a câmera em localhost ou https",
+    "unsupported": "este navegador não tem câmera",
+    "no_screen": "não há tela conectada",
+    "timeout": "a foto não chegou a tempo",
+    "cancelled": "a foto foi cancelada",
+}
+
+
+async def _capture_image(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    _require(VISION_INTENT, ctx, "not_requested")
+    camera: CameraBroker = _service(ctx.camera)
+    try:
+        frame = await camera.capture()
+    except CameraError as exc:
+        raise ToolError(
+            "camera_unavailable",
+            reason=exc.code,
+            detail=CAMERA_FAILURES.get(exc.code, "a câmera falhou"),
+            say="BMO está sem conseguir enxergar agora. "
+            "Você pode verificar se a câmera está conectada?",
+        ) from exc
+    if ctx.attach_image is None:
+        raise ToolError("unavailable")
+    ctx.attach_image(frame.image)
+    return {
+        "captured": True,
+        "width": frame.width,
+        "height": frame.height,
+        "note": "A foto vai junto desta resposta. Descreva só o que dá para ver nela.",
+    }
+
+
+def camera_tools() -> list[ToolDefinition]:
+    return [
+        ToolDefinition(
+            name="capture_image",
+            description=(
+                "Tira UMA foto com a câmera do BMO (a pessoa vê uma contagem antes) e a recebe "
+                "para olhar. Use só quando a pessoa pedir para o BMO ver algo agora "
+                "('o que é isso?', 'que cor é essa?'). Nunca para identificar pessoas."
+            ),
+            args=NoArgs,
+            handler=_capture_image,
+            side_effect="device",
+            required_capabilities=frozenset({"camera"}),
+            timeout_s=40.0,
+        ),
+    ]
+
+
 def default_tools() -> list[ToolDefinition]:
-    return [*core_tools(), *memory_tools(), *alarm_tools(), *game_tools()]
+    return [*core_tools(), *memory_tools(), *alarm_tools(), *game_tools(), *camera_tools()]
 
 
 def core_tools() -> list[ToolDefinition]:

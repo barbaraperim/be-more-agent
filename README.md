@@ -11,11 +11,11 @@ interactions stay **fully offline**. The original code is kept in
 [`legacy/`](legacy) for reference. See [docs/original-review.md](docs/original-review.md).
 
 > **Status:** the RPG is playable (see [docs/overworld.md](docs/overworld.md)), and the
-> **assistant's Milestones 1–3** are done: text and voice conversation with BMO's personality
+> **assistant's Milestones 1–4** are done: text and voice conversation with BMO's personality
 > (push-to-talk: hold A on BMO's face; BMO answers aloud, sentence by sentence), alarms and
 > timers, local memory of what you ask BMO to remember, opening or continuing the RPG by voice,
-> sleep mode, Gemini or mock provider, usage limits, and a browser dashboard with an
-> 800 × 480 device preview. Camera, local speech and real GPIO are next.
+> sleep mode, "o que é isso?" with one webcam photo, Gemini or mock provider, usage limits, and a browser dashboard with an
+> 800 × 480 device preview. Local speech and real GPIO are next.
 > Architecture, privacy and setup: **[docs/assistant.md](docs/assistant.md)**.
 
 ## Architecture
@@ -107,8 +107,8 @@ orchestrator, `speech/` for transcription) and `frontend/src/features/assistant/
 `features/voice/` (microphone, push-to-talk, speech queue, TTS) and `features/audio/` (audio
 focus); the development preview and dashboard in `frontend/src/dev/`. Alarms and memory live
 in `backend/app/assistant/{alarms,memory}.py` (SQLite, `data/assistant/assistant.db`); the
-camera arrives with its milestone
-([docs/assistant.md](docs/assistant.md)).
+camera in `backend/app/assistant/camera.py` and `frontend/src/features/camera/` (one frame per
+request, never stored) ([docs/assistant.md](docs/assistant.md)).
 
 ## Play in the browser
 
@@ -276,7 +276,7 @@ B always exits.
 Not done yet, roughly in suggested order:
 
 1. **Real buttons**: `GpioHardware` + pin map, tested with gpiozero's `MockFactory`.
-2. **Assistant milestones 4–8** (camera, local speech, Pi hardware,
+2. **Assistant milestones 5–8** (local speech, Pi hardware,
    offline intelligence, polish): see the roadmap in [docs/assistant.md](docs/assistant.md).
 3. **Pi deployment**: systemd unit, kiosk session, and RAM measurements on the board.
 

@@ -5,6 +5,7 @@ import { MessageBubble } from './components/MessageBubble';
 import { useFacePreview } from './dev/facePreview';
 import { AlarmOverlay } from './features/alarms/AlarmOverlay';
 import { localApi } from './features/assistant/api';
+import { CameraCapture, CameraIndicator } from './features/camera/CameraCapture';
 import { SpeechBubble } from './features/assistant/SpeechBubble';
 import { Face } from './features/face/Face';
 import { faceState } from './features/face/look';
@@ -83,6 +84,8 @@ export function App() {
       )}
       <SpeechBubble speech={speech} />
       <MicIndicator voice={voice} />
+      {state.capture && <CameraCapture key={state.capture.captureId} request={state.capture} />}
+      <CameraIndicator />
       <AlarmOverlay
         ringing={state.ringing}
         gameOpen={state.gameId !== null}

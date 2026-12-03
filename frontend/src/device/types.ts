@@ -7,9 +7,9 @@
  * - Raspberry Pi: GPIO, Picamera2 and USB audio are managed by the backend and reach the
  *   screen as events; the screen never touches GPIO.
  *
- * Milestone 1 uses capability detection only. Listening, capture and playback are part of
- * the contract now and are implemented in milestones 2 (voice) and 4 (camera); until then
- * they reject with `DeviceUnavailableError` instead of pretending to work.
+ * Capture is implemented (milestone 4: one webcam frame). Listening and playback on the
+ * adapter still reject with `DeviceUnavailableError` (the voice feature uses its own
+ * recorder and speech queue) instead of pretending to work.
  */
 
 export interface DeviceCapabilities {
@@ -47,7 +47,8 @@ export interface DeviceAdapter {
   getStatus(): Promise<DeviceStatus>;
   startListening(): Promise<void>;
   stopListening(): Promise<void>;
-  captureImage(): Promise<CapturedImage>;
+  /** One frame (never a stream), at most `maxSize` px on its longest side. */
+  captureImage(maxSize?: number): Promise<CapturedImage>;
   playAudio(audio: AudioSource): Promise<void>;
   stopAudio(): Promise<void>;
 }
