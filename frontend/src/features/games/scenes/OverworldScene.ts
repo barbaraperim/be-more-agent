@@ -1,4 +1,6 @@
 import { DEFAULT_NPCS, NPC_LAYER, parseNpcObjects, placeAnchoredNpcs } from '../characters/npcs';
+import { DUNGEON_PATH_TEXT } from '../unesp/content';
+import { linkMural } from '../unesp/dungeon';
 import { LocalAudio } from '../apartment/media';
 import { Npc } from '../entities/Npc';
 import { sceneMaySpawnNpc } from '../companions/state';
@@ -296,9 +298,14 @@ export class OverworldScene extends ExplorationScene {
       { title: MURAL.title },
     );
     if (choice === 'look') {
-      this.save.update((d) => {
-        d.library.muralSeen = true;
-      });
+      let linked = false;
+      this.save.update(
+        (d) => {
+          d.library.muralSeen = true;
+          linked = linkMural(d);
+        },
+        { reason: 'mural', priority: 'important' },
+      );
       await this.say(MURAL.title, MURAL.look);
       this.muralView ??= new MuralView(this);
       const view = this.muralView;
@@ -310,6 +317,8 @@ export class OverworldScene extends ExplorationScene {
       view.close();
       await this.say(MURAL.title, MURAL.context);
       if (MURAL.thought) await this.say('Luís', MURAL.thought);
+      // Chapter V: after the library's green light, the mural explains it.
+      if (linked) await this.bmoSay(DUNGEON_PATH_TEXT.muralLinked);
     } else if (choice === 'signature') {
       this.save.update((d) => {
         d.library.signatureSeen = true;
@@ -387,10 +396,15 @@ export class OverworldScene extends ExplorationScene {
 
   // --- "Consumir com cautela" (docs/narrative-bible.md §8) -------------------------------
 
-  /** Babi beside Luís (following or not), within `px`; null otherwise. */
+  /**
+   * Babi with Luís: following him (at any distance: she trails a few tiles behind, so a
+   * distance check alone made the first interaction miss her) or, if not following, within
+   * `px`; null otherwise.
+   */
   private babiNear(px: number): Companionable | null {
     const babi = this.babi;
     if (!babi || !babi.sprite.visible) return null;
+    if (this.companions.presence().kind === 'following') return babi;
     const f = this.hero.feet;
     const b = babi.sprite.feet;
     return Math.hypot(b.x - f.x, b.y - f.y) <= px ? babi : null;
@@ -401,7 +415,7 @@ export class OverworldScene extends ExplorationScene {
   }
 
   /**
-   * The wine stand across Rua do Bar from the Villa's south gate: no tile for it, so it is
+   * The wine stand in the middle of the Villa Borghese (Piazza di Siena): no tile for it, so it is
    * drawn (striped awning, counter, bottles, the vendor behind it). Its tiles become solid
    * and its interaction joins the map's.
    */

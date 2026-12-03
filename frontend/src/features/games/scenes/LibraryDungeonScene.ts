@@ -23,6 +23,33 @@ import {
 } from '../unesp/content';
 import { keyFor, markDoorOpen, touchSymbol } from '../unesp/dungeon';
 import {
+  LEAF_SWORD,
+  LEAF_SWORD_TEXT,
+  ensureLeafSwordTexture,
+  hasLeafSword,
+  isLeafSwordEquipped,
+  setLeafSwordEquipped,
+  takeLeafSword,
+} from '../unesp/leafSword';
+import type { BmoMenuItem } from '../overworld/bmoMenu';
+import {
+  ESCAPE,
+  ESCAPE_SYMBOL_ART,
+  ESCAPE_TEXT,
+  MARKED_BOOKS,
+  SYMBOL_NAMES,
+  bookById,
+  booksHeld,
+  placeBooks,
+  safeState,
+  slotsState,
+  takeBook,
+  tryCode,
+  unlockSafe,
+  type EscapeSymbol,
+  type MarkedBook,
+} from '../unesp/escape';
+import {
   activeCollectibles,
   collect,
   doorOpen,
@@ -44,10 +71,12 @@ import {
   type Room,
 } from '../unesp/model';
 import type { AmbientLoop } from '../worldmap/audio';
+import { UI_DEPTH, bitmapText } from '../overworld/ui';
 import { sceneInUse } from '../core/sceneStatus';
 import { LICH_SCENE, LICH_TEXT } from '../lich/content';
 import { isLichDefeated, type LichInput, type LichOutcome } from '../lich/encounter';
 import { HomeScene, TILE } from './HomeScene';
+import { endingStage } from '../ending/ending';
 
 const TINT_DEPTH = 100;
 const LIGHT_DEPTH = 110;
@@ -131,6 +160,11 @@ export class LibraryDungeonScene extends HomeScene {
   /** Pedestal symbols (by variant) and the orders touched so far (never saved). */
   private symbols = new Map<string, Phaser.GameObjects.Image>();
   private symbolSequence: number[] = [];
+  /** The leaf sword on the floor (until found) and in Luís's hand (while equipped). */
+  private leafSwordOnFloor: Phaser.GameObjects.Image | null = null;
+  private heldSword: Phaser.GameObjects.Image | null = null;
+  /** Escape room drawings: marked books on the floor (by id) and the safe. */
+  private escapeObjects = new Map<string, Phaser.GameObjects.Graphics>();
 
   private readonly handlers: Record<string, (i: Interaction) => Promise<void>> = {
     dungeon_stairs: () => this.stairs(),
@@ -146,7 +180,10 @@ export class LibraryDungeonScene extends HomeScene {
     dungeon_chest: () => this.describe('chest'),
     dungeon_portal: () => this.describe('portal'),
     dungeon_pedestal: (i) => this.pedestal(i),
-    dungeon_book_slots: (i) => this.puzzle(i, 'bookSlots'),
+    [LEAF_SWORD.interactionId]: () => this.pickUpLeafSword(),
+    dungeon_book_slots: () => this.bookSlots(),
+    [ESCAPE.bookInteraction]: (i) => this.markedBook(i.variant ?? ''),
+    [ESCAPE.safe.interactionId]: () => this.ironSafe(),
   };
 
   constructor() {
@@ -197,11 +234,14 @@ export class LibraryDungeonScene extends HomeScene {
     this.pickups = new Map();
     this.symbols = new Map();
     this.symbolSequence = [];
+    this.escapeObjects = new Map();
     this.createLighting();
     this.createGates();
     this.createAmbient();
     this.createPickups();
     this.createSymbols();
+    this.createLeafSword();
+    this.createEscapeRoom();
 
     for (const [key, volume] of [
       [DUNGEON_AUDIO.drone.key, DUNGEON_VOLUMES.drone],
@@ -401,11 +441,30 @@ export class LibraryDungeonScene extends HomeScene {
     try {
       await this.startMinigame<LichInput, LichOutcome>(LICH_SCENE, {
         outfit: this.hero.outfit.id,
+        leafSword: isLeafSwordEquipped(this.save.data),
       });
     } finally {
       this.gameAudio.attach(this);
       this.ambient.forEach((a) => a.resume());
     }
+    // The Lich is gone: the aftermath plays in the library upstairs.
+    if (endingStage(this.save.data) === 'aftermath') this.toAftermath();
+  }
+
+  /** Back to the ordinary library (by the secret shelf), where the ending goes on. */
+  private toAftermath(): void {
+    this.goToScene(LIBRARY_MAP_ID, 'secret_shelf');
+  }
+
+  protected override storyBeat(): (() => Promise<void>) | null {
+    // Closed the game between the chamber and the library: go on with the ending.
+    if (endingStage(this.save.data) === 'aftermath') {
+      return () => {
+        this.toAftermath();
+        return Promise.resolve();
+      };
+    }
+    return super.storyBeat();
   }
 
   private async stairs(): Promise<void> {
@@ -504,6 +563,403 @@ export class LibraryDungeonScene extends HomeScene {
     ]);
   }
 
+  // --- the leaf sword (unesp/leafSword.ts) -----------------------------------------------------
+
+  /** On the floor until found (a faint green glint so it can be noticed); then in hand. */
+  private createLeafSword(): void {
+    const texture = ensureLeafSwordTexture(this);
+    this.leafSwordOnFloor = null;
+    this.heldSword = this.add.image(0, 0, texture).setOrigin(0.5, 0.8).setVisible(false);
+    const follow = () => this.placeHeldSword();
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, follow);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, follow),
+    );
+    if (hasLeafSword(this.save.data)) return;
+    const ts = TILE;
+    const x = LEAF_SWORD.tile.x * ts + ts / 2;
+    const y = LEAF_SWORD.tile.y * ts + ts / 2;
+    const sword = this.add
+      .image(x, y + 3, texture)
+      .setOrigin(0.5, 1)
+      .setAngle(-60)
+      .setDepth(this.characterDepth - 1);
+    if (!this.settings.data.reducedMotion)
+      this.tweens.add({ targets: sword, alpha: 0.65, duration: 1100, yoyo: true, repeat: -1 });
+    this.leafSwordOnFloor = sword;
+    this.world.interactions.push({
+      id: LEAF_SWORD.interactionId,
+      kind: 'interactable',
+      name: LEAF_SWORD_TEXT.name,
+      pages: [],
+      landmark: false,
+      shape: { kind: 'rect', x: x - 10, y: y - 10, width: 20, height: 20 },
+    });
+  }
+
+  private async pickUpLeafSword(): Promise<void> {
+    let got = false;
+    this.save.update(
+      (d) => {
+        got = takeLeafSword(d);
+      },
+      { reason: 'leaf_sword', priority: 'important' },
+    );
+    this.leafSwordOnFloor?.destroy();
+    this.leafSwordOnFloor = null;
+    this.world.interactions = this.world.interactions.filter(
+      (i) => i.id !== LEAF_SWORD.interactionId,
+    );
+    if (!got) return;
+    this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.2);
+    await this.say(LEAF_SWORD_TEXT.name, [...LEAF_SWORD_TEXT.found]);
+    const choice = await this.choose(
+      [
+        { id: 'equip', label: LEAF_SWORD_TEXT.equip },
+        { id: 'keep', label: LEAF_SWORD_TEXT.keep },
+      ],
+      { title: LEAF_SWORD_TEXT.prompt },
+    );
+    await this.equipLeafSword(choice === 'equip');
+  }
+
+  private async equipLeafSword(on: boolean): Promise<void> {
+    this.save.update((d) => void setLeafSwordEquipped(d, on), {
+      reason: 'leaf_sword_equip',
+      priority: 'important',
+    });
+    await this.say('', on ? LEAF_SWORD_TEXT.equipped : LEAF_SWORD_TEXT.stored);
+  }
+
+  /** In his hand, by facing: in front of him, or behind when he walks away (up). */
+  private placeHeldSword(): void {
+    const sword = this.heldSword;
+    if (!sword) return;
+    const hero = this.hero;
+    const show = isLeafSwordEquipped(this.save.data) && hero.visible && hero.pose === 'stand';
+    sword.setVisible(show);
+    if (!show) return;
+    const at = {
+      down: { dx: 6, angle: 0, behind: false },
+      up: { dx: -6, angle: 0, behind: true },
+      right: { dx: 4, angle: 25, behind: false },
+      left: { dx: -4, angle: -25, behind: false },
+    }[hero.facing];
+    sword
+      .setPosition(Math.round(hero.x + at.dx), Math.round(hero.y - 7))
+      .setAngle(at.angle)
+      .setAlpha(hero.alpha)
+      .setDepth(hero.depth + (at.behind ? -0.0001 : 0.0001));
+  }
+
+  /** BMO's menu, once the sword is found: equip or store it (only here, in the dungeon). */
+  protected override extraBmoItems(): BmoMenuItem[] {
+    if (!hasLeafSword(this.save.data)) return [];
+    return [{ id: LEAF_SWORD.menuId, label: LEAF_SWORD_TEXT.menuLabel, icon: 'sword' }];
+  }
+
+  protected override async bmoItemChosen(id: string): Promise<boolean> {
+    if (id !== LEAF_SWORD.menuId) return false;
+    const on = !isLeafSwordEquipped(this.save.data);
+    await this.equipLeafSword(on);
+    return false;
+  }
+
+  /** An 8 × 8 white symbol texture (tinted where it is used), made once. */
+  private symbolTexture(symbol: EscapeSymbol): string {
+    const key = `dungeon-symbol-${symbol}`;
+    if (this.textures.exists(key)) return key;
+    const art = ESCAPE_SYMBOL_ART[symbol] ?? SYMBOL_ART[symbol as SymbolId];
+    const g = this.make.graphics({}, false);
+    g.fillStyle(0xffffff, 1);
+    art.forEach((row, y) =>
+      [...row].forEach((ch, x) => {
+        if (ch === '#') g.fillRect(x, y, 1, 1);
+      }),
+    );
+    g.generateTexture(key, 8, 8);
+    g.destroy();
+    return key;
+  }
+
+  // --- the escape room (unesp/escape.ts) -----------------------------------------------------
+
+  /** Marked books on the floor (until taken), the safe, and the books once in their slots. */
+  private createEscapeRoom(): void {
+    const ts = TILE;
+    const d = this.save.data;
+    for (const book of MARKED_BOOKS) {
+      if (d.inventory.items.includes(book.id)) continue;
+      const x = book.tile.x * ts + ts / 2;
+      const y = book.tile.y * ts + ts / 2;
+      const g = this.drawBook(x, y + 3, book.color).setDepth(this.characterDepth - 1);
+      if (!this.settings.data.reducedMotion)
+        this.tweens.add({ targets: g, alpha: 0.7, duration: 1300, yoyo: true, repeat: -1 });
+      this.world.interactions.push({
+        id: ESCAPE.bookInteraction,
+        kind: 'interactable',
+        name: book.title,
+        pages: [],
+        landmark: false,
+        variant: book.id,
+        shape: { kind: 'rect', x: x - 10, y: y - 10, width: 20, height: 20 },
+      });
+      this.escapeObjects.set(book.id, g);
+    }
+    // The safe: solid, where the chamber key used to lie.
+    const { tile } = ESCAPE.safe;
+    const layer = this.collisionLayer;
+    const solid = layer?.findTile((t) => t.index >= 0);
+    if (layer && solid) layer.putTileAt(solid.index, tile.x, tile.y).setCollision(true);
+    this.world.interactions.push({
+      id: ESCAPE.safe.interactionId,
+      kind: 'interactable',
+      name: ESCAPE_TEXT.safe.title,
+      pages: [],
+      landmark: false,
+      shape: {
+        kind: 'rect',
+        x: tile.x * ts - 2,
+        y: tile.y * ts - 2,
+        width: ts + 4,
+        height: ts + 4,
+      },
+    });
+    this.drawSafe();
+    if (slotsState(d) === 'done') this.drawBooksInSlots();
+  }
+
+  /** A small closed book seen from above (cover colour, pages edge, spine shade). */
+  private drawBook(x: number, y: number, color: number): Phaser.GameObjects.Graphics {
+    const g = this.add.graphics({ x, y });
+    g.fillStyle(0x000000, 0.25).fillEllipse(0, 4, 12, 3);
+    g.fillStyle(0xe8dfc9, 1).fillRect(-5, -3, 10, 7);
+    g.fillStyle(color, 1).fillRect(-5, -4, 10, 7);
+    g.fillStyle(0x000000, 0.25).fillRect(-5, -4, 2, 7);
+    g.fillStyle(0xf2d58a, 1).fillRect(1, -1, 2, 1);
+    return g;
+  }
+
+  private drawSafe(): void {
+    const ts = TILE;
+    const { tile } = ESCAPE.safe;
+    const x = tile.x * ts;
+    const y = tile.y * ts;
+    this.escapeObjects.get('safe')?.destroy();
+    const open = safeState(this.save.data) === 'open';
+    const g = this.add.graphics().setDepth(this.characterDepth + (y + ts) / 100_000);
+    g.fillStyle(0x000000, 0.3).fillEllipse(x + ts / 2, y + ts - 1, ts, 4);
+    g.fillStyle(0x3a3f44, 1).fillRect(x + 1, y + 1, ts - 2, ts - 2);
+    g.fillStyle(0x50565c, 1).fillRect(x + 2, y + 2, ts - 4, 3);
+    if (open) {
+      g.fillStyle(0x15181b, 1).fillRect(x + 3, y + 5, ts - 6, ts - 8);
+      g.fillStyle(0x2f6b3f, 1).fillRect(x + 4, y + ts - 6, ts - 8, 2);
+    } else {
+      // Three rings and the bronze padlock (gone once unlocked).
+      for (let i = 0; i < 3; i++) g.fillStyle(0x8a9096, 1).fillCircle(x + 4 + i * 4, y + 8, 1.5);
+      if (safeState(this.save.data) === 'locked')
+        g.fillStyle(0xb8863b, 1).fillRect(x + ts / 2 - 2, y + 11, 4, 3);
+    }
+    this.escapeObjects.set('safe', g);
+  }
+
+  /** The three books standing in their slots, once the order was right. */
+  private drawBooksInSlots(): void {
+    const zone = this.world.interactions.find((i) => i.id === 'dungeon_book_slots');
+    if (!zone || zone.shape.kind !== 'rect') return;
+    const { x, y, width } = zone.shape;
+    const g = this.add.graphics().setDepth(this.characterDepth + (y + 16) / 100_000);
+    MARKED_BOOKS.forEach((book, i) => {
+      const bx = x + ((i + 0.5) * width) / MARKED_BOOKS.length;
+      g.fillStyle(book.color, 1).fillRect(bx - 2, y + 2, 4, 9);
+      g.fillStyle(0xf2d58a, 1).fillRect(bx - 1, y + 4, 2, 1);
+    });
+  }
+
+  /** The page with the symbol, over the game while the lines are read. */
+  private async showPage(book: MarkedBook, lines: readonly string[]): Promise<void> {
+    const { width } = this.scale;
+    const depth = UI_DEPTH - 5;
+    const cx = Math.round(width / 2);
+    const top = 34;
+    const panel = this.add.graphics().setScrollFactor(0).setDepth(depth);
+    panel.fillStyle(0x000000, 0.45).fillRect(cx - 52, top - 4, 104, 92);
+    panel.fillStyle(0xf3ead2, 1).fillRect(cx - 48, top, 96, 84);
+    panel.fillStyle(book.color, 1).fillRect(cx - 48, top, 4, 84);
+    const symbol = this.add
+      .image(cx + 2, top + 38, this.symbolTexture(book.symbol))
+      .setScale(6)
+      .setTint(0x2a2622)
+      .setScrollFactor(0)
+      .setDepth(depth + 1);
+    const numeral = bitmapText(this, cx + 40, top + 4, book.spine)
+      .setOrigin(1, 0)
+      .setTint(0x7a6a50)
+      .setScrollFactor(0)
+      .setDepth(depth + 1);
+    try {
+      await this.say(book.title, [...lines]);
+    } finally {
+      panel.destroy();
+      symbol.destroy();
+      numeral.destroy();
+    }
+  }
+
+  private bookLines(book: MarkedBook): string[] {
+    return [ESCAPE_TEXT.book.spine(book.spine), ESCAPE_TEXT.book.page(SYMBOL_NAMES[book.symbol])];
+  }
+
+  private async markedBook(id: string): Promise<void> {
+    const book = bookById(id);
+    if (!book) return;
+    let got = false;
+    this.save.update(
+      (d) => {
+        got = takeBook(d, id);
+      },
+      { reason: 'marked_book', priority: 'important' },
+    );
+    this.escapeObjects.get(id)?.destroy();
+    this.escapeObjects.delete(id);
+    this.world.interactions = this.world.interactions.filter(
+      (i) => !(i.id === ESCAPE.bookInteraction && i.variant === id),
+    );
+    if (!got) return;
+    await this.showPage(book, [...this.bookLines(book), ESCAPE_TEXT.book.got(book.title)]);
+    if (booksHeld(this.save.data).length === 1) await this.bmoSay(ESCAPE_TEXT.bmoFirstBook);
+  }
+
+  /** The table with slots: the books in the order of their numerals give the bronze key. */
+  private async bookSlots(): Promise<void> {
+    const t = ESCAPE_TEXT.slots;
+    const state = slotsState(this.save.data);
+    if (state === 'done') return this.say(t.title, t.done);
+    if (state === 'none') return this.say(t.title, [t.text, t.none]);
+    if (state === 'missing') {
+      await this.say(t.title, [t.text, t.missing(booksHeld(this.save.data).length)]);
+      return this.rereadBooks(t.title);
+    }
+    await this.say(t.title, t.text);
+    const choice = await this.choose(
+      [
+        { id: 'place', label: t.place },
+        { id: 'read', label: ESCAPE_TEXT.book.reread },
+        { id: 'leave', label: t.leave },
+      ],
+      { title: t.title },
+    );
+    if (choice === 'read') return this.rereadBooks(t.title);
+    if (choice !== 'place') return;
+    const left = [...booksHeld(this.save.data)];
+    const order: string[] = [];
+    for (const n of ['I', 'II', 'III']) {
+      const pick = await this.choose(
+        left.map((b) => ({ id: b.id, label: b.title })),
+        { title: t.slot(n) },
+      );
+      const book = left.find((b) => b.id === pick);
+      if (!book) return;
+      order.push(book.id);
+      left.splice(left.indexOf(book), 1);
+    }
+    let result = '';
+    this.save.update(
+      (d) => {
+        result = placeBooks(d, order);
+      },
+      { reason: 'book_slots', priority: 'important' },
+    );
+    if (result !== 'solved') {
+      this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.15);
+      return this.say(t.title, t.wrong);
+    }
+    this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.4);
+    this.drawBooksInSlots();
+    await this.say(t.title, [...t.solved]);
+    await this.say(DUNGEON_PATH_TEXT.keyTitle, DUNGEON_PATH_TEXT.got(ESCAPE_TEXT.bronzeKeyName));
+  }
+
+  /** The books Luís carries, one page at a time (nothing to write down). */
+  private async rereadBooks(title: string): Promise<void> {
+    const held = booksHeld(this.save.data);
+    if (held.length === 0) return;
+    const pick = await this.choose(
+      [...held.map((b) => ({ id: b.id, label: b.title })), { id: 'back', label: 'Voltar' }],
+      { title },
+    );
+    const book = bookById(pick ?? '');
+    if (book) await this.showPage(book, this.bookLines(book));
+  }
+
+  /** The iron safe: the bronze padlock, then three rings of symbols; the chamber key inside. */
+  private async ironSafe(): Promise<void> {
+    const t = ESCAPE_TEXT.safe;
+    let state = safeState(this.save.data);
+    if (state === 'open') return this.say(t.title, t.empty);
+    if (state === 'locked') {
+      let opened = false;
+      this.save.update(
+        (d) => {
+          opened = unlockSafe(d);
+        },
+        { reason: 'safe_unlocked', priority: 'important' },
+      );
+      if (!opened) return this.say(t.title, [...t.locked]);
+      this.drawSafe();
+      await this.say(t.title, t.unlock);
+      await this.say(t.title, [...t.riddle]);
+      state = 'unlocked';
+    }
+    for (;;) {
+      const choice = await this.choose(
+        [
+          { id: 'turn', label: t.menu.turn },
+          { id: 'read', label: t.menu.read },
+          ...(booksHeld(this.save.data).length
+            ? [{ id: 'books', label: ESCAPE_TEXT.book.reread }]
+            : []),
+          { id: 'leave', label: t.menu.leave },
+        ],
+        { title: t.title },
+      );
+      if (choice === 'read') {
+        await this.say(t.title, [...t.riddle]);
+        continue;
+      }
+      if (choice === 'books') {
+        await this.rereadBooks(t.title);
+        continue;
+      }
+      if (choice !== 'turn') return;
+      const code: string[] = [];
+      for (let ring = 0; ring < 3; ring++) {
+        const pick = await this.choose(
+          ESCAPE.dial.map((s) => ({ id: s, label: SYMBOL_NAMES[s] })),
+          { title: t.ring(ring) },
+        );
+        if (!pick) return;
+        code.push(pick);
+      }
+      let result = '';
+      this.save.update(
+        (d) => {
+          result = tryCode(d, code);
+        },
+        { reason: 'safe_code', priority: 'important' },
+      );
+      if (result !== 'solved') {
+        await this.say(t.title, t.wrong);
+        continue;
+      }
+      this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.4);
+      this.drawSafe();
+      await this.say(t.title, [...t.solved]);
+      await this.say(DUNGEON_PATH_TEXT.keyTitle, DUNGEON_PATH_TEXT.got(keyName(ESCAPE.chamberKey)));
+      return;
+    }
+  }
+
   /** The four pedestals' symbols, drawn over them; lit once the puzzle is solved. */
   private createSymbols(): void {
     const solved = this.save.data.dungeon.puzzlesSolved.includes(DUNGEON_PATH.symbolsPuzzle);
@@ -512,18 +968,7 @@ export class LibraryDungeonScene extends HomeScene {
         (i) => i.id === 'dungeon_pedestal' && i.variant === variant,
       );
       if (!zone || zone.shape.kind !== 'rect') continue;
-      const key = `dungeon-symbol-${symbol}`;
-      if (!this.textures.exists(key)) {
-        const g = this.make.graphics({}, false);
-        g.fillStyle(0xffffff, 1);
-        SYMBOL_ART[symbol].forEach((row, y) =>
-          [...row].forEach((ch, x) => {
-            if (ch === '#') g.fillRect(x, y, 1, 1);
-          }),
-        );
-        g.generateTexture(key, 8, 8);
-        g.destroy();
-      }
+      const key = this.symbolTexture(symbol);
       const { x, y, width } = zone.shape;
       const image = this.add
         .image(x + width / 2, y + 4, key)

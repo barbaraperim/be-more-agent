@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
-import { getBridge, getSession } from '../core/createGame';
+import { SESSION_KEY, getBridge, getSession } from '../core/createGame';
 import type { GameBridge } from '../core/types';
 import { PALETTE, UI_FONT } from '../overworld/config';
 import { applySettingsChoice, settingsItems, type MenuItem } from '../overworld/settingsMenu';
 import { ChoiceMenu, UI_DEPTH, bitmapText, drawPanel } from '../overworld/ui';
 import { readLaunchOptions } from '../overworld/world';
 import { resolveRestore } from '../state/checkpoint';
-import { MESSAGES, type GameSession } from '../state/session';
+import { GameSession, MESSAGES, type SaveSummary } from '../state/session';
+import { SAVE_SLOTS, slotLabel, type SlotId } from '../state/slots';
 import { getLocation, locationOfScene, topLocationId } from '../worldmap/locations';
 import { TITLE_SCENE, restoreEntry } from './ExplorationScene';
 
@@ -21,8 +22,9 @@ const OUTFIT_NAMES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Title screen: Continuar aventura / Nova aventura / Configurações / Voltar ao BMO, with a
- * compact summary of the save (outfit, last place, play time, last saved). It never lists
+ * Title screen: Continuar aventura / Nova aventura / Trocar de aventura / Configurações /
+ * Voltar ao BMO, with a compact summary of the save (slot, outfit, last place, play time, last
+ * saved). "Trocar de aventura" picks one of the two save slots (state/slots.ts). It never lists
  * memories, and secret places are shown by their public parent.
  *
  * When the save could not be read (corrupt everywhere, or from a newer game version), it shows
@@ -116,6 +118,7 @@ export class TitleScene extends Phaser.Scene {
         [
           ...(hasSave ? [{ id: 'continue', label: 'Continuar aventura' }] : []),
           { id: 'new', label: 'Nova aventura' },
+          { id: 'slots', label: 'Trocar de aventura' },
           { id: 'settings', label: 'Configurações' },
           { id: 'exit', label: 'Voltar ao BMO' },
         ],
@@ -128,6 +131,10 @@ export class TitleScene extends Phaser.Scene {
       }
       if (choice === 'settings' && session) {
         await this.settingsMenu(session);
+        continue;
+      }
+      if (choice === 'slots' && session) {
+        if (await this.slotMenu(session)) return;
         continue;
       }
       if (choice === 'exit' || choice === null) {
@@ -143,6 +150,7 @@ export class TitleScene extends Phaser.Scene {
     for (const notice of this.session?.notices.splice(0) ?? []) {
       if (notice.kind === 'recovered') lines.push(notice.message, '');
     }
+    if (this.session) lines.push(slotLabel(this.session.slot), '');
     if (this.session && hasSave) {
       const s = this.session.summary();
       lines.push(
@@ -151,6 +159,7 @@ export class TitleScene extends Phaser.Scene {
         `Tempo de jogo: ${formatPlaytime(s.playtimeMs)}`,
         `Salvo em: ${formatDate(s.savedAt)}`,
         `Locais descobertos: ${s.locationsDiscovered}`,
+        `Memórias descobertas: ${s.memories.found}/${s.memories.total}`,
       );
     } else {
       lines.push('Nenhuma aventura salva ainda.');
@@ -183,6 +192,38 @@ export class TitleScene extends Phaser.Scene {
       return false;
     }
     this.scene.start(NEW_GAME_SCENE, NEW_GAME_ENTRY);
+    return true;
+  }
+
+  /**
+   * The two adventures, each with its play time (or "vazia"). Picking another one saves the
+   * current adventure, opens the chosen slot and restarts the title screen on it.
+   * Returns true when the scene restarted.
+   */
+  private async slotMenu(session: GameSession): Promise<boolean> {
+    this.info.setText('Carregando...');
+    const previews = await Promise.all(SAVE_SLOTS.map((s) => session.previewSlot(s.id)));
+    const items = SAVE_SLOTS.map((s, i) => ({
+      id: s.id,
+      label: `${s.label}: ${slotLine(previews[i] ?? null)}${s.id === session.slot ? ' (atual)' : ''}`,
+    }));
+    this.info.setText('Cada aventura tem o seu próprio progresso.');
+    const cursor = Math.max(
+      0,
+      SAVE_SLOTS.findIndex((s) => s.id === session.slot),
+    );
+    const choice = await this.choose(
+      [...items, { id: 'back', label: 'Voltar' }],
+      'Trocar de aventura',
+      cursor,
+    );
+    const slot = SAVE_SLOTS.find((s) => s.id === choice)?.id;
+    if (!slot || slot === session.slot) return false;
+    this.info.setText(`Abrindo ${slotLabel(slot)}...`);
+    const next = await GameSession.switchSlot(slot as SlotId);
+    next.resume();
+    this.registry.set(SESSION_KEY, next);
+    this.scene.restart();
     return true;
   }
 
@@ -242,6 +283,12 @@ function placeName(scene: string | null, lastLocation: string | null): string {
   // Secret places show their public parent (the save summary never reveals secrets).
   const shown = location.secret ? getLocation(topLocationId(location.id)) : location;
   return shown && !shown.secret ? (shown.shortName ?? shown.name) : '—';
+}
+
+/** "3h 20min, Cidade" or "vazia" (slot picker). */
+function slotLine(summary: SaveSummary | null): string {
+  if (!summary) return 'vazia';
+  return `${formatPlaytime(summary.playtimeMs)}, ${placeName(summary.scene, summary.lastLocation)}`;
 }
 
 export function formatPlaytime(ms: number): string {

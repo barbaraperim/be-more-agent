@@ -22,9 +22,7 @@ import {
   BABI_TALK,
   BABI_STYLE,
   BALCONY_MUSIC,
-  BALCONY_NO_MUSIC,
   BALCONY_PLANTS,
-  BALCONY_QUIET,
   BED_LINES,
   BOOKSHELF,
   CABARET_LINE,
@@ -37,6 +35,8 @@ import {
   FAN_MESSAGE,
   FAN_PLACEHOLDER,
   GI,
+  GI_QUEST,
+  GI_TALK,
   LITTER_LINE,
   LIVING_BALCONY_LINES,
   OFFICE_NOTES_LINE,
@@ -63,9 +63,10 @@ import { collectedRecords } from '../rhythm/records';
 import { trackById } from '../rhythm/tracks';
 import { NPC_LAYER, parseNpcObjects, type NpcPlacement } from '../characters/npcs';
 import type { Cat } from '../entities/Cat';
-import { Npc } from '../entities/Npc';
 import type { Companionable } from '../entities/Companionable';
 import { Resident } from '../entities/Resident';
+import { CARTOGRAPHY_TEXT } from '../cartography/content';
+import { completeEvent, completeObjective, completeQuest, startQuest } from '../state/actions';
 import { shapeBounds, type Direction, type Interaction, type Point } from '../overworld/world';
 import type { AmbientLoop } from '../worldmap/audio';
 import type { Actor, BabiActivityHandler } from './ExplorationScene';
@@ -81,7 +82,7 @@ const VINYL_ANIM = 'babi-vinyl-spin';
  */
 export class BabiApartmentScene extends HomeScene {
   private sirius: Cat | null = null;
-  private gi: Npc | null = null;
+  private gi: Resident | null = null;
   /** Her `NpcSpots` (sofa, bookshelf, record player...), for her routine and activities. */
   private ownSpots: NpcSpot[] = [];
   private babiPlacement: NpcPlacement | null = null;
@@ -207,6 +208,7 @@ export class BabiApartmentScene extends HomeScene {
     this.createBowl();
     this.createBalconyNight();
     this.showBanner('Apartamento da Princesa Babi', 'Golden Park', true);
+    this.time.delayedCall(2600, () => this.offerGiQuest());
   }
 
   private resetState(): void {
@@ -238,17 +240,86 @@ export class BabiApartmentScene extends HomeScene {
     await super.interactWithActor?.(actor);
   }
 
-  /** Gi turns to Luís; the line is neutral narration (babi/content.ts GI). */
+  // --- side quest "Conquistar a Gi" (babi/content.ts GI_QUEST) ---------------------------
+
+  private giQuestStatus(): string | undefined {
+    return this.save.data.quests[GI_QUEST.id]?.status;
+  }
+
+  /** The first time Luís is here (or until it is done), the quest shows up. */
+  private offerGiQuest(): void {
+    if (!this.gi || this.giQuestStatus() === 'active' || this.giQuestStatus() === 'completed')
+      return;
+    let started = false;
+    this.save.update(
+      (d) => {
+        started = startQuest(d, GI_QUEST.id, 'conversa');
+      },
+      { priority: 'important', reason: 'quest_started' },
+    );
+    if (!started) return;
+    this.emitEvent({ type: 'quest_started', id: GI_QUEST.id });
+    this.toast.show(CARTOGRAPHY_TEXT.newMission, GI_QUEST.title);
+  }
+
+  /** Gi stops and turns to Luís; he picks a topic (music wins her over). */
   private async talkToGi(): Promise<void> {
     const gi = this.gi;
     if (!gi) return;
-    const dx = this.hero.x - gi.sprite.x;
-    const dy = this.hero.y - gi.sprite.y;
-    gi.sprite.stopAndFace(
-      Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up',
+    gi.hold(this.hero);
+    try {
+      if (this.giQuestStatus() === 'completed') {
+        await this.say('', [...GI_TALK.afterWon]);
+        return;
+      }
+      await this.say(GI.name, [...GI.lines]);
+      const choice = await this.choose(
+        [
+          ...GI_TALK.topics.map((t) => ({ id: t.id, label: t.label })),
+          { id: 'leave', label: GI_TALK.leave },
+        ],
+        { title: GI_TALK.title },
+      );
+      const topic = GI_TALK.topics.find((t) => t.id === choice);
+      if (!topic) return;
+      await this.say('Luís', topic.luis);
+      if (topic.id !== 'musica') {
+        await this.say('', [...topic.reply]);
+        await this.say('Luís', GI_TALK.retry);
+        return;
+      }
+      await this.giWonOver(gi);
+    } finally {
+      gi.release(4000);
+    }
+  }
+
+  private async giWonOver(gi: Resident): Promise<void> {
+    const m = GI_TALK.music;
+    const stopNotes = this.fx.notes(() => ({ x: gi.sprite.x, y: gi.sprite.y - 26 }), 600);
+    try {
+      await this.say('', m.narration);
+      await this.say(GI.name, m.gi);
+      await this.say('Luís', m.luis);
+      await this.say('', m.after);
+    } finally {
+      stopNotes();
+    }
+    this.fx.hearts(gi.sprite.x, gi.sprite.y - 20, 3);
+    let done = false;
+    this.save.update(
+      (d) => {
+        completeEvent(d, GI_QUEST.events.won);
+        completeObjective(d, GI_QUEST.id, 'conversa', null);
+        done = completeQuest(d, GI_QUEST.id);
+      },
+      { priority: 'important', reason: 'quest_completed' },
     );
-    await this.say(GI.name, [...GI.lines]);
-    gi.sprite.stopAndFace(GI.facing);
+    await this.say('', m.won);
+    if (done) {
+      this.emitEvent({ type: 'quest_completed', id: GI_QUEST.id });
+      this.toast.show(GI_TALK.done, GI_QUEST.title);
+    }
   }
 
   protected override async catIntro(cat: Cat): Promise<void> {
@@ -365,16 +436,27 @@ export class BabiApartmentScene extends HomeScene {
       }
     }
     this.ownSpots = spots.filter((s) => s.characterId === 'babi');
-    // Gi, in her bedroom (she stays put; while the room is private Luís only sees her).
-    const feet = this.tileFeet(GI.tile.x, GI.tile.y);
-    this.gi = new Npc(this, {
-      characterId: 'gi',
-      x: feet.x,
-      y: feet.y,
-      facing: GI.facing,
-      behavior: 'idle',
-      wanderRadius: 0,
+    // Gi walks between the shared rooms (the nav grid keeps her out of the private ones).
+    const giSpots: NpcSpot[] = GI.spots.map((s) => {
+      const tile = this.nav.nearestWalkable({ tx: s.tile.x, ty: s.tile.y });
+      const feet = tile ? this.nav.feetOf(tile) : this.tileFeet(s.tile.x, s.tile.y);
+      return { ...feet, id: s.id, characterId: 'gi', facing: s.facing, pose: 'stand', near: '' };
     });
+    const start = giSpots[0] ?? this.tileFeet(GI.tile.x, GI.tile.y);
+    this.gi = new Resident(
+      this,
+      {
+        characterId: 'gi',
+        x: start.x,
+        y: start.y,
+        facing: GI.facing,
+        behavior: 'idle',
+        wanderRadius: 0,
+      },
+      this.nav,
+      giSpots,
+      [...GI.dwell],
+    );
     this.gi.sprite.depthBase = this.characterDepth;
     this.physics.add.collider(this.hero, this.gi.sprite);
     this.actors = [...this.cats, this.gi];
@@ -534,10 +616,14 @@ export class BabiApartmentScene extends HomeScene {
       );
       const rec = shelf.find((r) => r.id === pick);
       if (!rec) return;
+      // Putting a record on also drops the needle: it plays right away ("Parar música" stops it).
       await this.loadRecord(rec);
       await this.say('Toca-discos', rec.description);
+      await this.startPlaying();
+      await this.offerListenTogether();
     } else if (choice === 'play') {
       await this.startPlaying();
+      await this.offerListenTogether();
     } else if (choice === 'dance') {
       await this.danceRhythm(false);
     } else if (choice === 'dance_babi') {
@@ -554,6 +640,24 @@ export class BabiApartmentScene extends HomeScene {
       this.stopRecord();
       await this.say('Toca-discos', RECORD_LINES.off);
     }
+  }
+
+  /**
+   * The record is playing and Babi is around (home or along): Luís can call her to the sofa.
+   * That is the shared "Ouvir música juntos" activity, the same as asking her directly, so the
+   * Chapter II objective completes from the record player too.
+   */
+  private async offerListenTogether(): Promise<void> {
+    const activity = activityById('listen_music');
+    if (!this.babi || !activity || this.playerState !== 'playing') return;
+    const pick = await this.choose(
+      [
+        { id: 'babi', label: RECORD_LINES.withBabi },
+        { id: 'alone', label: RECORD_LINES.alone },
+      ],
+      { title: RECORD_LINES.withWhom },
+    );
+    if (pick === 'babi') await this.runBabiActivity(activity);
   }
 
   /** "Dançando na sala": the rhythm minigame, starting with the record on the platter. */
@@ -911,30 +1015,19 @@ export class BabiApartmentScene extends HomeScene {
     const when = timeOfDay(new Date());
     const choice = await this.choose(
       [
-        { id: 'city', label: 'Observar a cidade' },
         { id: 'sky', label: 'Olhar o céu' },
-        { id: 'sit', label: 'Sentar em silêncio' },
         { id: 'plants', label: 'Cuidar das plantas' },
-        { id: 'music', label: 'Ouvir a música' },
+        // Only while a record plays: otherwise there is nothing to hear.
+        ...(this.playerState === 'playing' ? [{ id: 'music', label: 'Ouvir a música' }] : []),
         { id: 'leave', label: 'Sair' },
       ],
       { title: 'Sacada' },
     );
     this.hero.stopAndFace('up');
-    if (choice === 'city') {
-      await this.say('Sacada', LIVING_BALCONY_LINES[when].city);
-    } else if (choice === 'sky') {
+    if (choice === 'sky') {
       this.skyFx(when, { x: this.hero.x, y: this.hero.y - 40 });
       await this.wait(700);
       await this.say('Sacada', LIVING_BALCONY_LINES[when].sky);
-    } else if (choice === 'sit') {
-      const seat = seatFor(this.seats, 'babi_living_room_balcony', 'luis');
-      if (seat) {
-        this.hero.setPosition(seat.x, seat.y);
-        this.hero.stopAndFace('up');
-      }
-      await this.waitForButtonOr(3000, ['a', 'b']);
-      await this.say('Sacada', BALCONY_QUIET);
     } else if (choice === 'plants') {
       const p = this.zoneCenter('babi_living_room_balcony');
       const stop = this.fx.shower('drop', { x: p.x - 36, y: p.y, width: 30, height: 20 }, 110);
@@ -942,14 +1035,10 @@ export class BabiApartmentScene extends HomeScene {
       stop();
       await this.say('Sacada', BALCONY_PLANTS);
     } else if (choice === 'music') {
-      if (this.playerState === 'playing') {
-        const stop = this.fx.notes(() => ({ x: this.hero.x, y: this.hero.y - 26 }), 600);
-        await this.waitForButtonOr(2500, ['a', 'b']);
-        stop();
-        await this.say('Sacada', BALCONY_MUSIC);
-      } else {
-        await this.say('Sacada', BALCONY_NO_MUSIC);
-      }
+      const stop = this.fx.notes(() => ({ x: this.hero.x, y: this.hero.y - 26 }), 600);
+      await this.waitForButtonOr(2500, ['a', 'b']);
+      stop();
+      await this.say('Sacada', BALCONY_MUSIC);
     }
   }
 
@@ -1052,9 +1141,13 @@ export class BabiApartmentScene extends HomeScene {
    */
   private async dressPrincess(): Promise<boolean> {
     const style = this.save.data.babiStyle;
+    const talks = this.save.data.npcs.babi?.conversations ?? [];
+    const outfits = BABI_STYLE.outfits.filter(
+      (o) => !('unlockedBy' in o) || talks.includes(o.unlockedBy) || o.id === style.outfit,
+    );
     const pick = await this.choose(
       [
-        ...BABI_STYLE.outfits.map((o) => ({
+        ...outfits.map((o) => ({
           id: o.id,
           label: o.id === style.outfit ? `${o.label} ${BABI_STYLE.worn}` : o.label,
         })),
@@ -1065,11 +1158,11 @@ export class BabiApartmentScene extends HomeScene {
         title: BABI_STYLE.title,
         cursor: Math.max(
           0,
-          BABI_STYLE.outfits.findIndex((o) => o.id === style.outfit),
+          outfits.findIndex((o) => o.id === style.outfit),
         ),
       },
     );
-    const outfit = BABI_STYLE.outfits.find((o) => o.id === pick);
+    const outfit = outfits.find((o) => o.id === pick);
     if (outfit) {
       if (outfit.id !== style.outfit) {
         this.save.update((d) => {

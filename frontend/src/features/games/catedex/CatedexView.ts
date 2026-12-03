@@ -330,7 +330,8 @@ export class CatedexView {
       const w = i === section ? 7 : 4;
       tabs.fillStyle(color, 1).fillRect(382, 24 + i * 30, w, 22);
     });
-    this.text(200, 229, CATEDEX_TEXT.profileHint, 0xf3e6c8).setOrigin(0.5, 0);
+    const hint = def.photo ? CATEDEX_TEXT.profileHint : CATEDEX_TEXT.profileHintNoPhoto;
+    this.text(200, 229, hint, 0xf3e6c8).setOrigin(0.5, 0);
   }
 
   private renderSection(def: CatDefinition, section: number): void {

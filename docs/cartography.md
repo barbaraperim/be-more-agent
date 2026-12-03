@@ -9,7 +9,7 @@ Code lives in `frontend/src/features/games/cartography/`:
 
 | File                  | What                                                                                                                              |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `chapters.ts`         | Chapters II–IV: what starts each one, objectives (derived from progress), BMO's lines                                             |
+| `chapters.ts`         | Chapters II–V: what starts each one, objectives (derived from progress), BMO's lines                                              |
 | `stories.ts`          | The story scenes from real stories: wine stand, Goethe, 67%, "Vai lá, Lui", carbonara                                             |
 | `content.ts`          | Every line and definition: story event ids, the main quest, prologue script, nodes, connections, BMO observations, interface text |
 | `model.ts`            | Pure logic: what is discovered, visible connections, stage, announcements, navigation                                             |
@@ -49,7 +49,10 @@ Story beats run from `scenes/ExplorationScene.ts` (section "story: Projeto Carto
    (Saves from before the story get the same scene wherever they are, opening with "Luís!
    Luís!".)
 3. **First phenomenon**: sitting on the sofa when a cat comes, or petting a cat. The cat is
-   registered in the Catedex; the node "Fenômeno 001" appears. Objective: "Saia e explore a
+   registered in the Catedex; the node "Fenômeno 001" appears. Objective: "Veja o Projeto
+   Cartografia no menu do BMO (SELECT)." Until then the front door does not let Luís out (BMO:
+   "Espera! Antes de sair, olha o Projeto Cartografia."). Closing the Cartografia from BMO's
+   menu completes it; BMO: "Viu? É ali que BMO guarda tudo." Objective: "Saia e explore a
    cidade."
 4. Optional observations, as small notifications: the wardrobe, the cat bowl, the balcony sky.
 5. **Leaving home** (first time in the overworld after the phenomenon): BMO's hint, then "A
@@ -61,21 +64,29 @@ Story beats run from `scenes/ExplorationScene.ts` (section "story: Projeto Carto
 
 ## Chapters
 
-`chapters.ts` holds Chapters II–IV; the logic is `nextChapterStep` in `model.ts`, played by
+`chapters.ts` holds Chapters II–V; the logic is `nextChapterStep` in `model.ts`, played by
 `ExplorationScene.chapterStep` whenever the story is checked. One step at a time:
 
 1. **Start**, when `startsWhen` holds: a title card ("Capítulo II" / title), BMO's intro, "Nova
    missão!". Objectives the player already met count at once, silently.
 2. **Objective**, when its condition (a `NodeUnlock`, like the nodes) holds: "Objetivo
    concluído" and the next mission.
-3. **End**, when `need` objectives are met (default: all): BMO's outro, the chapter's milestones.
+3. **End**, only when every objective is met: BMO's outro, the chapter's milestones. With
+   `anyOrder` (Chapter II) all objectives are listed at once and can be done in any order;
+   otherwise only the next one shows.
 
-| Chapter                                | Starts               | Objectives                                                       | Closes with                                                 |
-| -------------------------------------- | -------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------- |
-| I: Uma cartografia incompleta          | Prologue             | (main quest)                                                     | arriving at Golden Park: `capitulo_1`                       |
-| II: As pequenas coisas extraordinárias | `visita_golden_park` | any 3 of: a shared meal, a record, a Golden Park cat, a dance    | `capitulo_2`                                                |
-| III: Uma cidade dentro de outra        | `capitulo_2`         | Villa Borghese, the wine stand, Goethe ("Consumir com cautela")  | `capitulo_3` + `cartografia_interdependencia` (solid lines) |
-| IV: Os conhecimentos proibidos         | `capitulo_3`         | UNESP, the 40s mural, the library (`passagem_secreta`), the Lich | stays open: the Lich is not designed yet                    |
+| Chapter                                | Starts               | Objectives                                                                                                                                                                           | Closes with                                                 |
+| -------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| I: Uma cartografia incompleta          | Prologue             | (main quest)                                                                                                                                                                         | arriving at Golden Park: `capitulo_1`                       |
+| II: As pequenas coisas extraordinárias | `visita_golden_park` | all 3, any order: a record, a Golden Park cat, a dance                                                                                                                               | `capitulo_2`                                                |
+| III: Uma cidade dentro de outra        | `capitulo_2`         | Villa Borghese, the wine stand, Goethe ("Consumir com cautela")                                                                                                                      | `capitulo_3` + `cartografia_interdependencia` (solid lines) |
+| IV: Uma receita para dois              | `capitulo_3`         | the date (`encontro_peruano`: Luís and Babi sit at the Peruvian date table), a recipe learned from the chef, a meal cooked and shared with Babi (`shared_meal_first`)                | `capitulo_encontro`                                         |
+| V: Os conhecimentos proibidos          | `capitulo_encontro`  | in order: the UNESP, something strange in the library (`biblioteca_estranha`), the 40s mural after it (`mural_ligado`, the librarian hints), the book (`passagem_secreta`), the Lich | `capitulo_4` (id kept from before Chapter IV existed)       |
+
+Chapter IV is required before the dungeon: the Lich's library asks for a recipe Luís knows
+(`lich/memories.ts`), and recipes only come from the Peruvian chef. That is also why the shared
+meal left Chapter II (beta-test feedback). A meal shared earlier still counts, silently, when
+Chapter IV starts.
 
 The mission shown in the Cartografia is the prologue's objective, else the chapter's, else the
 wine quest's. To add a chapter: append a `ChapterDefinition` (an empty `outro` keeps it open).
@@ -84,8 +95,9 @@ wine quest's. To add a chapter: append a `ChapterDefinition` (an empty `outro` k
 
 All lines are in `stories.ts`.
 
-- **"Consumir com cautela"** (`OverworldScene`): a wine stand drawn at runtime beside the UBA,
-  across Rua do Bar from the Villa's south gate (tiles 88–90 × 167–168, made solid; its
+- **"Consumir com cautela"** (`OverworldScene`): a wine stand drawn at runtime in the middle
+  of the Piazza di Siena, the empty sand oval inside the Villa Borghese (tiles 69–71 × 101–102,
+  made solid; its
   interaction `tenda_vinho` is added to the map's). Alone, the vendor's line (and the quest starts
   after Babi's call). With Babi near: the song (Luís picks how he joins in, Babi does not know
   it), the toast, the incident off-screen (shake, green, dark), Luís's reaction as a choice,
@@ -93,6 +105,8 @@ All lines are in `stories.ts`.
   `goethe_statue` with Babi: they sit, Lover plays (local file, fades when Luís walks away), the
   memory "Aos pés de Goethe" opens and the quest completes. Afterwards: "Sentar com a Babi" at
   Goethe (no BMO, no memory), the vendor's callback, and the fridge wine's new description.
+  "With Babi" (stand and Goethe) means following Luís, at any distance, or standing within 4
+  tiles of him if she is not following.
 - **67%** (`UbaTavernaScene`): after "Pedir uma bebida", once per visit. Then "Quão bêbada você
   está?" joins Babi's menu at the UBA.
 - **"Vai lá, Lui"** (`UbaTavernaScene`): in Babi's menu while she follows Luís at the UBA; she

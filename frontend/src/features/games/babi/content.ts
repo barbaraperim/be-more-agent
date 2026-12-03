@@ -93,15 +93,84 @@ export const ROOM_ACCESS: Readonly<Record<string, { private: boolean }>> = {
 export const PRIVACY_LINE = 'Melhor respeitar a privacidade deste quarto.';
 
 /**
- * Gi at home: where she stands (a tile in her bedroom, `gi_bedroom`) and what A in front of
- * her shows. While her room is private Luís only sees her from the hallway. Only a neutral
- * narration: her own lines are the owner's to write (add them to `lines`).
+ * Gi at home: she walks between the shared rooms (never into Babi's or her own private rooms),
+ * resting a while at each spot. `spots` are floor tiles; the scene snaps each one to the
+ * nearest walkable tile. `lines` is the neutral narration A shows before the quest.
  */
 export const GI = {
   name: 'Gi',
-  tile: { x: 14, y: 13 },
+  /** Where she starts (living room). */
+  tile: { x: 14, y: 3 },
   facing: 'down',
+  spots: [
+    { id: 'gi_sala', tile: { x: 14, y: 3 }, facing: 'down' },
+    { id: 'gi_sala_sofa', tile: { x: 25, y: 12 }, facing: 'left' },
+    { id: 'gi_corredor', tile: { x: 14, y: 19 }, facing: 'right' },
+    { id: 'gi_cozinha', tile: { x: 37, y: 20 }, facing: 'left' },
+  ],
+  /** How long she stays at a spot before walking on (ms). */
+  dwell: [6000, 14000],
   lines: ['Gi, que divide o apartamento com a Princesa Babi.'],
+} as const;
+
+/**
+ * Side quest "Conquistar a Gi" (the owner's idea): Luís walks up to Gi and picks one of three
+ * topics. Music is the one: they end up talking about twenty one pilots, and Gi is won over.
+ * The other two never fail the quest; the conversation just does not take off, and he can
+ * try again. No score: winning her over is one moment, not a meter.
+ */
+export const GI_QUEST = {
+  id: 'conquistar_a_gi',
+  title: 'Conquistar a Gi',
+  /** Where it starts (Missões, "Missões extras por fazer"). */
+  hint: 'Visite o apartamento da Princesa Babi.',
+  objectives: {
+    conversa: 'Puxe assunto com a Gi.',
+  },
+  events: {
+    /** Gi won over (twenty one pilots). */
+    won: 'gi_conquistada',
+  },
+} as const;
+export type GiObjective = keyof typeof GI_QUEST.objectives;
+
+export const GI_TALK = {
+  title: 'Puxar assunto',
+  topics: [
+    {
+      id: 'tempo',
+      label: 'Falar sobre o tempo',
+      luis: 'Parece que vai chover hoje, né?',
+      reply: ['Gi concorda com um sorriso educado.', 'A conversa não engrena.'],
+    },
+    {
+      id: 'musica',
+      label: 'Falar sobre música',
+      luis: 'E aí, Gi, o que você anda ouvindo?',
+      reply: [],
+    },
+    {
+      id: 'transito',
+      label: 'Falar sobre o trânsito',
+      luis: 'O trânsito hoje estava impossível.',
+      reply: ['Gi escuta, educada.', 'A conversa não engrena.'],
+    },
+  ],
+  leave: 'Deixar para depois',
+  /** The right topic. */
+  music: {
+    narration: 'O assunto chega em twenty one pilots.',
+    gi: 'Você também curte twenty one pilots?!',
+    luis: 'Curto! Dá pra passar a tarde inteira falando deles.',
+    after: 'Os dois falam da banda sem ver a hora passar.',
+    won: 'Gi foi conquistada!',
+  },
+  /** Toast title when the quest is done. */
+  done: 'Missão concluída',
+  /** A wrong topic: a nudge for the next try. */
+  retry: 'Talvez outro assunto funcione melhor.',
+  /** Talking to her once she has been won over. */
+  afterWon: ['Gi acena para Luís.', 'Ainda dá para falar de twenty one pilots por horas.'],
 } as const;
 
 export function isRoomPrivate(roomId: string): boolean {
@@ -137,6 +206,10 @@ export const RECORD_LINES = {
   off: 'O toca-discos desliga com um clique.',
   ended: 'O disco chegou ao fim. A agulha volta para o descanso.',
   placeCabaret: 'Luís tira o disco da capa com todo o cuidado e coloca no toca-discos.',
+  /** With Babi around, after the needle drops: who listens (Chapter II "Ouça um disco..."). */
+  withWhom: 'Ouvir com quem?',
+  withBabi: 'Ouvir com a Babi (sofá)',
+  alone: 'Ouvir sozinho',
 } as const;
 
 // --- bookshelf -----------------------------------------------------------------------------
@@ -300,7 +373,8 @@ export const BABI_STYLE = {
   outfits: [
     { id: 'default', label: 'Roupa do dia a dia' },
     { id: 'gown', label: 'Princesa Babi' },
-    { id: 'frost', label: 'Rainha Gelada' },
+    // Unlocked by watching Hora de Aventura with Luís (apartment TV_ADVENTURE_TALK).
+    { id: 'frost', label: 'Rainha Gelada', unlockedBy: 'tv_adventure_talk' },
   ],
   crownOn: 'Colocar a coroa',
   crownOff: 'Guardar a coroa',
@@ -337,20 +411,16 @@ export const BABI_COMPANY = 'Os dois ficam em silêncio, juntinhos. Não precisa
 
 // --- balconies -----------------------------------------------------------------------------
 
-export const LIVING_BALCONY_LINES: Readonly<Record<TimeOfDay, { city: string; sky: string }>> = {
+export const LIVING_BALCONY_LINES: Readonly<Record<TimeOfDay, { sky: string }>> = {
   day: {
-    city: 'Lá embaixo, o Golden Park: crianças, cachorros e o barulho bom da cidade.',
     sky: 'Um céu azul com nuvens preguiçosas.',
   },
   night: {
-    city: 'As janelas dos prédios acendem uma a uma. A cidade parece um céu ao contrário.',
     sky: 'A lua aparece entre os prédios.',
   },
 };
-export const BALCONY_QUIET = 'Luís senta um pouco. O vento traz cheiro de plantas.';
 export const BALCONY_PLANTS = 'Luís rega as plantas. Uma folhinha nova está nascendo.';
 export const BALCONY_MUSIC = 'A música da sala chega até a sacada, baixinha.';
-export const BALCONY_NO_MUSIC = 'Só o som da cidade. Talvez um disco ajudasse.';
 
 export const PRIVATE_BALCONY_LINES = {
   starsNight: 'O céu está cheio de estrelas. Uma delas brilha mais forte que as outras.',

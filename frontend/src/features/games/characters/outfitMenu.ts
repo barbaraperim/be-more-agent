@@ -18,12 +18,14 @@ export function outfitMenuItems(
 ): OutfitMenuItem[] {
   const current = character.outfits.find((o) => o.id === state.outfit);
   return [
-    ...character.outfits.map((o) => ({
-      kind: 'outfit' as const,
-      outfitId: o.id,
-      label: o.label,
-      active: o.id === state.outfit,
-    })),
+    ...character.outfits
+      .filter((o) => !o.hidden)
+      .map((o) => ({
+        kind: 'outfit' as const,
+        outfitId: o.id,
+        label: o.label,
+        active: o.id === state.outfit,
+      })),
     ...(current?.accessories ?? []).map((a) => ({
       kind: 'accessory' as const,
       accessoryId: a.id,

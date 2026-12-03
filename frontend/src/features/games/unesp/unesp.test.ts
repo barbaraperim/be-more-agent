@@ -422,13 +422,15 @@ describe('UNESP assets', () => {
 });
 
 describe('the playable dungeon path', () => {
-  it('opens the shelf only after the mural, in Chapter IV, once', async () => {
-    const { canUnlockDungeon, unlockDungeon } = await import('./dungeon');
+  it('opens the shelf only after the library, then the mural, in Chapter V, once', async () => {
+    const { canUnlockDungeon, libraryHint, linkMural, noticeLibraryStrangeness, unlockDungeon } =
+      await import('./dungeon');
     const { DUNGEON_PATH } = await import('./content');
     const d = emptySave(new Date('2026-12-01T00:00:00Z'));
     expect(canUnlockDungeon(d)).toBe(false);
-    d.library.muralSeen = true;
-    expect(canUnlockDungeon(d)).toBe(false); // not in Chapter IV yet
+    // Before Chapter V nothing counts: no clue, no hint.
+    expect(noticeLibraryStrangeness(d)).toBe(false);
+    expect(libraryHint(d)).toBeNull();
     d.quests.conhecimentos_proibidos = {
       status: 'active',
       currentObjective: null,
@@ -439,8 +441,19 @@ describe('the playable dungeon path', () => {
       startedAt: null,
       completedAt: null,
     };
+    expect(libraryHint(d)).toBe('look');
+    // The mural before the library: seen, but it does not link anything yet.
+    expect(linkMural(d)).toBe(false);
+    expect(canUnlockDungeon(d)).toBe(false);
+    expect(noticeLibraryStrangeness(d)).toBe(true);
+    expect(noticeLibraryStrangeness(d)).toBe(false);
+    expect(libraryHint(d)).toBe('green');
+    expect(canUnlockDungeon(d)).toBe(false);
+    expect(linkMural(d)).toBe(true);
+    expect(libraryHint(d)).toBe('book');
     expect(canUnlockDungeon(d)).toBe(true);
     expect(unlockDungeon(d)).toBe(true);
+    expect(libraryHint(d)).toBe('after');
     expect(unlockDungeon(d)).toBe(false);
     expect(d.library.dungeonUnlocked).toBe(true);
     expect(d.narrative.completed[DUNGEON_PATH.unlockEvent]).toBeTruthy();
@@ -482,10 +495,11 @@ describe('the playable dungeon path', () => {
     const keys = parseCollectibles(layer('Collectibles')).filter((c) =>
       (DUNGEON_PATH.collectibles as readonly string[]).includes(c.id),
     );
-    expect(keys.map((k) => k.itemId).sort()).toEqual(['chave_arquivo', 'chave_camara']);
+    // On the floor: the archive key. The chamber key comes from the safe (unesp/escape.ts).
+    expect(keys.map((k) => k.itemId)).toEqual(['chave_arquivo']);
     const doors = parseLockedDoors(layer('LockedDoors'));
-    for (const k of keys) {
-      expect(doors.some((d) => d.requires.kind === 'key' && d.requires.id === k.itemId)).toBe(true);
+    for (const id of [...keys.map((k) => k.itemId), 'chave_camara']) {
+      expect(doors.some((d) => d.requires.kind === 'key' && d.requires.id === id)).toBe(true);
     }
   });
 
@@ -507,5 +521,141 @@ describe('the playable dungeon path', () => {
     for (const t of strings(DUNGEON_PATH_TEXT))
       for (const ch of t) if (!glyphs.has(ch.codePointAt(0) ?? 0)) missing.add(ch);
     expect([...missing]).toEqual([]);
+  });
+});
+
+describe('leaf sword (dungeon)', () => {
+  it('is found once, then equipped or stored, and only once found', async () => {
+    const leaf = await import('./leafSword');
+    const d = emptySave();
+    expect(leaf.setLeafSwordEquipped(d, true)).toBe(false);
+    expect(leaf.isLeafSwordEquipped(d)).toBe(false);
+    expect(leaf.takeLeafSword(d)).toBe(true);
+    expect(leaf.takeLeafSword(d)).toBe(false);
+    expect(leaf.hasLeafSword(d)).toBe(true);
+    expect(leaf.setLeafSwordEquipped(d, true)).toBe(true);
+    expect(d.player.equipped).toEqual({ weapon: 'espadinha_folha' });
+    // It survives a save round trip.
+    expect(leaf.isLeafSwordEquipped(parseSave(JSON.parse(JSON.stringify(d))))).toBe(true);
+    expect(leaf.setLeafSwordEquipped(d, false)).toBe(false);
+    expect(d.player.equipped).toEqual({});
+  });
+
+  it('lies on free floor in the labyrinth, reachable from the entrance without any key', async () => {
+    const { LEAF_SWORD, LEAF_SWORD_PIXELS } = await import('./leafSword');
+    const json = JSON.parse(
+      readFileSync('public/assets/games/tilemaps/unesp_library_dungeon.json', 'utf8'),
+    ) as {
+      width: number;
+      height: number;
+      layers: { name: string; data?: number[]; objects?: RawTiledObject[] }[];
+    };
+    const W = json.width;
+    const layer = (name: string) => json.layers.find((l) => l.name === name);
+    const collisions = layer('Collisions')?.data ?? [];
+    const solid = collisions.map((v) => v !== 0);
+    // Locked gates stay shut.
+    for (const o of layer('LockedDoors')?.objects ?? []) {
+      for (
+        let x = Math.floor((o.x ?? 0) / 16);
+        x < Math.ceil(((o.x ?? 0) + (o.width ?? 16)) / 16);
+        x++
+      )
+        for (
+          let y = Math.floor((o.y ?? 0) / 16);
+          y < Math.ceil(((o.y ?? 0) + (o.height ?? 16)) / 16);
+          y++
+        )
+          solid[y * W + x] = true;
+    }
+    const spawn = layer('Spawns')?.objects?.[0];
+    const reach = reachableTiles(solid, W, json.height, {
+      tx: Math.floor((spawn?.x ?? 0) / 16),
+      ty: Math.floor((spawn?.y ?? 0) / 16),
+    });
+    const { x, y } = LEAF_SWORD.tile;
+    expect(reach.has(y * W + x)).toBe(true);
+    for (const name of ['Furniture', 'Bookshelves', 'Decorations'])
+      expect(layer(name)?.data?.[y * W + x] ?? 0, name).toBe(0);
+    const room = (layer('Areas')?.objects ?? []).find(
+      (o) =>
+        x * 16 >= (o.x ?? 0) &&
+        x * 16 < (o.x ?? 0) + (o.width ?? 0) &&
+        y * 16 >= (o.y ?? 0) &&
+        y * 16 < (o.y ?? 0) + (o.height ?? 0),
+    );
+    expect(room?.name).toBe('labirinto');
+    expect(new Set(LEAF_SWORD_PIXELS.map((r) => r.length)).size).toBe(1);
+  });
+});
+
+describe('escape room (dungeon)', () => {
+  it('books, in their numerals order, give the bronze key; the riddle opens the safe', async () => {
+    const e = await import('./escape');
+    const d = emptySave();
+    expect(e.slotsState(d)).toBe('none');
+    expect(e.unlockSafe(d)).toBe(false);
+    expect(e.takeBook(d, 'livro_azul')).toBe(true);
+    expect(e.takeBook(d, 'livro_azul')).toBe(false);
+    expect(e.placeBooks(d, ['livro_azul'])).toBe('missing');
+    e.takeBook(d, 'livro_verde');
+    e.takeBook(d, 'livro_vermelho');
+    expect(e.placeBooks(d, ['livro_azul', 'livro_verde', 'livro_vermelho'])).toBe('wrong');
+    expect(d.inventory.items).not.toContain('chave_bronze');
+    expect(e.placeBooks(d, ['livro_verde', 'livro_vermelho', 'livro_azul'])).toBe('solved');
+    expect(e.slotsState(d)).toBe('done');
+    // The safe: padlock, then the rings (in the riddle's order, not the books').
+    expect(e.tryCode(d, ['ampulheta', 'lua', 'olho'])).toBe('locked');
+    expect(e.unlockSafe(d)).toBe(true);
+    expect(e.unlockSafe(d)).toBe(false);
+    expect(e.tryCode(d, ['olho', 'ampulheta', 'lua'])).toBe('wrong');
+    expect(e.tryCode(d, ['ampulheta', 'lua', 'olho'])).toBe('solved');
+    expect(e.safeState(d)).toBe('open');
+    expect(d.inventory.items).toContain('chave_camara');
+    expect(d.dungeon.collected).toContain('chave_camara');
+    // The riddle's answer is exactly the books' symbols, each once.
+    expect([...e.ESCAPE.safe.code].sort()).toEqual(e.MARKED_BOOKS.map((b) => b.symbol).sort());
+    expect(e.ESCAPE.dial).toEqual(expect.arrayContaining([...e.ESCAPE.safe.code]));
+  });
+
+  it('puts every book on reachable floor in its room, and the safe blocks no way through', async () => {
+    const { ESCAPE, MARKED_BOOKS } = await import('./escape');
+    const json = JSON.parse(
+      readFileSync('public/assets/games/tilemaps/unesp_library_dungeon.json', 'utf8'),
+    ) as {
+      width: number;
+      height: number;
+      layers: { name: string; data?: number[]; objects?: RawTiledObject[] }[];
+    };
+    const W = json.width;
+    const layer = (name: string) => json.layers.find((l) => l.name === name);
+    const free = (layer('Collisions')?.data ?? []).map((v) => v !== 0);
+    const spawn = layer('Spawns')?.objects?.[0];
+    const start = {
+      tx: Math.floor((spawn?.x ?? 0) / 16),
+      ty: Math.floor((spawn?.y ?? 0) / 16),
+    };
+    // All gates open: the books must be on walkable floor, in the room they say.
+    const open = reachableTiles(free, W, json.height, start);
+    const roomAt = (x: number, y: number) =>
+      (layer('Areas')?.objects ?? []).find(
+        (o) =>
+          x * 16 >= (o.x ?? 0) &&
+          x * 16 < (o.x ?? 0) + (o.width ?? 0) &&
+          y * 16 >= (o.y ?? 0) &&
+          y * 16 < (o.y ?? 0) + (o.height ?? 0),
+      )?.name;
+    for (const b of MARKED_BOOKS) {
+      expect(open.has(b.tile.y * W + b.tile.x), b.id).toBe(true);
+      expect(roomAt(b.tile.x, b.tile.y), b.id).toBe(b.room);
+    }
+    // The safe becomes solid: every tile reachable before is still reachable (but itself).
+    const { x, y } = ESCAPE.safe.tile;
+    expect(roomAt(x, y)).toBe('arquivo_proibido');
+    expect(open.has(y * W + x)).toBe(true);
+    const withSafe = [...free];
+    withSafe[y * W + x] = true;
+    const after = reachableTiles(withSafe, W, json.height, start);
+    expect(after.size).toBe(open.size - 1);
   });
 });

@@ -29,6 +29,9 @@ const COLORS = {
   danger: 0x7dff6a,
   safe: 0xf6f1e4,
   sword: 0xf6f1e4,
+  /** The leaf sword (unesp/leafSword.ts): green blade, light green edge. */
+  leafSword: 0x5f9a2c,
+  leafSwordEdge: 0x9bd34a,
   heart: 0xe0475b,
   heartHalf: 0xf49ac2,
   heartEmpty: 0x3a3036,
@@ -135,10 +138,13 @@ export class LichArenaView {
   private readonly shout: Phaser.GameObjects.BitmapText;
   private readonly hint: Phaser.GameObjects.BitmapText;
   private readonly decorations: Phaser.GameObjects.GameObject[] = [];
+  /** Phase IV: his green flames flicker out of control after the last strike. */
+  private unstable = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly reducedMotion: boolean,
+    private readonly leafSword = false,
   ) {
     createLichTextures(scene);
     this.room = scene.add.graphics().setDepth(0);
@@ -285,6 +291,21 @@ export class LichArenaView {
     const a = l.attack;
     const blink = Math.floor(s.timeMs / 120) % 2 === 0;
 
+    if (this.unstable) {
+      const a = this.lich.alpha;
+      for (let i = 0; i < 8; i++) {
+        const t = (i / 8) * Math.PI * 2 + (this.reducedMotion ? 0 : s.timeMs / 140);
+        const r = 22 + (this.reducedMotion ? 0 : (s.timeMs / 30 + i * 7) % 9);
+        const on = this.reducedMotion || (Math.floor(s.timeMs / 70) + i) % 3 !== 0;
+        if (on) {
+          g.fillStyle(0x8dffae, 0.8 * a).fillCircle(
+            l.x + Math.cos(t) * r,
+            l.y - 20 + Math.sin(t) * r * 1.2,
+            2,
+          );
+        }
+      }
+    }
     // His protection: a green halo while he cannot be hurt.
     if (l.mode !== 'window') {
       g.lineStyle(1, COLORS.rune, 0.7).strokeEllipse(l.x, l.y - 20, 62, 74);
@@ -369,9 +390,22 @@ export class LichArenaView {
     if (isSwingActive(p)) {
       const tip = swordPoint(p);
       const v = FACING_VECTORS[p.facing];
-      g.lineStyle(3, COLORS.sword, 1);
-      g.lineBetween(p.x + v.x * 6, p.y - 6 + v.y * 6, tip.x + v.x * 4, tip.y + v.y * 4);
-      g.lineStyle(1, COLORS.sword, 0.5).strokeCircle(tip.x, tip.y, PLAYER.swingRadius - 4);
+      const from = { x: p.x + v.x * 6, y: p.y - 6 + v.y * 6 };
+      const to = { x: tip.x + v.x * 4, y: tip.y + v.y * 4 };
+      const blade = this.leafSword ? COLORS.leafSword : COLORS.sword;
+      g.lineStyle(3, blade, 1).lineBetween(from.x, from.y, to.x, to.y);
+      if (this.leafSword) {
+        g.lineStyle(1, COLORS.leafSwordEdge, 1).lineBetween(from.x, from.y, to.x, to.y);
+        // Two little leaves at the guard.
+        g.fillStyle(COLORS.leafSword, 1)
+          .fillCircle(from.x - v.y * 3, from.y + v.x * 3, 1.5)
+          .fillCircle(from.x + v.y * 3, from.y - v.x * 3, 1.5);
+      }
+      g.lineStyle(1, this.leafSword ? COLORS.leafSwordEdge : COLORS.sword, 0.5).strokeCircle(
+        tip.x,
+        tip.y,
+        PLAYER.swingRadius - 4,
+      );
     }
     this.drawHud(s);
   }
@@ -389,12 +423,25 @@ export class LichArenaView {
         .fillCircle(x + 2, y, 3)
         .fillTriangle(x - 5, y + 1, x + 5, y + 1, x, y + 7);
     }
+    // Gone (Phase IV): no health bar, no name.
+    this.lichLabel.setVisible(this.lich.alpha > 0);
+    if (this.lich.alpha <= 0) return;
     const w = 90;
     const x = this.scene.scale.width - w - 10;
     g.fillStyle(COLORS.barBack, 1).fillRect(x - 1, 9, w + 2, 6);
     g.fillStyle(COLORS.bar, 1).fillRect(x, 10, Math.round((w * s.lich.hp) / LICH.maxHp), 4);
     g.fillStyle(0xe0e7df, 0.7).fillRect(x + Math.round(w * LICH.phaseOneEndsAt), 8, 1, 8);
     this.lichLabel.setX(x - this.lichLabel.width - 6);
+  }
+
+  /** The last strike landed: the flames around him flicker (steady glow with reduced motion). */
+  setUnstable(on: boolean): void {
+    this.unstable = on;
+  }
+
+  /** He fades into the dark (Phase IV). */
+  setLichAlpha(alpha: number): void {
+    this.lich.setAlpha(alpha);
   }
 
   /** Luís blinks while invulnerable after a hit (dimmed instead, with reduced motion). */

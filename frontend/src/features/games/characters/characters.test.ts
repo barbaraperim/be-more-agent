@@ -47,9 +47,13 @@ describe('character registry', () => {
       'tocheco',
       'virgilio',
     ]);
-    // The tavern's patrons, the restaurant's and the library's casts load only in their scenes.
+    // The tavern's patrons (and Annie, a friend there), the restaurant's and the library's
+    // casts load only in their scenes.
     const lazy = CHARACTER_IDS.filter((id) => !CORE_CHARACTER_IDS.includes(id));
-    expect(lazy.every((id) => /^(uba|peru|lib)_/.test(id) && CHARACTERS[id].lazy)).toBe(true);
+    expect(
+      lazy.every((id) => (/^(uba|peru|lib)_/.test(id) || id === 'annie') && CHARACTERS[id].lazy),
+    ).toBe(true);
+    expect(lazy).toContain('annie');
     expect(lazy.filter((id) => id.startsWith('uba_'))).toHaveLength(9);
     expect(lazy.filter((id) => id.startsWith('peru_'))).toHaveLength(6);
     expect(lazy.filter((id) => id.startsWith('lib_'))).toHaveLength(5);
@@ -86,7 +90,8 @@ describe('character registry', () => {
 
   it('gives Luis both outfits; the russian one is the vampire with cap and sunglasses', () => {
     const luis = CHARACTERS.luis;
-    expect(luis.outfits.map((o) => o.id)).toEqual(['finn', 'russian']);
+    expect(luis.outfits.filter((o) => !o.hidden).map((o) => o.id)).toEqual(['finn', 'russian']);
+    expect(getOutfit(luis, 'shower').hidden).toBe(true);
     const russian = getOutfit(luis, 'russian');
     expect(russian.traits.vampire).toBe(true);
     expect(russian.accessories.map((a) => a.id)).toEqual(['cap', 'sunglasses']);

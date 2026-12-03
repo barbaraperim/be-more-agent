@@ -9,7 +9,11 @@ rooms and doors.
 
 ## Layout
 
-45×37 tiles of 16 px:
+43×37 tiles of 16 px. The real apartment has 110 m²; on 2026-12-01 the rooms were brought closer to
+real proportions without moving any furniture: the living room lost two columns and two rows of
+empty floor, and Gi's and Babi's bedrooms gained two rows each. The generator's `PLAN` still has
+the first version, so `build_babi_interior.py --force` would bring it back; edit the `.tmx` in
+Tiled instead.
 
 - **Living room** (centre, large):
   - record console and vinyl crate on the top wall;
@@ -34,32 +38,32 @@ rooms and doors.
 All interaction ids are stable (`Interactive` layer → `interactionId`). All text is in pt-BR,
 in `babi/content.ts`.
 
-| id                                    | What happens                                                                                                                                                         |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `babi_klimt_fan`                      | Close-up of the fan (local photo) → memory **O Beijo** (`klimt_fan`)                                                                                                 |
-| `babi_cabaret_vinyl`                  | Examine the cover (local photo → memory **Life is a Cabaret**, `cabaret_vinyl`) or put it on                                                                         |
-| `babi_record_player`                  | Colocar um disco / Ouvir música / Dançar / Dançar com Babi / Ver coleção de discos / Parar música ([rhythm.md](rhythm.md))                                           |
-| `babi_bookshelf`                      | Browse books and records                                                                                                                                             |
-| `babi_sofa`                           | Sit (A: options, B: stand up). With Babi: she sits too and leans on Luís                                                                                             |
-| `babi_computer`                       | Examine, or "Ver projeto": a pixel editor with abstract coloured bars (no real code)                                                                                 |
-| `babi_office_notes`                   | Generic notes. Nothing clinical or private                                                                                                                           |
-| `babi_bed`, `babi_wardrobe`           | Examine, sit or rest; wardrobe: Luís chooses the princess's outfit (everyday / pink gala gown / frost-majesty costume) and puts on or stores her crown (`babiStyle`) |
-| `sirius_food_bowl`                    | Fill the star bowl; Sirius comes to eat                                                                                                                              |
-| `sirius_litter_box`                   | Scoop. Together with Luís's box: achievement **Guardião das Caixas de Areia**                                                                                        |
-| `babi_fridge`                         | Fridge overlay (coffee, Coca Zero, leftovers, ceviche, sweet potato, cat food)                                                                                       |
-| `babi_stove`, `babi_coffee`           | Cook; prepare / serve coffee / offer coffee (Babi walks over and takes the cup)                                                                                      |
-| `babi_counter`                        | Counter line                                                                                                                                                         |
-| `babi_living_room_balcony`            | Look at the city or the sky (day or night)                                                                                                                           |
-| `babi_private_balcony`                | Telescope and starry night                                                                                                                                           |
-| `gi_bedroom_door`, `gi_bathroom_door` | Privacy line (see below)                                                                                                                                             |
+| id                                    | What happens                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `babi_klimt_fan`                      | Close-up of the fan (local photo) → memory **O Beijo** (`klimt_fan`)                                                                                                                                                                                                                                             |
+| `babi_cabaret_vinyl`                  | Examine the cover (local photo → memory **Life is a Cabaret**, `cabaret_vinyl`) or put it on                                                                                                                                                                                                                     |
+| `babi_record_player`                  | Colocar um disco (it starts playing right away; with Babi around it asks "Ouvir com quem?": "Ouvir com a Babi (sofá)" is the same as her "Ouvir música juntos") / Ouvir música (a record on the platter, not playing) / Dançar / Dançar com Babi / Ver coleção de discos / Parar música ([rhythm.md](rhythm.md)) |
+| `babi_bookshelf`                      | Browse books and records                                                                                                                                                                                                                                                                                         |
+| `babi_sofa`                           | Sit (A: options, B: stand up). With Babi: she sits too and leans on Luís                                                                                                                                                                                                                                         |
+| `babi_computer`                       | Examine, or "Ver projeto": a pixel editor with abstract coloured bars (no real code)                                                                                                                                                                                                                             |
+| `babi_office_notes`                   | Generic notes. Nothing clinical or private                                                                                                                                                                                                                                                                       |
+| `babi_bed`, `babi_wardrobe`           | Examine, sit or rest; wardrobe: Luís chooses the princess's outfit (everyday / pink gala gown / frost-majesty costume) and puts on or stores her crown (`babiStyle`)                                                                                                                                             |
+| `sirius_food_bowl`                    | Fill the star bowl; Sirius comes to eat                                                                                                                                                                                                                                                                          |
+| `sirius_litter_box`                   | Scoop. Together with Luís's box: achievement **Guardião das Caixas de Areia**                                                                                                                                                                                                                                    |
+| `babi_fridge`                         | Fridge overlay (coffee, Coca Zero, leftovers, ceviche, sweet potato, cat food)                                                                                                                                                                                                                                   |
+| `babi_stove`, `babi_coffee`           | Cook; prepare / serve coffee / offer coffee (Babi walks over and takes the cup)                                                                                                                                                                                                                                  |
+| `babi_counter`                        | Counter line                                                                                                                                                                                                                                                                                                     |
+| `babi_living_room_balcony`            | Look at the sky (day or night), water the plants; "Ouvir a música" only while a record plays                                                                                                                                                                                                                     |
+| `babi_private_balcony`                | Telescope and starry night                                                                                                                                                                                                                                                                                       |
+| `gi_bedroom_door`, `gi_bathroom_door` | Privacy line (see below)                                                                                                                                                                                                                                                                                         |
 
 ## Siena
 
 Siena, Gi's cat, also lives here (`NPCs` layer, tile 36,8 in the living room; Catedex #004).
 She is the calmest cat in the game: long naps, no scratches, and a menu action of her own,
 **Virar de ponta-cabeça**. Her sprite is a calico drawn from the owner's photo
-(`cast.SIENA`); the photo itself is `personal/cats/siena.jpg`. Nothing else about Gi is
-described.
+(`cast.SIENA`). Her Catedex profile shows only that pixel-art portrait, with no photo (the
+owner's choice). Nothing else about Gi is described.
 
 ## Babi and Sirius
 
@@ -67,7 +71,10 @@ described.
   spots (`NpcSpots` layer: sofa, bookshelf, record player, office desk, bedroom, private
   balcony, kitchen, living room). She sits on spots with `pose: sit`. Her menu is:
   - **Conversar**: rotating lines;
-  - **Ouvir música juntos**: puts a record on, then both sit on the sofa;
+  - **Ouvir música juntos**: puts a record on, then both sit on the sofa. Playing a record at
+    the record player with Babi around offers the same thing ("Ouvir com a Babi (sofá)"), so
+    the Chapter II objective "Toque um disco na vitrola da Princesa Babi e ouça com ela."
+    completes from either place;
   - **Fazer companhia**: hearts;
   - **Sair**.
 
@@ -89,12 +96,30 @@ default) has an invisible barrier (`Privacy` layer, with `backX/backY`). Walking
 interacting with its door, pushes Luís back one tile and shows "Melhor respeitar a privacidade
 deste quarto.". Set `private: false` to open a room.
 
-**Gi** is in her bedroom (tile 14,13; `GI` in `babi/content.ts`). While the room is private
-Luís sees her from the hallway but does not go in; if the room is opened, he can talk to her. Her sprite
-(`cast.GI`, `characters/gi/walk.png`) follows a photo the owner shared: dark brown hair with
-curtain bangs, a black halter crop top, dark wide jeans and red shoes. A in front of her shows
-only a neutral narration ("Gi, que divide o apartamento com a Princesa Babi."): the game does
-not invent her personality, belongings or words. To give her lines, add them to `GI.lines`.
+**Gi** walks between the shared rooms (`GI.spots` in `babi/content.ts`: living room, by the
+sofa, hallway, kitchen), staying 6–14 s at each spot. She is a `Resident` like Babi, and the
+nav grid keeps her out of the private rooms. Each spot tile is snapped to the nearest walkable
+tile. Her sprite (`cast.GI`, `characters/gi/walk.png`) follows a photo the owner shared: dark
+brown hair with curtain bangs, a black halter crop top, dark wide jeans and red shoes.
+
+### Side quest "Conquistar a Gi"
+
+The quest (`GI_QUEST`, id `conquistar_a_gi`) was the owner's idea. It starts the first time Luís
+enters the apartment, with a "Nova missão!" toast. It is listed in BMO's Missões as a "Missão
+extra" and in the HUD objective: "Puxe assunto com a Gi.".
+
+1. Pressing A by Gi makes her stop and turn to Luís, then shows the narration `GI.lines` and a
+   "Puxar assunto" menu (`GI_TALK.topics`): "Falar sobre o tempo", "Falar sobre música",
+   "Falar sobre o trânsito" or "Deixar para depois".
+2. The weather or traffic topic gets a polite reply ("A conversa não engrena."). The quest never
+   fails, and Luís can try again.
+3. The music topic takes them to twenty one pilots: notes float, Gi asks "Você também curte
+   twenty one pilots?!", hearts appear and "Gi foi conquistada!" shows. This completes the
+   objective, the event `gi_conquistada` and the quest ("Missão concluída").
+4. After that, A by Gi shows `GI_TALK.afterWon`.
+
+No score: winning her over is one moment, not a meter. Her only line is the one the owner's
+idea implies. Every other text is narration or Luís speaking.
 Her rooms only contain neutral furniture.
 
 ## Records and audio

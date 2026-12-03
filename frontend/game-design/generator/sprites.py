@@ -1446,11 +1446,11 @@ def skull_mural(cv: Canvas, x: int, y: int) -> None:
     cv.px(x + 19, y + 24, sig)
 
 
-def unesp_block_40s(tw: int = 12) -> Sprite:
+def unesp_block_40s(tw: int = 12, sector: str = "D") -> Sprite:
     """The classroom block known as "As 40s": the plain UNESP block plus a "40s" sign on the
     roof edge, room numbers over the doors, small academic posters and the mural on the west
     end of the wall (where the first window would be)."""
-    sp = unesp_block(tw, "B", 40)
+    sp = unesp_block(tw, sector, 40)
     cv = sp.cv
     w = cv.w
     wall = rgb("f1f1ee")

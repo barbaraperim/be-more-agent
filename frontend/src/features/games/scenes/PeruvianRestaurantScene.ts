@@ -80,7 +80,8 @@ import {
   preparedMeals,
   takeFromSource,
 } from '../cooking/service';
-import { removeItem } from '../state/actions';
+import { DATE_NIGHT } from '../cartography/stories';
+import { completeEvent, removeItem } from '../state/actions';
 import { babiPresent, cycleLine, parsePatrons, parseRoutes, tableSeats } from '../uba/model';
 import type { AmbientLoop } from '../worldmap/audio';
 import type { Actor, BabiActivityHandler } from './ExplorationScene';
@@ -367,7 +368,7 @@ export class PeruvianRestaurantScene extends HomeScene {
     const sit = (share: boolean) => async (babi: Companionable) => {
       await this.say(BABI_NAME, BABI_LINES.invite);
       babi.release(0);
-      await this.sitAtDateTable(true, share);
+      await this.sitAtDateTable(share);
     };
     return {
       ...super.babiActivityHandlers(),
@@ -556,7 +557,7 @@ export class PeruvianRestaurantScene extends HomeScene {
       ],
       { title: DATE_TABLE.title },
     );
-    if (choice === 'sit') await this.sitAtDateTable(false);
+    if (choice === 'sit') await this.sitAtDateTable();
     else if (choice === 'menu') await this.openMenu();
     else if (choice === 'remember') await this.remember();
   }
@@ -599,8 +600,11 @@ export class PeruvianRestaurantScene extends HomeScene {
     dark.destroy();
   }
 
-  /** Luís sits at the date table (south chair); Babi, if here, sits across from him. */
-  private async sitAtDateTable(withBabi: boolean, share = false): Promise<void> {
+  /**
+   * Luís sits at the date table (south chair). Babi, when she is here (following him or in
+   * the room), sits across from him right away: no extra step (beta-test feedback).
+   */
+  private async sitAtDateTable(share = false): Promise<void> {
     const { luis: seat, babi: babiSeat } = tableSeats(this.seats, DATE_TABLE_ID);
     if (!seat) return;
     const back = { x: this.hero.x, y: this.hero.y };
@@ -618,9 +622,14 @@ export class PeruvianRestaurantScene extends HomeScene {
           : this.besideSeat(babiSeat);
       await this.seat(babi.sprite, babiSeat);
       await this.say(BABI_NAME, DATE_TABLE.together);
+      // Chapter IV's first objective: the date itself (cartography/chapters.ts).
+      this.save.update((d) => void completeEvent(d, DATE_NIGHT.event), {
+        priority: 'important',
+        reason: 'date_night',
+      });
     };
-    if (withBabi || this.babi?.spot?.id === DATE_TABLE_ID) await seatBabi();
-    else if (!this.babi) await this.say('Luís', DATE_TABLE.alone);
+    if (this.babi) await seatBabi();
+    else await this.say('Luís', DATE_TABLE.alone);
     if (share && babiBack) await this.shareMealHere();
 
     for (;;) {
@@ -633,7 +642,6 @@ export class PeruvianRestaurantScene extends HomeScene {
           ...(together && preparedMeals(this.save.data).length
             ? [{ id: 'share', label: SHARED_MEAL.invite }]
             : []),
-          ...(this.babi && !together ? [{ id: 'invite', label: 'Convidar Babi para sentar' }] : []),
           { id: 'talk', label: 'Conversar' },
           { id: 'memory', label: 'Acessar uma memória' },
           { id: 'menu', label: 'Examinar o cardápio' },
@@ -644,7 +652,6 @@ export class PeruvianRestaurantScene extends HomeScene {
       if (choice === 'up') break;
       if (choice === 'order') await this.orderMeal(together);
       else if (choice === 'share') await this.shareMealHere();
-      else if (choice === 'invite') await seatBabi();
       else if (choice === 'talk') {
         if (together) await this.say(BABI_NAME, cycleLine(BABI_LINES.talk, this.babiTalks++));
         else await this.say('Luís', DATE_TABLE.noBabi);
@@ -801,14 +808,12 @@ export class PeruvianRestaurantScene extends HomeScene {
   private async talkToChef(): Promise<void> {
     const restaurant = this.save.data.restaurant;
     if (!restaurant.kitchenUnlocked) {
-      await this.say(PERU_NAMES.chef, [
-        CHEF_LINES.greeting,
-        CHEF_LINES.stories,
-        ...(CHEF_QUEST_HOOKS.lostPages.enabled ? [CHEF_LINES.pages] : []),
-      ]);
+      // The first meeting is the cooking introduction itself: its own greeting and the lost
+      // pages are said once (they used to be said twice, beta-test feedback).
+      await this.say(PERU_NAMES.chef, [...CHEF_COOKING.intro]);
       await this.openKitchenDoor();
       await this.say(PERU_NAMES.chef, CHEF_LINES.kitchenOpen);
-      await this.cookingIntro();
+      await this.teachFirstRecipe();
       return;
     }
     const introDone = cookingIntroDone(this.save.data);
@@ -872,6 +877,11 @@ export class PeruvianRestaurantScene extends HomeScene {
    */
   private async cookingIntro(): Promise<void> {
     await this.say(PERU_NAMES.chef, [...CHEF_COOKING.intro]);
+    await this.teachFirstRecipe();
+  }
+
+  /** The Ceviche Peruano and its ingredients, in one saved change. */
+  private async teachFirstRecipe(): Promise<void> {
     let gift = false;
     this.save.update(
       (d) => {

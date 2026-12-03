@@ -71,7 +71,13 @@ export function GameHost({ gameId, onStarted, onEnded }: GameHostProps) {
       unsubscribe();
       // Leaving the game (back to the face, the assistant, music...): flush pending saves before
       // Phaser goes away. The checkpoint/position were captured during play.
-      void session?.suspend();
+      // The title screen may have switched save slots: suspend the session in use now.
+      if (session) {
+        const used = session;
+        void import('../state/session').then(({ GameSession }) =>
+          (GameSession.current ?? used).suspend(),
+        );
+      }
       game?.destroy(true);
     };
   }, [gameId]);

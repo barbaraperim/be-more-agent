@@ -191,6 +191,28 @@ v1 → v2 (this release):
 To change the schema: bump `CURRENT_SCHEMA_VERSION`, add `MIGRATIONS[old]`, update the
 types and `parseSave`, and add a test with a real save of the old version.
 
+## Two adventures (save slots)
+
+The game keeps two independent adventures. `state/slots.ts` defines them:
+
+| Slot        | Name       | Backend folder               | Browser journal                        |
+| ----------- | ---------- | ---------------------------- | -------------------------------------- |
+| `main`      | Aventura 1 | `data/game/slots/main/`      | `bmo:be-more-affection:save`           |
+| `aventura2` | Aventura 2 | `data/game/slots/aventura2/` | `bmo:be-more-affection:save:aventura2` |
+
+- `main` is the original slot, so an existing save is "Aventura 1" with no migration.
+- Each slot has its own save, backups, corrupted copies and journal. The settings are shared.
+- The title screen shows the slot name above the summary.
+- "Trocar de aventura" lists both slots with their play time and last place, or "vazia".
+  Picking the other one does this:
+  1. it saves the current adventure;
+  2. it boots a session on the chosen slot (`GameSession.switchSlot`);
+  3. it puts that session in the Phaser registry;
+  4. it restarts the title screen.
+- "Nova aventura" replaces only the slot in use, after the usual confirmation and backup.
+- The game opens with the last slot played (`bmo:be-more-affection:active-slot`).
+- `GameSession.previewSlot` reads the other slot for the list and never writes anything.
+
 ## Integrating a new gameplay system
 
 - **Read** from `this.save.data` (scenes) or `session.store.data`.
@@ -240,7 +262,8 @@ The save holds ids only, so no photos, recordings or device data show there.
 Other dev options:
 
 - open a map directly with `?map=<scene>`;
-- backend files are in `data/game/slots/main/`;
+- backend files are in `data/game/slots/main/` (Aventura 1) and `data/game/slots/aventura2/`
+  (Aventura 2);
 - restore a backup with `POST /api/game/saves/main/restore {"source": "backup:2"}`.
 
 ## Tests
@@ -253,6 +276,8 @@ Other dev options:
   - recovery: corrupt primary and journal, newer journal, newer schema read-only,
     unrecoverable;
   - migrations: v1 → v2, settings carried over;
+  - save slots: independent adventures, switching saves the current one, reopening on the
+    last slot played;
   - checkpoints: removed map, position in a wall;
   - BMO mode switching.
 - **Backend** (`tests/test_saves.py`):

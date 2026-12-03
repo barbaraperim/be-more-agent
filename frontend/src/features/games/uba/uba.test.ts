@@ -7,6 +7,7 @@ import { parseOverworld, reachableTiles, type RawTiledObject } from '../overworl
 import { getLocation, locationOfScene } from '../worldmap/locations';
 import { MEMORIES } from '../state/memories';
 import {
+  ANNIE,
   BABI_GREETING,
   BABI_TALK,
   BARTENDER_GREETING,
@@ -169,11 +170,20 @@ describe('UBA Taverna map', () => {
     expect(quiet.luis && quiet.babi).toBeTruthy();
   });
 
+  it('puts Annie on a reachable patio tile, with her line', () => {
+    expect(reach.has(ANNIE.tile.y * W + ANNIE.tile.x)).toBe(true);
+    expect(ANNIE.line).toBe('Luís, queridoo! Vamos rachar um litrão com a Babi!');
+    expect(UBA_PATRON_IDS).toContain('annie');
+  });
+
   it('has the patrons (6 to 10 active), their routes and Babi spots', () => {
     const patrons = parsePatrons(objects(UBA_LAYERS.npcs));
     expect(patrons.length).toBeGreaterThanOrEqual(6);
     expect(patrons.length).toBeLessThanOrEqual(10);
-    expect(new Set(patrons.map((p) => p.characterId))).toEqual(new Set(UBA_PATRON_IDS));
+    // Annie is placed by the scene (uba/content.ts ANNIE), not by the map.
+    expect(new Set(patrons.map((p) => p.characterId))).toEqual(
+      new Set(UBA_PATRON_IDS.filter((id) => id !== 'annie')),
+    );
     const routes = parseRoutes(objects(UBA_LAYERS.routes));
     for (const p of patrons.filter((pp) => pp.route)) {
       const route = routes.get(p.route)!;

@@ -239,6 +239,9 @@ export class ArenaNetworkView {
       .setVisible(false);
   }
 
+  /** BMO lights every connection (Phase IV): no shade, the warmest light, thicker lines. */
+  bright = false;
+
   /** A burst of light where a node woke (none with reduced motion). */
   burst(node: ArenaNode): void {
     if (this.reduced) return;
@@ -248,8 +251,8 @@ export class ArenaNetworkView {
   render(s: NetworkState, timeMs: number, deltaMs: number, focus: ArenaNode | null): void {
     const w = warmth(s);
     // The room warms as the network wakes: less dark, a little golden.
-    this.shade.setFillStyle(0x05060a, 0.55 * (1 - w) + 0.05);
-    this.warmLight.setFillStyle(WARM, 0.14 * w);
+    this.shade.setFillStyle(0x05060a, this.bright ? 0 : 0.55 * (1 - w) + 0.05);
+    this.warmLight.setFillStyle(WARM, this.bright ? 0.22 : 0.14 * w);
 
     const g = this.g.clear();
     const at = (id: string) => s.nodes.find((n) => n.id === id);
@@ -259,7 +262,12 @@ export class ArenaNetworkView {
       const b = at(l.b);
       if (st === 'hidden' || !a || !b) continue;
       if (st === 'lit') {
-        g.lineStyle(3, WARM, 0.35).lineBetween(a.x, a.y, b.x, b.y);
+        g.lineStyle(this.bright ? 5 : 3, WARM, this.bright ? 0.5 : 0.35).lineBetween(
+          a.x,
+          a.y,
+          b.x,
+          b.y,
+        );
         g.lineStyle(1, LINE_WARM, 1).lineBetween(a.x, a.y, b.x, b.y);
       } else {
         g.lineStyle(1, DIM, 0.7).lineBetween(a.x, a.y, b.x, b.y);

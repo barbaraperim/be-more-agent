@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseOverworld, type RawTiledObject } from '../overworld/world';
-import { MEMORIES, memoriesAt, photoMemoryFor, revisitableMemories } from './memories';
+import {
+  MEMORIES,
+  memoriesAt,
+  memoryProgress,
+  memoryProgressLabel,
+  photoMemoryFor,
+  revisitableMemories,
+} from './memories';
 import { MEMORY_IDS } from './save';
 
 const overworld = JSON.parse(
@@ -42,5 +49,16 @@ describe('photo memories', () => {
       expect(i?.pages.join(' ')).not.toMatch(/later/);
     }
     expect(photoMemoryFor('fontana_cavalli_marini')).toBeNull();
+  });
+});
+
+describe('memory progress', () => {
+  it('counts the found memories over every defined one, ignoring unknown ids', () => {
+    const ids = Object.keys(MEMORIES);
+    const total = ids.length;
+    expect(memoryProgress({})).toEqual({ found: 0, total });
+    const found = { [ids[0] ?? '']: {}, [ids[1] ?? '']: {}, gone_memory: {} };
+    expect(memoryProgress(found)).toEqual({ found: 2, total });
+    expect(memoryProgressLabel(found)).toBe(`2/${total} memórias descobertas`);
   });
 });

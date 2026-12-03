@@ -1,5 +1,7 @@
 import { MILESTONES, STORY, type NodeUnlock } from './content';
-import { WINE_QUEST } from './stories';
+import { RECIPES } from '../peru/recipes';
+import { DUNGEON_PATH } from '../unesp/content';
+import { DATE_NIGHT, WINE_QUEST } from './stories';
 
 /**
  * The chapters after the prologue (docs/narrative-bible.md §6): what starts each one, its
@@ -10,14 +12,14 @@ import { WINE_QUEST } from './stories';
  * started gets it counted, silently, when the chapter begins. Nothing has to be done twice.
  *
  * Chapter I is the main quest of the prologue (content.ts, MAIN_QUEST): it ends when Luís
- * arrives at Golden Park. Chapter V and the ending are in docs/narrative-ending.md.
+ * arrives at Golden Park. Chapter VI and the ending are in docs/narrative-ending.md.
  */
 
 export interface ChapterObjective {
   id: string;
   /** Shown as the mission when this objective is the next one. */
   text: string;
-  /** Short name, for chapters where any `need` of the objectives will do ("um jantar"). */
+  /** Short name, for chapters whose objectives come in any order ("um jantar"). */
   short: string;
   when: NodeUnlock;
 }
@@ -28,15 +30,18 @@ export interface ChapterDefinition {
   /** "Capítulo II" (title card). */
   label: string;
   title: string;
-  /** Mission text when any `need` objectives will do (e.g. "Pequenas coisas com a Babi"). */
+  /** Mission text for chapters in any order (e.g. "Pequenas coisas com a Babi"). */
   summary?: string;
   /** The chapter begins when this holds (and nothing else is playing). */
   startsWhen: NodeUnlock;
   /** BMO, after the title card. */
   intro: readonly string[];
   objectives: readonly ChapterObjective[];
-  /** How many objectives close the chapter (default: all, in order). */
-  need?: number;
+  /**
+   * The objectives can be done in any order (all are listed at once). Otherwise only the next
+   * one shows. Either way, the chapter closes only when every objective is done.
+   */
+  anyOrder?: boolean;
   /** BMO, when the chapter closes (empty: the chapter stays open). */
   outro: readonly string[];
   /** Milestones reached when it closes (the first one is the chapter's own). */
@@ -45,8 +50,8 @@ export interface ChapterDefinition {
 
 export const CHAPTER_TEXT = {
   /** "Pequenas coisas (1/3): um disco, um gato." */
-  anyOf: (title: string, n: number, need: number, left: readonly string[]) =>
-    `${title} (${n}/${need}): ${left.join(', ')}.`,
+  anyOf: (title: string, n: number, total: number, left: readonly string[]) =>
+    `${title} (${n}/${total}): ${left.join(', ')}.`,
   cardHint: 'A: continuar',
   objectiveDone: 'Objetivo concluído',
   chapterDone: 'Capítulo concluído',
@@ -55,6 +60,9 @@ export const CHAPTER_TEXT = {
 export const CHAPTER_MILESTONES = {
   ch2: 'capitulo_2',
   ch3: 'capitulo_3',
+  /** Chapter IV, the date at the Peruvian restaurant (added after the beta test). */
+  date: 'capitulo_encontro',
+  /** Chapter V, the dungeon (its id predates the date chapter, kept for existing saves). */
   ch4: 'capitulo_4',
 } as const;
 
@@ -76,14 +84,8 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
     ],
     objectives: [
       {
-        id: 'jantar',
-        text: 'Divida uma refeição com a Princesa Babi.',
-        short: 'um jantar',
-        when: { kind: 'event', id: 'shared_meal_first' },
-      },
-      {
         id: 'disco',
-        text: 'Ouça um disco com a Princesa Babi.',
+        text: 'Toque um disco na vitrola da Princesa Babi e ouça com ela.',
         short: 'um disco',
         when: activity('listen_music'),
       },
@@ -109,11 +111,11 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
         },
       },
     ],
-    need: 3,
+    anyOrder: true,
     outro: [
       'BMO revisou os registros.',
-      'Um jantar não era só comida.',
       'Um disco não era só música.',
+      'Uma dança não era só passos.',
       'BMO tentou guardar cada coisa numa pasta.',
       'As pastas ficaram ligadas umas nas outras.',
       'BMO vai precisar de mais linhas.',
@@ -141,7 +143,7 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
       },
       {
         id: 'tenda',
-        text: 'Leve a Princesa Babi à tenda de vinho, do outro lado da rua da Villa.',
+        text: 'Leve a Princesa Babi à tenda de vinho, no meio da Villa.',
         short: 'a tenda',
         when: { kind: 'event', id: WINE_QUEST.events.wine },
       },
@@ -163,35 +165,98 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
     milestones: [CHAPTER_MILESTONES.ch3, MILESTONES.interdependence],
   },
   {
-    // Open on purpose: the Lich and the dungeon are still to be designed (bible §10).
-    id: 'conhecimentos_proibidos',
+    // Required before the dungeon: the Lich's library asks for a recipe Luís knows
+    // (lich/memories.ts), and the only recipes are the Peruvian chef's.
+    id: 'receita_para_dois',
     label: 'Capítulo IV',
-    title: 'Os conhecimentos proibidos',
+    title: 'Uma receita para dois',
     startsWhen: { kind: 'milestone', id: CHAPTER_MILESTONES.ch3 },
     intro: [
-      'Lembra da inconsistência perto das 40s?',
-      'BMO não esqueceu.',
-      'Tem alguma coisa na UNESP que não está em mapa nenhum.',
+      'BMO notou uma coisa.',
+      'Vocês já dividiram vinho, música e um homem de pedra.',
+      'Ainda não dividiram uma receita.',
+      'O chef do restaurante peruano guarda várias.',
+      'Missão: chamar a Princesa Babi para um encontro lá.',
     ],
     objectives: [
       {
+        id: 'encontro',
+        text: 'Chame a Princesa Babi (seguir) e sentem à mesa especial do restaurante peruano.',
+        short: 'o encontro',
+        when: { kind: 'event', id: DATE_NIGHT.event },
+      },
+      {
+        id: 'receita',
+        text: 'Peça uma receita ao chef do restaurante peruano.',
+        short: 'a receita',
+        when: { kind: 'any', of: RECIPES.map((r) => ({ kind: 'recipe', id: r.id }) as const) },
+      },
+      {
+        id: 'cozinhar',
+        text: 'Cozinhe a receita e divida a refeição com a Princesa Babi.',
+        short: 'o jantar',
+        when: { kind: 'event', id: 'shared_meal_first' },
+      },
+    ],
+    outro: [
+      'BMO revisou o encontro.',
+      'Um jantar não era só comida.',
+      'Era uma receita, uma mesa e duas cadeiras.',
+      'BMO guardou a receita.',
+      'BMO acha que ela ainda vai ser útil.',
+    ],
+    milestones: [CHAPTER_MILESTONES.date],
+  },
+  {
+    id: 'conhecimentos_proibidos',
+    label: 'Capítulo V',
+    title: 'Os conhecimentos proibidos',
+    startsWhen: { kind: 'milestone', id: CHAPTER_MILESTONES.date },
+    intro: [
+      'BMO detectou uma leitura estranha.',
+      'Vem da UNESP. Não aparece em mapa nenhum.',
+      'Mas está lá. BMO tem certeza. Quase.',
+      'Missão: descobrir o que está acontecendo por lá.',
+    ],
+    // In order (beta-test feedback): the library's green light first, then the mural that
+    // explains it, then the book. Saves that already opened the passage count every step.
+    objectives: [
+      {
         id: 'unesp',
-        text: 'Vá até a UNESP.',
+        text: 'Vá até a UNESP: BMO detectou algo estranho por lá.',
         short: 'a UNESP',
         when: { kind: 'location', id: 'unesp' },
       },
       {
+        id: 'biblioteca',
+        text: 'Procure algo estranho na Biblioteca da UNESP.',
+        short: 'a biblioteca',
+        when: {
+          kind: 'any',
+          of: [
+            { kind: 'event', id: DUNGEON_PATH.strangeEvent },
+            { kind: 'event', id: DUNGEON_PATH.unlockEvent },
+          ],
+        },
+      },
+      {
         id: 'mural',
-        text: 'Investigue o mural perto das 40s.',
+        text: 'Descubra de onde vem o brilho verde. A bibliotecária pode saber.',
         short: 'o mural',
-        when: { kind: 'mural' },
+        when: {
+          kind: 'any',
+          of: [
+            { kind: 'event', id: DUNGEON_PATH.muralEvent },
+            { kind: 'event', id: DUNGEON_PATH.unlockEvent },
+          ],
+        },
       },
       {
         // The mysterious book opens the shelf (unesp/dungeon.ts, DUNGEON_PATH.unlockEvent).
         id: 'passagem',
-        text: 'Procure o brilho verde na Biblioteca da UNESP.',
-        short: 'a biblioteca',
-        when: { kind: 'event', id: 'passagem_secreta' },
+        text: 'Volte à biblioteca e tente abrir o livro misterioso.',
+        short: 'o livro',
+        when: { kind: 'event', id: DUNGEON_PATH.unlockEvent },
       },
       {
         id: 'lich',
@@ -200,7 +265,12 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
         when: { kind: 'event', id: 'lich_resolvido' },
       },
     ],
-    outro: [],
+    // Played after the final message (ending/ending.ts): the post-game begins.
+    outro: [
+      'BMO terminou o projeto.',
+      'Quer dizer... BMO terminou a primeira versão.',
+      'Parece que ainda existem muitas conexões para descobrir.',
+    ],
     milestones: [CHAPTER_MILESTONES.ch4],
   },
 ];

@@ -312,7 +312,7 @@ describe("BMO's menu", () => {
     const { BMO_ICONS, moveInGrid } = await import('./bmoMenuData');
     for (const rows of Object.values(BMO_ICONS)) {
       expect(rows).toHaveLength(12);
-      for (const row of rows) expect(row).toMatch(/^[.OWwyvGBbRYPCK]{12}$/);
+      for (const row of rows) expect(row).toMatch(/^[.OWwyvGgBbRYPCK]{12}$/);
     }
     // 5 items: row 0 = 0 1 2, row 1 = 3 4.
     expect(moveInGrid(0, 'right', 5)).toBe(1);

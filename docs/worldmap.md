@@ -17,7 +17,8 @@ personal memories. Everything works offline and with BMO's physical buttons.
 | A / B while a place is being drawn | Skip the reveal animation                                                           |
 
 A little BMO in the top-right corner is always visible while exploring. SELECT, or a tap / click
-on it, opens BMO's menu: **Missões** (the active chapters and quests, done steps ticked, then the
+on it, opens BMO's menu: **Missões** (the active chapters and quests, done steps ticked; then the
+side quests not started yet, "Missões extras por fazer", with where each one begins; then the
 finished ones), **Mapa de Aventuras**, the **Projeto Cartografia** (once it exists),
 **Memórias** and the **Catedex**. These are only here, not in the pause menu.
 
@@ -75,6 +76,9 @@ now lives on F3 (dev builds or `?debug=1`).
   closes the map and opens it in the shared `memories/MemoryViewer.ts`, from any scene. Only
   memories already found are listed.
 - **Counter.** "3/6 locais descobertos" counts the six public places only.
+- **Memories counter.** "3/9 memórias descobertas" (`memoryProgress` in `state/memories.ts`),
+  over the side panel. It counts every defined memory, wherever it lives. The same count titles
+  the pause menu's "Memórias" list and shows on the title screen ("Memórias descobertas: 3/9").
 
 ## Places
 

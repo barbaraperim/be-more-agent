@@ -4,9 +4,9 @@ The final encounter of Be More Affection: the Lich, the memory corruption, the t
 of the Projeto Cartografia into the Rede de Afetos, and the ending. The story is in
 [narrative-bible.md](narrative-bible.md) and [narrative-ending.md](narrative-ending.md).
 
-**Status:** Milestones 1–3 are implemented: combat (Phase I), memory corruption (Phase II) and
-the Rede de Afetos (Phase III). Phase IV (Babi and the final strike), the aftermath and the
-final message are not.
+**Status:** Milestones 1–5 are implemented: combat (Phase I), memory corruption (Phase II),
+the Rede de Afetos (Phase III), Babi and the final strike (Phase IV), and the ending (the
+aftermath, the final message, the post-game and its replay). Polish (Milestone 6) is next.
 
 ## 1. Architecture assessment
 
@@ -22,7 +22,7 @@ final message are not.
 | Save                           | `dungeon.flags`, `dungeon.bossesDefeated` (already in the schema: no migration)            |
 | Reduced motion                 | `settings.reducedMotion` (no shake, no blinking)                                           |
 | Way in                         | The throne of books in the dungeon's `camara` room (`dungeon_throne`)                      |
-| Story progress                 | Chapter IV (`cartography/chapters.ts`), objective `lich_resolvido`                         |
+| Story progress                 | Chapter V (`cartography/chapters.ts`), objective `lich_resolvido`                          |
 | Cartography and the final name | `cartography/` (nodes, connections, stage 4 = milestone `rede_de_afetos`)                  |
 | Memories, photos, recordings   | `state/memories.ts`, `MemoryViewer` (photos keep their aspect ratio)                       |
 | Cooking selection, rhythm      | `cooking/techniques.ts` (`SelectIngredients`), `RhythmScene` (short sequences)             |
@@ -37,8 +37,8 @@ final message are not.
 
 ### Reaching the encounter in normal play
 
-- **The dungeon is playable to the throne** (Chapter IV): the mysterious book opens the
-  secret shelf after the mural, then a key or the symbols puzzle, then the chamber key. See
+- **The dungeon is playable to the throne** (Chapter V): the mysterious book opens the
+  secret shelf after the library's green light and the mural, then a key or the symbols puzzle, then the chamber key. See
   [unesp-library.md](unesp-library.md), "The way to the throne".
 - **Foreshadowing inside the dungeon:** inscriptions about forgetting and endings, a book with
   its paragraphs erased, an album whose photos lost their faces, sheet music with the notes
@@ -62,10 +62,10 @@ final message are not.
    foreshadowing (done).
 3. Milestone 2: memory corruption (done: cats, recipe, record, fan, Rome, the echo fallback).
 4. Milestone 3: the cartography transformation and the network gameplay (done).
-5. Milestone 4: Babi and the final strike.
+5. Milestone 4: Babi and the final strike (done).
 6. Milestone 5: aftermath, Rede de Afetos unlock, final message, post-game, replay.
 
-## 2. What is implemented (Milestones 1–3)
+## 2. What is implemented (Milestones 1–5)
 
 Code in `frontend/src/features/games/lich/` and `scenes/LichBossScene.ts`:
 
@@ -82,16 +82,20 @@ Code in `frontend/src/features/games/lich/` and `scenes/LichBossScene.ts`:
 | `network.ts`       | Phase III, pure: choosing the nodes, the arena slots, waking, dimming, the reveal data  |
 | `networkView.ts`   | Phase III drawing: the reveal (sheet to network), the arena nodes, lines, the warmth    |
 | `network.test.ts`  | Node choice (connected, varied, no centre), lines, dimming, calm, layout, glyphs, save  |
-| `LichBossScene.ts` | Orchestration: intro, fight loop, defeat, help, pause, Phases II and III, sounds        |
+| `finale.ts`        | Babi's lines and Phase IV, pure: the last command, her spots, the atomic defeat save    |
+| `finaleView.ts`    | Phase IV drawing: the opening, her markers on the safe circles, the books going home    |
+| `finale.test.ts`   | The forced command, the gentler tuning, positions, the idempotent defeat, glyphs        |
+| `LichBossScene.ts` | Orchestration: intro, fight loop, defeat, help, pause, Phases II–IV, Babi, sounds       |
 
 **Flow:** the throne ("Tocar no trono") → the scene opens over the dungeon → the intro (the
 Lich, BMO) → Phase I. At half of his health: "Você ainda não compreendeu… Observe.", the
 checkpoint `memory_corruption` is saved → Phase II (section 2.1) → the checkpoint
-`network_restoration` is saved → Phase III (section 2.2) → the checkpoint `final_strike` is
-saved, and (until Milestone 4) BMO says the signal was lost and the player is back in the
-dungeon.
+`network_restoration` is saved → Phase III (section 2.2) → the checkpoint `final_strike` is saved → Phase IV (section
+2.3) → the Lich is defeated (`dungeon.bossesDefeated: lich` and the checkpoint `aftermath`,
+saved together), and (until Milestone 5) BMO says the ending is still being built and the
+player is back in the dungeon.
 
-**Controls:** arrows move, A swings the sword, B dodges (a short dash, invulnerable), START
+**Controls:** arrows move, A swings the sword (green with the optional leaf sword from the dungeon, [unesp-library.md](unesp-library.md)), B dodges (a short dash, invulnerable), START
 pauses ("Continuar", BMO's help on or off, "Sair da câmara").
 
 **The Lich:** protected by a green halo; the sword is deflected ("A magia dele desvia a
@@ -112,7 +116,7 @@ um pouquinho, se você quiser!"): more hearts, half damage, slower hazards, long
 windows. It can be turned on or off in the pause menu; it never changes the story.
 
 **Saved:** `dungeon.flags` gets `lich_started`, `lich_cp_physical_combat`,
-`lich_cp_memory_corruption`, `lich_cp_network_restoration`, `lich_cp_final_strike`, and `lich_assist` while help is on. Nothing else (no projectiles,
+`lich_cp_memory_corruption`, `lich_cp_network_restoration`, `lich_cp_final_strike`, `lich_cp_aftermath`, and `lich_assist` while help is on. Nothing else (no projectiles,
 timers or the Lich's health within a phase). Leaving or closing the game resumes at the last
 safe point.
 
@@ -194,6 +198,84 @@ bar drops, "Por que a luz não se apaga?".
   milestone `rede_de_afetos` (the permanent new name of the Projeto Cartografia) is saved by the
   ending (Milestone 5), not here.
 
+### 2.3 Babi and Phase IV: O Último Golpe
+
+**Babi on the other side** (brief §12). She is not in the arena during Phases II and III: she
+investigates the barrier on her own, and her voice comes through ("Babi (do outro lado)"):
+after the first restored memory ("Luís? Você consegue me ouvir?"), later in Phase II ("Ele não
+está destruindo exatamente as coisas. Está destruindo aquilo que existe entre elas."), and
+halfway through the network, her hypothesis (the brief's line, then that each lit connection
+opens a crack in the barrier, and that she will take care of it from her side).
+
+**She comes back** (brief §16). When the network is awake the barrier cracks, an opening shines
+on the left of the floor, and Babi walks in, dressed as Luís last chose at her wardrobe
+(`babiStyle`): "Funcionou! Ele consegue separar as coisas. Mas isso não significa que elas
+deixaram de fazer parte da nossa história." Then the three answer the Lich ("Tudo que existe
+encontrará seu fim."): Babi, "Encontrar um fim não torna aquilo que existiu menos
+significativo."; BMO, "BMO acha que uma coisa não precisa durar para sempre para ser
+importante."
+
+**The last strike** (brief §17).
+
+1. Babi reads the runes on the floor: his last command is coming. "Comando: Caia" follows, with
+   warnings 60% longer, and Babi's pink markers point at the safe circles ("Babi: Ali! Nos
+   círculos claros!"). Falling here gives the usual words and BMO's help, and retries only the
+   command.
+2. Babi takes his protection down ("Se eu apagar esta aqui... pronto! Agora, Luís!"): he stays
+   sunk with no halo. BMO lights every connection (the room at its warmest, thicker lines).
+3. "A: o último golpe". Luís walks up and strikes with the sword: the real hit of the fight,
+   not a button prompt.
+4. A flash (none with reduced motion), his green flames flicker out of control, the books fly
+   back to the shelves, he fades into the dark with his health bar, the drone stops, and the
+   room is quiet. Then Babi: "Acabou?"; BMO: "BMO não detecta mais o Lich. Só a rede. E ela
+   está brilhando."
+
+Babi has no health, is never escorted and is never controlled: she reads, shows and opens, and
+Luís strikes. No blood or violence, only light. The Lich falls to Luís, Babi, BMO and the whole
+network, not to romance alone.
+
+**Saved:** `markLichDefeated` writes `bossesDefeated: lich` and the checkpoint `aftermath` in
+one change, and does nothing the second time. The rest belongs to the ending (2.4).
+
+### 2.4 The ending and the post-game
+
+Code in `frontend/src/features/games/ending/` and `scenes/FinalMessageScene.ts`. Where the
+player is in the ending comes from the save alone (`endingStage`): `aftermath` (the Lich
+defeated), `message` (the aftermath seen, the message not yet), `postgame`.
+
+1. **Back in the library** (brief §18). After the strike the chamber fades out and Luís is at
+   the secret shelf of the ordinary library, its usual sounds, Babi beside him (following him,
+   or standing there for this visit). A quiet moment, then Babi ("Bom... Acho que essa foi a
+   visita mais estranha que já fiz a uma biblioteca.") and BMO (the Projeto Cartografia
+   "concluído! Ou talvez não.", affection as something that happens between things and
+   people).
+2. **The Rede de Afetos for good.** `completeAftermath` saves, in one change: the event
+   `lich_resolvido`, the milestone `rede_de_afetos` (the project's title and stage 4) and the
+   checkpoint `completed`. Toast: "Nova descoberta: Rede de Afetos".
+3. **The message** (brief §19, [narrative-ending.md](narrative-ending.md)). BMO: "Ah! BMO
+   quase esqueceu! A Princesa Babi deixou uma mensagem para você." The game leaves the RPG:
+   BMO's face fills the screen, blinks, moves up; the owner's message appears line by line (A
+   shows the next line sooner), fades, and the question appears alone, larger, with a soft
+   cue and rising hearts. No buttons to answer. Once the question is shown,
+   `mensagem_final_vista` is saved. After nine seconds a discreet "A: continuar" appears; any
+   button before that does nothing.
+4. **Chapter V closes.** Back in the library its last objective completes, and BMO: "BMO
+   terminou o projeto. Quer dizer... BMO terminou a primeira versão. Parece que ainda existem
+   muitas conexões para descobrir." The game goes on.
+5. **Post-game.** The world stays playable. BMO's menu gains "Mensagem" (replays the message;
+   saves nothing). The first new discovery after the ending brings one remark from BMO ("BMO
+   achava que tinha terminado o mapa...").
+
+**Resuming.** Closed during the strike or the aftermath: entering the dungeon goes straight to
+the library and the aftermath plays. Closed during the message: on the next map, wherever it
+is, BMO says the epilogue line and the message plays; Chapter V waits for it, so its closing
+lines never come first.
+
+**The text.** The message and the question live only in `ending/finalMessage.ts`, loaded
+on demand by the message scene; a test checks no other file contains them (no menu, quest,
+hint or notification gives them away). No voice recording. Music: `FINAL_MESSAGE.music` is
+`null` (set a path to an owner-supplied file to add one).
+
 ## 3. How to configure
 
 **An attack.** Add an `AttackDefinition` to `ATTACKS` in `lich/content.ts` using one of the
@@ -216,6 +298,10 @@ next; the scene runs them in `run()`.
 Lich dims a node, where nodes sit on the floor, how much calmer he gets. Its lines are in
 `NETWORK_TEXT`.
 
+**Phase IV.** `FINALE` in `lich/finale.ts` (where the opening and Babi are, how much longer
+the last warning is, the delay before the command) and `FINALE_TEXT` (Babi's lines in every
+phase).
+
 **A memory challenge.** Add a `ChallengeSource` to `SOURCES` in `lich/memories.ts` (its
 `eligible`, `build` and `nodes`), its text to `MEMORY_TEXT.challenges`, and its id to
 `OPTIONAL` (or mark it `fallback` if every player has it). A new `kind` also needs a branch in
@@ -224,23 +310,27 @@ Lich dims a node, where nodes sit on the floor, how much calmer he gets. Its lin
 
 ## 4. Testing
 
-- Play it: Chapter IV, the mural, the mysterious book ("Tentar abrir"), the shelf, then the
+- Play it: Chapter V, the mural, the mysterious book ("Tentar abrir"), the shelf, then the
   dungeon to the throne ("Tocar no trono").
 - Or open the dungeon directly: `?debug=1&map=unesp_library_dungeon`, then in the console
   `__bmoScene.run(() => __bmoScene.lichEncounter())`.
 - To start at Phase II, add `lich_started`, `lich_cp_physical_combat` and
   `lich_cp_memory_corruption` to `dungeon.flags` first; for Phase III, also
-  `lich_cp_network_restoration`. Which challenges appear depends on the
-  cats, recipes, memories and places in that save.
+  `lich_cp_network_restoration`; for Phase IV, also `lich_cp_final_strike`. Which challenges
+  appear depends on the cats, recipes, memories and places in that save.
+- For the ending, also add `lich_cp_aftermath` and put `lich` in `dungeon.bossesDefeated`;
+  the dungeon then sends Luís to the library. To see Chapter V close, the save must have the
+  chapter open with its other objectives met (`unesp` visited, the events `biblioteca_estranha` and `mural_ligado`,
+  `passagem_secreta`).
 - Use a throwaway save: `BMO_BACKEND_URL=http://127.0.0.1:9 npm run dev`.
-- To start over, remove the `lich_*` entries from `dungeon.flags`.
+- To start over, remove the `lich_*` entries from `dungeon.flags` (and, for the ending,
+  `lich` from `bossesDefeated`, `lich_resolvido`, `mensagem_final_vista` and the milestone
+  `rede_de_afetos`).
 
 ## 5. Next milestones (from the brief)
 
-- **4. Babi and the final strike:** her investigation behind the barrier, her return, the last
-  sword strike.
-- **5. Ending and post-game:** the library aftermath, the permanent Rede de Afetos, the final
-  message (section 6), replay.
+- **6. Polish:** timing, sound and visual effects, accessibility review, performance on the
+  Raspberry Pi.
 
 ## 6. Open questions for the owner
 

@@ -44,7 +44,12 @@ import {
   unespFxFrame,
   type LibraryRole,
 } from '../unesp/content';
-import { canUnlockDungeon, unlockDungeon } from '../unesp/dungeon';
+import {
+  canUnlockDungeon,
+  libraryHint,
+  noticeLibraryStrangeness,
+  unlockDungeon,
+} from '../unesp/dungeon';
 import {
   booksOnShelf,
   catalogSearch,
@@ -59,6 +64,9 @@ import type { AmbientLoop } from '../worldmap/audio';
 import type { Actor } from './ExplorationScene';
 import { sceneInUse } from '../core/sceneStatus';
 import { HomeScene, TILE } from './HomeScene';
+import { ENDING_TEXT, completeAftermath, endingStage } from '../ending/ending';
+import { BABI_NAME } from '../babi/content';
+import { Character } from '../entities/Character';
 
 const TINT_DEPTH = 100;
 const LIGHT_DEPTH = 110;
@@ -81,6 +89,8 @@ export class UnespLibraryScene extends HomeScene {
   private bookView!: BookView;
   private tomeView!: TomeView;
   private talks = new Map<string, number>();
+  /** The ending is tried once per visit (never loops if something fails). */
+  private endingTried = false;
 
   private readonly handlers: Record<string, (i: Interaction) => Promise<void>> = {
     library_bookshelf: (i) => this.bookshelf(i.variant ?? ''),
@@ -140,6 +150,7 @@ export class UnespLibraryScene extends HomeScene {
     this.ambient = [];
     this.stoppers = [];
     this.talks = new Map();
+    this.endingTried = false;
     createCharacterAnimations(this, LIBRARY_CAST_IDS);
     this.bookView = new BookView(this);
     this.tomeView = new TomeView(this);
@@ -158,6 +169,53 @@ export class UnespLibraryScene extends HomeScene {
 
     this.showBanner(LIBRARY_NAME, LIBRARY_SUBTITLE, true);
     this.discoverLocation(LIBRARY_LOCATION_ID);
+  }
+
+  protected override storyBeat(): (() => Promise<void>) | null {
+    if (!this.endingTried && endingStage(this.save.data) === 'aftermath') {
+      this.endingTried = true;
+      return () => this.aftermath();
+    }
+    return super.storyBeat();
+  }
+
+  // --- the ending (ending/ending.ts) ----------------------------------------------------
+
+  /**
+   * Back from the Câmara do Vazio: the ordinary library, its usual sounds, Luís and Babi
+   * together, a quiet moment, then Babi and BMO. The Rede de Afetos becomes permanent.
+   */
+  private async aftermath(): Promise<void> {
+    const babi = this.babi?.sprite ?? this.standInBabi();
+    this.hero.stopAndFace('right');
+    babi.stopAndFace('left');
+    await this.wait(2600);
+    await this.say(BABI_NAME, [...ENDING_TEXT.babi]);
+    await this.bmoSay(ENDING_TEXT.bmo);
+    this.save.update((d) => void completeAftermath(d), {
+      priority: 'important',
+      reason: 'ending_aftermath',
+    });
+    this.toast.show(ENDING_TEXT.newDiscovery, ENDING_TEXT.networkName);
+    await this.wait(2200);
+    await this.epilogue();
+  }
+
+  /**
+   * Babi beside Luís when she was not following him (she came out of the chamber with him).
+   * Only for this visit; her usual routines take over on the next map.
+   */
+  private standInBabi(): Character {
+    const style = this.save.data.babiStyle;
+    const babi = new Character(this, this.hero.x + 18, this.hero.y, 'babi', {
+      outfit: style.outfit,
+      facing: 'left',
+    });
+    (babi.body as Phaser.Physics.Arcade.Body).enable = false;
+    if (babi.isAccessoryVisible('crown') !== style.crown)
+      babi.setAccessoryVisible('crown', style.crown);
+    babi.setDepth(this.hero.depth);
+    return babi;
   }
 
   protected override interactiveActors(): Actor[] {
@@ -302,15 +360,23 @@ export class UnespLibraryScene extends HomeScene {
       await this.say(RECEPTION.title, RECEPTION.bell);
     }
     const m = LIBRARIAN_LINES.menu;
+    const hint = libraryHint(this.save.data);
     const choice = await this.choose(
       [
         { id: 'talk', label: m.talk },
         { id: 'rules', label: m.rules },
-        { id: 'archive', label: m.archive },
+        hint
+          ? { id: 'strange', label: LIBRARIAN_LINES.askStrange }
+          : { id: 'archive', label: m.archive },
         { id: 'leave', label: m.leave },
       ],
       { title: LIBRARY_NAMES.librarian },
     );
+    if (choice === 'strange' && hint) {
+      const lines = LIBRARIAN_LINES.hints[hint];
+      await this.say(LIBRARY_NAMES.librarian, typeof lines === 'string' ? lines : [...lines]);
+      return;
+    }
     if (choice === 'talk')
       await this.say(LIBRARY_NAMES.librarian, this.nextLine('librarian', LIBRARIAN_LINES.talk));
     else if (choice === 'rules') await this.say(LIBRARY_NAMES.librarian, LIBRARIAN_LINES.rules);
@@ -458,6 +524,7 @@ export class UnespLibraryScene extends HomeScene {
     if (!door || !doorOpen(door, this.save.data)) {
       this.fx.float('note1', this.hero.x, this.hero.y - 26, { rise: 4 });
       await this.say(SECRET_SHELF.title, [SECRET_SHELF.locked, SECRET_SHELF.details]);
+      await this.strangeFound();
       return;
     }
     this.gameAudio.playEffect(LIBRARY_AUDIO.rumble.key, 0.6);
@@ -480,6 +547,7 @@ export class UnespLibraryScene extends HomeScene {
       d.library.mysteriousBookSeen = true;
     });
     if (first) await this.say(MYSTERIOUS_BOOK.title, MYSTERIOUS_BOOK.description);
+    await this.strangeFound();
     const choice = await this.choose(
       [
         { id: 'look', label: MYSTERIOUS_BOOK.options.look },
@@ -526,5 +594,17 @@ export class UnespLibraryScene extends HomeScene {
       });
       await this.say(MYSTERIOUS_BOOK.title, MYSTERIOUS_BOOK.closed);
     }
+  }
+
+  /** Chapter V: the first strange thing found here (the shelf or the book). BMO notices. */
+  private async strangeFound(): Promise<void> {
+    let found = false;
+    this.save.update(
+      (d) => {
+        found = noticeLibraryStrangeness(d);
+      },
+      { reason: 'library_strange', priority: 'important' },
+    );
+    if (found) await this.bmoSay(DUNGEON_PATH_TEXT.strangeFound);
   }
 }

@@ -41,8 +41,8 @@ The relative positions follow the hand-drawn placement draft, with wider gaps be
   pillars, murals) staggered in echelons like the real diagonal layout, roofs colour-coded by
   sector (A purple, B yellow, C tan, D orange, E green), the library square with trees, and
   the sports field. Tiles are orthogonal, so the angled buildings are approximated with
-  staggered rows. The middle Setor B block is **As 40s**: a "40s" sign, posters, room
-  plates and an original mural signed `@aragaios` (`unesp_lich_mural`). The library door
+  staggered rows. The middle Setor D block, past the library, is **As 40s**: a "40s" sign,
+  posters, room plates and an original mural signed `@aragaios` (`unesp_lich_mural`). The library door
   (`unesp_library_door`) leads to the explorable Biblioteca da UNESP
   ([unesp-library.md](unesp-library.md)).
 - **UBA Taverna** (location id `bar_uba`) is a wide single-storey building with a low clay

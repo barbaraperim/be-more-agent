@@ -36,6 +36,8 @@ export const CATEDEX_TEXT = {
   empty: 'Nenhum felino registrado ainda.',
   listHint: 'A: ver ficha   B: voltar',
   profileHint: '< > seções   A: foto   B: voltar',
+  /** A cat without a photo (Siena): nothing to switch. */
+  profileHintNoPhoto: '< > seções   B: voltar',
   open: 'A: ver ficha',
 };
 

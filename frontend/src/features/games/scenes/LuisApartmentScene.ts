@@ -4,10 +4,11 @@ import {
   APARTMENT_MAP_ID,
   APARTMENT_SHEETS,
   BALCONY_LINES,
-  BALCONY_QUIET_LINE,
+  SMOKE_TEXT,
   CAT_MEOWS,
   LITTER_DONE,
   MIRROR_FRAME,
+  SLEEPING_BAG,
   MIRROR_PLACEHOLDER,
   MIRROR_VAMPIRE_EPILOGUE,
   PERSONAL_MEDIA,
@@ -18,6 +19,7 @@ import {
   TV_OFF_LINE,
   TV_PROGRAMS,
   TV_PROGRAM_IDS,
+  TV_ADVENTURE_TALK,
   TV_SHARED_LINE,
   WASHER_LINES,
   fxFrame,
@@ -35,7 +37,7 @@ import { LocalAudio, loadImage } from '../apartment/media';
 import { APARTMENT_LAYERS, isResidentCat, seatFor, spotsNear } from '../apartment/model';
 import { MirrorView, TvView, FridgeView, LUIS_FRIDGE } from '../apartment/views';
 import { WINE_FRIDGE_AFTER, WINE_QUEST } from '../cartography/stories';
-import { isEventDone } from '../state/actions';
+import { completeConversation, isEventDone } from '../state/actions';
 import { NPC_LAYER, parseNpcObjects } from '../characters/npcs';
 import { shapeBounds, shapeCenter, type Interaction, type Point } from '../overworld/world';
 import type { Actor, BabiActivityHandler } from './ExplorationScene';
@@ -43,6 +45,9 @@ import { HomeScene, TILE } from './HomeScene';
 import type { Cat } from '../entities/Cat';
 import { PROLOGUE } from '../cartography/content';
 import { isActive } from '../cartography/model';
+
+/** The shower censor: beige, tan, pink, brown and grey-green squares. */
+const CENSOR_COLORS = [0xe3cfb2, 0xc9a274, 0xe2a593, 0x8b6a4c, 0x939d84, 0xb88a6a];
 
 /**
  * Warrior Luís's apartment (`luis_apartment_interior`), reached through the Residencial
@@ -109,6 +114,7 @@ export class LuisApartmentScene extends HomeScene {
       });
     }
     this.load.image(MIRROR_FRAME.key, MIRROR_FRAME.url);
+    this.load.image(SLEEPING_BAG.key, SLEEPING_BAG.url);
   }
 
   protected override createContent(): void {
@@ -156,6 +162,7 @@ export class LuisApartmentScene extends HomeScene {
     if (!bed) return;
     this.hero.setPosition(bed.x, bed.y + 12);
     this.hero.setPose('lie', bed.facing);
+    const untuck = this.tuckIn();
     // `run` keeps him in bed (no walking) until the scene is over.
     this.run(async () => {
       const stopZ = this.fx.zzz(() => ({ x: this.hero.x, y: this.hero.y - 12 }), 900);
@@ -166,7 +173,7 @@ export class LuisApartmentScene extends HomeScene {
       const at = spawn
         ? { x: spawn.x, y: spawn.y + 4 }
         : { x: bed.x - TILE * 4, y: bed.y + TILE * 6 };
-      await this.standUp(this.hero, at, 'down');
+      await this.standUp(this.hero, at, 'down', untuck);
       await this.prologueIntro([]);
     });
   }
@@ -351,10 +358,29 @@ export class LuisApartmentScene extends HomeScene {
     await this.waitForButtonOr(3200, ['a', 'b'], 'A: continuar');
     this.tv.hide();
     const sharing = this.babi?.sprite.pose === 'sit' && this.hero.pose === 'sit';
+    if (sharing && program === 'adventure' && (await this.adventureTalk())) return;
     await this.say(
       'Luís',
       sharing ? TV_SHARED_LINE : tvReaction(program, this.isVampire, Math.random()),
     );
+  }
+
+  /**
+   * Hora de Aventura on the sofa with Babi, the first time: who would each of them be?
+   * Unlocks her Rainha Gelada outfit. False when already seen (the usual line plays instead).
+   */
+  private async adventureTalk(): Promise<boolean> {
+    const t = TV_ADVENTURE_TALK;
+    if (this.save.data.npcs[t.npcId]?.conversations.includes(t.conversationId)) return false;
+    for (const line of t.lines) await this.say(line.speaker, line.text);
+    if (this.babi) this.fx.hearts(this.babi.sprite.x, this.babi.sprite.y - 14, 3);
+    this.fx.hearts(this.hero.x, this.hero.y - 14, 3);
+    await this.say('', t.laugh);
+    this.save.update((d) => {
+      completeConversation(d, t.npcId, t.conversationId);
+    });
+    this.toast.show(t.unlockTitle, t.unlockName);
+    return true;
   }
 
   /** The TV light spilling over the living room (stays while the TV is on). */
@@ -458,7 +484,11 @@ export class LuisApartmentScene extends HomeScene {
     if (!seat) return;
     const back = { x: this.hero.x, y: this.hero.y };
     const facing = this.hero.facing;
-    await this.seat(this.hero, seat);
+    // Sleeping (not a nap) is done inside his sleeping bag.
+    let untuck: (() => void) | undefined;
+    await this.seat(this.hero, seat, () => {
+      if (choice === 'sleep') untuck = this.tuckIn();
+    });
     const stopZ = this.fx.zzz(
       () => ({ x: this.hero.x, y: this.hero.y - 12 }),
       choice === 'sleep' ? 800 : 1300,
@@ -497,7 +527,7 @@ export class LuisApartmentScene extends HomeScene {
     }
     stopZ();
     this.tweens.add({ targets: night, alpha: 0, duration: 500, onComplete: () => night.destroy() });
-    await this.standUp(this.hero, back, facing);
+    await this.standUp(this.hero, back, facing, untuck);
     await this.say('Luís', 'Bom dia, apartamento!');
   }
 
@@ -520,15 +550,39 @@ export class LuisApartmentScene extends HomeScene {
     const back = { x: this.hero.x, y: this.hero.y };
     const facing = this.hero.facing;
     const inside = { x: area.x + area.width / 2 + 2, y: area.y + area.height / 2 + 6 };
-    await this.seat(this.hero, {
-      ...inside,
-      id: 'shower',
-      facing: 'down',
-      pose: 'stand',
-      occupant: 'luis',
-      interactionId: 'luis_shower',
-    });
+    // Clothes off inside the shower, on again on the way out (a mosaic keeps it PG).
+    let dress: () => void = () => undefined;
+    await this.seat(
+      this.hero,
+      {
+        ...inside,
+        id: 'shower',
+        facing: 'down',
+        pose: 'stand',
+        occupant: 'luis',
+        interactionId: 'luis_shower',
+      },
+      () => (dress = this.undress()),
+    );
     (this.hero.body as Phaser.Physics.Arcade.Body).enable = false;
+    try {
+      await this.showerTime(choice, inside, area);
+    } finally {
+      await this.standUp(this.hero, back, facing, dress);
+    }
+    await this.say(
+      'Luís',
+      choice === 'bath'
+        ? 'Banho tomado. Cheirinho de guerreiro limpo.'
+        : 'Os vizinhos com certeza adoraram.',
+    );
+  }
+
+  private async showerTime(
+    choice: 'bath' | 'sing',
+    inside: Point,
+    area: { x: number; y: number; width: number; height: number },
+  ): Promise<void> {
     const stopWater = this.fx.shower(
       'drop',
       { x: area.x + 6, y: area.y + 6, width: area.width - 8, height: area.height - 10 },
@@ -545,8 +599,6 @@ export class LuisApartmentScene extends HomeScene {
       await this.waitForButtonOr(2600, ['a', 'b']);
       stopBubbles();
       stopWater();
-      await this.standUp(this.hero, back, facing);
-      await this.say('Luís', 'Banho tomado. Cheirinho de guerreiro limpo.');
       return;
     }
 
@@ -570,8 +622,51 @@ export class LuisApartmentScene extends HomeScene {
     sway.stop();
     stopNotes();
     stopWater();
-    await this.standUp(this.hero, back, facing);
-    await this.say('Luís', 'Os vizinhos com certeza adoraram.');
+  }
+
+  /** Luís asleep in his sleeping bag (the bag has his face): replaces the lying sprite.
+   * Returns the call that takes him out of it. */
+  private tuckIn(): () => void {
+    const bag = this.add
+      .image(this.hero.x - 8, this.hero.y - this.hero.definition.frameHeight, SLEEPING_BAG.key)
+      .setOrigin(0)
+      .setDepth(this.hero.depth);
+    this.hero.setVisible(false);
+    return () => {
+      bag.destroy();
+      this.hero.setVisible(true);
+    };
+  }
+
+  /** No clothes in the shower, with a pixel mosaic over his hips that follows him.
+   * Returns the call that dresses him again in the outfit he had on. */
+  private undress(): () => void {
+    const outfit = this.hero.outfit.id;
+    this.hero.setOutfit('shower');
+    const censor = this.add.graphics();
+    const draw = () => {
+      censor.clear();
+      for (let y = -8; y < -2; y += 2) {
+        for (let x = -5; x < 5; x += 2) {
+          censor.fillStyle(Phaser.Utils.Array.GetRandom(CENSOR_COLORS), 1).fillRect(x, y, 2, 2);
+        }
+      }
+    };
+    const follow = () =>
+      censor
+        .setPosition(Math.round(this.hero.x), Math.round(this.hero.y))
+        .setDepth(this.hero.depth + 0.001)
+        .setAlpha(this.hero.alpha);
+    draw();
+    follow();
+    const shimmer = this.time.addEvent({ delay: 220, loop: true, callback: draw });
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, follow);
+    return () => {
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, follow);
+      shimmer.remove();
+      censor.destroy();
+      this.hero.setOutfit(outfit);
+    };
   }
 
   // --- 6b. guitar (memory: shower_song, "All Gummed Up Inside") ----------------------------
@@ -950,18 +1045,15 @@ export class LuisApartmentScene extends HomeScene {
     const when = timeOfDay(new Date());
     const choice = await this.choose(
       [
-        { id: 'outside', label: 'Olhar lá fora' },
         { id: 'sky', label: 'Observar o céu' },
-        { id: 'quiet', label: 'Ficar em silêncio' },
         { id: 'cats', label: 'Chamar os gatos' },
+        { id: 'smoke', label: SMOKE_TEXT.menu },
         { id: 'leave', label: 'Sair' },
       ],
       { title: 'Sacada' },
     );
-    if (choice === 'outside') {
-      this.hero.stopAndFace('up');
-      await this.say('Sacada', BALCONY_LINES[when].outside);
-    } else if (choice === 'sky') {
+    if (choice === 'smoke') return this.smoke();
+    if (choice === 'sky') {
       this.hero.stopAndFace('up');
       const p = { x: this.hero.x, y: this.hero.y - 40 };
       if (when === 'day') this.fx.float('sun', p.x, p.y, { rise: 10, duration: 2200 });
@@ -979,21 +1071,6 @@ export class LuisApartmentScene extends HomeScene {
       await this.wait(700);
       await this.say('Sacada', BALCONY_LINES[when].sky);
       this.noteObservation('obs_sacada');
-    } else if (choice === 'quiet') {
-      const seat = seatFor(this.seats, 'luis_balcony', 'luis');
-      if (seat) {
-        this.hero.setPosition(seat.x, seat.y);
-        this.hero.stopAndFace('up');
-      }
-      const babiSeat = seatFor(this.seats, 'luis_balcony', 'babi');
-      if (this.babi && babiSeat) {
-        this.babi.hold();
-        this.babi.sprite.setPosition(babiSeat.x, babiSeat.y);
-        this.babi.sprite.stopAndFace('up');
-      }
-      await this.waitForButtonOr(3000, ['a', 'b']);
-      await this.say('Sacada', BALCONY_QUIET_LINE);
-      this.babi?.release();
     } else if (choice === 'cats') {
       const spots = spotsNear(this.catSpots, 'balcony');
       this.cats.forEach((cat, i) => {
@@ -1008,5 +1085,53 @@ export class LuisApartmentScene extends HomeScene {
       });
       await this.say('Luís', 'Psss psss psss! Tocheco! Virgílio!');
     }
+  }
+
+  /** "Fumar um cigarro": the first time, the memory `beijo_tabaco` (its photo) opens. */
+  private async smoke(): Promise<void> {
+    const seat = seatFor(this.seats, 'luis_balcony', 'luis');
+    if (seat) this.hero.setPosition(seat.x, seat.y);
+    this.hero.stopAndFace('up');
+    const babiSeat = seatFor(this.seats, 'luis_balcony', 'babi');
+    const withBabi = Boolean(this.babi && babiSeat);
+    if (this.babi && babiSeat) {
+      this.babi.hold();
+      this.babi.sprite.setPosition(babiSeat.x, babiSeat.y);
+      this.babi.sprite.stopAndFace('up');
+    }
+    try {
+      await this.say(SMOKE_TEXT.title, SMOKE_TEXT.takeCase);
+      if (!this.save.isMemoryDiscovered('beijo_tabaco')) await this.rememberMoment('beijo_tabaco');
+      // The lighter: a small spark by his hand, then the smoke rises.
+      const hand = { x: this.hero.x + 5, y: this.hero.y - 10 };
+      this.fx.float('sparkle', hand.x, hand.y, { rise: 2, duration: 500 });
+      await this.wait(500);
+      const timer = this.time.addEvent({
+        delay: 700,
+        loop: true,
+        callback: () => this.smokePuff(hand.x, hand.y),
+      });
+      await this.say(SMOKE_TEXT.title, withBabi ? SMOKE_TEXT.lightWithBabi : SMOKE_TEXT.light);
+      await this.waitForButtonOr(3500, ['a', 'b']);
+      timer.remove();
+      await this.say(SMOKE_TEXT.title, SMOKE_TEXT.end);
+    } finally {
+      this.babi?.release();
+    }
+  }
+
+  /** One puff: a pale circle that grows, drifts sideways and fades (Luís is by the top wall). */
+  private smokePuff(x: number, y: number): void {
+    const puff = this.add.circle(x, y, 2, 0xe4e1dc, 0.85).setDepth(this.hero.depth + 1);
+    this.tweens.add({
+      targets: puff,
+      x: x + Phaser.Math.Between(8, 16),
+      y: y - Phaser.Math.Between(6, 10),
+      scale: 2.4,
+      alpha: 0,
+      duration: 2000,
+      ease: 'Sine.Out',
+      onComplete: () => puff.destroy(),
+    });
   }
 }

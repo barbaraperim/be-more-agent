@@ -648,3 +648,67 @@ describe('BMO mode switching', () => {
     expect(await GameSession.boot()).toBe(session);
   });
 });
+
+// --- save slots --------------------------------------------------------------------------------
+
+describe('save slots', () => {
+  it('keeps the main slot on the original journal key and opens with the last slot played', async () => {
+    const { journalKey, readActiveSlot, ACTIVE_SLOT_KEY } = await import('./slots');
+    expect(journalKey('main')).toBe(SAVE_KEY);
+    expect(journalKey('aventura2')).not.toBe(SAVE_KEY);
+    const storage = new MemoryStorage();
+    expect(readActiveSlot(storage)).toBe('main');
+    storage.setItem(ACTIVE_SLOT_KEY, 'aventura2');
+    expect(readActiveSlot(storage)).toBe('aventura2');
+    storage.setItem(ACTIVE_SLOT_KEY, 'nope');
+    expect(readActiveSlot(storage)).toBe('main');
+  });
+
+  it('switches between two independent adventures without touching the other one', async () => {
+    const { session, storage, repo } = await boot();
+    expect(session.slot).toBe('main');
+    session.gameState.setPlayerOutfit('russian');
+    session.store.update((d) => {
+      d.player.lastLocation = 'luis_apartment';
+      d.exploration.locations.luis_apartment = { at: d.meta.savedAt, order: 1, revealed: false };
+    });
+
+    const second = await GameSession.switchSlot('aventura2', {
+      storage,
+      repo,
+      autosave: FAST,
+      now,
+      headless: true,
+    });
+    expect(second).not.toBe(session);
+    expect(GameSession.current).toBe(second);
+    expect(second.slot).toBe('aventura2');
+    expect(second.hasProgress()).toBe(false);
+    // The first adventure was saved on the way out and is still there.
+    const main = await second.previewSlot('main');
+    expect(main?.outfit).toBe('russian');
+    expect(await second.previewSlot('aventura2')).toBeNull();
+
+    await second.newGame();
+    second.store.update((d) => {
+      d.player.lastLocation = 'babi_apartment';
+      d.exploration.locations.babi_apartment = { at: d.meta.savedAt, order: 1, revealed: false };
+    });
+    await second.scheduler.flush('test');
+
+    // A restart opens the last slot played; the main slot is untouched.
+    GameSession.reset();
+    const again = await GameSession.boot({ storage, repo, autosave: FAST, now, headless: true });
+    expect(again.slot).toBe('aventura2');
+    expect(again.store.data.player.lastLocation).toBe('babi_apartment');
+    const back = await GameSession.switchSlot('main', {
+      storage,
+      repo,
+      autosave: FAST,
+      now,
+      headless: true,
+    });
+    expect(back.store.data.player.outfit).toBe('russian');
+    expect(back.store.data.player.lastLocation).toBe('luis_apartment');
+  });
+});

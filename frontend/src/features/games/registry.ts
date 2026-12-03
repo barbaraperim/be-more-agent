@@ -21,6 +21,7 @@ export const games: Record<string, GameDefinition> = {
         { CookingScene },
         { RhythmScene },
         { LichBossScene },
+        { FinalMessageScene },
       ] = await Promise.all([
         import('./scenes/TitleScene'),
         import('./scenes/OverworldScene'),
@@ -33,6 +34,7 @@ export const games: Record<string, GameDefinition> = {
         import('./scenes/CookingScene'),
         import('./scenes/RhythmScene'),
         import('./scenes/LichBossScene'),
+        import('./scenes/FinalMessageScene'),
       ]);
       // The title screen starts first (Continuar / Nova aventura...); `?map=` skips it.
       return [
@@ -47,6 +49,7 @@ export const games: Record<string, GameDefinition> = {
         CookingScene,
         RhythmScene,
         LichBossScene,
+        FinalMessageScene,
       ];
     },
     handlesBackButton: true,

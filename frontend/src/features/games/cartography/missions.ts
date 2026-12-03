@@ -3,6 +3,7 @@ import { MAIN_QUEST } from './content';
 import { chapterObjectivesMet } from './model';
 import { WINE_QUEST } from './stories';
 import type { SaveData } from '../state/save';
+import { GI_QUEST } from '../babi/content';
 
 /**
  * BMO's mission log ("Missões"): what the player is doing now, derived from the save.
@@ -21,6 +22,8 @@ export const MISSIONS_TEXT = {
   title: 'Missões',
   empty: 'Nenhuma missão agora. BMO está observando!',
   side: 'Missão extra',
+  /** Side quests not started yet, with where they begin. */
+  pending: 'Missões extras por fazer',
   done: 'Concluídas',
   hint: 'B: voltar',
   /** When the log is longer than the screen. */
@@ -39,8 +42,16 @@ export interface Mission {
   steps: MissionStep[];
 }
 
+export interface PendingMission {
+  title: string;
+  /** Where it starts. */
+  hint: string;
+}
+
 export interface MissionLog {
   active: Mission[];
+  /** Side quests not started yet (their title and where they begin). */
+  pending: PendingMission[];
   /** Titles of the finished chapters and quests, oldest first. */
   completed: string[];
 }
@@ -50,6 +61,9 @@ interface QuestLike {
   title: string;
   objectives: Readonly<Record<string, string>>;
 }
+
+/** Every side quest ("Missão extra"), in the order the log lists them. */
+export const SIDE_QUESTS: readonly (QuestLike & { hint: string })[] = [WINE_QUEST, GI_QUEST];
 
 /** An ordered quest: the objectives done, then the current one. */
 function orderedSteps(d: Readonly<SaveData>, quest: QuestLike): MissionStep[] {
@@ -65,9 +79,8 @@ function orderedSteps(d: Readonly<SaveData>, quest: QuestLike): MissionStep[] {
 
 function chapterSteps(d: Readonly<SaveData>, ch: ChapterDefinition): MissionStep[] {
   const done = d.quests[ch.id]?.completedObjectives ?? [];
-  const need = ch.need ?? ch.objectives.length;
-  if (need < ch.objectives.length) {
-    // Any `need` of them: all are shown (they are small things to do, in any order).
+  if (ch.anyOrder) {
+    // Any order: all are shown (they are small things to do).
     const met = new Set(chapterObjectivesMet(d, ch).map((o) => o.id));
     return ch.objectives.map((o) => ({ text: o.text, done: done.includes(o.id) || met.has(o.id) }));
   }
@@ -85,6 +98,7 @@ function chapterSteps(d: Readonly<SaveData>, ch: ChapterDefinition): MissionStep
 
 export function missionLog(d: Readonly<SaveData>): MissionLog {
   const active: Mission[] = [];
+  const pending: PendingMission[] = [];
   const completed: string[] = [];
   const status = (id: string) => d.quests[id]?.status;
 
@@ -104,14 +118,14 @@ export function missionLog(d: Readonly<SaveData>): MissionLog {
       completed.push(ch.title);
     }
   }
-  if (status(WINE_QUEST.id) === 'active') {
-    active.push({
-      label: MISSIONS_TEXT.side,
-      title: WINE_QUEST.title,
-      steps: orderedSteps(d, WINE_QUEST),
-    });
-  } else if (status(WINE_QUEST.id) === 'completed') {
-    completed.push(WINE_QUEST.title);
+  for (const side of SIDE_QUESTS) {
+    if (status(side.id) === 'active') {
+      active.push({ label: MISSIONS_TEXT.side, title: side.title, steps: orderedSteps(d, side) });
+    } else if (status(side.id) === 'completed') {
+      completed.push(side.title);
+    } else {
+      pending.push({ title: side.title, hint: side.hint });
+    }
   }
-  return { active, completed };
+  return { active, pending, completed };
 }

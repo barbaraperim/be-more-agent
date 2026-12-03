@@ -33,9 +33,9 @@ export const PHASES: Readonly<Record<LichEncounterPhase, PhaseDefinition>> = {
   physical_combat: { next: 'memory_corruption', checkpoint: true, implemented: true },
   memory_corruption: { next: 'network_restoration', checkpoint: true, implemented: true },
   network_restoration: { next: 'final_strike', checkpoint: true, implemented: true },
-  final_strike: { next: 'aftermath', checkpoint: true, implemented: false },
-  aftermath: { next: 'completed', checkpoint: true, implemented: false },
-  completed: { next: null, checkpoint: true, implemented: false },
+  final_strike: { next: 'aftermath', checkpoint: true, implemented: true },
+  aftermath: { next: 'completed', checkpoint: true, implemented: true },
+  completed: { next: null, checkpoint: true, implemented: true },
 };
 
 export const PHASE_ORDER = Object.keys(PHASES) as LichEncounterPhase[];
@@ -104,4 +104,6 @@ export interface LichOutcome {
 
 export interface LichInput {
   outfit: string;
+  /** The leaf sword is equipped (unesp/leafSword.ts): only the sword's look changes. */
+  leafSword?: boolean;
 }

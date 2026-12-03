@@ -232,6 +232,26 @@ export const LIBRARIAN_LINES = {
   rules:
     'Sem comida, sem barulho e sem dobrar a orelha das páginas. Isso vale para guerreiros também.',
   archive: 'O arquivo? Só papel velho e poeira. E aquela estante que range sozinha. Ignore.',
+  /** Chapter V hints, by step (unesp/dungeon.ts `libraryHint`). */
+  hints: {
+    /** Before the strange shelf or book: where to look. */
+    look: [
+      'Coisas estranhas? Ah... depois que todo mundo vai embora, eu ouço páginas virando lá no arquivo.',
+      'E tem uma estante no fundo que nunca fecha direito. Nem chegue perto. Sério.',
+    ],
+    /** After it, before the mural: where the green comes from. */
+    green: [
+      'Luz verde? Hmm.',
+      'Tem um desenho num muro perto das 40s. Os olhos dele brilham num verde igualzinho.',
+      'Sempre achei que era só arte. Agora já não sei.',
+    ],
+    /** After the mural, before the book opens. */
+    book: 'Aquele livro sem título? Não está no catálogo. Se ele quiser abrir, não serei eu a impedir.',
+    /** Afterwards. */
+    after: 'Certas coleções não estão no catálogo. Nem deveriam estar.',
+  },
+  /** The librarian's menu entry while Chapter V is on (replaces "Perguntar sobre o arquivo"). */
+  askStrange: 'Perguntar sobre coisas estranhas',
   /** Future dialogue (unused until the quest exists). */
   future: {
     missingBooks: 'Tem livros sumindo do acervo. Eles saem do sistema, mas nunca saem pela porta.',
@@ -697,10 +717,18 @@ export const DUNGEON_TEXT = {
  * symbols in the puzzle room. Then the chamber key, in the archive, opens the Lich's chamber.
  */
 export const DUNGEON_PATH = {
-  /** Narrative event recorded when the secret shelf is unlocked (Chapter IV objective). */
+  /** Narrative event recorded when the secret shelf is unlocked (Chapter V objective). */
   unlockEvent: 'passagem_secreta',
+  /**
+   * Chapter V, in order: something strange in the library (the strange shelf or the
+   * mysterious book), then the mural at the 40s (only counts after the library), then the
+   * book opens. Events in save.narrative.
+   */
+  strangeEvent: 'biblioteca_estranha',
+  muralEvent: 'mural_ligado',
   /** Map collectibles shown in play (the map keeps all of them disabled by default). */
-  collectibles: ['chave_arquivo', 'chave_camara'],
+  // The chamber key is no longer on the floor: it is in the safe (unesp/escape.ts).
+  collectibles: ['chave_arquivo'],
   /** Symbol drawn on each pedestal (Tiled `variant`); the order is in the map's PuzzleObjects. */
   pedestals: { '1': 'caveira', '2': 'livro', '3': 'olho', '4': 'vela' },
   symbolsPuzzle: 'simbolos',
@@ -708,6 +736,18 @@ export const DUNGEON_PATH = {
 export type SymbolId = (typeof DUNGEON_PATH.pedestals)[keyof typeof DUNGEON_PATH.pedestals];
 
 export const DUNGEON_PATH_TEXT = {
+  /** BMO, the first time something strange is found in the library (Chapter V). */
+  strangeFound: [
+    'BMO detectou! A leitura estranha vem daqui.',
+    'Uma luz verde que não devia estar aqui.',
+    'BMO não sabe de onde vem. A bibliotecária talvez saiba.',
+  ],
+  /** BMO, after the mural once the library's green light was found. */
+  muralLinked: [
+    'Espera... os olhos do desenho.',
+    'É o mesmo verde da biblioteca!',
+    'BMO acha que aquele livro vai abrir agora.',
+  ],
   book: {
     /** "Examinar", once the mural has been seen in Chapter IV. */
     recognised: 'O brilho verde do símbolo... é o mesmo dos olhos do desenho nas 40s.',

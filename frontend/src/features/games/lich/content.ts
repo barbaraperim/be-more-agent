@@ -247,11 +247,6 @@ export const LICH_TEXT = {
     ],
   },
   /** Until Phase II exists (Milestone 2). */
-  toBeContinued: [
-    'BMO perdeu o sinal da câmara.',
-    'BMO precisa de mais dados para continuar.',
-    '(Fase IV em construção.)',
-  ],
   defeat: {
     title: 'Luís caiu',
     lines: ['Luís caiu.', 'Mas guerreiros levantam.'],

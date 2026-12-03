@@ -140,7 +140,8 @@ export const BABI_COMPANION: CompanionDefinition = {
   idle: { afterMs: 2500, everyMs: [9000, 16000], emotes: ['♥', '…'] },
   menu: {
     talk: 'Conversar',
-    invite: 'Vamos passear?',
+    // "(seguir)": makes clear she will follow Luís (beta-test feedback).
+    invite: 'Vamos passear? (seguir)',
     together: 'Fazer algo juntos',
     goodbye: 'Até mais!',
     wait: 'Esperar aqui',

@@ -68,6 +68,12 @@ export const APARTMENT_SHEETS = {
     frameHeight: 16,
   },
 } as const;
+/** Luís's sleeping bag, with his face in the hood (cast.py draws it). */
+export const SLEEPING_BAG = {
+  key: 'luis-sleeping-bag',
+  url: 'assets/games/sprites/characters/luis/sleeping-bag.png',
+};
+
 export const MIRROR_FRAME = {
   key: 'apt-mirror-frame',
   url: `${SPRITES}/mirror-frame.png`,
@@ -181,6 +187,30 @@ export const TV_OFF_LINE = 'A tela apaga com um clique satisfatório.';
 /** Hook for the future shared TV scene with Babi on the sofa. */
 export const TV_SHARED_LINE =
   'Babi encosta a cabeça no ombro de Luís. Ninguém presta atenção no filme.';
+
+/**
+ * The first time Luís and Babi watch Hora de Aventura together on the sofa: who would each of
+ * them be? Plays once (save: `npcs.babi.conversations`) and unlocks her Rainha Gelada outfit.
+ */
+export const TV_ADVENTURE_TALK = {
+  npcId: 'babi',
+  conversationId: 'tv_adventure_talk',
+  lines: [
+    { speaker: 'Princesa Babi', text: 'Que personagem de Hora de Aventura você é?' },
+    { speaker: 'Luís', text: 'Eu sou o Finn, me identifico muito com ele.' },
+    { speaker: 'Princesa Babi', text: 'Aff, ele quer ser o protagonista! XD' },
+    { speaker: 'Princesa Babi', text: 'E ainda por cima... LOIRO.' },
+    { speaker: 'Luís', text: 'KKKKKKK você seria quem?' },
+    { speaker: 'Princesa Babi', text: 'Promete não me julgar?' },
+    { speaker: 'Luís', text: 'Claro.' },
+    { speaker: 'Princesa Babi', text: 'Até agora... acho que o Rei Gelado...' },
+    { speaker: 'Luís', text: 'KKKKKK mas por que ele?' },
+    { speaker: 'Princesa Babi', text: 'EU SÓ QUERO UM PRÍNCIPE/PRINCESA PARA AMAR...' },
+  ],
+  laugh: 'Os dois caem na gargalhada no sofá. Os gatos olham feio.',
+  unlockTitle: 'Nova roupa da princesa',
+  unlockName: 'Rainha Gelada',
+} as const;
 
 /** The line after watching: the vampire outfit gets an exclusive one for its film. */
 export function tvReaction(program: TvProgramId, isVampire: boolean, roll: number): string {
@@ -338,17 +368,28 @@ export function timeOfDay(date: Date): TimeOfDay {
   return h >= 6 && h < 18 ? 'day' : 'night';
 }
 
-export const BALCONY_LINES: Readonly<Record<TimeOfDay, { outside: string; sky: string }>> = {
+export const BALCONY_LINES: Readonly<Record<TimeOfDay, { sky: string }>> = {
   day: {
-    outside: 'A cidade está acordada: buzinas, um vizinho regando plantas, alguém ouvindo pagode.',
     sky: 'Um céu azul de São Paulo. Raro e precioso. Vale a foto.',
   },
   night: {
-    outside: 'As luzes dos prédios piscam como estrelas de concreto.',
     sky: 'Algumas estrelas teimosas aparecem entre os prédios. A lua sorri.',
   },
 };
-export const BALCONY_QUIET_LINE = 'Luís fica em silêncio. O barulho da cidade vira trilha sonora.';
+
+/**
+ * "Fumar um cigarro" on the balcony. The case (O Beijo, a gift from Babi) and the Venice
+ * lighter (Luís's gift to her) are the owner's memory `beijo_tabaco`: the first time, its
+ * photo opens. Only narration; nobody says anything they did not say.
+ */
+export const SMOKE_TEXT = {
+  menu: 'Fumar um cigarro',
+  title: 'Sacada',
+  takeCase: 'Luís pega a caixinha de cigarros com O Beijo, de Klimt.',
+  light: 'Luís acende o cigarro.',
+  lightWithBabi: 'Babi acende o cigarro com o isqueiro de Veneza.',
+  end: 'A fumaça sobe devagar e some entre os prédios.',
+} as const;
 
 // --- small household lines -----------------------------------------------------------------
 
