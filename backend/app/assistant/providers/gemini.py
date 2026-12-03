@@ -32,7 +32,7 @@ from app.assistant.types import (
 log = logging.getLogger(__name__)
 
 PROVIDER = "gemini"
-_KEY_RE = re.compile(r"AIza[0-9A-Za-z_\-]{20,}")
+_KEY_RE = re.compile(r"AIza[0-9A-Za-z_\-]{20,}|AQ\.[0-9A-Za-z_.\-]{20,}")
 
 
 def redact(text: str) -> str:
