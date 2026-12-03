@@ -43,23 +43,23 @@ def test_release_is_ignored() -> None:
     assert sent == []
 
 
-def test_start_opens_the_overworld_and_buttons_go_quiet_while_playing() -> None:
+def test_triangle_tap_opens_the_overworld_and_buttons_go_quiet_while_playing() -> None:
     controller, sent = make_controller()
-    run(controller.handle_button("start", "press"))
+    run(controller.handle_button("select", "press"))
     assert types(sent) == ["open_game", "app_mode"]
     assert controller.state.game_id == START_GAME_ID
     assert controller.mode == "game"
 
     sent.clear()
-    run(controller.handle_button("select", "press"))
+    run(controller.handle_button("start", "press"))
     assert sent == []
 
 
-def test_select_toggles_sleepy() -> None:
+def test_triangle_hold_toggles_sleepy() -> None:
     controller, _ = make_controller()
-    run(controller.handle_button("select", "press"))
+    run(controller.handle_button("start", "press"))
     assert controller.state.expression == "sleepy"
-    run(controller.handle_button("select", "press"))
+    run(controller.handle_button("start", "press"))
     assert controller.state.expression == "neutral"
 
 
@@ -75,7 +75,7 @@ def test_game_lifecycle_updates_state() -> None:
 
 def test_client_button_event_routes_to_button_handler() -> None:
     controller, _ = make_controller()
-    run(controller.handle_client_event(ButtonInputEvent(button="select", action="press")))
+    run(controller.handle_client_event(ButtonInputEvent(button="start", action="press")))
     assert controller.state.expression == "sleepy"
 
 
@@ -87,7 +87,7 @@ def test_touching_face_surprises_bmo() -> None:
 
 def test_snapshot_reflects_state() -> None:
     controller, _ = make_controller()
-    run(controller.handle_button("start", "press"))
+    run(controller.handle_button("select", "press"))
     snap = controller.snapshot()
     assert snap.game_id == START_GAME_ID
     assert snap.expression == "neutral"

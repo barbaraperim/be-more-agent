@@ -35,7 +35,8 @@ export function App() {
   const say = useCallback((text: string) => dispatch({ type: 'show_message', text }), [dispatch]);
   const voice = useVoice(state, send, say, !STANDALONE && status === 'open');
 
-  // Standalone (GitHub Pages): back on the face, START / A or a tap opens the game again.
+  // Standalone (GitHub Pages): back on the face, the triangle / red button or a tap opens
+  // the game again.
   const openGame = useCallback(
     () => dispatch({ type: 'open_game', gameId: STANDALONE_GAME }),
     [dispatch],
@@ -43,7 +44,8 @@ export function App() {
   useEffect(() => {
     if (!STANDALONE || state.gameId) return;
     return buttons.subscribe((button, action) => {
-      if (action === 'press' && (button === 'start' || button === 'a')) openGame();
+      if (action === 'press' && (button === 'select' || button === 'start' || button === 'a'))
+        openGame();
     });
   }, [state.gameId, openGame]);
 

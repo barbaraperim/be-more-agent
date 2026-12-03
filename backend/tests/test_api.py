@@ -52,7 +52,7 @@ def test_ws_sends_state_snapshot_on_connect(client: TestClient) -> None:
 def test_ws_button_event_triggers_behavior(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
         skip_snapshot(ws)
-        ws.send_json({"type": "button", "button": "select", "action": "press"})
+        ws.send_json({"type": "button", "button": "start", "action": "press"})
         assert ws.receive_json() == {"type": "expression", "value": "sleepy"}
 
 
@@ -91,8 +91,8 @@ def test_dev_mock_event_rejects_invalid(client: TestClient) -> None:
 def test_mock_hardware_button_reaches_screen_and_behavior(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
         skip_snapshot(ws)
-        assert client.post("/api/dev/hardware/buttons/start").status_code == 200
-        assert ws.receive_json() == {"type": "button", "button": "start", "action": "press"}
+        assert client.post("/api/dev/hardware/buttons/select").status_code == 200
+        assert ws.receive_json() == {"type": "button", "button": "select", "action": "press"}
         assert ws.receive_json() == {"type": "open_game", "gameId": "overworld", "resume": False}
 
 

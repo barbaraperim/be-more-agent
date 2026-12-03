@@ -111,7 +111,7 @@ export class CharacterPreviewScene extends Phaser.Scene {
     this.status.setText(
       [
         `${c.definition.name}: ${c.outfit.label}${extras ? ` + ${extras}` : ''} - ${this.facing} - ${this.walking ? 'walk' : 'idle'}`,
-        'Setas: direção  A: andar  SELECT: próximo  START: roupas',
+        'Setas: direção  A: andar  ▲: próximo  segure ▲: roupas',
       ].join('\n'),
     );
   }

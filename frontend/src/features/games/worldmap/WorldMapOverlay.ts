@@ -874,7 +874,7 @@ export class WorldMapOverlay {
     this.footer.setText(
       this.mode === 'revealing'
         ? 'Um novo lugar surge no mapa...'
-        : 'Setas: escolher lugar   SELECT/B: fechar',
+        : 'Setas: escolher lugar   ▲/B: fechar',
     );
   }
 

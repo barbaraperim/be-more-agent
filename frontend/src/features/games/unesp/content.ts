@@ -28,7 +28,7 @@ export const MURAL = {
   signatureIntro: 'Embaixo do desenho, em tinta branca:',
   /** Close-up hints. */
   viewHint: 'A/B: voltar',
-  viewHintPhoto: 'SELECT: foto original   A/B: voltar',
+  viewHintPhoto: '▲: foto original   A/B: voltar',
   pixelLabel: 'Recriação em pixel art',
   photoLabel: 'Foto do desenho original',
   /**

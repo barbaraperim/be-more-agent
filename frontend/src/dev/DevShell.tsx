@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import type { ClientEvent, ButtonName } from '../protocol/events';
-import { buttons } from '../services/input';
+import type { ClientEvent } from '../protocol/events';
+import { buttons, TRIANGLE_HOLD_MS, type PhysicalButton } from '../services/input';
 import type { ConnectionStatus } from '../services/socket';
 import { useVoiceStatus } from '../features/voice/useVoice';
 import type { BmoState } from '../state';
@@ -26,8 +26,9 @@ export default function DevShell({ children, state, status, send }: DevShellProp
         <Indicators state={state} status={status} />
         <VirtualButtons />
         <p className="device-help">
-          Teclado: setas, Z = A, X = B, Enter = START, Q = SELECT · <code>?kiosk</code> mostra só a
-          tela
+          Teclado: setas, Z ou espaço = vermelho (A), X = verde (B), Enter = triângulo (toque: menu
+          do BMO; segure {(TRIANGLE_HOLD_MS / 1000).toLocaleString('pt-BR')} s: pausa) ·{' '}
+          <code>?kiosk</code> mostra só a tela
         </p>
       </section>
       <AssistantDashboard state={state} status={status} send={send} />
@@ -58,24 +59,28 @@ function Indicators({ state, status }: { state: BmoState; status: ConnectionStat
   );
 }
 
-const DPAD: [ButtonName, string][] = [
+const DPAD: [PhysicalButton, string][] = [
   ['up', '▲'],
   ['left', '◀'],
   ['right', '▶'],
   ['down', '▼'],
 ];
 
-/** The same semantic button events as the physical buttons (and the keyboard). */
+/**
+ * BMO's physical buttons as on the printed body: the yellow D-pad, the blue triangle, the
+ * green circle and the big red button. They go through the same translation as the
+ * keyboard and the GPIO buttons (services/input.ts).
+ */
 function VirtualButtons() {
-  const bind = (button: ButtonName) => ({
+  const bind = (button: PhysicalButton) => ({
     tabIndex: -1, // keep keyboard focus away: Space/Enter must not "click" these
     onPointerDown: (e: React.PointerEvent) => {
       e.preventDefault();
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      buttons.emit(button, 'press', 'virtual');
+      buttons.physical(button, 'press', 'virtual');
     },
-    onPointerUp: () => buttons.emit(button, 'release', 'virtual'),
-    onPointerCancel: () => buttons.emit(button, 'release', 'virtual'),
+    onPointerUp: () => buttons.physical(button, 'release', 'virtual'),
+    onPointerCancel: () => buttons.physical(button, 'release', 'virtual'),
   });
   return (
     <div className="vbuttons">
@@ -86,21 +91,25 @@ function VirtualButtons() {
           </button>
         ))}
       </div>
-      <div className="meta">
-        <button className="vb pill" {...bind('select')}>
-          SELECT
-        </button>
-        <button className="vb pill" {...bind('start')}>
-          START
-        </button>
-      </div>
-      <div className="ab">
-        <button className="vb round b" {...bind('b')}>
-          B
-        </button>
-        <button className="vb round a" {...bind('a')}>
-          A
-        </button>
+      <div className="face-buttons">
+        <button
+          className="vb triangle"
+          aria-label="Triângulo azul: toque abre o menu do BMO, segure para pausar"
+          title="Toque: menu do BMO (SELECT) · Segure: pausa (START)"
+          {...bind('triangle')}
+        />
+        <button
+          className="vb round green"
+          aria-label="Botão verde (B): voltar"
+          title="Verde (B): voltar / cancelar"
+          {...bind('green')}
+        />
+        <button
+          className="vb round red"
+          aria-label="Botão vermelho (A): confirmar, segure para falar"
+          title="Vermelho (A): confirmar · segure no rosto para falar com o BMO"
+          {...bind('red')}
+        />
       </div>
     </div>
   );

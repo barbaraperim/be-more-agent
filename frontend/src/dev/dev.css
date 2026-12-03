@@ -106,39 +106,39 @@ body,
   border-radius: 6px;
   margin: 1px;
 }
-.meta {
-  display: flex;
-  justify-content: center;
-  gap: 14px;
-}
-.pill {
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 11px;
-  background: #2f6d8f;
-  color: #fff;
-}
-.ab {
+/* Right side, as on the printed BMO: blue triangle above, green circle to the right,
+   the big red button below. */
+.face-buttons {
+  grid-column: 3;
   position: relative;
-  height: 110px;
+  height: 126px;
+}
+.vb.triangle {
+  position: absolute;
+  left: 28px;
+  top: 4px;
+  width: 34px;
+  height: 30px;
+  background: #4b8fd6;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 .round {
   position: absolute;
-  width: 52px;
-  height: 52px;
   border-radius: 50%;
 }
-.round.a {
-  right: 8px;
-  top: 10px;
-  background: #e5484d;
-  color: #fff;
-}
-.round.b {
-  right: 70px;
-  top: 48px;
+.round.green {
+  right: 10px;
+  top: 34px;
+  width: 34px;
+  height: 34px;
   background: #3fae5a;
-  color: #fff;
+}
+.round.red {
+  right: 52px;
+  top: 62px;
+  width: 58px;
+  height: 58px;
+  background: #e5484d;
 }
 
 /* --- the dashboard ---------------------------------------------------------------- */

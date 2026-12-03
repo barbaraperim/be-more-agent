@@ -117,8 +117,9 @@ request, never stored) ([docs/assistant.md](docs/assistant.md)).
 The game is published on GitHub Pages: **https://barbaraperim.github.io/be-more-agent/**
 
 It opens straight into the game (standalone mode, `frontend/src/standalone.ts`). Controls:
-arrows or WASD move, **Z / Space** = A (confirm, interact), **X / Esc** = B (back),
-**Enter** = START (pause), **Q / M** = SELECT. It needs a keyboard. Saves stay in the
+arrows or WASD move, **Z / Space** = the red button (A: confirm, interact), **X / Esc** = the
+green button (B: back), **Enter / Q / M** = the blue triangle (tap: BMO's menu; hold: pause).
+It needs a keyboard. Saves stay in the
 browser. There is no backend there, so the assistant and Spotify are off, and the owner's
 commercial songs are not included. Every push to `main` redeploys it
 (`.github/workflows/pages.yml`).

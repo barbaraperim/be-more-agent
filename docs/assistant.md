@@ -528,8 +528,10 @@ device.
    in character; the technical reason appears in _Provedor de IA_.
 6. **Budget**: lower `BMO_AI_DAILY_REQUEST_LIMIT` and check the over-budget line.
 
-Keyboard on the preview: arrows (directions), Z (A), X (B), Enter (START), Q (SELECT).
-Space is also A.
+Buttons (as on the printed BMO; keyboard in brackets): D-pad (arrows), red = A (Z or Space;
+hold on the face to talk), green = B (X), blue triangle (Enter or Q): a tap is SELECT (on the
+face: open the adventure), holding it 0.6 s is START (on the face: sleep / wake). See
+[overworld.md](overworld.md#controls).
 
 ### Manual test checklist (M2)
 

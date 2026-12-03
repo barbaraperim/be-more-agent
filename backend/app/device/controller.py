@@ -182,8 +182,10 @@ class DeviceController:
 
         # A is push-to-talk on the face. It is handled where the microphone is: the screen in
         # Browser Mode (it sends push_to_talk), the backend in Device Mode (milestone 6).
-        if button == "start":
+        # The blue triangle: a tap (SELECT) opens the adventure, holding it (START) puts BMO
+        # to sleep or wakes him (services/input.ts, docs/assistant.md "Buttons").
+        if button == "select":
             await self.open_game(START_GAME_ID)
-        elif button == "select":
+        elif button == "start":
             sleepy = self.state.expression == "sleepy"
             await self.set_expression("neutral" if sleepy else "sleepy")
