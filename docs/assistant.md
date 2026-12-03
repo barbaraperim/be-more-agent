@@ -174,6 +174,13 @@ while sound plays, also during `thinking` if the answer is still streaming, and 
 sentences. If the final text replaces a partial answer (an error line), BMO stops and says the
 new text. A stuck engine (a known Chrome bug where `end` never fires) is bounded by a timer.
 
+**Thinking sounds**: when BMO takes more than 0.7 s to think, about half the time it says a
+short filler ("Hmmm...", "Humm, deixa o BMO pensar...", "Ooh... deixa eu ver."), never twice
+the same in a row and at most once per request (not again after a tool). Only on the face,
+with an audible voice and the microphone closed. If the answer arrives meanwhile it waits for
+the filler to end instead of cutting it. Generated on the screen, never by the model and never
+in the transcript; the dashboard's _Voz_ section turns it off.
+
 **Interruption**: pressing A (push-to-talk), B, a new message, or the microphone taking audio
 focus stops speech immediately.
 

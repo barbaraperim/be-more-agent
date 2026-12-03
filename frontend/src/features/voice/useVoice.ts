@@ -92,6 +92,15 @@ export function useVoice(
     controller.speech(enabled ? speech : null);
   }, [controller, speech, enabled]);
 
+  // Sometimes a "Hmmm..." while BMO thinks (on the face only; a game has its own sounds).
+  const thinkingFor =
+    enabled && state.gameId === null && state.assistant.state === 'thinking'
+      ? state.assistant.requestId
+      : null;
+  useEffect(() => {
+    controller.thinking(thinkingFor);
+  }, [controller, thinkingFor]);
+
   // Push-to-talk on A (companion mode only: in a game A belongs to the game).
   const gameOpen = state.gameId !== null;
   // While an alarm rings, A silences it (on the backend) instead of opening the microphone.

@@ -15,6 +15,8 @@ export interface VoiceSettings {
   pitch: number;
   volume: number;
   micDeviceId: string | null;
+  /** Sometimes say "Hmmm..." while BMO is thinking about an answer. */
+  thinkingSounds: boolean;
 }
 
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
@@ -25,6 +27,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   pitch: 1.35,
   volume: 1,
   micDeviceId: null,
+  thinkingSounds: true,
 };
 
 const KEY = 'bmo.voice.v1';

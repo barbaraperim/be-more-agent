@@ -23,6 +23,20 @@ import {
  * Answers are spoken sentence by sentence through a TextToSpeechProvider.
  */
 
+/** What BMO sometimes says while thinking (never the answer itself). */
+export const THINKING_SOUNDS = [
+  'Hmmm...',
+  'Humm, deixa o BMO pensar...',
+  'Hmm, boa pergunta!',
+  'Ooh... deixa eu ver.',
+  'Hmmm, hmmm...',
+  'Deixa o BMO ver...',
+];
+/** Thinking shorter than this needs no "hmm" (the answer is about to come). */
+export const THINKING_DELAY_MS = 700;
+/** "Às vezes": about half of the answers. */
+export const THINKING_CHANCE = 0.5;
+
 /** What the backend says about speech (GET /api/speech/config). */
 export interface SpeechConfig {
   sttMode: 'browser' | 'backend';
@@ -94,6 +108,10 @@ export interface VoiceDeps {
   recognitionAvailable?: () => boolean;
   ttsProviders?: Partial<Record<TextToSpeechProvider['name'], TextToSpeechProvider>>;
   now?: () => number;
+  /** Replaceable in tests (thinking sounds). */
+  random?: () => number;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
 }
 
 export class VoiceController {
@@ -107,6 +125,14 @@ export class VoiceController {
   private pressedAt = 0;
   /** Incremented on every start/cancel: late async results of an old session are dropped. */
   private session = 0;
+  // Thinking sounds: the request we may "hmm" for, its timer, the one playing, and the
+  // answer held back until it ends (so BMO never talks over itself).
+  private thinkingFor: string | null = null;
+  private thinkingTimer: unknown = null;
+  private filler: AbortController | null = null;
+  private held: { requestId: string; text: string; done: boolean } | null = null;
+  private lastFiller = -1;
+  private decidedFor: string | null = null;
 
   constructor(private readonly deps: VoiceDeps) {
     this.tts = {
@@ -195,14 +221,81 @@ export class VoiceController {
   /** BMO's answer so far (from the assistant state). `null`: nothing to say anymore. */
   speech(speech: { requestId: string; text: string; done: boolean } | null): void {
     if (!speech) {
+      this.held = null;
       if (this.queue.current) this.queue.cancel();
+      return;
+    }
+    this.clearThinkingTimer(); // the answer is here: no "hmm" anymore
+    if (this.filler) {
+      this.held = speech; // finish the "hmm" first, then answer
       return;
     }
     this.queue.update(speech.requestId, speech.text, speech.done);
   }
 
+  /**
+   * BMO is thinking about `requestId` (null: not thinking). If that takes a moment, BMO
+   * sometimes says a short "Hmmm..." (only with an audible voice and the microphone closed).
+   */
+  thinking(requestId: string | null): void {
+    if (requestId === this.thinkingFor) return;
+    this.thinkingFor = requestId;
+    this.clearThinkingTimer();
+    // Once per request: thinking again after a tool (a photo, a timer) stays quiet.
+    if (!requestId || requestId === this.decidedFor || !this.deps.settings().thinkingSounds) return;
+    this.decidedFor = requestId;
+    const random = this.deps.random ?? Math.random;
+    if (random() >= THINKING_CHANCE) return;
+    const set = this.deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+    this.thinkingTimer = set(() => {
+      this.thinkingTimer = null;
+      if (this.thinkingFor === requestId) void this.hmm(random);
+    }, THINKING_DELAY_MS);
+  }
+
+  private clearThinkingTimer(): void {
+    if (this.thinkingTimer === null) return;
+    const clear = this.deps.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+    clear(this.thinkingTimer);
+    this.thinkingTimer = null;
+  }
+
+  private async hmm(random: () => number): Promise<void> {
+    const provider = this.ttsProvider();
+    if (!provider.audible || this.listening || this.filler || this.queue.current) return;
+    let i = Math.floor(random() * THINKING_SOUNDS.length) % THINKING_SOUNDS.length;
+    if (i === this.lastFiller) i = (i + 1) % THINKING_SOUNDS.length; // vary it
+    this.lastFiller = i;
+    const abort = new AbortController();
+    this.filler = abort;
+    const focus = this.deps.focus.request('speech', () => abort.abort());
+    this.patch({ talking: true });
+    try {
+      await provider.speak(THINKING_SOUNDS[i] ?? 'Hmmm...', this.speakOptions(), abort.signal);
+    } catch {
+      // Interrupted or no voice: the answer does not depend on it.
+    } finally {
+      focus.release();
+      if (this.filler === abort) this.filler = null;
+      this.patch({ talking: false });
+      const held = this.held;
+      this.held = null;
+      if (held && !abort.signal.aborted) this.queue.update(held.requestId, held.text, held.done);
+      // Something louder took over (an alarm): the held answer is not said; tell the backend.
+      else if (held) this.deps.speechEvent(held.requestId, 'cancelled');
+    }
+  }
+
+  private stopThinkingSound(): void {
+    this.clearThinkingTimer();
+    this.held = null;
+    this.filler?.abort();
+    this.filler = null;
+  }
+
   /** Stop talking now. */
   silence(): void {
+    this.stopThinkingSound();
     this.queue.cancel();
   }
 
@@ -258,6 +351,7 @@ export class VoiceController {
     }
     const session = ++this.session;
     // The microphone outranks everything: BMO stops talking so it doesn't hear itself.
+    this.stopThinkingSound();
     this.queue.cancel();
     this.micFocus = this.deps.focus.request('microphone', () => undefined);
     const mode = this.sttMode();
@@ -343,6 +437,7 @@ export class VoiceController {
 
   dispose(): void {
     this.cancel();
+    this.stopThinkingSound();
     this.queue.cancel();
   }
 

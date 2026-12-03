@@ -6,6 +6,7 @@ import { BrowserRecognizer, RecognitionError } from './browserStt';
 import {
   DEFAULT_SPEECH_CONFIG,
   TAP_MS,
+  THINKING_SOUNDS,
   VOICE_LINES,
   VoiceController,
   type SpeechConfig,
@@ -364,6 +365,7 @@ function makeController(
     recognizerText?: string;
     recognizerError?: unknown;
     settings?: Partial<VoiceSettings>;
+    deps?: Partial<VoiceDeps>;
   } = {},
 ) {
   const calls: string[] = [];
@@ -405,6 +407,7 @@ function makeController(
     },
     ttsProviders: { mock: tts },
     now: () => clock,
+    ...opts.deps,
   };
   const c = new VoiceController(deps);
   return {
@@ -578,5 +581,62 @@ describe('pronunciation', () => {
     await vi.waitFor(() => expect(q.names()).toContain('completed'));
     expect(q.tts.spoken).toEqual(['Oi, eu sou o Bimo!']);
     expect(q.events.find((e) => e.chunk)?.chunk).toBe('Oi, eu sou o BMO!');
+  });
+});
+
+describe('thinking sounds', () => {
+  function thinker(roll = 0, settings: Partial<VoiceSettings> = {}) {
+    const timers: (() => void)[] = [];
+    // A deterministic dice and timers.
+    const h = makeController({
+      settings,
+      deps: {
+        random: () => roll,
+        setTimer: (fn) => timers.push(fn),
+        clearTimer: () => timers.splice(0),
+      },
+    });
+    return { ...h, fire: () => timers.splice(0).forEach((f) => f()), timers };
+  }
+
+  it('sometimes says a short "hmm" when thinking takes a moment, then the answer', async () => {
+    const h = thinker(0);
+    h.c.thinking('r1');
+    expect(h.timers).toHaveLength(1);
+    h.fire();
+    expect(h.c.get().talking).toBe(true);
+    expect(THINKING_SOUNDS).toContain(h.tts.spoken[0]);
+    // The answer arrives while BMO is still saying "hmm": it waits, it is not cut.
+    h.c.speech({ requestId: 'r1', text: 'Oi! Tudo bem.', done: true });
+    expect(h.speech).toEqual([]);
+    await vi.waitFor(() => expect(h.speech).toEqual(['r1:started', 'r1:completed']));
+    expect(h.tts.spoken.slice(1)).toEqual(['Oi!', 'Tudo bem.']);
+  });
+
+  it('only sometimes, once per request, and never when the answer is quick', () => {
+    const quiet = thinker(0.9);
+    quiet.c.thinking('r1');
+    expect(quiet.timers).toHaveLength(0);
+
+    const h = thinker(0);
+    h.c.thinking('r1');
+    h.c.speech({ requestId: 'r1', text: 'Oi', done: false }); // answer before the delay
+    expect(h.timers).toHaveLength(0);
+    h.c.thinking(null);
+    h.c.thinking('r1'); // thinking again after a tool: still quiet
+    expect(h.timers).toHaveLength(0);
+  });
+
+  it('can be turned off, and the microphone stops it at once', async () => {
+    const off = thinker(0, { thinkingSounds: false });
+    off.c.thinking('r1');
+    expect(off.timers).toHaveLength(0);
+
+    const h = thinker(0);
+    h.c.thinking('r2');
+    h.fire();
+    expect(h.c.get().talking).toBe(true);
+    await h.c.press();
+    await vi.waitFor(() => expect(h.c.get().talking).toBe(false));
   });
 });

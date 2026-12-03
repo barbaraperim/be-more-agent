@@ -153,6 +153,14 @@ export function VoicePanel({ open }: { open: boolean }) {
           ))}
         </select>
       </label>
+      <label className="field">
+        <input
+          type="checkbox"
+          checked={settings.thinkingSounds}
+          onChange={(e) => set({ thinkingSounds: e.target.checked })}
+        />{' '}
+        “Hmmm…” às vezes enquanto pensa
+      </label>
       {(['rate', 'pitch', 'volume'] as const).map((k) => (
         <label key={k} className="field">
           {k === 'rate' ? 'Velocidade' : k === 'pitch' ? 'Tom' : 'Volume'} {settings[k].toFixed(2)}
