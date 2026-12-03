@@ -1,13 +1,16 @@
-.PHONY: install dev backend frontend test lint format build start map interior babi-interior uba-taverna peru-restaurant unesp-library worldmap cooking
+.PHONY: install dev dev-mock test-gemini backend frontend test lint format build start map interior babi-interior uba-taverna peru-restaurant unesp-library worldmap cooking
 
 PY := backend/.venv/bin/python
 
 install: ## Create the backend venv and install all dependencies
-	cd backend && python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+	cd backend && python3 -m venv .venv && .venv/bin/pip install -e ".[dev,gemini]"
 	cd frontend && npm install
 
 dev: ## Run backend + frontend with live reload (http://localhost:5173)
 	./scripts/dev.sh
+
+dev-mock: ## Like dev, but with the offline mock AI provider (no key, no internet)
+	BMO_LLM_PROVIDER=mock ./scripts/dev.sh
 
 backend: ## Run only the backend (auto-reload)
 	cd backend && .venv/bin/uvicorn app.main:app --reload
@@ -18,6 +21,9 @@ frontend: ## Run only the frontend dev server
 test: ## Run all tests
 	cd backend && .venv/bin/pytest
 	cd frontend && npm test
+
+test-gemini: ## Optional live test against the real Gemini API (needs GEMINI_API_KEY; uses 1-2 requests)
+	cd backend && set -a && { [ ! -f ../.env ] || . ../.env; } && set +a && BMO_TEST_GEMINI=1 .venv/bin/pytest tests/test_assistant_gemini.py -k live -v
 
 lint: ## Lint, format-check and type-check everything
 	cd backend && .venv/bin/ruff check . && .venv/bin/ruff format --check .

@@ -1,6 +1,7 @@
 import type { ButtonAction, ButtonName } from '../protocol/events';
 
-export type ButtonSource = 'keyboard' | 'hardware';
+/** `virtual`: the on-screen buttons of the development preview (same semantics). */
+export type ButtonSource = 'keyboard' | 'virtual' | 'hardware';
 export type ButtonListener = (
   button: ButtonName,
   action: ButtonAction,
@@ -32,6 +33,17 @@ export const KEYMAP: Readonly<Record<string, ButtonName>> = {
   KeyM: 'select',
 };
 
+/** Keys typed into a text field (the dev dashboard) are text, not BMO buttons. */
+export function isEditableTarget(target: EventTarget | null): boolean {
+  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  );
+}
+
 /**
  * Single source of truth for button state on the screen side. Merges keyboard
  * presses (development) and hardware presses forwarded by the backend (GPIO).
@@ -59,7 +71,7 @@ export class ButtonInput implements ButtonReader {
   attachKeyboard(target: Pick<Window, 'addEventListener' | 'removeEventListener'>): () => void {
     const handle = (e: KeyboardEvent) => {
       const button = KEYMAP[e.code];
-      if (!button || e.repeat) return;
+      if (!button || e.repeat || isEditableTarget(e.target)) return;
       e.preventDefault();
       this.emit(button, e.type === 'keydown' ? 'press' : 'release', 'keyboard');
     };

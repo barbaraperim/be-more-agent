@@ -9,6 +9,7 @@
       { "type": "expression", "value": "sad" },
       { "type": "expression", "value": "surprised" },
       { "type": "expression", "value": "sleepy" },
+      { "type": "expression", "value": "confused" },
       { "type": "speaking", "active": true },
       { "type": "speaking", "active": false },
       { "type": "open_game", "gameId": "demo" },
@@ -17,7 +18,20 @@
       { "type": "show_message", "text": "Oi, amigo!" },
       { "type": "button", "button": "a", "action": "press" },
       { "type": "button", "button": "left", "action": "release" },
-      { "type": "error", "message": "invalid event" }
+      { "type": "error", "message": "invalid event" },
+      { "type": "assistant_state", "state": "idle", "requestId": null },
+      { "type": "assistant_state", "state": "thinking", "requestId": "3f2a9c1b7d4e" },
+      { "type": "assistant_user_message", "requestId": "3f2a9c1b7d4e", "text": "BMO, que horas são?", "source": "text" },
+      { "type": "assistant_response_started", "requestId": "3f2a9c1b7d4e" },
+      { "type": "assistant_response_chunk", "requestId": "3f2a9c1b7d4e", "text": "Agora são " },
+      { "type": "assistant_response_completed", "requestId": "3f2a9c1b7d4e", "text": "Agora são 15:30.", "fallback": false },
+      { "type": "assistant_response_completed", "requestId": "3f2a9c1b7d4e", "text": "BMO está tendo dificuldades para conversar com a internet agora.", "fallback": true },
+      { "type": "assistant_response_cancelled", "requestId": "3f2a9c1b7d4e" },
+      { "type": "assistant_tool_requested", "requestId": "3f2a9c1b7d4e", "callId": "c1", "name": "set_expression", "arguments": { "expression": "happy" } },
+      { "type": "assistant_tool_completed", "requestId": "3f2a9c1b7d4e", "callId": "c1", "name": "get_current_time", "arguments": {}, "durationMs": 2, "result": { "time": "15:30", "date": "03/12/2026", "nested": [1, null, true] } },
+      { "type": "assistant_tool_failed", "requestId": "3f2a9c1b7d4e", "callId": "c1", "name": "set_expression", "arguments": { "expression": "angry" }, "durationMs": 0, "status": "invalid_arguments", "result": { "error": "invalid_arguments" } },
+      { "type": "assistant_error", "requestId": "3f2a9c1b7d4e", "kind": "rate_limit", "message": "BMO precisa recuperar o fôlego.", "detail": "429 Resource exhausted" },
+      { "type": "assistant_error", "requestId": null, "kind": "offline", "message": "BMO está sem internet.", "detail": null }
     ],
     "invalid": [
       {},
@@ -29,7 +43,14 @@
       { "type": "open_game", "gameId": "" },
       { "type": "open_game", "gameId": "Not Valid!" },
       { "type": "show_message", "text": "" },
-      { "type": "button", "button": "turbo", "action": "press" }
+      { "type": "button", "button": "turbo", "action": "press" },
+      { "type": "assistant_state", "state": "dancing", "requestId": null },
+      { "type": "assistant_state", "state": "idle", "requestId": "Has Spaces" },
+      { "type": "assistant_response_chunk", "requestId": "abc", "text": "" },
+      { "type": "assistant_response_completed", "requestId": "abc", "text": "oi", "fallback": "no" },
+      { "type": "assistant_tool_failed", "requestId": "abc", "callId": "c", "name": "x", "arguments": {}, "durationMs": 1, "status": "exploded", "result": {} },
+      { "type": "assistant_tool_completed", "requestId": "abc", "callId": "c", "name": "x", "arguments": {}, "durationMs": -1, "result": {} },
+      { "type": "assistant_error", "requestId": null, "kind": "meltdown", "message": "x", "detail": null }
     ]
   },
   "clientToServer": {
@@ -39,7 +60,10 @@
       { "type": "game_started", "gameId": "demo" },
       { "type": "game_ended", "gameId": "demo", "reason": "exited" },
       { "type": "game_ended", "gameId": "demo", "reason": "completed", "score": 3 },
-      { "type": "touch", "target": "face" }
+      { "type": "touch", "target": "face" },
+      { "type": "speech", "requestId": "3f2a9c1b7d4e", "status": "completed" },
+      { "type": "speech", "requestId": "3f2a9c1b7d4e", "status": "started" },
+      { "type": "assistant_listening", "active": true }
     ],
     "invalid": [
       {},
@@ -48,7 +72,10 @@
       { "type": "button", "button": "a", "action": "hold" },
       { "type": "game_ended", "gameId": "demo", "reason": "crashed" },
       { "type": "game_ended", "gameId": "demo", "reason": "completed", "score": -1 },
-      { "type": "touch", "target": "nose" }
+      { "type": "touch", "target": "nose" },
+      { "type": "speech", "requestId": "3f2a9c1b7d4e", "status": "done" },
+      { "type": "speech", "status": "completed" },
+      { "type": "assistant_listening", "active": "yes" }
     ]
   }
 }

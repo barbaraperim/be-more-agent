@@ -24,6 +24,8 @@ body,
   position: relative;
   height: 100%;
   background: var(--screen);
+  /* Text sizes follow the screen (800 × 480 on the device, any size in development). */
+  container-type: size;
 }
 
 .game {
@@ -49,7 +51,29 @@ body,
   border-radius: 1em;
   background: #fff;
   color: var(--ink);
-  font-size: clamp(14px, 4vh, 28px);
+  font-size: clamp(14px, 4cqh, 28px);
+}
+
+/* BMO's answer, growing while it streams. */
+.speech {
+  position: absolute;
+  left: 50%;
+  bottom: 5%;
+  transform: translateX(-50%);
+  width: min(86%, 640px);
+  max-height: 34%;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 0.45em 0.9em;
+  border-radius: 0.8em;
+  background: #fff;
+  color: var(--ink);
+  font-size: clamp(14px, 5cqh, 26px);
+  line-height: 1.3;
+  scrollbar-width: none;
+}
+.speech-fallback {
+  background: #fff7e0;
 }
 
 .badge {

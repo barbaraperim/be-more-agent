@@ -8,18 +8,46 @@ silently. Keep the three in sync when adding an event.
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 from pydantic.alias_generators import to_camel
 
 PROTOCOL_VERSION = 1
 
-Expression = Literal["neutral", "happy", "sad", "surprised", "sleepy"]
+Expression = Literal["neutral", "happy", "sad", "surprised", "sleepy", "confused"]
 ButtonName = Literal["up", "down", "left", "right", "a", "b", "start", "select"]
 ButtonAction = Literal["press", "release"]
 
 # Shared constraints, mirrored in the TS schemas.
 GameId = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[a-z0-9_-]+$")]
 ShortText = Annotated[str, Field(min_length=1, max_length=500)]
+RequestId = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[a-z0-9-]+$")]
+ToolName = Annotated[str, Field(min_length=1, max_length=64)]
+AssistantStateName = Literal[
+    "idle",
+    "sleeping",
+    "listening",
+    "transcribing",
+    "thinking",
+    "executing_tool",
+    "speaking",
+    "interrupted",
+    "offline",
+    "error",
+]
+AssistantErrorKind = Literal[
+    "offline",
+    "timeout",
+    "rate_limit",
+    "auth",
+    "not_found",
+    "unavailable",
+    "invalid_request",
+    "not_configured",
+    "budget",
+    "tool_limit",
+    "unknown",
+]
+ToolStatus = Literal["invalid_arguments", "unavailable", "failed", "timeout"]
 
 
 class _Event(BaseModel):
@@ -87,6 +115,90 @@ class ErrorEvent(_Event):
     message: ShortText
 
 
+# --- Assistant (server -> client), docs/assistant.md ---------------------------------
+
+
+class AssistantStateEvent(_Event):
+    """The assistant state machine moved (also sent once on connect)."""
+
+    type: Literal["assistant_state"] = "assistant_state"
+    state: AssistantStateName
+    request_id: RequestId | None = None
+
+
+class AssistantUserMessageEvent(_Event):
+    """What the user said or typed, as accepted for a request."""
+
+    type: Literal["assistant_user_message"] = "assistant_user_message"
+    request_id: RequestId
+    text: Annotated[str, Field(min_length=1, max_length=2000)]
+    source: Literal["text", "voice"]
+
+
+class AssistantResponseStartedEvent(_Event):
+    type: Literal["assistant_response_started"] = "assistant_response_started"
+    request_id: RequestId
+
+
+class AssistantResponseChunkEvent(_Event):
+    type: Literal["assistant_response_chunk"] = "assistant_response_chunk"
+    request_id: RequestId
+    text: Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class AssistantResponseCompletedEvent(_Event):
+    """The whole answer. ``fallback``: an in-character line the app wrote (error, budget)."""
+
+    type: Literal["assistant_response_completed"] = "assistant_response_completed"
+    request_id: RequestId
+    text: Annotated[str, Field(max_length=4000)]
+    fallback: bool = False
+
+
+class AssistantResponseCancelledEvent(_Event):
+    type: Literal["assistant_response_cancelled"] = "assistant_response_cancelled"
+    request_id: RequestId
+
+
+class AssistantToolRequestedEvent(_Event):
+    type: Literal["assistant_tool_requested"] = "assistant_tool_requested"
+    request_id: RequestId
+    call_id: Annotated[str, Field(min_length=1, max_length=64)]
+    name: ToolName
+    arguments: dict[str, JsonValue]
+
+
+class AssistantToolCompletedEvent(_Event):
+    type: Literal["assistant_tool_completed"] = "assistant_tool_completed"
+    request_id: RequestId
+    call_id: Annotated[str, Field(min_length=1, max_length=64)]
+    name: ToolName
+    arguments: dict[str, JsonValue]
+    duration_ms: Annotated[int, Field(ge=0)]
+    result: dict[str, JsonValue]
+
+
+class AssistantToolFailedEvent(_Event):
+    type: Literal["assistant_tool_failed"] = "assistant_tool_failed"
+    request_id: RequestId
+    call_id: Annotated[str, Field(min_length=1, max_length=64)]
+    name: ToolName
+    arguments: dict[str, JsonValue]
+    duration_ms: Annotated[int, Field(ge=0)]
+    status: ToolStatus
+    result: dict[str, JsonValue]
+
+
+class AssistantErrorEvent(_Event):
+    """``message`` is BMO's line; ``detail`` is technical, for the dev dashboard only."""
+
+    type: Literal["assistant_error"] = "assistant_error"
+    request_id: RequestId | None = None
+    kind: AssistantErrorKind
+    message: ShortText
+    detail: Annotated[str, Field(max_length=500)] | None = None
+
+
 ServerEvent = Annotated[
     StateEvent
     | ExpressionEvent
@@ -96,7 +208,17 @@ ServerEvent = Annotated[
     | AnimationEvent
     | ShowMessageEvent
     | HardwareButtonEvent
-    | ErrorEvent,
+    | ErrorEvent
+    | AssistantStateEvent
+    | AssistantUserMessageEvent
+    | AssistantResponseStartedEvent
+    | AssistantResponseChunkEvent
+    | AssistantResponseCompletedEvent
+    | AssistantResponseCancelledEvent
+    | AssistantToolRequestedEvent
+    | AssistantToolCompletedEvent
+    | AssistantToolFailedEvent
+    | AssistantErrorEvent,
     Field(discriminator="type"),
 ]
 
@@ -129,8 +251,28 @@ class TouchEvent(_Event):
     target: Literal["face"]
 
 
+class SpeechEvent(_Event):
+    """The screen presented BMO's answer: text shown (M1) or audio played (M2+)."""
+
+    type: Literal["speech"] = "speech"
+    request_id: RequestId
+    status: Literal["started", "completed", "cancelled", "failed"]
+
+
+class AssistantListeningEvent(_Event):
+    """The user is composing input (typing now; push-to-talk held in M2)."""
+
+    type: Literal["assistant_listening"] = "assistant_listening"
+    active: bool
+
+
 ClientEvent = Annotated[
-    ButtonInputEvent | GameStartedEvent | GameEndedEvent | TouchEvent,
+    ButtonInputEvent
+    | GameStartedEvent
+    | GameEndedEvent
+    | TouchEvent
+    | SpeechEvent
+    | AssistantListeningEvent,
     Field(discriminator="type"),
 ]
 

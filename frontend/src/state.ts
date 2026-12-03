@@ -1,3 +1,9 @@
+import {
+  assistantReducer,
+  initialAssistant,
+  isAssistantEvent,
+  type AssistantView,
+} from './features/assistant/assistantState';
 import type { Expression, ServerEvent } from './protocol/events';
 
 export interface BmoState {
@@ -7,6 +13,7 @@ export interface BmoState {
   /** `id` changes on every new message/animation so the UI can re-trigger effects. */
   message: { text: string; id: number } | null;
   animation: { name: string; id: number } | null;
+  assistant: AssistantView;
 }
 
 export type BmoAction =
@@ -21,11 +28,15 @@ export const initialState: BmoState = {
   gameId: null,
   message: null,
   animation: null,
+  assistant: initialAssistant,
 };
 
 let seq = 0;
 
 export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
+  if (isAssistantEvent(action)) {
+    return { ...state, assistant: assistantReducer(state.assistant, action) };
+  }
   switch (action.type) {
     case 'state':
       return { ...state, expression: action.expression, gameId: action.gameId };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ButtonInput } from './input';
 
 function fakeWindow() {
@@ -49,4 +49,36 @@ describe('ButtonInput', () => {
     input.emit('start', 'press', 'hardware');
     expect(input.isDown('start')).toBe(true);
   });
+
+  it('ignores keys typed into text fields (the dev dashboard)', () => {
+    // Minimal DOM classes for the node test environment.
+    class FakeElement {
+      isContentEditable = false;
+    }
+    class FakeInput extends FakeElement {}
+    vi.stubGlobal('HTMLElement', FakeElement);
+    vi.stubGlobal('HTMLInputElement', FakeInput);
+    vi.stubGlobal('HTMLTextAreaElement', class extends FakeElement {});
+    vi.stubGlobal('HTMLSelectElement', class extends FakeElement {});
+
+    const input = new ButtonInput();
+    const win = fakeWindow();
+    input.attachKeyboard(win as unknown as Window);
+    win.fire('keydown', { code: 'KeyZ', target: new FakeInput() as unknown as EventTarget });
+    expect(input.isDown('a')).toBe(false);
+    win.fire('keydown', { code: 'KeyZ', target: new FakeElement() as unknown as EventTarget });
+    expect(input.isDown('a')).toBe(true);
+  });
+
+  it('virtual buttons use the same events', () => {
+    const input = new ButtonInput();
+    const seen: string[] = [];
+    input.subscribe((b, a, s) => seen.push(`${b}:${a}:${s}`));
+    input.emit('b', 'press', 'virtual');
+    expect(seen).toEqual(['b:press:virtual']);
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });

@@ -8,10 +8,12 @@ It does not know about WebSockets or GPIO, only about protocol events and an
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Protocol
 
 from pydantic import BaseModel
 
 from app.protocol import (
+    AssistantListeningEvent,
     ButtonAction,
     ButtonInputEvent,
     ButtonName,
@@ -23,6 +25,7 @@ from app.protocol import (
     GameStartedEvent,
     OpenGameEvent,
     ShowMessageEvent,
+    SpeechEvent,
     StateEvent,
     TouchEvent,
 )
@@ -32,6 +35,16 @@ log = logging.getLogger(__name__)
 Emit = Callable[[BaseModel], Awaitable[None]]
 
 START_GAME_ID = "overworld"  # what the START button opens
+
+
+class AssistantInputs(Protocol):
+    """The part of the assistant the controller forwards inputs to."""
+
+    async def handle_button(self, button: str) -> bool: ...
+
+    async def speech_event(self, request_id: str, status: str) -> None: ...
+
+    async def set_listening(self, active: bool) -> None: ...
 
 
 @dataclass
@@ -44,6 +57,7 @@ class DeviceController:
     def __init__(self, emit: Emit) -> None:
         self._emit = emit
         self.state = DeviceState()
+        self.assistant: AssistantInputs | None = None  # set by the runtime
 
     def snapshot(self) -> StateEvent:
         return StateEvent(expression=self.state.expression, game_id=self.state.game_id)
@@ -78,11 +92,19 @@ class DeviceController:
                 await self._emit(ShowMessageEvent(text="Essa foi divertida!"))
         elif isinstance(event, TouchEvent):
             await self.set_expression("surprised")
+        elif self.assistant is None:
+            return  # assistant events below need the assistant
+        elif isinstance(event, SpeechEvent):
+            await self.assistant.speech_event(event.request_id, event.status)
+        elif isinstance(event, AssistantListeningEvent):
+            await self.assistant.set_listening(event.active)
 
     async def handle_button(self, button: ButtonName, action: ButtonAction) -> None:
         """Same entry point for keyboard-simulated and physical buttons."""
         if action != "press" or self.state.game_id is not None:
             return  # while a game runs, the game owns the buttons (handled on the screen)
+        if self.assistant is not None and await self.assistant.handle_button(button):
+            return  # e.g. B interrupted BMO
 
         if button == "a":
             await self.set_expression("happy")

@@ -1,7 +1,10 @@
-import { useCallback, useEffect } from 'react';
+import { lazy, Suspense, useCallback, useEffect } from 'react';
 import { ConnectionBadge } from './components/ConnectionBadge';
 import { DevPanel } from './components/DevPanel';
 import { MessageBubble } from './components/MessageBubble';
+import { useFacePreview } from './dev/facePreview';
+import { SpeechBubble } from './features/assistant/SpeechBubble';
+import { useSpeechPresenter } from './features/assistant/speech';
 import { Face } from './features/face/Face';
 import { GameHost } from './features/games/core/GameHost';
 import type { GameEndReason } from './features/games/core/types';
@@ -9,10 +12,18 @@ import { useBmo } from './hooks/useBmo';
 import { buttons } from './services/input';
 import { STANDALONE, STANDALONE_GAME } from './standalone';
 
+/** `?kiosk` in development: the screen alone, as on the device. */
+const KIOSK = new URLSearchParams(window.location.search).has('kiosk');
+const WITH_DEV_SHELL = import.meta.env.DEV && !STANDALONE && !KIOSK;
+// Loaded only in development: production builds contain no dashboard code.
+const DevShell = WITH_DEV_SHELL ? lazy(() => import('./dev/DevShell')) : null;
+
 export function App() {
   const { state, status, dispatch, send } = useBmo();
+  const preview = useFacePreview();
 
   useEffect(() => buttons.attachKeyboard(window), []);
+  useSpeechPresenter(state.assistant.speech, send);
 
   // Standalone (GitHub Pages): back on the face, START / A or a tap opens the game again.
   const openGame = useCallback(
@@ -42,7 +53,8 @@ export function App() {
     [dispatch, send],
   );
 
-  return (
+  const speech = state.gameId ? null : state.assistant.speech;
+  const screen = (
     <main className="screen">
       {state.gameId ? (
         <GameHost
@@ -56,12 +68,23 @@ export function App() {
           expression={state.expression}
           speaking={state.speaking}
           animation={state.animation}
+          assistantState={(import.meta.env.DEV && preview) || state.assistant.state}
           onTouch={() => (STANDALONE ? openGame() : send({ type: 'touch', target: 'face' }))}
         />
       )}
-      <MessageBubble message={state.message} onExpire={expireMessage} />
+      <SpeechBubble speech={speech} />
+      {!speech && <MessageBubble message={state.message} onExpire={expireMessage} />}
       {!STANDALONE && <ConnectionBadge status={status} />}
       {import.meta.env.DEV && <DevPanel />}
     </main>
+  );
+
+  if (!DevShell) return screen;
+  return (
+    <Suspense fallback={screen}>
+      <DevShell state={state} status={status} send={send}>
+        {screen}
+      </DevShell>
+    </Suspense>
   );
 }

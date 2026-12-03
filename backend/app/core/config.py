@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -30,6 +31,45 @@ class Settings(BaseSettings):
 
     # Built frontend served by the backend in production (single process on the Pi).
     frontend_dist: Path = REPO_ROOT / "frontend" / "dist"
+
+    # --- Assistant (docs/assistant.md) -------------------------------------------------
+    # "browser": development computer (browser mic/camera). "device": Raspberry Pi.
+    device_mode: Literal["browser", "device"] = "browser"
+    # "gemini" needs GEMINI_API_KEY; without it the backend still starts (BMO says it is
+    # offline). "mock" is offline and deterministic (development and tests).
+    llm_provider: Literal["gemini", "mock"] = "gemini"
+    gemini_api_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("BMO_GEMINI_API_KEY", "GEMINI_API_KEY")
+    )
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", min_length=1, max_length=100)
+    personality_file: Path = (
+        Path(__file__).resolve().parents[1] / "assistant" / "personality" / "bmo.pt-BR.md"
+    )
+    timezone: str = "America/Sao_Paulo"
+    # Local policy, NOT a claim about the provider's free-tier quota.
+    ai_daily_request_limit: int = Field(default=30, ge=0)
+    allow_paid_ai_usage: bool = False
+    ai_min_interval_ms: int = Field(default=1000, ge=0)
+    ai_timeout_s: float = Field(default=20.0, gt=0)
+    ai_max_retries: int = Field(default=2, ge=0, le=5)
+    ai_retry_base_s: float = Field(default=1.0, ge=0)
+    ai_max_output_tokens: int = Field(default=400, ge=16, le=8192)
+    ai_context_token_budget: int = Field(default=2000, ge=200)
+    ai_history_turns: int = Field(default=8, ge=0, le=50)
+    ai_max_model_iterations: int = Field(default=3, ge=1, le=6)
+    ai_max_tool_calls: int = Field(default=4, ge=0, le=10)
+    # Never leave BMO "speaking" longer than this if the screen never reports the end.
+    speech_safety_timeout_s: float = Field(default=45.0, gt=0)
+    assistant_data_dir: Path = REPO_ROOT / "data" / "assistant"
+
+    @model_validator(mode="after")
+    def _check_budget(self) -> "Settings":
+        if self.ai_daily_request_limit == 0 and not self.allow_paid_ai_usage:
+            raise ValueError(
+                "BMO_AI_DAILY_REQUEST_LIMIT=0 means unlimited AI requests; that needs "
+                "BMO_ALLOW_PAID_AI_USAGE=true (explicit opt-in)."
+            )
+        return self
 
     @property
     def dev_tools_enabled(self) -> bool:

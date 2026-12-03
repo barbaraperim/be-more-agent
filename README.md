@@ -1,23 +1,26 @@
 # Be More Affection
 
-A physical, interactive BMO (from _Adventure Time_) built on a **Raspberry Pi 4 (2 GB)**:
+A physical, interactive BMO (from _Adventure Time_) built on a **Raspberry Pi 5 (8 GB)**:
 an expressive face, voice conversations with an AI agent, physical buttons, and small 2D
 games.
 
 Inspired by [brenpoly/be-more-agent](https://github.com/brenpoly/be-more-agent) (MIT). That
-project runs the LLM locally. This one uses **external AI APIs** to fit in 2 GB of RAM, and keeps
-games and predefined interactions **fully offline**. The original code is kept in
+project runs the LLM locally. This one talks through a **provider interface**: Google Gemini by
+default, an offline mock for development, and local models later. Games and predefined
+interactions stay **fully offline**. The original code is kept in
 [`legacy/`](legacy) for reference. See [docs/original-review.md](docs/original-review.md).
 
-> **Status: foundation.** The architecture, event protocol, placeholder face, hardware
-> simulation and the first explorable **overworld** (Tiled + Phaser) work end to end. The AI
-> agent, voice and real GPIO are next. See [docs/overworld.md](docs/overworld.md) for the town.
+> **Status:** the RPG is playable (see [docs/overworld.md](docs/overworld.md)), and the
+> **assistant's Milestone 1** is done: text conversation with BMO's personality, Gemini or
+> mock provider, state machine and face states, validated tools, usage limits, and a browser
+> dashboard with an 800 × 480 device preview. Voice, memory, camera and real GPIO are next.
+> Architecture, privacy and setup: **[docs/assistant.md](docs/assistant.md)**.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  subgraph Pi["Raspberry Pi 4 (one backend process + Chromium kiosk)"]
+  subgraph Pi["Raspberry Pi 5 (one backend process + Chromium kiosk)"]
     subgraph FE["Frontend: React + Vite (Chromium kiosk)"]
       Face["Face (SVG)"]
       Games["GameHost → Phaser scenes<br/>(Tiled maps, lazy-loaded)"]
@@ -28,7 +31,7 @@ flowchart LR
       WS["/ws + /api"]
       Ctrl["DeviceController<br/>(state + offline behaviors)"]
       HW["Hardware interface<br/>Mock | GPIO (gpiozero)"]
-      Agent["Agent / voice<br/>(future)"]
+      Agent["Assistant<br/>(orchestrator, providers, tools)"]
     end
   end
   Cloud["External LLM / STT / TTS APIs<br/>(keys stay on backend)"]
@@ -52,7 +55,7 @@ flowchart LR
 | Games (Phaser scenes)  | `GameBridge` (buttons in, `end()` out)         | WebSocket, backend, agent                    |
 | `DeviceController`     | BMO state, protocol events, an `emit` function | WebSockets, GPIO, HTTP                       |
 | `Hardware` adapters    | gpiozero / mock                                | Everything else (they just call `on_button`) |
-| Agent & voice (future) | Provider interfaces, controller                | Screen, GPIO details                         |
+| Assistant              | Provider interfaces, tools, `DeviceBridge`     | Screen, GPIO details, game content           |
 
 ## Technology choices
 
@@ -97,8 +100,10 @@ legacy/                original be-more-agent code (reference only)
 scripts/dev.sh         starts both apps
 ```
 
-Modules for `agent/`, `voice/`, `memory/` and `personality/` will be added when there is code
-to put in them, not before.
+The assistant lives in `backend/app/assistant/` (providers, personality, state machine, tools,
+orchestrator) and `frontend/src/features/assistant/`; the development preview and dashboard in
+`frontend/src/dev/`. Voice and memory modules arrive with their milestones
+([docs/assistant.md](docs/assistant.md)).
 
 ## Play in the browser
 
@@ -127,7 +132,9 @@ Open http://localhost:5173. The dot in the top-right corner shows the connection
 
 | Command        | What it does                                                                                                   |
 | -------------- | -------------------------------------------------------------------------------------------------------------- |
-| `make dev`     | Both apps with live reload                                                                                     |
+| `make dev`     | Both apps with live reload (dev preview + assistant dashboard at http://localhost:5173)                        |
+| `make dev-mock` | Same, with the offline mock AI provider (no key, no internet)                                                 |
+| `make test-gemini` | Optional live test against Gemini (needs `GEMINI_API_KEY`)                                                 |
 | `make test`    | pytest + vitest                                                                                                |
 | `make lint`    | ruff, ESLint, Prettier check, `tsc`                                                                            |
 | `make format`  | Auto-format both sides                                                                                         |
@@ -144,7 +151,7 @@ Open http://localhost:5173. The dot in the top-right corner shows the connection
 | ------------- | -------------------- | ------------------------------------ | ----------------------------- |
 | Arrows / WASD | `up down left right` | –                                    | Move                          |
 | Z / Space     | `a`                  | Happy + "Oi, amigo!"                | Interact / next line          |
-| X / Esc       | `b`                  | –                                    | **Exit game** (works offline) |
+| X / Esc       | `b`                  | Interrupt BMO while it thinks/talks  | **Exit game** (works offline) |
 | Enter         | `start`              | Open the overworld                   | –                             |
 | Q             | `select`             | Toggle sleepy                        | Overworld: debug view         |
 
@@ -255,7 +262,7 @@ B always exits.
   panels, `Scale.FIT` keeps the aspect ratio (adjust `GAME_WIDTH/HEIGHT` in
   `features/games/core/createGame.ts` to match the panel's ratio for crisp integer scaling).
 - **GPU**: make sure Chromium has hardware acceleration (`chrome://gpu`) so Phaser uses WebGL.
-- **Memory**: add zram swap, and watch `free -h` while a game runs and the agent talks.
+- **Memory**: watch `free -h` while a game runs and the assistant talks.
 - **Offline**: all assets are bundled, and games and button behaviors don't need the internet.
   Only the AI agent will.
 
@@ -264,13 +271,9 @@ B always exits.
 Not done yet, roughly in suggested order:
 
 1. **Real buttons**: `GpioHardware` + pin map, tested with gpiozero's `MockFactory`.
-2. **Agent**: a small `ChatProvider` interface in `backend/app/agent/`, one external
-   provider, and native tool calling. The controller decides what BMO shows and says.
-3. **Voice**: STT/TTS provider interfaces, sentence-chunked TTS, `speaking` events,
-   interrupt via a button. Piper as an offline TTS fallback.
-4. **Personality**: system prompt + predefined offline reactions as data (sounds, phrases).
-5. **Opt-in persistence** (SQLite) for settings, and memory only if enabled.
-6. **Pi deployment**: systemd unit, kiosk session, and RAM measurements on the 2 GB board.
+2. **Assistant milestones 2–8** (voice, tools and memory, camera, local speech, Pi hardware,
+   offline intelligence, polish): see the roadmap in [docs/assistant.md](docs/assistant.md).
+3. **Pi deployment**: systemd unit, kiosk session, and RAM measurements on the board.
 
 Known limitations: the face and game art are placeholders. Multiple screens are supported
 but untested beyond tests. Reconnection is unit-tested but has not been tested against a
