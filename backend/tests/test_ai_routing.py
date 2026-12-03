@@ -908,3 +908,52 @@ def test_timer_confirmation_uses_the_duration_asked(data: dict[str, Any], said: 
 
     reply = tool_reply(ToolResult("c1", "create_timer", True, data))
     assert said in reply
+
+
+# --- small local models: compact personality, short answers --------------------------------
+
+
+def test_local_models_get_a_compact_personality_that_fits_their_window() -> None:
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    from app.assistant.context import AppContext, ContextBuilder, estimate_tokens
+    from app.assistant.personality import load_personality
+    from app.assistant.providers.ollama import LOCAL_PERSONALITY, local_system
+
+    full = load_personality(
+        Path(__file__).resolve().parents[1] / "app/assistant/personality/bmo.pt-BR.md"
+    )
+    builder = ContextBuilder(
+        full, timezone="America/Sao_Paulo", token_budget=2000, max_output_tokens=400
+    )
+    system = builder.system_text(
+        AppContext(game_open=False, capabilities=("speaker",), memories=("Gosta de jazz",)),
+        datetime(2026, 12, 3, 18, 0, tzinfo=timezone.utc),
+    )
+    local = local_system(system)
+    assert local.startswith(LOCAL_PERSONALITY)
+    # The current context and memories survive; the long instructions do not.
+    assert "# Contexto atual" in local and "Gosta de jazz" in local
+    assert "# Câmera" not in local
+    # Room for history and a 160-token answer in a 2,048-token window.
+    assert estimate_tokens(local) < 800 < estimate_tokens(system)
+    # The same safety rules, in short.
+    for rule in ("consciente", "CVV", "possessivo", "jogo", "emojis", "ferramenta"):
+        assert rule in LOCAL_PERSONALITY
+    assert local_system("sem contexto") == LOCAL_PERSONALITY
+
+
+def test_local_answers_are_short_and_not_repetitive() -> None:
+    from app.assistant.local_models import LocalModelManager, LocalModelOptions
+    from app.assistant.providers.ollama import LOCAL_MAX_TOKENS, OllamaProvider
+
+    p = OllamaProvider(
+        LocalModelManager("http://127.0.0.1:11434", LocalModelOptions(enabled=True, model="m"))
+    )
+    options = p.payload(req())["options"]
+    assert options["num_predict"] == LOCAL_MAX_TOKENS == 160
+    assert options["repeat_penalty"] > 1
+    assert p.payload(req())["messages"][0]["role"] == "system"
+    p.manager.options.max_tokens = 64  # chosen in the dashboard
+    assert p.payload(req())["options"]["num_predict"] == 64

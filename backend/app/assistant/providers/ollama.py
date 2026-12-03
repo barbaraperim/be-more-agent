@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 from app.assistant.local_models import LocalModelManager, keep_alive_value
@@ -28,11 +29,32 @@ from app.assistant.types import (
 )
 
 PROVIDER = "ollama"
+
+# Small models get a short version of the personality: the full one plus the context is
+# ~2,600 tokens, more than the default 2,048-token window, and Ollama would silently cut
+# the beginning (the instructions). Same rules, fewer words.
+LOCAL_PERSONALITY = (
+    (Path(__file__).resolve().parents[1] / "personality" / "bmo.local.pt-BR.md")
+    .read_text(encoding="utf-8")
+    .strip()
+)
+CONTEXT_HEADING = "\n# Contexto atual"
+# Small models ramble and loop: short answers, discouraged repetition.
+LOCAL_MAX_TOKENS = 160
+REPEAT_PENALTY = 1.15
+
+
+def local_system(system: str) -> str:
+    """The compact personality plus the current context of the full system text."""
+    _, sep, context = system.partition(CONTEXT_HEADING)
+    return LOCAL_PERSONALITY + ("\n" + sep + context if sep else "")
+
+
 NO_IMAGE_NOTE = "[uma imagem foi omitida: o modelo local não vê imagens]"
 
 
 def to_ollama_messages(request: LLMRequest, *, images: bool = False) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = [{"role": "system", "content": request.system}]
+    out: list[dict[str, Any]] = [{"role": "system", "content": local_system(request.system)}]
     for m in request.messages:
         if m.role == "user":
             msg: dict[str, Any] = {"role": "user", "content": m.text}
@@ -84,7 +106,9 @@ class OllamaProvider:
         opts = self.manager.options
         options: dict[str, Any] = {
             "num_ctx": opts.context_size,
-            "num_predict": opts.max_tokens or request.max_output_tokens,
+            "num_predict": opts.max_tokens
+            or min(request.max_output_tokens or LOCAL_MAX_TOKENS, LOCAL_MAX_TOKENS),
+            "repeat_penalty": REPEAT_PENALTY,
         }
         if opts.num_thread:
             options["num_thread"] = opts.num_thread

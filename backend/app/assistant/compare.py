@@ -11,6 +11,7 @@ import time
 from typing import Any
 
 from app.assistant.context import AppContext, ContextBuilder, ConversationHistory
+from app.assistant.orchestrator import strip_emoji
 from app.assistant.providers.router import AIProviderRouter
 from app.assistant.resources import ResourceMonitor
 from app.assistant.types import Completed, Message, ProviderError, RouteHints, TextDelta, ToolSpec
@@ -51,7 +52,7 @@ async def compare(
                     call = router.calls[-1] if router.calls else {}
                     row.update(
                         ok=True,
-                        text="".join(text) or event.message.text,
+                        text=strip_emoji("".join(text) or event.message.text).strip(),
                         toolCalls=[
                             {"name": c.name, "arguments": c.arguments}
                             for c in event.message.tool_calls

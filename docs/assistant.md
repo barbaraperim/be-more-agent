@@ -166,6 +166,14 @@ base URL must be localhost; BMO never runs `ollama pull`. The manager:
 - cancels generations (dashboard, or B while BMO thinks) and **unloads everything when a game
   opens** (`OLLAMA_UNLOAD_IN_GAME`).
 
+Small models get a **compact personality** (`personality/bmo.local.pt-BR.md`, ~350 tokens,
+same rules in fewer words) plus the same current context: the full personality and context
+are ~2,600 tokens, more than the 2,048-token window, and Ollama silently drops the beginning.
+Local answers are capped at 160 tokens with a repeat penalty (small models ramble and loop).
+Measured on the development computer (x86-64, 8 CPUs, no GPU) with `qwen2.5:1.5b`: ~1 GB
+loaded, 3.5 s to the first word when cold, ~0.2–0.3 s warm, ~25 tokens/s. Answers follow the
+rules but facts are often wrong, so it stays a fallback.
+
 Small models are not trusted with tools (`OLLAMA_TOOLS=false`): timers, alarms and the other
 device actions go through the deterministic command router instead.
 
