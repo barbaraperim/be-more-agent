@@ -170,8 +170,16 @@ def _tool_reply(result: ToolResult) -> str:
     if name == "create_alarm":
         return f"Prontinho! Alarme para {data.get('day')} às {data.get('time')}."
     if name == "create_timer":
-        secs = int(data.get("secondsLeft") or 0)
-        span = f"{secs // 60} minutos" if secs >= 120 else f"{secs} segundos"
+        # The duration asked for (secondsLeft is already a second short: "119 segundos").
+        secs = int(data.get("durationSeconds") or data.get("secondsLeft") or 0)
+        if secs % 3600 == 0 and secs >= 3600:
+            span = "1 hora" if secs == 3600 else f"{secs // 3600} horas"
+        elif secs % 60 == 0 and secs >= 60:
+            span = "1 minuto" if secs == 60 else f"{secs // 60} minutos"
+        elif secs >= 120:
+            span = f"{round(secs / 60)} minutos"
+        else:
+            span = f"{secs} segundos"
         return f"Timer ligado! Daqui a {span} BMO avisa."
     if name == "list_alarms":
         active = data.get("active") or []

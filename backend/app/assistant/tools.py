@@ -341,7 +341,11 @@ class CreateAlarmArgs(ToolArgs):
 
 def _alarm_view(a: dict[str, Any]) -> dict[str, Any]:
     keys = ("id", "kind", "label", "time", "date", "day", "secondsLeft", "status")
-    return {k: a[k] for k in keys}
+    view = {k: a[k] for k in keys}
+    if a.get("durationSeconds"):
+        # Timers: the duration asked for, so the confirmation says "2 minutos", not "119 s".
+        view["durationSeconds"] = a["durationSeconds"]
+    return view
 
 
 async def _create_alarm(args: CreateAlarmArgs, ctx: ToolContext) -> dict[str, Any]:

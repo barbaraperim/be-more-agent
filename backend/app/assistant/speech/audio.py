@@ -86,4 +86,7 @@ _NAME_HEARD = re.compile(r"\b(?:bimo|bimô|bímo|beemo|bemo|bmo|b\.m\.o\.?)(?![\
 
 
 def normalize_transcript(text: str) -> str:
+    # Whisper turns noise into "." or "...": nothing with a letter or digit is nothing heard.
+    if not any(ch.isalnum() for ch in text):
+        return ""
     return _NAME_HEARD.sub("BMO", text)

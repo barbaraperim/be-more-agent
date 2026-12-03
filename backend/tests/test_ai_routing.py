@@ -463,7 +463,12 @@ async def test_groq_streams_text_and_assembles_tool_calls() -> None:
                     {"delta": {"tool_calls": [{"index": 0, "function": {"arguments": "{}"}}]}}
                 ]
             },
-            {"choices": [], "x_groq": {"usage": {"prompt_tokens": 50, "completion_tokens": 7}}},
+            {
+                "choices": [],
+                "x_groq": {
+                    "usage": {"prompt_tokens": 50, "completion_tokens": 7, "completion_time": 0.02}
+                },
+            },
         )
         return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
 
@@ -472,6 +477,7 @@ async def test_groq_streams_text_and_assembles_tool_calls() -> None:
     assert text == "Oi! "
     assert done.message.tool_calls == (ToolCall("call_1", "get_current_time", {}),)
     assert done.usage.input_tokens == 50 and done.usage.output_tokens == 7
+    assert done.usage.tokens_per_second == 350.0  # Groq's own generation time
     assert seen["url"].endswith("/openai/v1/chat/completions")
     assert seen["auth"] == "Bearer gsk_test"
     body = seen["body"]
@@ -868,3 +874,37 @@ def test_paid_usage_is_never_automatic() -> None:
         ).groq_daily_request_limit
         == 0
     )  # type: ignore[call-arg]
+
+
+# --- live findings (Groq adds emoji; timers said "119 segundos") ----------------------------
+
+
+def test_emoji_never_reach_the_screen_or_the_voice() -> None:
+    from app.assistant.orchestrator import strip_emoji
+
+    assert (
+        strip_emoji("Oi! Tudo bem, pronto pra aventura! 🎮")
+        == "Oi! Tudo bem, pronto pra aventura! "
+    )
+    assert strip_emoji("BMO está feliz! 🎉👍🏽❤️ 🇧🇷") == "BMO está feliz!  "
+    assert strip_emoji("Agora são 15:30, às 8h, ação, coração.") == (
+        "Agora são 15:30, às 8h, ação, coração."
+    )
+
+
+@pytest.mark.parametrize(
+    ("data", "said"),
+    [
+        ({"durationSeconds": 120, "secondsLeft": 119}, "2 minutos"),
+        ({"durationSeconds": 60, "secondsLeft": 59}, "1 minuto"),
+        ({"durationSeconds": 3600, "secondsLeft": 3599}, "1 hora"),
+        ({"durationSeconds": 30, "secondsLeft": 29}, "30 segundos"),
+        ({"durationSeconds": 150, "secondsLeft": 149}, "2 minutos"),
+    ],
+)
+def test_timer_confirmation_uses_the_duration_asked(data: dict[str, Any], said: str) -> None:
+    from app.assistant.providers.mock import tool_reply
+    from app.assistant.types import ToolResult
+
+    reply = tool_reply(ToolResult("c1", "create_timer", True, data))
+    assert said in reply

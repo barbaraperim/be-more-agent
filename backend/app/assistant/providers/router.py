@@ -350,7 +350,8 @@ class AIProviderRouter:
                         total_ms = int((end - start) * 1000)
                         ttft_ms = int(((first or end) - start) * 1000)
                         tps = usage.tokens_per_second
-                        if tps is None and usage.output_tokens and end - (first or start) > 0.05:
+                        # Estimate only over a long enough window (bursty streams lie).
+                        if tps is None and usage.output_tokens and end - (first or start) > 0.5:
                             tps = round(usage.output_tokens / (end - (first or start)), 1)
                         if entry.usage is not None:
                             entry.usage.record_request(

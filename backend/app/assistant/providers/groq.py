@@ -211,9 +211,16 @@ class GroqProvider:
                         raise ProviderError("unavailable", redact(str(chunk["error"])))
                     raw = chunk.get("usage") or (chunk.get("x_groq") or {}).get("usage")
                     if raw:
+                        out = raw.get("completion_tokens")
+                        secs = raw.get("completion_time")
                         usage = Usage(
                             input_tokens=raw.get("prompt_tokens"),
-                            output_tokens=raw.get("completion_tokens"),
+                            output_tokens=out,
+                            # Groq reports the generation time itself: the real model speed,
+                            # not how fast the stream reached us.
+                            tokens_per_second=round(out / secs, 1)
+                            if out and isinstance(secs, int | float) and secs > 0
+                            else None,
                         )
                     for choice in chunk.get("choices") or []:
                         delta = choice.get("delta") or {}

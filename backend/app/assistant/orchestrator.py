@@ -12,6 +12,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -60,6 +61,18 @@ from app.protocol import (
     AssistantUserMessageEvent,
     MemoryChangedEvent,
 )
+
+# Emoji and pictographs: BMO's answers are spoken, and the personality forbids them, but
+# some models add them anyway ("Oi! 🎮"). Removed from what is shown and said.
+_EMOJI = re.compile(
+    "[\U0001f000-\U0001faff\U00002600-\U000027bf\U00002b00-\U00002bff"
+    "\U0001f1e6-\U0001f1ff\ufe0f\u200d\u20e3]+"
+)
+
+
+def strip_emoji(text: str) -> str:
+    return _EMOJI.sub("", text)
+
 
 log = logging.getLogger(__name__)
 
@@ -523,7 +536,7 @@ class ConversationOrchestrator:
             )
             message = await self._call_model(rid, request, shown)
             if not message.tool_calls:
-                return "".join(shown).strip() or message.text.strip()
+                return "".join(shown).strip() or strip_emoji(message.text).strip()
 
             turn.append(message)
             await self._set_state(rid, "executing_tool")
@@ -662,8 +675,10 @@ class ConversationOrchestrator:
         try:
             async for event in stream:
                 if isinstance(event, TextDelta):
-                    if not event.text:
+                    piece = strip_emoji(event.text)
+                    if not piece:
                         continue
+                    event = TextDelta(piece)
                     if not shown:
                         await self._set_state(rid, "speaking")
                         await self._emit_for(rid, AssistantResponseStartedEvent(request_id=rid))

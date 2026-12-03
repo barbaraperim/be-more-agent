@@ -251,4 +251,6 @@ def test_transcripts_write_the_name_as_bmo() -> None:
 
     assert normalize_transcript("Bimo, que horas são?") == "BMO, que horas são?"
     assert normalize_transcript("oi beemo e bimô") == "oi BMO e BMO"
+    # Whisper on noise: punctuation only counts as nothing heard.
+    assert normalize_transcript(".") == normalize_transcript(" ... ") == ""
     assert normalize_transcript("bimotor e Bimodal") == "bimotor e Bimodal"
