@@ -179,7 +179,7 @@ def test_network_errors_mean_offline() -> None:
 
 def test_keys_are_redacted_from_details() -> None:
     assert "AIza" not in redact("bad key AIzaSyA1234567890abcdefghijklmnop in url")
-    assert "AQ." not in redact("bad key AQ.Ab8RN6Kxxxxxxxxxxxxxxxxxxxxxxxx-yy in header")
+    assert "AQ." not in redact("bad key AQ.Zz0FAKExxxxxxxxxxxxxxxxxxxxxxxx-yy in header")
 
 
 @pytest.mark.skipif(
