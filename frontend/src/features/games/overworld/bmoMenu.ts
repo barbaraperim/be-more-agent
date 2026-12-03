@@ -20,6 +20,7 @@ const ICON_COLORS: Readonly<Record<string, number>> = {
   y: 0xf3dfa2,
   v: 0xd9bf78,
   G: 0x3f9a5a,
+  g: 0x9bd34a,
   B: 0x2f6fd0,
   b: 0x8fc3f0,
   R: 0xd6453a,

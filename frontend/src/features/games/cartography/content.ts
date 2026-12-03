@@ -39,6 +39,7 @@ export const MAIN_QUEST = {
   title: 'Uma cartografia incompleta',
   objectives: {
     investigar_apartamento: 'Investigue algo incomum em seu apartamento.',
+    ver_cartografia: 'Veja o Projeto Cartografia no menu do BMO (SELECT).',
     explorar: 'Saia e explore a cidade.',
     visitar_babi: 'Visite a Princesa Babi no Golden Park.',
   },
@@ -169,7 +170,17 @@ export const PROLOGUE = {
     'BMO não consegue explicar isso.',
   ],
   afterFirstPhenomenon: [
-    'BMO guardou no Projeto Cartografia. Dá para ver no menu do BMO (SELECT).',
+    'BMO guardou no Projeto Cartografia.',
+    'Aperta SELECT para abrir o menu do BMO e dá uma olhada!',
+  ],
+  /** Trying to leave before looking at the Cartografia (prologue mission). */
+  seeCartographyFirst: [
+    'Espera! Antes de sair, olha o Projeto Cartografia.',
+    'Aperta SELECT: está no menu do BMO.',
+  ],
+  /** After the first look at the Cartografia. */
+  afterCartography: [
+    'Viu? É ali que BMO guarda tudo.',
     'BMO acha que lá fora tem mais coisas assim.',
   ],
   outside: [
@@ -519,6 +530,20 @@ export const NODES: readonly NodeDefinition[] = [
     link: { kind: 'memory', id: 'klimt_fan' },
   },
   {
+    id: 'mem_beijo_tabaco',
+    category: 'memoria',
+    title: '',
+    description: 'Uma caixinha com O Beijo e um isqueiro de Veneza. Presentes trocados.',
+    bmo: [
+      'BMO analisou a caixinha.',
+      'Por fora, um beijo. Por dentro, cigarros.',
+      'O isqueiro veio de Veneza e foi parar na mão da princesa.',
+    ],
+    unlock: { kind: 'memory', id: 'beijo_tabaco' },
+    at: { x: 125, y: 268 },
+    link: { kind: 'memory', id: 'beijo_tabaco' },
+  },
+  {
     id: 'mem_cabaret',
     category: 'musica',
     title: '',
@@ -627,6 +652,10 @@ export const CONNECTIONS: readonly ConnectionDefinition[] = [
   c('sirius', 'luis', 'companhia'),
   c('mem_klimt_fan', 'golden_park', 'lembranca'),
   c('mem_klimt_fan', 'villa_borghese', 'presente'),
+  c('mem_beijo_tabaco', 'up_club', 'lembranca'),
+  c('mem_beijo_tabaco', 'luis', 'presente'),
+  c('mem_beijo_tabaco', 'babi', 'presente'),
+  c('mem_beijo_tabaco', 'mem_klimt_fan', 'presente'),
   c('mem_cabaret', 'golden_park', 'lembranca'),
   c('mem_cabaret', 'luis', 'presente'),
   c('mem_cabaret', 'babi', 'presente'),

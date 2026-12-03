@@ -180,18 +180,19 @@ The name the project eventually gets is never shown before the ending.
 
 ## 6. Chapters
 
-**Status:** Chapters I–III implemented, IV starts but stays open (see [cartography.md](cartography.md),
-"Chapters"). Chapter V and the ending are not implemented.
+**Status:** Chapters I–IV implemented, V starts but stays open (see [cartography.md](cartography.md),
+"Chapters"). Chapter VI and the ending are not implemented.
 
-| Chapter                                | Milestone that closes it (configurable)                          | Main places                           |
-| -------------------------------------- | ---------------------------------------------------------------- | ------------------------------------- |
-| Prólogo: Um dia perfeitamente normal   | First phenomenon registered, Luís leaves the apartment.          | Residencial Up Club                   |
-| I: Uma cartografia incompleta          | Luís meets Babi; a few nodes from different systems.             | Town, Golden Park                     |
-| II: As pequenas coisas extraordinárias | First connections (stage 2): a meal, a record, a cat, a dance.   | Restaurante Peruano, Golden Park, UBA |
-| III: Uma cidade dentro de outra        | "Consumir com cautela" (§8) or another Villa Borghese milestone. | Villa Borghese                        |
-| IV: Os conhecimentos proibidos         | The Lich mystery is resolved (scope still open, see §10).        | UNESP, As 40s, library, dungeon       |
-| V: O que não cabe em um mapa           | BMO re-reads everything; the Cartografia changes (spoiler).      | Wherever the player is                |
-| Epílogo                                | See [narrative-ending.md](narrative-ending.md).                  |                                       |
+| Chapter                                | Milestone that closes it (configurable)                                          | Main places                     |
+| -------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------- |
+| Prólogo: Um dia perfeitamente normal   | First phenomenon registered, Luís leaves the apartment.                          | Residencial Up Club             |
+| I: Uma cartografia incompleta          | Luís meets Babi; a few nodes from different systems.                             | Town, Golden Park               |
+| II: As pequenas coisas extraordinárias | First connections (stage 2): a record, a cat, a dance.                           | Golden Park, UBA                |
+| III: Uma cidade dentro de outra        | "Consumir com cautela" (§8) or another Villa Borghese milestone.                 | Villa Borghese                  |
+| IV: Uma receita para dois              | A date at the Peruvian restaurant, a recipe, a meal cooked and shared with Babi. | Restaurante Peruano             |
+| V: Os conhecimentos proibidos          | The Lich mystery is resolved (scope still open, see §10).                        | UNESP, As 40s, library, dungeon |
+| VI: O que não cabe em um mapa          | BMO re-reads everything; the Cartografia changes (spoiler).                      | Wherever the player is          |
+| Epílogo                                | See [narrative-ending.md](narrative-ending.md).                                  |                                 |
 
 ## 7. Prólogo: Um dia perfeitamente normal
 
@@ -296,13 +297,13 @@ the table below: the toast and the incident happen at the stand (no bench), and 
 when Luís talks to the vendor alone after Babi's call, or directly when he comes with her. Not
 yet: the "Um aviso ignorado" connection and the Lover line at Golden Park.
 
-| #   | Moment                                                                                                                                 | Where                              |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| 1   | A wine stand with a vendor (same pattern as the ice cream cart). He hums a Brazilian song. Luís can sing along; Babi does not know it. | Across the street, by a Villa gate |
-| 2   | They buy wine and sit on a bench (existing "Sentar juntos"). Toast choice.                                                             | A bench in the Villa               |
-| 3   | Luís gets sick, off-screen. The player picks his reaction. Babi: "Que nojoooo, Luís!" then "Tá tudo bem."                              | Villa                              |
-| 4   | Babi: "Vem, vamos sentar lá no Goethe."                                                                                                | Villa → Goethe monument            |
-| 5   | They sit and talk while "Lover, You Should've Come Over" plays (owner's local file). The memory "Aos pés de Goethe" is discovered.     | Goethe monument                    |
+| #   | Moment                                                                                                                                 | Where                                                    |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 1   | A wine stand with a vendor (same pattern as the ice cream cart). He hums a Brazilian song. Luís can sing along; Babi does not know it. | In the Villa Borghese, the middle of the Piazza di Siena |
+| 2   | They buy wine and sit on a bench (existing "Sentar juntos"). Toast choice.                                                             | A bench in the Villa                                     |
+| 3   | Luís gets sick, off-screen. The player picks his reaction. Babi: "Que nojoooo, Luís!" then "Tá tudo bem."                              | Villa                                                    |
+| 4   | Babi: "Vem, vamos sentar lá no Goethe."                                                                                                | Villa → Goethe monument                                  |
+| 5   | They sit and talk while "Lover, You Should've Come Over" plays (owner's local file). The memory "Aos pés de Goethe" is discovered.     | Goethe monument                                          |
 
 **Lines (draft):**
 
@@ -311,7 +312,7 @@ yet: the "Um aviso ignorado" connection and the Lover line at Golden Park.
 - Babi: "…Eu não conheço essa música." / "Como é que um italiano numa tenda conhece e eu não?"
 - BMO: "BMO tentou identificar a música." / "Nenhum resultado." / "Só o Guerreiro Luís e o moço da tenda sabem qual é."
 - Toast choices: "Saúde!" / "Ao Goethe!" / "Esse vinho tem gosto de tenda."
-- Luís's reaction (player picks): "…" / "Isso não aconteceu." / "A culpa é da tenda." / "Desculpa, Babi."
+- Luís's reaction (player picks): "…" / "Isso não aconteceu." / "A culpa é da tenda."
 - Babi **[real]**: "Que nojoooo, Luís!" then, after a short pause: "Tá tudo bem." **[real, owner may add her own words here]**
 - BMO: "BMO registrou o evento." / "Classificação: nojento." / "Mas a Princesa Babi não foi embora." / "BMO não sabe em que pasta colocar isso."
 
@@ -346,7 +347,7 @@ quest.
 | The Klimt fan ("O Beijo"), the Cabaret record           | Memory exists    | Golden Park                                |
 | The Villa Borghese map sign ("Pianta generale")         | Memory exists    | Villa Borghese entrance                    |
 | The sorvete de flocos and "as pintinhas do rosto dela"  | Scene exists     | Ice cream cart near the UBA                |
-| "Quão bêbado você está?" / "67%"                        | Implemented      | UBA Taverna, after a drink; Chapter V      |
+| "Quão bêbado você está?" / "67%"                        | Implemented      | UBA Taverna, after a drink; Chapter VI     |
 | Luís's carbonara with lots of bacon                     | Implemented      | Shared meal at home (carbonara recipe)     |
 | Luís: "I've had few dates in my life"                   | Designed (§9.3)  | Restaurante Peruano, the date table        |
 | "Preciso me mexer, vou dar uma volta" / "Vai lá, Lui"   | Implemented      | UBA Taverna, companion menu                |
@@ -357,10 +358,10 @@ quest.
 | The cats' real habits                                   | Designed (§9.9)  | Catedex, both apartments                   |
 | Adventure Time, the recording                           | Designed (§9.10) | Luís's guitar and shower                   |
 | Evenings at Luís's place                                | Designed (§9.11) | Luís's TV and sofa                         |
-| The Lich mural and As 40s                               | Designed (§9.12) | UNESP, Chapter IV                          |
+| The Lich mural and As 40s                               | Designed (§9.12) | UNESP, Chapter V                           |
 | The freckles and the sorvete de flocos                  | Designed (§9.13) | Ice cream cart                             |
 | "Sei lá, ai"                                            | Designed (§9.14) | Recurring dialogue choice                  |
-| Trains, Minecraft maps, the underground                 | Designed (§9.15) | Prologue, Chapter IV, fast travel          |
+| Trains, Minecraft maps, the underground                 | Designed (§9.15) | Prologue, Chapter V, fast travel           |
 | First time holding hands                                | Designed (§9.16) | Luís's sofa, during Babi's visit           |
 
 ### 9.1 The 67% joke [real]
@@ -377,7 +378,7 @@ measured: the only number in a game with no numbers is a joke.
   - BMO (queued observation, first time only): "BMO mediu também. Deu 67%." / "BMO não sabe
     como vocês fazem isso."
 - **Cartografia:** node "67%" (Uma piada interna), linked to UBA Taverna, Luís and Babi.
-- **Chapter V callback**, when BMO reviews everything: "BMO tentou medir tudo durante o
+- **Chapter VI callback**, when BMO reviews everything: "BMO tentou medir tudo durante o
   projeto inteiro." / "O único número que funcionou foi 67%."
 - Never used outside the UBA and that one callback, so it stays theirs.
 
@@ -538,7 +539,7 @@ Adventure Time ones, and drawings by other people.
   people's drawings (no names unless provided).
 - Babi studies psychology: the mural connects his art to her course's space. Cartografia: As 40s
   ↔ Luís ("Uma criação") ↔ Babi ("Um lugar compartilhado").
-- For Chapter IV: the antagonist was born from a community invitation. The Lich wants to
+- For Chapter V: the antagonist was born from a community invitation. The Lich wants to
   dissolve connections, but its own origin is a wall full of people drawing together.
 
 ### 9.13 The freckles [real]
@@ -568,7 +569,7 @@ Luís loves trains, builds maps and trains in Minecraft, and loves the undergrou
 
 - **Prologue**: this is why BMO picks him. BMO: "BMO sabe que você faz mapas. Com trens." /
   "Você é a pessoa mais qualificada da cidade." (Add to §7, BMO's problem.)
-- **Chapter IV**: the way into the Biblioteca dos Conhecimentos Proibidos can be an old
+- **Chapter V**: the way into the Biblioteca dos Conhecimentos Proibidos can be an old
   underground line beneath the library: a forgotten platform, a train that only runs one way.
 - Fast travel on the Mapa de Aventuras could show a little train.
 
@@ -580,7 +581,7 @@ hands and "Mãos dadas" (text **to be written by the owner**). No BMO comment.
 
 ## 10. Open questions
 
-- **Chapter IV scope.** The dungeon and the Lich are the most expensive part. The ending should
+- **Chapter V scope.** The dungeon and the Lich are the most expensive part. The ending should
   not depend on a long dungeon; a short one (2–3 rooms) is enough for the first version.
 - **Other people in the network.** Friends from the UBA or other people dear to Luís could be
   nodes (only with their consent). It would show non-exclusivity better than any line.

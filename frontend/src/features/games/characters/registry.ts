@@ -109,6 +109,15 @@ export const CHARACTERS: Readonly<Record<CharacterId, CharacterDefinition>> = {
         ],
         traits: { vampire: true },
       },
+      {
+        // The shower: no clothes, the scene draws a mosaic censor over him.
+        id: 'shower',
+        label: 'Banho',
+        sheet: sheet('luis-shower', 'luis/shower/walk.png'),
+        accessories: [],
+        traits: {},
+        hidden: true,
+      },
     ],
   },
   babi: {
@@ -216,6 +225,8 @@ export const CHARACTERS: Readonly<Record<CharacterId, CharacterDefinition>> = {
   peru_customer_b: patron('peru_customer_b', 'Cliente', 'peru/customer_b'),
   peru_customer_c: patron('peru_customer_c', 'Cliente', 'peru/customer_c'),
   peru_customer_d: patron('peru_customer_d', 'Cliente', 'peru/customer_d'),
+  // A friend at the UBA, from a photo the owner shared (cast.ANNIE): only her look.
+  annie: patron('annie', 'Annie', 'annie'),
   lib_librarian: patron('lib_librarian', 'Bibliotecária', 'unesp/librarian'),
   lib_student_reader: patron('lib_student_reader', 'Estudante', 'unesp/student_reader'),
   lib_student_sleeper: patron('lib_student_sleeper', 'Estudante', 'unesp/student_sleeper'),

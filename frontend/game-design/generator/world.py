@@ -1050,8 +1050,7 @@ def unesp(w: World) -> None:
 
     # Sector B (yellow): staggered classroom blocks, Central de Salas de Aula at the front
     for i, (x, y) in enumerate(((99, 207), (102, 213), (105, 219))):
-        # the middle one is "As 40s": sign, posters and Luís's mural on its west wall
-        w.place(S.unesp_block_40s(12) if i == 1 else S.unesp_block(12, "B", i), x, y)
+        w.place(S.unesp_block(12, "B", i), x, y)
     # Sector C (tan): library square with trees + library + cantina
     w.place(S.unesp_hall(10, 5, "C", "BIBLIOTECA"), 124, 219)
     w.place(S.unesp_block(8, "C", 7), 128, 207)
@@ -1059,8 +1058,10 @@ def unesp(w: World) -> None:
     w.set_terrain(w.rect(119, 214, 18, 1) + w.rect(127, 211, 2, 8), "concrete")
     w.reserved.update(praca)
     # Sector D (orange): engineering
+    # The middle one is "As 40s": sign, posters and Luís's mural on its west wall. It stands
+    # past the library, so Luís only meets the mural after the library (Chapter IV order).
     for i, (x, y) in enumerate(((139, 207), (142, 213), (145, 219))):
-        w.place(S.unesp_block(12, "D", 10 + i), x, y)
+        w.place(S.unesp_block_40s(12, "D") if i == 1 else S.unesp_block(12, "D", 10 + i), x, y)
     # Sector A (purple): amphitheatre "Guilhermão" + labs south of the avenue
     w.place(S.unesp_hall(8, 6, "A", "ANFITEATRO"), 99, 234)
     w.place(S.unesp_block(10, "A", 20), 83, 238)
@@ -1176,13 +1177,14 @@ def unesp(w: World) -> None:
     w.zone("Transitions", "to_unesp_library", "scene_transition", 128, 223, 2, 1, locationId="unesp", targetScene="unesp_library", targetSpawn="entrance", enabled=True)
     spawn(w, "unesp_library", 128, 225, "down")
 
-    # "As 40s" (the middle Setor B block, placed at 102,213): sign, classrooms and the mural.
+    # "As 40s" (the middle Setor D block, placed at 142,213, past the library): sign, classrooms
+    # and the mural.
     # The mural is on the block's west wall; Luís reads it from the walk below the block.
     w.zone(
         "Interactive",
         "unesp_lich_mural",
         "interactable",
-        102,
+        142,
         217,
         2,
         1,
@@ -1195,7 +1197,7 @@ def unesp(w: World) -> None:
         "Interactive",
         "unesp_40s_sign",
         "interactable",
-        106,
+        146,
         217,
         2,
         1,
@@ -1209,7 +1211,7 @@ def unesp(w: World) -> None:
         "Interactive",
         "unesp_40s_classroom",
         "interactable",
-        108,
+        148,
         217,
         2,
         1,

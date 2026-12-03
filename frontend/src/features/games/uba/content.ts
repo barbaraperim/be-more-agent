@@ -91,6 +91,7 @@ export const UBA_PATRON_IDS: readonly CharacterId[] = [
   'uba_pool_player',
   'uba_sleepy',
   'uba_vampire_fan',
+  'annie',
 ];
 
 // --- night atmosphere ------------------------------------------------------------------------
@@ -269,9 +270,18 @@ export type VolumeId = (typeof VOLUMES)[number]['id'];
 
 export const SPEAKER = {
   title: 'Caixa de som',
-  on: 'A caixa de som acende em todas as cores. Algumas mesas comemoram.',
   off: 'A música para. Por um segundo, só se ouvem as conversas e os grilos.',
-  alreadyOff: 'A caixa de som já está desligada.',
+  /** The speaker's menu: choosing a song also turns it on; one "Dançar", then with whom. */
+  menu: {
+    song: 'Escolher música',
+    dance: 'Dançar',
+    volume: 'Alterar volume',
+    off: 'Desligar música',
+    leave: 'Voltar',
+    withWhom: 'Com quem?',
+    withBabi: 'Com a Babi',
+    alone: 'Sozinho',
+  },
 } as const;
 
 export const POSTERS: Readonly<Record<string, { title: string; text: string }>> = {
@@ -369,6 +379,18 @@ export type PatronRole =
   | 'pool_player'
   | 'sleepy'
   | 'vampire_fan';
+
+/**
+ * Annie, a friend of Luís and Babi (the owner's idea, her look from a photo the owner shared).
+ * She stands on the patio near the yellow table; A by her says her one line (the owner's words).
+ * `tile` is snapped to the nearest walkable tile.
+ */
+export const ANNIE = {
+  name: 'Annie',
+  tile: { x: 24, y: 19 },
+  facing: 'left',
+  line: 'Luís, queridoo! Vamos rachar um litrão com a Babi!',
+} as const;
 
 export const PATRON_NAMES: Readonly<Record<PatronRole, string>> = {
   bartender: BARTENDER_NAME,

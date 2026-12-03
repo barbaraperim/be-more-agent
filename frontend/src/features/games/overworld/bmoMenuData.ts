@@ -73,6 +73,35 @@ export const BMO_ICONS = {
     '..OOOOOOOO..',
     '............',
   ],
+  /** An envelope with a heart (shown only after the ending). */
+  sword: [
+    '..........OO',
+    '.........OGO',
+    '........OGgO',
+    '.......OGgO.',
+    '......OGgO..',
+    '.....OGgO...',
+    '..O.OGgO....',
+    '..OOGgO.....',
+    '...OGO......',
+    '..OCOOO.....',
+    '.OCO..GO....',
+    '.OO.........',
+  ],
+  message: [
+    '............',
+    'OOOOOOOOOOOO',
+    'OOWWWWWWWWOO',
+    'OWOWWWWWWOWO',
+    'OWWOWPPWOWWO',
+    'OWWWPRRPWWWO',
+    'OWWWPRRPWWWO',
+    'OWWOWPPWOWWO',
+    'OWOWWWWWWOWO',
+    'OOWWWWWWWWOO',
+    'OOOOOOOOOOOO',
+    '............',
+  ],
 } as const;
 export type BmoIconId = keyof typeof BMO_ICONS;
 

@@ -19,7 +19,8 @@ interface Row {
 
 /**
  * The "Missões" screen opened from BMO's menu: active chapters and quests with their steps
- * (a ticked box when done), then the finished ones. Up/down scroll when it is long; B, A or
+ * (a ticked box when done), the side quests not started yet (with where they begin), then the
+ * finished ones. Up/down scroll when it is long; B, A or
  * START close it.
  */
 export class MissionsView {
@@ -65,6 +66,14 @@ export class MissionsView {
           step.done ? PALETTE.muted : PALETTE.ink,
           step.done ? 'done' : 'todo',
         );
+      }
+      y += 6;
+    }
+    if (log.pending.length > 0) {
+      add(MISSIONS_TEXT.pending, left, textWidth, LABEL);
+      for (const p of log.pending) {
+        add(p.title, left + STEP_INDENT, textWidth - STEP_INDENT, PALETTE.ink, 'todo');
+        add(p.hint, left + STEP_INDENT, textWidth - STEP_INDENT, PALETTE.muted);
       }
       y += 6;
     }

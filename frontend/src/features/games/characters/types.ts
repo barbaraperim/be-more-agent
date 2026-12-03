@@ -22,6 +22,8 @@ export type CharacterId =
   | 'uba_pool_player'
   | 'uba_sleepy'
   | 'uba_vampire_fan'
+  // Annie, a friend at the UBA (from a photo the owner shared; loaded only inside the tavern)
+  | 'annie'
   // Restaurante Peruano cast (fictional; loaded only inside the restaurant)
   | 'peru_chef'
   | 'peru_waiter'
@@ -39,7 +41,7 @@ export type CharacterId =
   | 'sorveteiro';
 
 /** `default` is used by characters that only have one look. */
-export type OutfitId = 'finn' | 'russian' | 'default' | 'gown' | 'frost';
+export type OutfitId = 'finn' | 'russian' | 'shower' | 'default' | 'gown' | 'frost';
 
 export type AccessoryId = 'cap' | 'sunglasses' | 'crown';
 
@@ -73,6 +75,8 @@ export interface OutfitDefinition {
   accessories: AccessoryDefinition[];
   /** Narrative flags: vampire-only animations and dialogue check `vampire`. */
   traits: { vampire?: boolean };
+  /** Worn only during a scene (the shower): not in the outfit menu and never saved. */
+  hidden?: boolean;
 }
 
 export interface AnimationTiming {

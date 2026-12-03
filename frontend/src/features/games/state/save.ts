@@ -27,6 +27,7 @@ export const MEMORY_IDS = [
   'goethe_monument',
   'uba_night',
   'villa_borghese_map',
+  'beijo_tabaco',
 ] as const;
 export type MemoryId = (typeof MEMORY_IDS)[number];
 
@@ -57,7 +58,7 @@ export interface PlayerSave {
   outfit: OutfitId | null;
   accessories: Partial<Record<AccessoryId, boolean>>;
   unlockedOutfits: string[];
-  /** Equipment slot → item id (none yet). */
+  /** Equipment slot → item id (`weapon`: the dungeon's leaf sword, unesp/leafSword.ts). */
   equipped: Record<string, string>;
   /** Future attributes (health...). None yet. */
   attributes: Record<string, number>;

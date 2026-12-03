@@ -1,4 +1,4 @@
-import { completeEvent } from '../state/actions';
+import { completeEvent, isEventDone } from '../state/actions';
 import type { SaveData } from '../state/save';
 import { DUNGEON_PATH } from './content';
 import type { LockedDoor } from './model';
@@ -9,16 +9,45 @@ import type { LockedDoor } from './model';
  * Data and lines: DUNGEON_PATH and DUNGEON_PATH_TEXT in content.ts.
  */
 
-/** Chapter IV: the quest id of "Os conhecimentos proibidos" (cartography/chapters.ts). */
-const CHAPTER_IV = 'conhecimentos_proibidos';
+/** Chapter V: the quest id of "Os conhecimentos proibidos" (cartography/chapters.ts). */
+const CHAPTER_V = 'conhecimentos_proibidos';
 
 /**
- * The mysterious book opens once Luís has seen the mural, during (or after) Chapter IV: the
- * dungeon is the chapter's, never found by accident earlier.
+ * The mysterious book opens once Luís has found the green light in the library and then
+ * seen the mural, during (or after) Chapter V: the dungeon is the chapter's, never found by
+ * accident earlier.
  */
 export function canUnlockDungeon(d: Readonly<SaveData>): boolean {
-  const status = d.quests[CHAPTER_IV]?.status;
-  return d.library.muralSeen && (status === 'active' || status === 'completed');
+  return chapterVStarted(d) && isEventDone(d, DUNGEON_PATH.muralEvent);
+}
+
+function chapterVStarted(d: Readonly<SaveData>): boolean {
+  const status = d.quests[CHAPTER_V]?.status;
+  return status === 'active' || status === 'completed';
+}
+
+/** Chapter V's first library clue (the strange shelf or the mysterious book). True if new. */
+export function noticeLibraryStrangeness(d: SaveData): boolean {
+  if (!chapterVStarted(d)) return false;
+  return completeEvent(d, DUNGEON_PATH.strangeEvent);
+}
+
+/**
+ * The mural, seen after the library's green light: the link that lets the book open. Seen
+ * before the library, it does not count (Luís has to come back). True if new.
+ */
+export function linkMural(d: SaveData): boolean {
+  if (!chapterVStarted(d) || !isEventDone(d, DUNGEON_PATH.strangeEvent)) return false;
+  return completeEvent(d, DUNGEON_PATH.muralEvent);
+}
+
+/** Which hint the librarian gives about the strange things (null: outside Chapter V). */
+export function libraryHint(d: Readonly<SaveData>): 'look' | 'green' | 'book' | 'after' | null {
+  if (!chapterVStarted(d)) return null;
+  if (d.library.dungeonUnlocked) return 'after';
+  if (isEventDone(d, DUNGEON_PATH.muralEvent)) return 'book';
+  if (isEventDone(d, DUNGEON_PATH.strangeEvent)) return 'green';
+  return 'look';
 }
 
 /** Opens the passage behind the shelf (and records the chapter event). True if new. */

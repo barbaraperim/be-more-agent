@@ -83,6 +83,8 @@ export class WorldMapOverlay {
   private readonly panelHint: Phaser.GameObjects.BitmapText;
   private readonly footer: Phaser.GameObjects.BitmapText;
   private readonly counter: Phaser.GameObjects.BitmapText;
+  /** "3/9 memórias descobertas", over the side panel (the places counter is over the map). */
+  private readonly memoryCounter: Phaser.GameObjects.BitmapText;
   private readonly memoryList: Phaser.GameObjects.Container;
   private confirmBox: Phaser.GameObjects.Container | null = null;
 
@@ -146,6 +148,7 @@ export class WorldMapOverlay {
     this.drawFrame(frame);
     const title = bitmapText(scene, 14, 8, 'Mapa de Aventuras').setTint(PALETTE.accent);
     this.counter = bitmapText(scene, 0, 8).setTint(PALETTE.muted);
+    this.memoryCounter = bitmapText(scene, 0, 8).setTint(PALETTE.muted);
     const compass = scene.add
       .image(VIEW.x + VIEW.w - 19, VIEW.y + 19, WORLDMAP_ASSETS.compass.key)
       .setAlpha(0.92);
@@ -170,6 +173,7 @@ export class WorldMapOverlay {
         frame,
         title,
         this.counter,
+        this.memoryCounter,
         compass,
         artFrame,
         this.panelArt,
@@ -194,6 +198,8 @@ export class WorldMapOverlay {
     const { found, total } = this.ctx.discovery.progress();
     this.counter.setText(`${found}/${total} locais descobertos`);
     this.counter.setX(VIEW.x + VIEW.w - this.counter.width - 2);
+    this.memoryCounter.setText(this.ctx.discovery.memoryLabel());
+    this.memoryCounter.setX(PANEL.x + PANEL.w - this.memoryCounter.width - 2);
     this.redrawFog();
     this.rebuildLandmarks();
     this.placeMarker();

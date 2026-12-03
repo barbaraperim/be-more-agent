@@ -7,7 +7,8 @@ The UNESP campus in the overworld gains three things:
 - the foundations of a secret dungeon under it, the **Biblioteca dos Conhecimentos Proibidos**
   (`unesp_library_dungeon`).
 
-The existing campus layout is unchanged: the 40s reuse the middle Setor B block, and the
+The existing campus layout is unchanged: the 40s reuse the middle Setor D block, past the
+library (coming in through Portaria 1, Luís reaches the library before the mural), and the
 library uses the building that was already there.
 
 Regenerate everything with `make unesp-library`. The command refuses to overwrite hand edits
@@ -126,15 +127,25 @@ entrada ─┬─ labirinto (exploração) ─┐
 
 ### The way to the throne (playable)
 
-Chapter IV ("Os conhecimentos proibidos") leads here. The rules are in `unesp/dungeon.ts`, the
+Chapter V ("Os conhecimentos proibidos") leads here. The rules are in `unesp/dungeon.ts`, the
 data and every line in `DUNGEON_PATH` / `DUNGEON_PATH_TEXT` (`unesp/content.ts`).
 
-1. **The unlock (library).** Once Luís has seen the mural at the 40s and Chapter IV has
-   started, the mysterious book changes: "Examinar" adds that its green glow is the mural's,
-   and "Tentar abrir" opens it ("Atrás da estante, o que foi esquecido."). That sets
-   `library.dungeonUnlocked` and the narrative event `passagem_secreta` (the chapter's
-   objective "Procure o brilho verde na Biblioteca da UNESP."). Before that, the book stays
-   shut and the shelf only hints. The dungeon is never found by accident earlier.
+1. **The unlock (library), in order** (beta-test feedback: BMO used to mention the 40s out of
+   nowhere). Chapter V opens with BMO's strange reading at the UNESP. Then:
+   - **Something strange in the library:** the "Estante estranha" or the mysterious book,
+     during Chapter V, records `biblioteca_estranha` and BMO: "BMO detectou! A leitura estranha
+     vem daqui. [...] A bibliotecária talvez saiba."
+   - **The librarian** (Chapter V only): her menu swaps "Perguntar sobre o arquivo" for
+     "Perguntar sobre coisas estranhas", with a hint for each step (`libraryHint`): the noises
+     and the shelf; then the mural at the 40s, whose eyes glow the same green; then the book;
+     then the uncatalogued collections.
+   - **The mural**, looked at after the library: records `mural_ligado` and BMO: "É o mesmo
+     verde da biblioteca! BMO acha que aquele livro vai abrir agora." Seen before the library,
+     it does not count (Luís has to come back to it).
+   - **The book:** only then "Examinar" adds that its green glow is the mural's, and "Tentar
+     abrir" opens it ("Atrás da estante, o que foi esquecido."). That sets
+     `library.dungeonUnlocked` and `passagem_secreta`. Before, the book stays shut and the
+     shelf only hints. The dungeon is never found by accident earlier.
 2. **Two ways to the Arquivo proibido** (either one is enough):
    - **Labirinto de estantes:** the archive key (`chave_arquivo`) lies at the far end of the
      maze; A picks it up; A at the gate uses it ("Luís usa a chave do arquivo...").
@@ -144,17 +155,51 @@ data and every line in `DUNGEON_PATH` / `DUNGEON_PATH_TEXT` (`unesp/content.ts`)
      Touching one lights it; a wrong one turns all of them off. The order is the map's
      (`PuzzleObjects`, `order`); the symbol on each pedestal is `DUNGEON_PATH.pedestals`.
      Solving it opens the room's gate and is saved (`dungeon.puzzlesSolved: simbolos`).
-3. **The chamber key** (`chave_camara`) is in the Arquivo proibido; it opens the gate to the
-   Câmara do Lich, where the throne starts the encounter ([lich.md](lich.md)).
+3. **The escape room** (`unesp/escape.ts`, beta-test feedback: more puzzles like the lights).
+   The chamber key (`chave_camara`) is no longer on the floor; it is earned:
+   - **Three marked books**, one per room, lying on the floor with a faint glint: the blue one
+     in the labirinto (tile 16,12), the green one in a nook of the sala de enigmas (42,13), the
+     red one in a nook of the arquivo proibido (9,28). Each opens on a page with a numeral on
+     its spine and a symbol drawn by hand: green **I** eye, red **II** hourglass, blue **III**
+     moon. BMO, after the first: "BMO anotou: um número e um símbolo."
+   - **The table with slots** (`dungeon_book_slots`, sala de enigmas): "Três encaixes [...]
+     marcados I, II e III." With the three books, Luís places one per slot; the numerals'
+     order (green, red, blue) opens a hidden drawer with the **bronze key**. A wrong order
+     gives the books back. Solved: `dungeon.puzzlesSolved: estante_livros`, the books stay
+     drawn in their slots.
+   - **The iron safe** (arquivo proibido, tile 33,30, where the chamber key used to lie; the
+     tile is made solid and no path is cut): its bronze padlock takes the bronze key
+     (`dungeon.flags: cofre_destrancado`); inside the lid, the riddle: "Primeiro, o que mede o
+     tempo. / Depois, o que só aparece à noite. / Por fim, o que tudo vê." Three rings (Lua,
+     Olho, Ampulheta, Caveira, Vela, Livro) set to hourglass, moon, eye open it and give the
+     chamber key (`puzzlesSolved: cofre`). A wrong code resets the rings.
+   - The books can be reread at the table and at the safe ("Reler os livros marcados"), so
+     nothing has to be written down.
+     The chamber key opens the gate to the Câmara do Lich, where the throne starts the
+     encounter ([lich.md](lich.md)).
 4. **Clues along the way** (foreshadowing): the inscriptions, a giant book with its
    paragraphs erased, an album whose photos have no faces, sheet music without notes.
 
-Saved: keys in `inventory.items` and `dungeon.collected`, gates in `dungeon.doorsOpen`, the
+Saved: keys and the marked books in `inventory.items` (keys also in `dungeon.collected`), gates in `dungeon.doorsOpen`, the
 puzzle in `dungeon.puzzlesSolved`. Half a sequence of symbols is never saved: leaving the room
 starts it over. The treasure gate still waits for the Lich (`flag:dungeon.bossDefeated`).
 
 **To change it:** the riddle and every line are in `DUNGEON_PATH_TEXT`; which keys appear is
 `DUNGEON_PATH.collectibles`; the symbols' order is the `order` of `simbolo_1..4` in Tiled.
+
+### The leaf sword (optional, `unesp/leafSword.ts`)
+
+A little sword made of leaves lies in a nook of the labirinto (tile 4,16, under the west
+bookshelves, off the path, no key needed), with a faint green glint. Picking it up asks
+"Equipar a espadinha de folha?" (Equipar / Guardar por enquanto). Once found, BMO's menu in
+the dungeon gets an "Espadinha" entry that equips or stores it (no entry anywhere else).
+Equipped, Luís carries it in the dungeon, and in the Lich's fight the sword swing is green
+(`LichInput.leafSword`). It changes only the look, never the fight's numbers.
+
+Saved as `inventory.items` (`espadinha_folha`) and `player.equipped.weapon`. Pixel art: a
+7 × 14 grid in `LEAF_SWORD_PIXELS`, drawn into a texture at run time. The BMO icon is `sword`
+in `overworld/bmoMenuData.ts`; scenes add BMO menu entries with `extraBmoItems` /
+`bmoItemChosen`.
 
 ### Hooks (still open)
 
@@ -184,7 +229,7 @@ These are object layers in Tiled. They are all disabled, and nothing is mandator
 ## Testing
 
 - **Open a map directly:** `?map=unesp_library` or `?map=unesp_library_dungeon`.
-- **Reach the dungeon in play:** Chapter IV, the mural, then "Tentar abrir" on the mysterious
+- **Reach the dungeon in play:** Chapter V, the strange shelf (or the book), the mural, then "Tentar abrir" on the mysterious
   book; or set `library.dungeonUnlocked` in the save and use the suspicious shelf.
 
 ## Save data

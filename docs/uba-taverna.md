@@ -44,14 +44,14 @@ out while Luís walks under it (`RoofZones`).
 All text is in pt-BR, in `uba/content.ts`. Interaction ids are stable (`Interactive` layer →
 `interactionId`). Several zones share one id and differ by `variant`.
 
-| id                  | What happens                                                                                                                                                                                                                                                                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `uba_counter`       | Two zones: `comida` and `bebidas`. The bartender walks over and greets Luís ("Boa noite, guerreiro! Sobreviveu a mais um dia na UNESP?"). Menu: Pedir uma cerveja / Pedir um refrigerante / Pedir uma porção / Conversar / Sair. The order is served with a small animation and sound.                                                     |
-| `uba_pool_table`    | Jogar sinuca / Observar a partida / Sair. A short shot animation (cue, balls, pocket, sound). The pool player stops to watch.                                                                                                                                                                                                              |
-| `uba_speaker`       | Escolher música (three original loops, plus the owner's funk and forró when their files exist: `OWNER_SONGS`) / Dançar / Desafio de ritmo / Dançar com Babi (when she is there) / Alterar volume (Baixo, Médio, Alto) / Desligar música (or Ligar música). LED animation and notes while it plays. The rhythm game: [rhythm.md](rhythm.md) |
-| `uba_seating`       | One zone per table, `variant` = table id. Luís sits down. If Babi is here, she sits beside or across. Drinks appear on the table and the music keeps playing. A: Conversar / Pedir uma bebida / Levantar; B: stand up.                                                                                                                     |
-| `uba_posters`       | Six fictional posters (`variant`: `guerreiro`, `festa`, `cultural`, `assembleia`, `banda`, `gato`), e.g. "Procura-se guerreiro para sobreviver ao último semestre."                                                                                                                                                                        |
-| `uba_outdoor_trees` | The bench under the trees: Observar o céu / Descansar / Conversar / Fazer companhia à princesa.                                                                                                                                                                                                                                            |
+| id                  | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uba_counter`       | Two zones: `comida` and `bebidas`. The bartender walks over and greets Luís ("Boa noite, guerreiro! Sobreviveu a mais um dia na UNESP?"). Menu: Pedir uma cerveja / Pedir um refrigerante / Pedir uma porção / Conversar / Sair. The order is served with a small animation and sound.                                                                                                                                                                                                |
+| `uba_pool_table`    | Jogar sinuca / Observar a partida / Sair. A short shot animation (cue, balls, pocket, sound). The pool player stops to watch.                                                                                                                                                                                                                                                                                                                                                         |
+| `uba_speaker`       | Escolher música (three original loops, plus the owner's funk and forró when their files exist: `OWNER_SONGS`; choosing one also turns the speaker on) / Dançar (with Babi there, then "Com quem?": Com a Babi / Sozinho) / Alterar volume (Baixo, Médio, Alto) / Desligar música (only while playing). The rhythm challenges have no entry of their own: any song danced completes the ones it meets. LED animation and notes while it plays. The rhythm game: [rhythm.md](rhythm.md) |
+| `uba_seating`       | One zone per table, `variant` = table id. Luís sits down. If Babi is here, she sits beside or across. Drinks appear on the table and the music keeps playing. A: Conversar / Pedir uma bebida / Levantar; B: stand up.                                                                                                                                                                                                                                                                |
+| `uba_posters`       | Six fictional posters (`variant`: `guerreiro`, `festa`, `cultural`, `assembleia`, `banda`, `gato`), e.g. "Procura-se guerreiro para sobreviver ao último semestre."                                                                                                                                                                                                                                                                                                                   |
+| `uba_outdoor_trees` | The bench under the trees: Observar o céu / Descansar / Conversar / Fazer companhia à princesa.                                                                                                                                                                                                                                                                                                                                                                                       |
 
 Sitting reuses the apartments' system (`Seats` layer, `HomeScene.seat` / `standUp`). Each
 table has `<table>:luis` and `<table>:babi` seats. Chairs already taken by a patron are never
@@ -106,6 +106,26 @@ that outfit. They give no advantage:
   - the philosophy and psychology students say "Você é um vampiro ou só faz humanas?".
 - **Finn:** the bartender, the pool player and the engineer say "Um aventureiro! Você aceita
   missões ou veio só pela cerveja?".
+
+## Annie
+
+Annie is a friend of Luís and Babi, added at the owner's request. She stands on the patio, to
+the right of the yellow table (tile 24,19, `ANNIE` in `uba/content.ts`). The scene places her,
+not the map, and snaps the tile to the nearest walkable one. Pressing A by her makes her turn to
+Luís and say her one line, which is the owner's: "Luís, queridoo! Vamos rachar um litrão com a
+Babi!".
+
+Her sprite (`cast.ANNIE`, `characters/annie/walk.png`) follows a photo the owner shared:
+
+- dark curly hair in a messy updo, with lighter streaks and curly bangs;
+- green eyeshadow and dark lips;
+- silver hoops and a black choker;
+- a yellow-green lace top over black;
+- a denim mini skirt;
+- a can in her hand.
+
+Like the patrons, she loads only inside the tavern (`UBA_PATRON_IDS`). Nothing else about her
+is invented.
 
 ## Night, lights and audio
 

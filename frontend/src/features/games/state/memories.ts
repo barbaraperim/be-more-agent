@@ -101,7 +101,33 @@ export const MEMORIES: Readonly<Record<MemoryId, MemoryDefinition>> = {
     category: 'Memórias afetivas',
     media: { kind: 'photo', urls: ['personal/memories/villa-borghese-map.jpg'], aspect: 4 / 3 },
   },
+  beijo_tabaco: {
+    title: 'O Beijo com gosto de tabaco',
+    description: "A caixinha d'O Beijo e o isqueiro de Veneza.",
+    locationId: 'luis_apartment',
+    interactionId: 'luis_balcony',
+    category: 'Memórias afetivas',
+    media: { kind: 'photo', urls: ['personal/memories/beijo-tabaco.jpg'], aspect: 1133 / 1200 },
+  },
 };
+
+/**
+ * "3/9 memórias descobertas", the same kind of counter as "x/6 locais descobertos": every
+ * defined memory counts, found ones are those in the save (ids no longer defined are ignored).
+ */
+export function memoryProgress(discovered: Readonly<Record<string, unknown>>): {
+  found: number;
+  total: number;
+} {
+  const ids = Object.keys(MEMORIES);
+  return { found: ids.filter((id) => id in discovered).length, total: ids.length };
+}
+
+/** "3/9 memórias descobertas". */
+export function memoryProgressLabel(discovered: Readonly<Record<string, unknown>>): string {
+  const { found, total } = memoryProgress(discovered);
+  return `${found}/${total} memórias descobertas`;
+}
 
 /** Memories that can be opened again from the collection (they have media). */
 export function revisitableMemories(): MemoryId[] {

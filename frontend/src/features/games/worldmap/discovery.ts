@@ -1,4 +1,4 @@
-import { memoriesAt } from '../state/memories';
+import { memoriesAt, memoryProgressLabel } from '../state/memories';
 import type { MemoryId, SaveStore } from '../state/save';
 import {
   allLocations,
@@ -59,6 +59,11 @@ export class DiscoveryService {
   progress(): { found: number; total: number } {
     const pub = publicLocations();
     return { found: pub.filter((l) => this.isDiscovered(l.id)).length, total: pub.length };
+  }
+
+  /** "3/9 memórias descobertas" (every memory counts, wherever it lives). */
+  memoryLabel(): string {
+    return memoryProgressLabel(this.save.data.memories);
   }
 
   isRevealed(id: string): boolean {

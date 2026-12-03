@@ -334,6 +334,130 @@ RUSSIAN = Human(
     },
 )
 
+# Luís after his clothes come off for the shower: short dark hair (no hat), bare skin.
+# The game draws a mosaic censor over his hips, so nothing explicit is drawn here.
+LUIS_SHOWER = Human(
+    palette={
+        **LUIS_SKIN,
+        "1": rgb("e8b28a"),
+        "g": rgb("c88b66"),
+        "v": rgb("c88b66"),
+        "2": rgb("e8b28a"),
+        "q": rgb("c88b66"),
+        "3": rgb("e8b28a"),
+        "r": rgb("c88b66"),
+        "4": rgb("c88b66"),
+    },
+    heads={
+        "down": [
+            "................",
+            ".....OOOOOO.....",
+            "....OHHHHHHO....",
+            "...OHHhHHhHHO...",
+            "...OHHHHHHHHO...",
+            "...OHSSSSSSHO...",
+            "..OsHBBSSBBHsO..",
+            "..OsSESSSSESsO..",
+            "...OSpSSSSpSO...",
+            "...OSSSmmSSSO...",
+            "....OOSSSSOO....",
+        ],
+        "up": RUSSIAN.heads["up"],
+        "left": [
+            "................",
+            ".....OOOOOO.....",
+            "....OHHHHHHO....",
+            "...OHHHHhHHHO...",
+            "...OHHHHHHHHO...",
+            "...OSSSHHHHHO...",
+            "...OBBSSsHHHO...",
+            "..OSESSssHHHO...",
+            "...OSpSSSHHHO...",
+            "...OmSSSSSHO....",
+            "....OOSSSOO.....",
+        ],
+    },
+    bodies={
+        "down": [
+            "....OSSSSSSO....",
+            "...OSSSSSSSSO...",
+            "..OSSsSSSSsSSO..",
+            "..OSOSSSSSSOSO..",
+            "..OSOSSSSSSOSO..",
+            "...OO111111OO...",
+        ],
+        "up": [
+            "....OSSSSSSO....",
+            "...OSSSSSSSSO...",
+            "..OSSsSSSSsSSO..",
+            "..OSOSSSsSSOSO..",
+            "..OSOSSSsSSOSO..",
+            "...OO111111OO...",
+        ],
+        "left": [
+            ".....OSSSSO.....",
+            "....OSSSSSO.....",
+            "....OSSSSsO.....",
+            "....OSsSSsO.....",
+            "....OSsSSsO.....",
+            ".....O1111O.....",
+        ],
+    },
+)
+
+
+def _sleeping_bag() -> Frame:
+    """Luís asleep in his brown sleeping bag, seen from above: hood, face, stitched tube.
+    16x40, drawn over the bed with its top-left on the lying sprite's frame."""
+    top = [
+        "....KKKKKKKK....",
+        "..KKNNNYYNNNKK..",
+        ".KNNYYYYYYYYNnK.",
+        ".KNYKKKKKKKKYnK.",
+        "KNYKHHhHHhHHKnnK",
+        "KNYKHSSSSSSHKnnK",
+        "KNYKSSSSSSSSKnnK",
+        "KNYKSEESSEESKnnK",
+        "KNYKSpSSSSpSKnnK",
+        "KNYKSSSmSSSSKnnK",
+        ".KNYKSSSSSSKYnK.",
+        ".KNNYKKKKKKYNnK.",
+    ]
+    body = []
+    for y in range(12, 38):
+        row = list(".KYNNNNNNNdNnnK.")
+        if y % 4 == 1:  # cross stitches over the seam
+            row[9] = row[11] = "t"
+        if y in (19, 28):  # soft folds of the padding
+            row[3:9] = "nNnNnN"
+        body.append("".join(row))
+    end = [
+        "..KYNNNNNNdNnK..",
+        "...KKKKKKKKKK...",
+    ]
+    return check(top + body + end, HUMAN_W, 40)
+
+
+SLEEPING_BAG_PALETTE = {
+    ".": CLEAR,
+    **LUIS_SKIN,
+    "K": rgb("3b2414"),
+    "N": rgb("8b5a2b"),
+    "n": rgb("6b4320"),
+    "Y": rgb("b07a45"),
+    "d": rgb("4a2c14"),
+    "t": rgb("d9b98a"),
+}
+
+
+def render_prop(frame: Frame, palette: dict) -> Image.Image:
+    img = Image.new("RGBA", (len(frame[0]), len(frame)), CLEAR)
+    for y, line in enumerate(frame):
+        for x, ch in enumerate(line):
+            img.putpixel((x, y), palette[ch])
+    return img
+
+
 BABI = Human(
     palette={
         "O": rgb("2e2a33"),
@@ -697,6 +821,104 @@ GI = Human(
             ".....OKSKKO.....",
             ".....OKSKKO.....",
             ".....OSSSSO.....",
+            ".....O1111O.....",
+        ],
+    },
+)
+
+
+# Annie, a friend at the UBA, from a photo the owner shared: dark curly hair in a messy updo with
+# lighter streaks and curly bangs, green eyeshadow, dark lips, silver hoops, a black choker, a
+# yellow-green lace top over black, a denim mini skirt, and a can in her hand.
+ANNIE = Human(
+    palette={
+        "O": rgb("2e2a33"),
+        "H": rgb("2a1d19"),  # dark curls
+        "h": rgb("a07850"),  # lighter streaks
+        "S": rgb("f0c6a6"),
+        "s": rgb("dcae8e"),
+        "E": rgb("241816"),
+        "Z": rgb("9cbf3a"),  # green eyeshadow
+        "p": rgb("e9a395"),
+        "m": rgb("7a2e34"),  # dark lips
+        "e": rgb("d8dde3"),  # silver hoops
+        "k": rgb("141217"),  # choker
+        "Y": rgb("c9cf3c"),  # yellow-green lace
+        "y": rgb("2a2430"),  # black under the lace
+        "c": rgb("d8dde3"),  # the can
+        "1": rgb("7f9fc4"),  # denim mini skirt
+        "g": rgb("5f7fa6"),
+        "v": rgb("5f7fa6"),
+        "2": rgb("f0c6a6"),
+        "q": rgb("dcae8e"),
+        "3": rgb("f0c6a6"),
+        "r": rgb("dcae8e"),
+        "4": rgb("2b2930"),
+    },
+    heads={
+        "down": [
+            "....OhHHhHHO....",
+            "...OHHhHHHhHO...",
+            "..OHhHHHHHHHHO..",
+            "..OHHHHhHHHHHO..",
+            "..OHHSHHSHHSHO..",
+            "..OHSZZSSZZSHO..",
+            "..OHSESSSSESHO..",
+            "..eHSpSSSSpSHe..",
+            "..OHSSSmmSSSHO..",
+            "...OHSSSSSSHO...",
+            "....OOSSSSOO....",
+        ],
+        "up": [
+            "....OhHHhHHO....",
+            "...OHHhHHHhHO...",
+            "..OHhHHHHHHHHO..",
+            "..OHHHHhHHHHHO..",
+            "..OHHhHHHHhHHO..",
+            "..OHHHHHHHHHHO..",
+            "..OHHHhHHHHHHO..",
+            "..eHHHHHHHHHHe..",
+            "..OHHHHHHhHHHO..",
+            "...OHHHHHHHHO...",
+            "....OOSSSSOO....",
+        ],
+        "left": [
+            ".....OhHHhHO....",
+            "....OHHhHHHhO...",
+            "...OHhHHHHHHHO..",
+            "...OHHHHhHHHHO..",
+            "...OSHSHHHHhHO..",
+            "...OZZSHHHHHHO..",
+            "..OSESSHHHHHHO..",
+            "...OSpSeHHhHHO..",
+            "...OmSSHHHHHHO..",
+            "....OSSOHHHHO...",
+            ".....OSSOOO.....",
+        ],
+    },
+    bodies={
+        "down": [
+            "....OSkkkkSO....",
+            "...OYYyYYyYYO...",
+            "..OYyYYyYYyYYO..",
+            "..OYOyYYYYyOYO..",
+            "..OSOYyYYyYOcO..",
+            "...OO111111OO...",
+        ],
+        "up": [
+            "....OSSkkSSO....",
+            "...OYYyYYyYYO...",
+            "..OYyYYyYYyYYO..",
+            "..OYOYyYYyYOYO..",
+            "..OcOyYYYYyOSO..",
+            "...OO111111OO...",
+        ],
+        "left": [
+            ".....OSkkO......",
+            "....OYYyYYO.....",
+            "....OYyYYyO.....",
+            "....OYYyYyO.....",
+            "....OYcyYYO.....",
             ".....O1111O.....",
         ],
     },
@@ -1084,12 +1306,14 @@ SHEETS = {
     "luis/russian/walk.png": (RUSSIAN.frames(), RUSSIAN.palette, HUMAN_W, HUMAN_H),
     "luis/russian/cap.png": (overlay_frames(CAP), ACCESSORY_PALETTE, HUMAN_W, HUMAN_H),
     "luis/russian/sunglasses.png": (overlay_frames(SUNGLASSES), ACCESSORY_PALETTE, HUMAN_W, HUMAN_H),
+    "luis/shower/walk.png": (LUIS_SHOWER.frames(), LUIS_SHOWER.palette, HUMAN_W, HUMAN_H),
     "babi/walk.png": (BABI.frames(), BABI.palette, HUMAN_W, HUMAN_H),
     "babi/crown.png": (overlay_frames(CROWN), ACCESSORY_PALETTE, HUMAN_W, HUMAN_H),
     "babi/gown/walk.png": (BABI_GOWN.frames(), BABI_GOWN.palette, HUMAN_W, HUMAN_H),
     "babi/frost/walk.png": (BABI_FROST.frames(), BABI_FROST.palette, HUMAN_W, HUMAN_H),
     "babi/frost/crown.png": (overlay_frames(FROST_CROWN), ACCESSORY_PALETTE, HUMAN_W, HUMAN_H),
     "gi/walk.png": (GI.frames(), GI.palette, HUMAN_W, HUMAN_H),
+    "annie/walk.png": (ANNIE.frames(), ANNIE.palette, HUMAN_W, HUMAN_H),
     "cats/sirius/walk.png": (SIRIUS.frames(), SIRIUS.palette, CAT_W, CAT_H),
     "cats/tocheco/walk.png": (TOCHECO.frames(), TOCHECO.palette, CAT_W, CAT_H),
     "cats/virgilio/walk.png": (VIRGILIO.frames(), VIRGILIO.palette, CAT_W, CAT_H),
@@ -1104,4 +1328,7 @@ def build_cast(root: Path) -> list[Path]:
         path.parent.mkdir(parents=True, exist_ok=True)
         render(frames, palette, w, h).save(path)
         written.append(path)
+    bag = root / "luis" / "sleeping-bag.png"
+    render_prop(_sleeping_bag(), SLEEPING_BAG_PALETTE).save(bag)
+    written.append(bag)
     return written

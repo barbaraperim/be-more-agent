@@ -61,6 +61,16 @@ import {
   type NetworkState,
 } from '../lich/network';
 import { ArenaNetworkView, NetworkRevealView } from '../lich/networkView';
+import {
+  BABI_FAR,
+  BABI_TITLE,
+  FINALE,
+  FINALE_TEXT,
+  finalCommandIndex,
+  finaleTuning,
+  markLichDefeated,
+} from '../lich/finale';
+import { FinaleView } from '../lich/finaleView';
 import { discoveredNodes, visibleConnections } from '../cartography/model';
 import { CHARACTERS, sheetsOf } from '../characters/registry';
 import { frameIndex } from '../characters/spritesheet';
@@ -126,8 +136,14 @@ export class LichBossScene extends Phaser.Scene {
   private network: NetworkState | null = null;
   private networkView: ArenaNetworkView | null = null;
   private reveal: NetworkRevealView | null = null;
-  /** What A does while moving: the sword (Phase I) or waking nodes (Phase III). */
-  private mode: 'sword' | 'network' = 'sword';
+  /** What A does while moving: the sword (Phases I and IV) or waking nodes (Phase III). */
+  private mode: 'sword' | 'network' | 'final' = 'sword';
+  /** Phase IV: the last command, then his protection held down, then the strike. */
+  private finalStage: 'command' | 'held' | 'strike' | 'struck' | null = null;
+  private finaleView: FinaleView | null = null;
+  private babi: Character | null = null;
+  /** Babi's hypothesis comes once, halfway through the network. */
+  private hypothesisSaid = false;
   private nudgeShownAt = -10000;
   private hero: Character | null = null;
   private drone: AmbientLoop | null = null;
@@ -155,6 +171,8 @@ export class LichBossScene extends Phaser.Scene {
     this.corruption = null;
     this.network = null;
     this.mode = 'sword';
+    this.finalStage = null;
+    this.hypothesisSaid = false;
     this.pressed = { attack: false, dodge: false };
   }
 
@@ -162,7 +180,7 @@ export class LichBossScene extends Phaser.Scene {
     if (!this.cache.bitmapFont.exists(UI_FONT.key)) {
       this.load.bitmapFont(UI_FONT.key, UI_FONT.png, UI_FONT.xml);
     }
-    preloadCharacters(this, ['luis', ...CAT_SPRITES]);
+    preloadCharacters(this, ['luis', 'babi', ...CAT_SPRITES]);
     for (const s of Object.values(SFX)) {
       if (!this.cache.audio.exists(s.key)) this.load.audio(s.key, s.url);
     }
@@ -177,9 +195,9 @@ export class LichBossScene extends Phaser.Scene {
     this.settings = getSettings(this);
     this.audio = GameAudio.get(this, this.settings);
     this.audio.attach(this);
-    createCharacterAnimations(this, ['luis']);
+    createCharacterAnimations(this, ['luis', 'babi']);
     const reduced = this.settings.data.reducedMotion;
-    this.view = new LichArenaView(this, reduced);
+    this.view = new LichArenaView(this, reduced, this.launchData?.input?.leafSword === true);
     this.dialogue = new DialogueBox(this);
     this.menu = new ChoiceMenu(this, UI_DEPTH + 2);
     const outfit = (this.launchData?.input?.outfit ?? 'default') as OutfitId;
@@ -203,6 +221,9 @@ export class LichBossScene extends Phaser.Scene {
       this.networkView = null;
       this.reveal?.destroy();
       this.reveal = null;
+      this.finaleView?.destroy();
+      this.finaleView = null;
+      this.babi = null;
       this.hero = null;
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
@@ -228,6 +249,11 @@ export class LichBossScene extends Phaser.Scene {
       };
       // Phase III: A wakes nodes; the sword no longer reaches him.
       if (networkMode && this.pressed.attack) this.wakeNearby(net);
+      // Phase IV: Babi holds his protection down until Luís strikes.
+      if (this.mode === 'final' && this.finalStage === 'strike') {
+        fight.lich.mode = 'window';
+        fight.lich.timerMs = 60000;
+      }
       const events = stepFight(
         fight,
         { move, attack: networkMode ? false : this.pressed.attack, dodge: this.pressed.dodge },
@@ -243,12 +269,21 @@ export class LichBossScene extends Phaser.Scene {
           this.view.showHint(NETWORK_TEXT.dimmed(dimmed.title), 2200);
           fight.tuning = calmTuning(this.tuning(), warmth(net));
         }
+        if (!this.hypothesisSaid && warmth(net) >= 0.5) {
+          // Babi, still on the other side, works out the barrier (the fight waits for her).
+          this.hypothesisSaid = true;
+          void this.say(BABI_FAR, FINALE_TEXT.hypothesis);
+        }
       }
     }
+    if (this.mode === 'final' && this.finalStage === 'command') {
+      this.finaleView?.showSafe(fight, fight.timeMs);
+    }
+    this.finaleView?.update(this.time.now);
     this.view.render(fight);
     this.placeHero(fight);
     if (net && this.networkView) {
-      const focus = this.fighting ? nodeNear(net, fight.player) : null;
+      const focus = this.fighting && networkMode ? nodeNear(net, fight.player) : null;
       this.networkView.render(net, fight.timeMs, delta, focus);
     }
   }
@@ -343,8 +378,16 @@ export class LichBossScene extends Phaser.Scene {
       this.phase = 'final_strike';
       this.save((d) => void saveCheckpoint(d, 'final_strike'), 'lich_checkpoint');
     }
-    // Milestones 4–5 continue from here.
-    await this.say(BMO_NAME, LICH_TEXT.toBeContinued);
+    if (this.phase === 'final_strike') {
+      const result = await this.finalStrike();
+      if (result === 'left') return this.leave();
+      this.phase = 'aftermath';
+      // One atomic, idempotent change: the boss defeated and the safe point after it.
+      this.save((d) => void markLichDefeated(d), 'lich_defeated');
+    }
+    // The aftermath and the ending play in the library (ending/ending.ts).
+    this.cameras.main.fadeOut(this.settings.data.reducedMotion ? 0 : 1200, 0, 0, 0);
+    await this.wait(this.settings.data.reducedMotion ? 100 : 1300);
     this.end({ status: 'completed', value: { reached: this.phase, left: false } });
   }
 
@@ -429,7 +472,7 @@ export class LichBossScene extends Phaser.Scene {
     await this.say(BMO_NAME, MEMORY_TEXT.intro.bmo);
     await this.say(LICH_NAME, MEMORY_TEXT.intro.lich);
     const total = corruption.challenges.length;
-    for (const challenge of corruption.challenges) {
+    for (const [i, challenge] of corruption.challenges.entries()) {
       card.show(challenge.title, MEMORY_TEXT.progress(corruption.restored.length, total));
       const result = await this.playChallenge(challenge, card);
       if (result === 'left') return 'left';
@@ -437,6 +480,9 @@ export class LichBossScene extends Phaser.Scene {
       card.setProgress(MEMORY_TEXT.progress(corruption.restored.length, total));
       this.audio.playEffect(SFX.window.key, 0.5);
       await this.say(BMO_NAME, this.restoredLines(challenge));
+      // Babi, on the other side of the barrier, investigating it on her own.
+      if (i === 0) await this.say(BABI_FAR, FINALE_TEXT.voiceFirst);
+      if (i === total - 2 || total === 1) await this.say(BABI_FAR, FINALE_TEXT.voiceSecond);
     }
     card.hide();
     this.drone?.stop();
@@ -794,6 +840,172 @@ export class LichBossScene extends Phaser.Scene {
     fight.tuning = calmTuning(this.tuning(), warmth(net));
   }
 
+  // --- Phase IV: the last strike -----------------------------------------------------------
+
+  /**
+   * Babi breaks the barrier and comes back; the three of them answer the Lich; Babi reads the
+   * runes of his last command and shows where to stand; then she holds his protection down,
+   * BMO lights the network, and Luís strikes. Falling retries the command only.
+   */
+  private async finalStrike(): Promise<'done' | 'left'> {
+    const reduced = this.settings.data.reducedMotion;
+    this.card?.destroy();
+    this.card = null;
+    // Resuming here: the network is already awake.
+    if (!this.network) {
+      const net = createNetwork(this.store.data, this.restoredMemories);
+      net.nodes.forEach((n) => (n.state = 'awake'));
+      this.network = net;
+    }
+    this.networkView ??= new ArenaNetworkView(this, reduced);
+    const fight = this.fight;
+    const lichHp = Math.max(1, Math.ceil((fight?.phaseEndHp ?? 15) * 0.4));
+    if (fight) fight.lich.hp = Math.min(fight.lich.hp, lichHp);
+    this.mode = 'final';
+    this.finalStage = null;
+    const finale = new FinaleView(this, reduced);
+    this.finaleView = finale;
+
+    // Babi comes back through the barrier.
+    await this.say(BABI_FAR, FINALE_TEXT.barrierBreaks);
+    this.audio.playEffect(SFX.rumble.key, 0.7);
+    if (!reduced) this.cameras.main.shake(350, 0.005);
+    await finale.openPortal();
+    this.audio.playEffect(SFX.window.key, 0.5);
+    this.spawnBabi();
+    await this.walkBabi(FINALE.babiSpot);
+    this.babi?.stopAndFace('up');
+    await this.say(BABI_TITLE, FINALE_TEXT.babiReturns);
+    await this.say(BMO_NAME, FINALE_TEXT.bmoWelcome);
+    void finale.closePortal();
+    await this.say(LICH_NAME, FINALE_TEXT.lichEnd);
+    await this.say(BABI_TITLE, FINALE_TEXT.babiEnd);
+    await this.say(BMO_NAME, FINALE_TEXT.bmoEnd);
+    await this.say(BABI_TITLE, FINALE_TEXT.babiRunes);
+
+    // His last command, with Babi showing the safe circles.
+    this.drone ??= this.audio.loop(SFX.drone.key, 0.3);
+    for (;;) {
+      const f = createFight(finaleTuning(this.tuning()), lichHp);
+      f.phaseEndHp = -1;
+      f.lich.patternIndex = finalCommandIndex();
+      f.lich.timerMs = FINALE.commandDelayMs;
+      this.fight = f;
+      this.finalStage = 'command';
+      this.fighting = true;
+      const over = await this.until<'held' | 'defeat' | 'phase_end'>(() =>
+        this.finalStage === 'held' ? 'held' : (this.fight?.over ?? null),
+      );
+      this.fighting = false;
+      finale.clearSafe();
+      if (over === 'left') return 'left';
+      if (over !== 'defeat') break;
+      this.finalStage = null;
+      if ((await this.afterDefeat()) === 'left') return 'left';
+    }
+
+    // Babi takes his protection down; BMO lights the network; Luís strikes.
+    this.finalStage = 'strike';
+    await this.say(BABI_TITLE, FINALE_TEXT.babiDisables);
+    this.audio.playEffect(SFX.stamp.key, 0.6);
+    await this.say(BMO_NAME, FINALE_TEXT.bmoLights);
+    if (this.networkView) this.networkView.bright = true;
+    this.audio.playEffect(SFX.window.key, 0.7);
+    this.view?.showHint(FINALE_TEXT.strikeHint);
+    this.fighting = true;
+    const struck = await this.until<'struck' | 'defeat' | 'phase_end'>(() =>
+      this.finalStage === 'struck' ? 'struck' : (this.fight?.over ?? null),
+    );
+    this.fighting = false;
+    if (struck === 'left') return 'left';
+    this.view?.showHint('');
+    await this.defeatCinematic(reduced);
+    return 'done';
+  }
+
+  /** The strike lands; his flames flicker out; the books go home; he fades; quiet. */
+  private async defeatCinematic(reduced: boolean): Promise<void> {
+    const fight = this.fight;
+    this.audio.playEffect(SFX.hit.key, 0.8);
+    if (!reduced) {
+      this.cameras.main.flash(250, 255, 255, 255);
+      this.cameras.main.shake(400, 0.008);
+    }
+    this.view?.setUnstable(true);
+    this.audio.playEffect(SFX.flame.key, 0.6);
+    await this.wait(1200);
+    if (fight) fight.lich.hp = 0;
+    this.audio.playEffect(SFX.rumble.key, 0.5);
+    const fade = reduced
+      ? this.wait(800).then(() => this.view?.setLichAlpha(0))
+      : new Promise<void>((resolve) => {
+          this.tweens.addCounter({
+            from: 1,
+            to: 0,
+            duration: 2200,
+            onUpdate: (tw) => this.view?.setLichAlpha(tw.getValue() ?? 0),
+            onComplete: () => resolve(),
+          });
+        });
+    await Promise.all([fade, this.finaleView?.booksReturn() ?? Promise.resolve()]);
+    this.view?.setUnstable(false);
+    this.view?.setLichAlpha(0);
+    this.drone?.stop();
+    this.drone = null;
+    // The arena goes quiet.
+    await this.wait(1600);
+    this.babi?.stopAndFace('up');
+    await this.say(BABI_TITLE, FINALE_TEXT.babiAfter);
+    await this.say(BMO_NAME, FINALE_TEXT.bmoAfter);
+  }
+
+  /** Babi, dressed as Luís last chose at her wardrobe, at the opening. */
+  private spawnBabi(): void {
+    if (this.babi) return;
+    const style = this.store.data.babiStyle;
+    const babi = new Character(this, 0, 0, 'babi', { outfit: style.outfit, facing: 'right' });
+    (babi.body as Phaser.Physics.Arcade.Body).enable = false;
+    babi.depthBase = 10;
+    if (babi.isAccessoryVisible('crown') !== style.crown)
+      babi.setAccessoryVisible('crown', style.crown);
+    this.babi = babi;
+    this.placeFeet(babi, FINALE.portal.x, FINALE.portal.y + 8);
+  }
+
+  private walkBabi(to: { x: number; y: number }): Promise<void> {
+    const babi = this.babi;
+    if (!babi) return Promise.resolve();
+    const def = babi.definition;
+    const from = { x: babi.x, y: babi.y - (def.footY - def.body.offsetY - def.body.height / 2) };
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    babi.walk(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
+    return new Promise((resolve) => {
+      this.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: Math.max(300, Math.hypot(dx, dy) * 18),
+        onUpdate: (tw) => {
+          const t = tw.getValue() ?? 1;
+          this.placeFeet(babi, from.x + dx * t, from.y + dy * t);
+        },
+        onComplete: () => {
+          babi.stopAndFace('up');
+          resolve();
+        },
+      });
+    });
+  }
+
+  /** Places a character by its feet (like Luís's sprite follows the simulated feet). */
+  private placeFeet(c: Character, x: number, y: number): void {
+    const def = c.definition;
+    c.setPosition(
+      Math.round(x),
+      Math.round(y + def.footY - def.body.offsetY - def.body.height / 2),
+    );
+  }
+
   /** Resolves with the first non-null value of `check`, polled every frame. */
   private until<T>(check: () => T | null | 'left'): Promise<T | 'left'> {
     return new Promise((resolve) => {
@@ -859,6 +1071,17 @@ export class LichBossScene extends Phaser.Scene {
     const sound = EVENT_SOUND[e];
     if (sound) this.audio.playEffect(sound.key, sound.volume);
     const reduced = this.settings.data.reducedMotion;
+    if (this.mode === 'final') {
+      if (e === 'telegraph' && this.finalStage === 'command') {
+        this.view?.showHint(FINALE_TEXT.babiPoint, 3500);
+      } else if (e === 'window' && this.finalStage === 'command') {
+        this.finalStage = 'held';
+      } else if (e === 'hit' && this.finalStage === 'strike') {
+        this.finalStage = 'struck';
+      }
+      if (e === 'hurt' && !reduced) this.cameras.main.shake(120, 0.004);
+      return;
+    }
     if (e === 'deflect') this.view?.showHint(LICH_TEXT.deflected, 1600);
     else if (e === 'window' && this.mode === 'sword')
       this.view?.showHint(LICH_TEXT.vulnerable, 1200);

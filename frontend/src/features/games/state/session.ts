@@ -1,16 +1,11 @@
 import { GameState } from './actions';
+import { memoryProgress } from './memories';
 import { AutosaveScheduler, DEFAULT_AUTOSAVE, type AutosaveConfig } from './autosave';
 import { legacySettings } from './migrations';
 import { BackendSaveRepository, LocalSaveRepository, type SaveRepository } from './repository';
-import {
-  SAVE_KEY,
-  SaveStore,
-  defaultStorage,
-  emptySave,
-  type SaveData,
-  type StorageLike,
-} from './save';
+import { SaveStore, defaultStorage, emptySave, type SaveData, type StorageLike } from './save';
 import { SettingsStore } from './settings';
+import { journalKey, readActiveSlot, writeActiveSlot, type SlotId } from './slots';
 import { newerSave, recoverSave, validateSave } from './validator';
 
 /**
@@ -57,6 +52,8 @@ export interface BootOptions {
   now?: () => Date;
   /** Don't attach page lifecycle listeners (tests). */
   headless?: boolean;
+  /** The save slot (default: the last one played, see state/slots.ts). */
+  slot?: SlotId;
 }
 
 export interface SaveSummary {
@@ -68,6 +65,8 @@ export interface SaveSummary {
   playtimeMs: number;
   savedAt: string;
   locationsDiscovered: number;
+  /** Memories found / defined ("Memórias descobertas: 3/9"). */
+  memories: { found: number; total: number };
   questsCompleted: number;
 }
 
@@ -84,6 +83,7 @@ export class GameSession {
   notices: SessionNotice[] = [];
 
   private constructor(
+    readonly slot: SlotId,
     readonly store: SaveStore,
     readonly settings: SettingsStore,
     readonly repo: SaveRepository,
@@ -93,7 +93,7 @@ export class GameSession {
     private readonly now: () => Date,
   ) {
     this.gameState = new GameState(store);
-    this.scheduler = new AutosaveScheduler(store, repo, autosave);
+    this.scheduler = new AutosaveScheduler(store, repo, autosave, slot);
   }
 
   /** The current session, if the game was opened before (BMO mode switches keep it). */
@@ -110,6 +110,25 @@ export class GameSession {
       return s;
     });
     return booting;
+  }
+
+  /**
+   * Switches to another save slot: the current adventure is flushed, the session is replaced
+   * by one booted on `slot`, and that slot becomes the one the game opens with. Callers must
+   * hand the returned session to the Phaser registry (the title screen does).
+   */
+  static async switchSlot(slot: SlotId, options: BootOptions = {}): Promise<GameSession> {
+    const previous = current ?? (booting ? await booting : null);
+    if (previous?.slot === slot) return previous;
+    if (previous) {
+      await previous.suspend();
+      previous.dispose();
+    }
+    current = null;
+    booting = null;
+    const storage = options.storage === undefined ? defaultStorage() : options.storage;
+    writeActiveSlot(storage, slot);
+    return GameSession.boot({ ...options, storage, slot, repo: options.repo ?? previous?.repo });
   }
 
   /** Tests / dev tools: forget the session (does not touch storage). */
@@ -129,11 +148,13 @@ export class GameSession {
         : new LocalSaveRepository(storage ?? memoryStorage()));
     const settings = new SettingsStore(storage);
     const notices: SessionNotice[] = [];
+    const slot = options.slot ?? readActiveSlot(storage);
+    const key = journalKey(slot);
 
     // Durable copy (primary → backups).
     let candidates = [] as Awaited<ReturnType<SaveRepository['load']>>;
     try {
-      candidates = await repo.load();
+      candidates = await repo.load(slot);
     } catch {
       notices.push({ kind: 'offline', message: 'offline' });
     }
@@ -142,7 +163,7 @@ export class GameSession {
     // Local journal (and settings stored inside v1 saves).
     let journalText: string | null = null;
     try {
-      journalText = storage?.getItem(SAVE_KEY) ?? null;
+      journalText = storage?.getItem(key) ?? null;
     } catch {
       journalText = null;
     }
@@ -176,7 +197,7 @@ export class GameSession {
         if (durable.status === 'recovered') {
           notices.push({ kind: 'recovered', message: MESSAGES.recovered });
           for (const source of durable.corrupt)
-            await repo.quarantine(source).catch(() => undefined);
+            await repo.quarantine(source, slot).catch(() => undefined);
         }
       }
       if (journal.ok) {
@@ -199,9 +220,10 @@ export class GameSession {
     if (migrated) notices.push({ kind: 'migrated', message: 'migrated' });
 
     const blocked = status !== 'ready';
-    const store = new SaveStore(storage, SAVE_KEY, now, chosen ?? emptySave(now()));
+    const store = new SaveStore(storage, key, now, chosen ?? emptySave(now()));
     store.readOnly = blocked;
     const session = new GameSession(
+      slot,
       store,
       settings,
       repo,
@@ -226,27 +248,33 @@ export class GameSession {
 
   /** True when an adventure exists to continue. */
   hasProgress(): boolean {
-    const d = this.store.data;
-    return (
-      this.status === 'ready' &&
-      (d.position !== null ||
-        d.checkpoint !== null ||
-        Object.keys(d.exploration.locations).length > 0)
-    );
+    return this.status === 'ready' && saveHasProgress(this.store.data);
   }
 
   /** Title-screen summary. Never lists undiscovered memories or secret places. */
   summary(): SaveSummary {
-    const d = this.store.data;
-    return {
-      outfit: d.player.outfit,
-      lastLocation: d.player.lastLocation,
-      scene: d.position?.scene ?? d.checkpoint?.scene ?? null,
-      playtimeMs: d.meta.playtimeMs,
-      savedAt: d.meta.savedAt,
-      locationsDiscovered: Object.keys(d.exploration.locations).length,
-      questsCompleted: Object.values(d.quests).filter((q) => q.status === 'completed').length,
-    };
+    return saveSummary(this.store.data);
+  }
+
+  /**
+   * Read-only look at another slot (the slot picker): its newest valid copy (durable or
+   * journal), or null when it has no adventure or cannot be read. Never writes anything.
+   */
+  async previewSlot(slot: SlotId): Promise<SaveSummary | null> {
+    if (slot === this.slot) return this.hasProgress() ? this.summary() : null;
+    const candidates = await this.repo.load(slot).catch(() => []);
+    const durable = recoverSave(candidates);
+    let best: SaveData | null =
+      durable.status === 'loaded' || durable.status === 'recovered' ? durable.save : null;
+    let journalText: string | null = null;
+    try {
+      journalText = this.storage?.getItem(journalKey(slot)) ?? null;
+    } catch {
+      journalText = null;
+    }
+    const journal = validateSave(journalText);
+    if (journal.ok) best = best ? newerSave(best, journal.save) : journal.save;
+    return best && saveHasProgress(best) ? saveSummary(best) : null;
   }
 
   /**
@@ -328,7 +356,7 @@ export class GameSession {
     const onPageHide = () => {
       if (!this.scheduler.dirty || this.store.readOnly) return;
       if (this.repo instanceof BackendSaveRepository)
-        this.repo.writeOnUnload(this.store.snapshot());
+        this.repo.writeOnUnload(this.store.snapshot(), this.slot);
     };
     document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('pagehide', onPageHide);
@@ -353,6 +381,25 @@ export class GameSession {
   get storageKind(): string {
     return `${this.repo.kind}${this.storage ? '+journal' : ''}`;
   }
+}
+
+export function saveHasProgress(d: Readonly<SaveData>): boolean {
+  return (
+    d.position !== null || d.checkpoint !== null || Object.keys(d.exploration.locations).length > 0
+  );
+}
+
+export function saveSummary(d: Readonly<SaveData>): SaveSummary {
+  return {
+    outfit: d.player.outfit,
+    lastLocation: d.player.lastLocation,
+    scene: d.position?.scene ?? d.checkpoint?.scene ?? null,
+    playtimeMs: d.meta.playtimeMs,
+    savedAt: d.meta.savedAt,
+    locationsDiscovered: Object.keys(d.exploration.locations).length,
+    memories: memoryProgress(d.memories),
+    questsCompleted: Object.values(d.quests).filter((q) => q.status === 'completed').length,
+  };
 }
 
 function memoryStorage(): StorageLike {

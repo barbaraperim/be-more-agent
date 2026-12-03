@@ -1,4 +1,13 @@
 import Phaser from 'phaser';
+import {
+  ENDING_TEXT,
+  FINAL_MESSAGE_SCENE,
+  canReplayEnding,
+  endingStage,
+  markPostgameRemark,
+  shouldRemarkPostgame,
+  type FinalMessageInput,
+} from '../ending/ending';
 import type { ButtonName } from '../../../protocol/events';
 import { createCharacterAnimations, preloadCharacters } from '../characters/assets';
 import type { AccessoryId } from '../characters/types';
@@ -63,7 +72,7 @@ import {
 import { MemoryViewer, type MemoryViewerOptions } from '../memories/MemoryViewer';
 import { markMemoryNotified, markMemoryViewed } from '../state/actions';
 import { positionIsSafe, resolveRestore } from '../state/checkpoint';
-import { MEMORIES, revisitableMemories } from '../state/memories';
+import { MEMORIES, memoryProgressLabel, revisitableMemories } from '../state/memories';
 import { SaveStore, type MemoryId } from '../state/save';
 import { MESSAGES, type GameSession } from '../state/session';
 import { SettingsStore, TEXT_SPEEDS } from '../state/settings';
@@ -124,6 +133,7 @@ import {
 } from '../state/actions';
 import { CartographyView } from '../cartography/CartographyView';
 import { CARBONARA, WINE_QUEST, type WineObjective } from '../cartography/stories';
+import { GI_QUEST, type GiObjective } from '../babi/content';
 import { CHAPTER_TEXT } from '../cartography/chapters';
 import {
   BMO,
@@ -332,6 +342,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private notification!: DiscoveryNotification;
   private discoveryZones: DiscoveryZone[] = [];
   private storyScheduled = false;
+  /** The final message was offered on this visit (a pending one plays once per map). */
+  private epilogueTried = false;
 
   constructor(protected readonly config: ExplorationConfig) {
     super(config.key);
@@ -369,6 +381,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.modal = [];
     this.busy = 0;
     this.leaving = false;
+    this.epilogueTried = false;
     this.actors = [];
     this.babi = null;
     this.babiGreetedOnce = false;
@@ -733,6 +746,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
 
   /** Remembers the outfit and accessories, so they survive map changes and restarts. */
   protected persistPlayer(): void {
+    // A scene-only look (the shower) is put back before anything worth saving happens.
+    if (this.hero.outfit.hidden) return;
     const accessories: Partial<Record<AccessoryId, boolean>> = {};
     for (const outfit of this.hero.definition.outfits) {
       for (const a of outfit.accessories) {
@@ -864,7 +879,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     const revisitable = new Set<string>(revisitableMemories());
     const pick = await this.choose(
       [...found.map((id) => ({ id, label: MEMORIES[id].title })), { id: 'back', label: 'Voltar' }],
-      { title: 'Memórias', placement: 'center' },
+      { title: memoryProgressLabel(this.save.data.memories), placement: 'center' },
     );
     if (!pick || pick === 'back') return;
     const id = pick as MemoryId;
@@ -1010,6 +1025,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
           : []),
         { id: 'memories', label: MISSIONS_TEXT.memories, icon: 'memories' },
         { id: 'catedex', label: CATEDEX_TEXT.title, icon: 'catedex' },
+        ...this.extraBmoItems(),
+        // Only once the ending was seen: watch the message again.
+        ...(canReplayEnding(this.save.data)
+          ? [{ id: 'message', label: ENDING_TEXT.replayLabel, icon: 'message' as const }]
+          : []),
       ];
       const choice = await new Promise<string | null>((resolve) => {
         let handler: ModalHandler = () => undefined;
@@ -1054,10 +1074,34 @@ export abstract class ExplorationScene extends Phaser.Scene {
       }
       if (choice === 'cartography') {
         await this.openCartography();
+        if (this.mustSeeCartography()) {
+          await this.cartographySeen();
+          return;
+        }
         continue;
       }
+      if (choice === 'message') {
+        await this.playFinalMessage(true);
+        continue;
+      }
+      if (choice && (await this.bmoItemChosen?.(choice))) continue;
       return;
     }
+  }
+
+  /** Entries a map adds to BMO's menu (the dungeon: the leaf sword, once found). */
+  protected extraBmoItems(): BmoMenuItem[] {
+    return [];
+  }
+
+  /** Handles one of `extraBmoItems` (by id); true keeps the menu open. */
+  protected bmoItemChosen?(id: string): Promise<boolean>;
+
+  /** The final message on BMO's face (scenes/FinalMessageScene.ts); `replay` saves nothing. */
+  protected async playFinalMessage(replay: boolean): Promise<void> {
+    await this.startMinigame<FinalMessageInput, { viewed: boolean }>(FINAL_MESSAGE_SCENE, {
+      replay,
+    });
   }
 
   /** The mission log: what Luís is doing now, and what is done. */
@@ -1544,7 +1588,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
   }
 
   /**
-   * Talking to Babi (A). Independent: Conversar, Vamos passear?, Fazer algo juntos, Até mais!
+   * Talking to Babi (A). Independent: Conversar, Vamos passear? (seguir), Fazer algo juntos,
+   * Até mais!
    * Accompanying: Conversar, Fazer algo juntos, Esperar aqui / Continuar juntos, Nos vemos
    * depois! No score anywhere; nothing here is required.
    */
@@ -1764,9 +1809,22 @@ export abstract class ExplorationScene extends Phaser.Scene {
     ) {
       return () => this.arriveAtGoldenPark();
     }
+    // The final message is pending (the game closed during it): it plays wherever Luís is,
+    // and Chapter IV waits for it, so its closing lines never come before the message.
+    if (endingStage(d) === 'message') {
+      if (this.epilogueTried) return null;
+      this.epilogueTried = true;
+      return () => this.epilogue();
+    }
     const step = nextChapterStep(d);
     if (step) return () => this.chapterStep(step);
     return null;
+  }
+
+  /** "A Princesa Babi deixou uma mensagem para você." Then BMO's face. */
+  protected async epilogue(): Promise<void> {
+    await this.bmoSay(ENDING_TEXT.epilogue);
+    await this.playFinalMessage(false);
   }
 
   /** One chapter step (cartography/chapters.ts): a chapter opening, an objective, a closing. */
@@ -1910,15 +1968,44 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.save.update(
       (draft) => {
         completeEvent(draft, STORY.firstPhenomenon);
-        completeObjective(draft, MAIN_QUEST.id, 'investigar_apartamento', 'explorar');
+        completeObjective(draft, MAIN_QUEST.id, 'investigar_apartamento', 'ver_cartografia');
       },
       { priority: 'important', reason: 'first_phenomenon' },
     );
     this.emitEvent({ type: 'event_completed', id: STORY.firstPhenomenon });
     this.announceCartography();
     await this.bmoSay(PROLOGUE.afterFirstPhenomenon);
-    this.toast.show(CARTOGRAPHY_TEXT.mission, MAIN_QUEST.objectives.explorar);
+    this.toast.show(CARTOGRAPHY_TEXT.mission, MAIN_QUEST.objectives.ver_cartografia);
     return true;
+  }
+
+  /** The prologue mission "Veja o Projeto Cartografia" is the current one. */
+  private mustSeeCartography(): boolean {
+    return this.save.data.quests[MAIN_QUEST.id]?.currentObjective === 'ver_cartografia';
+  }
+
+  /** The first look at the Cartografia (prologue): the mission is done, go outside. */
+  private async cartographySeen(): Promise<void> {
+    if (!this.mustSeeCartography()) return;
+    this.save.update(
+      (d) => void completeObjective(d, MAIN_QUEST.id, 'ver_cartografia', 'explorar'),
+      { priority: 'important', reason: 'cartography_seen' },
+    );
+    this.toast.show(CARTOGRAPHY_TEXT.objectiveDone, MAIN_QUEST.objectives.ver_cartografia);
+    await this.bmoSay(PROLOGUE.afterCartography);
+    this.toast.show(CARTOGRAPHY_TEXT.mission, MAIN_QUEST.objectives.explorar);
+  }
+
+  /** Leaving before the Cartografia mission: BMO stops Luís at the door (one step back). */
+  private async seeCartographyFirst(): Promise<void> {
+    const v = {
+      up: { x: 0, y: -1 },
+      down: { x: 0, y: 1 },
+      left: { x: -1, y: 0 },
+      right: { x: 1, y: 0 },
+    }[this.hero.facing];
+    this.hero.setPosition(this.hero.x - v.x * 10, this.hero.y - v.y * 10);
+    await this.bmoSay(PROLOGUE.seeCartographyFirst);
   }
 
   /** Leaving home for the first time: BMO's hint, then Babi calls (Chapter I begins). */
@@ -1984,6 +2071,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
     });
     const nodes = pending.filter((a) => a.kind === 'node');
     const links = pending.filter((a) => a.kind === 'connection');
+    // After the ending, the first new discovery: maps of affection are never finished.
+    if (shouldRemarkPostgame(this.save.data, nodes.length)) {
+      this.save.update((draft) => void markPostgameRemark(draft), { reason: 'postgame_remark' });
+      this.run(() => this.bmoSay(ENDING_TEXT.postgameRemark));
+    }
     for (const a of nodes.slice(0, 2)) {
       const node = nodeById(a.id);
       if (node) this.toast.show(CARTOGRAPHY_TEXT.newNode, nodeLabel(this.save.data, node));
@@ -2010,6 +2102,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
     if (chapter) return chapter;
     const side = quests[WINE_QUEST.id]?.currentObjective;
     if (side && side in WINE_QUEST.objectives) return WINE_QUEST.objectives[side as WineObjective];
+    const gi = quests[GI_QUEST.id]?.currentObjective;
+    if (gi && gi in GI_QUEST.objectives) return GI_QUEST.objectives[gi as GiObjective];
     return null;
   }
 
@@ -2168,7 +2262,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     const saved = this.save.data.player;
     const hero = new Character(this, x, y, PLAYER_CHARACTER, { facing });
     // A saved outfit that no longer exists falls back to the default one.
-    if (saved.outfit && hero.definition.outfits.some((o) => o.id === saved.outfit)) {
+    if (saved.outfit && hero.definition.outfits.some((o) => o.id === saved.outfit && !o.hidden)) {
       hero.setOutfit(saved.outfit);
     }
     for (const [id, visible] of Object.entries(saved.accessories)) {
@@ -2236,6 +2330,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
         this.sceneExists(t.targetScene) &&
         containsPoint(t.shape, probe.x, probe.y)
       ) {
+        if (this.mustSeeCartography()) {
+          this.run(() => this.seeCartographyFirst());
+          return;
+        }
         this.goToScene(t.targetScene, t.targetSpawn);
         return;
       }

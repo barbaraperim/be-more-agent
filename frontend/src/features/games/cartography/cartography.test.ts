@@ -295,16 +295,16 @@ describe('chapters', () => {
     for (const ch of CHAPTERS) {
       expect(ch.id).toMatch(/^[a-z0-9_]{1,64}$/);
       for (const o of ch.objectives) expect(o.id).toMatch(/^[a-z0-9_]{1,64}$/);
-      expect(ch.need ?? ch.objectives.length).toBeLessThanOrEqual(ch.objectives.length);
+      expect(ch.objectives.length).toBeGreaterThan(0);
     }
   });
 
-  it('go from Golden Park to Chapter IV, one step at a time, counting what was already done', async () => {
+  it('go from Golden Park to Chapter V, one step at a time, counting what was already done', async () => {
     const { CHAPTERS } = await import('./chapters');
-    const { WINE_QUEST } = await import('./stories');
+    const { DATE_NIGHT, WINE_QUEST } = await import('./stories');
     const m = await import('./model');
-    const [ch2, ch3, ch4] = CHAPTERS;
-    if (!ch2 || !ch3 || !ch4) throw new Error('chapters');
+    const [ch2, ch3, ch4, ch5] = CHAPTERS;
+    if (!ch2 || !ch3 || !ch4 || !ch5) throw new Error('chapters');
     const play = (d: SaveData) => {
       const step = m.nextChapterStep(d);
       if (step?.kind === 'start') m.startChapter(d, step.chapter);
@@ -319,19 +319,29 @@ describe('chapters', () => {
     expect(m.nextChapterStep(d)).toBeNull();
     activate(d);
     expect(m.nextChapterStep(d)).toBeNull();
-    // A meal shared before the chapter existed counts silently.
-    completeEvent(d, 'shared_meal_first');
+    // A cat met before the chapter existed counts silently.
+    registerCat(d, 'sirius');
     completeEvent(d, STORY.babiVisited);
     expect(play(d)).toBe('start:pequenas_coisas');
-    expect(d.quests.pequenas_coisas?.completedObjectives).toEqual(['jantar']);
+    expect(d.quests.pequenas_coisas?.completedObjectives).toEqual(['gato']);
     expect(m.chapterMission(d)).toBe(
-      'Pequenas coisas com a Princesa Babi (1/3): um disco, um gato, uma dança.',
+      'Pequenas coisas com a Princesa Babi (1/3): um disco, uma dança.',
     );
     expect(play(d)).toBeNull();
-    registerCat(d, 'sirius');
-    expect(play(d)).toBe('objective:gato');
+    // No dinner in Chapter II any more: it needs a recipe (Chapter IV).
+    completeEvent(d, 'shared_meal_first');
+    expect(play(d)).toBeNull();
     d.npcs.babi = { met: true, conversations: ['activity_dance_together_uba'], flags: [] } as never;
     expect(play(d)).toBe('objective:danca');
+    // Two of three: the chapter stays open until every objective is done.
+    expect(play(d)).toBeNull();
+    expect(m.currentChapter(d)?.id).toBe('pequenas_coisas');
+    d.npcs.babi = {
+      met: true,
+      conversations: ['activity_dance_together_uba', 'activity_listen_music'],
+      flags: [],
+    } as never;
+    expect(play(d)).toBe('objective:disco');
     expect(play(d)).toBe('end:pequenas_coisas');
     expect(d.narrative.milestones).toContain('capitulo_2');
     expect(stage(d)).toBeLessThan(3);
@@ -347,10 +357,34 @@ describe('chapters', () => {
     expect(play(d)).toBe('end:cidade_dentro_de_outra');
     expect(stage(d)).toBe(3);
 
+    // Chapter IV: the date, a recipe, and the meal (the one shared earlier counts).
+    expect(play(d)).toBe('start:receita_para_dois');
+    expect(d.quests.receita_para_dois?.completedObjectives).toEqual(['cozinhar']);
+    expect(m.chapterMission(d)).toBe(ch4.objectives[0]?.text);
+    completeEvent(d, DATE_NIGHT.event);
+    expect(play(d)).toBe('objective:encontro');
+    // Not closed before a recipe is learned: the dungeon asks for one.
+    expect(play(d)).toBeNull();
+    d.restaurant.recipes.ceviche = { learned: true } as never;
+    expect(play(d)).toBe('objective:receita');
+    expect(play(d)).toBe('end:receita_para_dois');
+    expect(d.narrative.milestones).toContain('capitulo_encontro');
+
     expect(play(d)).toBe('start:conhecimentos_proibidos');
-    d.library.muralSeen = true;
+    // In order: the UNESP, the library's green light, the mural (only after it), the book.
+    d.exploration.locations.unesp = { at, order: 10, revealed: true };
+    expect(play(d)).toBe('objective:unesp');
+    const dungeon = await import('../unesp/dungeon');
+    expect(dungeon.linkMural(d)).toBe(false);
+    expect(play(d)).toBeNull();
+    expect(dungeon.noticeLibraryStrangeness(d)).toBe(true);
+    expect(play(d)).toBe('objective:biblioteca');
+    expect(m.chapterMission(d)).toBe(ch5.objectives[2]?.text);
+    expect(dungeon.linkMural(d)).toBe(true);
     expect(play(d)).toBe('objective:mural');
-    // Chapter IV stays open until the Lich is designed.
+    expect(dungeon.unlockDungeon(d)).toBe(true);
+    expect(play(d)).toBe('objective:passagem');
+    // Chapter V stays open until the Lich is resolved.
     expect(play(d)).toBeNull();
     expect(m.currentChapter(d)?.id).toBe('conhecimentos_proibidos');
   });
@@ -376,7 +410,13 @@ describe('mission log (BMO menu)', () => {
     const { CHAPTERS } = await import('./chapters');
     const m = await import('./model');
     const d = save();
-    expect(missionLog(d)).toEqual({ active: [], completed: [] });
+    const { SIDE_QUESTS } = await import('./missions');
+    // Nothing started: only the side quests to do, with where they begin.
+    expect(missionLog(d)).toEqual({
+      active: [],
+      pending: SIDE_QUESTS.map((q) => ({ title: q.title, hint: q.hint })),
+      completed: [],
+    });
 
     startQuest(d, MAIN_QUEST.id, 'investigar_apartamento');
     completeObjective(d, MAIN_QUEST.id, 'investigar_apartamento', 'explorar');
@@ -388,9 +428,9 @@ describe('mission log (BMO menu)', () => {
     completeQuest(d, MAIN_QUEST.id);
     expect(missionLog(d).completed).toEqual([MAIN_QUEST.title]);
 
-    // Chapter IV, in order: only its first objective shows (the guardian stays hidden).
+    // Chapter V, in order: only its first objective shows (the guardian stays hidden).
     const ch4 = CHAPTERS.find((c) => c.id === 'conhecimentos_proibidos');
-    if (!ch4) throw new Error('chapter IV');
+    if (!ch4) throw new Error('chapter V');
     activate(d);
     m.startChapter(d, ch4);
     const log = missionLog(d).active.find((x) => x.title === ch4.title);
@@ -443,5 +483,39 @@ describe('pixel font', () => {
       for (const ch of t) if (ch !== '\n' && !glyphs.has(ch.codePointAt(0) ?? 0)) missing.add(ch);
     }
     expect([...missing]).toEqual([]);
+  });
+});
+
+describe('wine stand', () => {
+  it('stands alone on open ground in the Villa Borghese, with a free tile in front', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { WINE_STAND } = await import('./stories');
+    const map = JSON.parse(readFileSync('public/assets/games/tilemaps/overworld.json', 'utf8')) as {
+      width: number;
+      layers: { name: string; data?: number[] }[];
+    };
+    const layer = (name: string) => map.layers.find((l) => l.name === name)?.data ?? [];
+    const taken = ['Collisions', 'Vegetation', 'Buildings', 'Decorations', 'AbovePlayer'].map(
+      layer,
+    );
+    const { x, y } = WINE_STAND.tile;
+    // The stand and a 2-tile margin around it: nothing else there.
+    for (let ty = y - 2; ty < y + WINE_STAND.height + 2; ty++) {
+      for (let tx = x - 2; tx < x + WINE_STAND.width + 2; tx++) {
+        for (const data of taken) expect(data[ty * map.width + tx] ?? 0, `${tx},${ty}`).toBe(0);
+      }
+    }
+  });
+});
+
+describe('prologue: see the Cartografia', () => {
+  it('comes between the first phenomenon and going outside', async () => {
+    const { MAIN_QUEST } = await import('./content');
+    expect(Object.keys(MAIN_QUEST.objectives)).toEqual([
+      'investigar_apartamento',
+      'ver_cartografia',
+      'explorar',
+      'visitar_babi',
+    ]);
   });
 });

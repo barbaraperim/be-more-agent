@@ -18,6 +18,9 @@ import {
   BABI_MAP,
   BABI_SHEETS,
   BOOKSHELF,
+  GI,
+  GI_QUEST,
+  GI_TALK,
   RECORDS,
   ROOM_ACCESS,
   isRoomPrivate,
@@ -181,6 +184,30 @@ describe('Babi apartment map', () => {
     expect(isRoomPrivate('kitchen')).toBe(false);
   });
 
+  it('lets Gi walk only between reachable tiles of the shared rooms', () => {
+    const rooms = parsePrivateRooms(objectLayers[BABI_LAYERS.privacy] ?? []);
+    const shared = new Set(['sala', 'corredor', 'cozinha']);
+    for (const spot of GI.spots) {
+      const { x, y } = spot.tile;
+      expect(reach.has(y * mapJson.width + x), spot.id).toBe(true);
+      const px = x * 16 + 8;
+      const py = y * 16 + 8;
+      const room = (objectLayers[APARTMENT_LAYERS.rooms] ?? []).find((o) => {
+        const ox = o.x ?? 0;
+        const oy = o.y ?? 0;
+        return px >= ox && px < ox + (o.width ?? 0) && py >= oy && py < oy + (o.height ?? 0);
+      });
+      const props = (room?.properties ?? []) as { name: string; value: unknown }[];
+      const roomId = props.find((q) => q.name === 'locationId')?.value;
+      expect(shared.has(String(roomId)), `${spot.id} in ${String(roomId)}`).toBe(true);
+      for (const r of rooms) {
+        const inside =
+          x * 16 >= r.x && x * 16 < r.x + r.width && y * 16 >= r.y && y * 16 < r.y + r.height;
+        expect(inside, spot.id).toBe(false);
+      }
+    }
+  });
+
   it('has a cat spot next to the bowl and next to the litter box', () => {
     const spots = parseCatSpots(objectLayers[APARTMENT_LAYERS.catSpots] ?? []);
     expect(spots.filter((s) => s.kind === 'eat')).toHaveLength(1);
@@ -288,5 +315,37 @@ describe('NavGrid', () => {
     const turn = nav.waypoints(nav.feetOf({ tx: 1, ty: 1 }), nav.feetOf({ tx: 5, ty: 3 }))!;
     expect(turn[turn.length - 1]).toEqual(nav.feetOf({ tx: 5, ty: 3 }));
     expect(turn.length).toBeGreaterThan(1);
+  });
+});
+
+describe('Conquistar a Gi', () => {
+  it('offers three topics, and only music (twenty one pilots) wins her over', () => {
+    expect(GI_TALK.topics).toHaveLength(3);
+    const music = GI_TALK.topics.filter((t) => t.id === 'musica');
+    expect(music).toHaveLength(1);
+    expect(music[0]?.label).toBe('Falar sobre música');
+    expect(Object.values(GI_TALK.music).join(' ')).toContain('twenty one pilots');
+    for (const t of GI_TALK.topics) {
+      if (t.id !== 'musica') expect(t.reply.length, t.id).toBeGreaterThan(0);
+    }
+    expect(GI_QUEST.title).toBe('Conquistar a Gi');
+    expect(Object.keys(GI_QUEST.objectives)).toEqual(['conversa']);
+  });
+
+  it('can be drawn with the pixel font', () => {
+    const xml = readFileSync('public/assets/games/fonts/bmo-pixel.xml', 'utf8');
+    const glyphs = new Set([...xml.matchAll(/char id="(\d+)"/g)].map((m) => Number(m[1])));
+    const strings = (v: unknown): string[] =>
+      typeof v === 'string'
+        ? [v]
+        : Array.isArray(v)
+          ? v.flatMap(strings)
+          : v && typeof v === 'object'
+            ? Object.values(v).flatMap(strings)
+            : [];
+    const missing = new Set<string>();
+    for (const t of strings([GI_TALK, GI_QUEST.title, GI_QUEST.objectives, GI.lines]))
+      for (const ch of t) if (!glyphs.has(ch.codePointAt(0) ?? 0)) missing.add(ch);
+    expect([...missing]).toEqual([]);
   });
 });

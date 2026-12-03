@@ -82,7 +82,11 @@ describe('cat definitions', () => {
   });
 
   it('photos are local, owner-supplied files', () => {
-    for (const id of CAT_IDS) expect(CATS[id].photo?.url).toMatch(/^personal\//);
+    for (const id of CAT_IDS) {
+      if (CATS[id].photo) expect(CATS[id].photo?.url).toMatch(/^personal\//);
+    }
+    // Siena's profile shows only her pixel-art portrait.
+    expect(CATS.siena.photo).toBeUndefined();
   });
 });
 

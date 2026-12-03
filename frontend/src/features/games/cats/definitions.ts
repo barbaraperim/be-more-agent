@@ -251,7 +251,7 @@ export const CATS: Readonly<Record<CatId, CatDefinition>> = {
       restingAt('siena', 'bookshelf', 'Vista descansando perto da estante.'),
       restingAt('siena', 'record_player', 'Vista descansando perto do toca-discos.'),
     ],
-    photo: { url: 'personal/cats/siena.jpg', alt: 'Foto da Siena' },
+    // No photo: her Catedex profile shows only the pixel-art portrait (the owner's choice).
     feminine: true,
   },
 };

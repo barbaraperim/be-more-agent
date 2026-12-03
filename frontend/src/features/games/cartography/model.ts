@@ -301,9 +301,9 @@ export function chapterObjectivesMet(
   return ch.objectives.filter((o) => unlocked(d, o.when));
 }
 
+/** Only with every objective done (beta-test feedback: no chapter closes with one left). */
 function chapterCloses(d: Readonly<SaveData>, ch: ChapterDefinition): boolean {
-  const need = ch.need ?? ch.objectives.length;
-  return ch.outro.length > 0 && chapterObjectivesMet(d, ch).length >= need;
+  return ch.outro.length > 0 && chapterObjectivesMet(d, ch).length >= ch.objectives.length;
 }
 
 /** The chapter being played (started, not closed), if any. */
@@ -370,11 +370,10 @@ export function closeChapter(d: SaveData, ch: ChapterDefinition): boolean {
 export function chapterMission(d: Readonly<SaveData>): string | null {
   const ch = currentChapter(d);
   if (!ch) return null;
-  const need = ch.need ?? ch.objectives.length;
-  if (need < ch.objectives.length) {
+  if (ch.anyOrder) {
     const met = chapterObjectivesMet(d, ch);
     const left = ch.objectives.filter((o) => !met.includes(o)).map((o) => o.short);
-    return CHAPTER_TEXT.anyOf(ch.summary ?? ch.title, Math.min(met.length, need), need, left);
+    return CHAPTER_TEXT.anyOf(ch.summary ?? ch.title, met.length, ch.objectives.length, left);
   }
   const done = completedObjectives(d, ch);
   return ch.objectives.find((o) => !done.includes(o.id))?.text ?? null;

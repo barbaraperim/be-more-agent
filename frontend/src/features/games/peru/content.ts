@@ -170,12 +170,13 @@ export const PERU_NAMES: Readonly<Record<PeruRole, string>> = {
   customer_d: 'Cliente',
 };
 
-/** The chef's lines, in order: first meeting, then the notebook, then the lost pages. */
+/**
+ * The chef's lines. The first meeting is the cooking introduction (cooking/content.ts
+ * CHEF_COOKING.intro: greeting and lost pages), then `kitchenOpen`; `stories` and `busy` are
+ * small talk.
+ */
 export const CHEF_LINES = {
-  greeting: '¡Bienvenido, guerreiro! Toda grande aventura precisa de uma boa refeição.',
   stories: 'Uma receita guarda mais do que ingredientes. Guarda histórias, lugares e pessoas.',
-  pages:
-    'Algumas páginas do meu caderno de receitas desapareceram. Talvez um aventureiro consiga encontrá-las.',
   kitchenOpen:
     'Pode entrar na cozinha quando quiser. Só não mexa no meu caderno sem pedir... brincadeira, pode olhar!',
   busy: [

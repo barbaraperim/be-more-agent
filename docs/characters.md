@@ -25,9 +25,11 @@ Files live in `frontend/public/assets/games/sprites/characters/`:
 ```
 luis/finn/walk.png        luis/russian/walk.png
 luis/russian/cap.png      luis/russian/sunglasses.png
+luis/shower/walk.png      luis/sleeping-bag.png (16 × 40 prop, not a sheet)
 babi/walk.png             babi/crown.png
 babi/gown/walk.png        babi/frost/walk.png       babi/frost/crown.png
 cats/{sirius,tocheco,virgilio,siena}/walk.png
+gi/walk.png               annie/walk.png (Annie, at the UBA)
 ```
 
 Accessory sheets (`cap`, `sunglasses`, `crown`) use the same grid and are drawn as overlays
@@ -54,6 +56,13 @@ that copy the character's current frame, so they can be switched on and off inde
   first, then the accessories of the current outfit, then "Fechar". A applies; START, B or
   "Fechar" closes it. The choice is saved (`state/save.ts`) and survives map changes and
   reloads. The pause menu has no clothes option.
+- Luís also has a `hidden` outfit, `shower` (`cast.LUIS_SHOWER`: short dark hair, no
+  clothes). Only the shower scene puts it on, and takes it off on the way out. Hidden outfits
+  are left out of the outfit menu, are never saved, and a saved hidden outfit is ignored on
+  load. The scene draws a pixel mosaic over his hips while he wears it.
+- When Luís sleeps ("Dormir", and the prologue), `luis/sleeping-bag.png` (`cast._sleeping_bag`:
+  a brown bag with a stitched seam and his sleeping face in the hood) replaces the lying
+  sprite. Its top-left sits on the lying frame's top-left.
 - Babi has three outfits: `default` ("Roupa do dia a dia"), `gown` ("Princesa Babi", an
   original pink gown drawn on her own head, hair and skin by `cast.BABI_GOWN`) and `frost`
   ("Rainha Gelada", `cast.BABI_FROST`: a knee-length royal-blue robe and a white

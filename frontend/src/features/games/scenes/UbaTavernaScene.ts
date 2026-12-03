@@ -7,11 +7,13 @@ import {
   unloadCharacters,
 } from '../characters/assets';
 import type { NpcPlacement } from '../characters/npcs';
+import { Npc } from '../entities/Npc';
 import { Patron } from '../entities/Patron';
 import { Resident } from '../entities/Resident';
 import type { Companionable } from '../entities/Companionable';
 import { shapeBounds, shapeCenter, type Interaction, type Point } from '../overworld/world';
 import {
+  ANNIE,
   BABI_AT_TAVERN,
   BABI_GREETING,
   BABI_LINES,
@@ -106,6 +108,7 @@ interface PlacedLight {
  */
 export class UbaTavernaScene extends HomeScene {
   private patrons: Patron[] = [];
+  private annie: Npc | null = null;
   private roofZones: Rect[] = [];
   private roof?: Phaser.GameObjects.Components.Alpha;
   private roofShown = 1;
@@ -183,7 +186,8 @@ export class UbaTavernaScene extends HomeScene {
 
     this.createNight();
     this.createPatrons();
-    this.actors = [...this.patrons];
+    this.createAnnie();
+    this.actors = [...this.patrons, ...(this.annie ? [this.annie] : [])];
     this.createSpeaker();
     this.createFireflies();
     this.createAmbience();
@@ -201,6 +205,7 @@ export class UbaTavernaScene extends HomeScene {
 
   private resetState(): void {
     this.patrons = [];
+    this.annie = null;
     this.glows = [];
     this.ambient = [];
     this.music = null;
@@ -218,11 +223,12 @@ export class UbaTavernaScene extends HomeScene {
   }
 
   protected override interactiveActors(): Actor[] {
-    return [...this.patrons];
+    return [...this.patrons, ...(this.annie ? [this.annie] : [])];
   }
 
   protected override async interactWithActor(actor: Actor): Promise<void> {
-    if (actor instanceof Patron) await this.talkToPatron(actor);
+    if (actor === this.annie) await this.talkToAnnie(this.annie);
+    else if (actor instanceof Patron) await this.talkToPatron(actor);
   }
 
   protected override async interact(interaction: Interaction): Promise<void> {
@@ -252,6 +258,8 @@ export class UbaTavernaScene extends HomeScene {
     this.stoppers = [];
     this.patrons.forEach((p) => p.destroy());
     this.patrons = [];
+    this.annie?.sprite.destroy();
+    this.annie = null;
     super.onLeave();
     this.unloadAssets();
   }
@@ -291,6 +299,22 @@ export class UbaTavernaScene extends HomeScene {
         .setDepth(LIGHT_DEPTH);
       this.glows.push({ image, alpha: style.alpha, indoor: style.indoor });
     }
+  }
+
+  /** Annie, standing on the patio by the yellow table. */
+  private createAnnie(): void {
+    const tile = this.nav.nearestWalkable({ tx: ANNIE.tile.x, ty: ANNIE.tile.y });
+    const feet = tile ? this.nav.feetOf(tile) : this.tileFeet(ANNIE.tile.x, ANNIE.tile.y);
+    this.annie = new Npc(this, {
+      characterId: 'annie',
+      x: feet.x,
+      y: feet.y,
+      facing: ANNIE.facing,
+      behavior: 'idle',
+      wanderRadius: 0,
+    });
+    this.annie.sprite.depthBase = this.characterDepth;
+    this.physics.add.collider(this.hero, this.annie.sprite);
   }
 
   private createPatrons(): void {
@@ -665,13 +689,11 @@ export class UbaTavernaScene extends HomeScene {
   private async speaker(): Promise<void> {
     const choice = await this.choose(
       [
-        { id: 'song', label: 'Escolher música' },
-        { id: 'dance', label: 'Dançar' },
-        { id: 'challenge', label: 'Desafio de ritmo' },
-        ...(this.babi ? [{ id: 'dance_babi', label: 'Dançar com Babi' }] : []),
-        { id: 'volume', label: 'Alterar volume' },
-        this.music ? { id: 'off', label: 'Desligar música' } : { id: 'on', label: 'Ligar música' },
-        { id: 'leave', label: 'Voltar' },
+        { id: 'song', label: SPEAKER.menu.song },
+        { id: 'dance', label: SPEAKER.menu.dance },
+        { id: 'volume', label: SPEAKER.menu.volume },
+        ...(this.music ? [{ id: 'off', label: SPEAKER.menu.off }] : []),
+        { id: 'leave', label: SPEAKER.menu.leave },
       ],
       { title: this.song && this.music ? this.song.title : SPEAKER.title },
     );
@@ -682,7 +704,7 @@ export class UbaTavernaScene extends HomeScene {
           ...this.ownerSongs.map((s) => ({ id: s.id, label: `${s.title} (${s.genre})` })),
           { id: 'back', label: 'Voltar' },
         ],
-        { title: 'Escolher música' },
+        { title: SPEAKER.menu.song },
       );
       const song = [...SONGS, ...this.ownerSongs].find((s) => s.id === pick);
       if (!song) return;
@@ -697,12 +719,7 @@ export class UbaTavernaScene extends HomeScene {
       });
       await this.announceRecords();
     } else if (choice === 'dance') {
-      await this.danceRhythm(null);
-    } else if (choice === 'challenge') {
-      await this.danceRhythm(null, 'challenge');
-    } else if (choice === 'dance_babi') {
-      const activity = activityById('dance_together_uba');
-      if (activity) await this.runBabiActivity(activity);
+      await this.dance();
     } else if (choice === 'volume') {
       const current = VOLUMES.findIndex((v) => v.id === this.volume);
       const pick = await this.choose(
@@ -716,22 +733,42 @@ export class UbaTavernaScene extends HomeScene {
     } else if (choice === 'off') {
       this.stopMusic();
       await this.say(SPEAKER.title, SPEAKER.off);
-    } else if (choice === 'on') {
-      this.startMusic(this.song ?? SONGS[0] ?? null);
-      await this.say(SPEAKER.title, SPEAKER.on);
     }
+  }
+
+  /**
+   * "Dançar": one entry. With Babi here, then "Com quem?" (with her it is her shared
+   * activity, the same as her own "Dançar"). The rhythm challenges need no menu of their
+   * own: any song danced completes the ones it meets.
+   */
+  private async dance(): Promise<void> {
+    const activity = activityById('dance_together_uba');
+    if (this.babi && activity) {
+      const who = await this.choose(
+        [
+          { id: 'babi', label: SPEAKER.menu.withBabi },
+          { id: 'alone', label: SPEAKER.menu.alone },
+          { id: 'back', label: SPEAKER.menu.leave },
+        ],
+        { title: SPEAKER.menu.withWhom },
+      );
+      if (who === 'babi') return this.runBabiActivity(activity);
+      if (who !== 'alone') return;
+    }
+    await this.danceRhythm(null);
   }
 
   /**
    * "Dançando na taverna": the shared rhythm minigame, over the paused tavern. With Babi, she
    * dances along (never scored); the shared activity is recorded by runBabiActivity.
    */
-  private async danceRhythm(
-    babi: Companionable | null,
-    mode: 'select' | 'challenge' = 'select',
-  ): Promise<void> {
+  private async danceRhythm(babi: Companionable | null): Promise<void> {
     if (babi) await this.say(BABI_NAME, BABI_LINES.dance);
-    await this.startRhythm({ venueId: 'uba_taverna_music', mode, withBabi: babi !== null });
+    await this.startRhythm({
+      venueId: 'uba_taverna_music',
+      mode: 'select',
+      withBabi: babi !== null,
+    });
     this.memoryHook('song');
     await this.announceRecords();
   }
@@ -926,6 +963,17 @@ export class UbaTavernaScene extends HomeScene {
   }
 
   // --- people --------------------------------------------------------------------------------
+
+  /** Annie turns to Luís and says her line (uba/content.ts ANNIE). */
+  private async talkToAnnie(annie: Npc): Promise<void> {
+    const dx = this.hero.x - annie.sprite.x;
+    const dy = this.hero.y - annie.sprite.y;
+    annie.sprite.stopAndFace(
+      Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up',
+    );
+    await this.say(ANNIE.name, ANNIE.line);
+    annie.sprite.stopAndFace(ANNIE.facing);
+  }
 
   private async talkToPatron(patron: Patron): Promise<void> {
     patron.hold(this.hero.feet);

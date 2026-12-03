@@ -11,6 +11,8 @@ import type { ScriptChoice } from './content';
 export const WINE_QUEST = {
   id: 'consumir_com_cautela',
   title: 'Consumir com cautela',
+  /** Where it starts (Missões, "Missões extras por fazer"). */
+  hint: 'Passe na tenda de vinho no meio da Villa Borghese.',
   objectives: {
     tenda: 'Volte à tenda de vinho com a Princesa Babi.',
     goethe: 'Sente com a Princesa Babi aos pés de Goethe.',
@@ -28,9 +30,10 @@ export const WINE_QUEST = {
 export type WineObjective = keyof typeof WINE_QUEST.objectives;
 
 export const WINE_STAND = {
-  /** The stand's top-left tile (drawn at runtime: 3 × 2 tiles, solid): across Rua do Bar from
-   * the Villa's south gate, beside the UBA (not under its roof). */
-  tile: { x: 88, y: 167 },
+  /** The stand's top-left tile (drawn at runtime: 3 × 2 tiles, solid): in the middle of the
+   * Piazza di Siena, the empty sand oval inside the Villa Borghese (nothing else around it; Luís
+   * walks through part of the park to get there, and Goethe is just south). */
+  tile: { x: 69, y: 101 },
   width: 3,
   height: 2,
   interactionId: 'tenda_vinho',
@@ -84,7 +87,6 @@ export const WINE_STAND = {
     { id: 'silencio', label: '…', reply: [] },
     { id: 'negar', label: 'Isso não aconteceu.', reply: [] },
     { id: 'tenda', label: 'A culpa é da tenda.', reply: [] },
-    { id: 'desculpa', label: 'Desculpa, Babi.', reply: [] },
   ] satisfies ScriptChoice[],
   /** [real] One line of "nojo", as a joke; then the space is "Tá tudo bem"'s. */
   babiNojo: 'Que nojoooo, Luís!',
@@ -122,6 +124,13 @@ export const WINE_FRIDGE_AFTER = 'Vinho. Você sabe o que fez.';
 
 /** Playing Lover at Golden Park after the night at Goethe. */
 export const LOVER_ECHO = ['BMO já ouviu essa música antes.', 'Num lugar com um homem de pedra.'];
+
+// --- Chapter IV: the date at the Peruvian restaurant ----------------------------------------
+
+export const DATE_NIGHT = {
+  /** Recorded when Luís and Babi sit together at the restaurant's date table. */
+  event: 'encontro_peruano',
+} as const;
 
 // --- 67% at the UBA (bible §9.1) -------------------------------------------------------------
 

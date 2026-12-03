@@ -7,7 +7,7 @@ loading screens or player-visible debug tools. The main bible is
 **The final message is written by the owner.** This file holds only the structure and the
 fixed questions. Do not draft or "improve" the message itself.
 
-## Chapter V: O que não cabe em um mapa
+## Chapter VI: O que não cabe em um mapa
 
 After the required milestones, BMO starts a conversation (outside any minigame):
 

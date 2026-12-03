@@ -232,14 +232,8 @@ describe('Restaurante Peruano map', () => {
 
 describe('Restaurante Peruano content', () => {
   it('uses the lines of the brief', () => {
-    expect(CHEF_LINES.greeting).toBe(
-      '¡Bienvenido, guerreiro! Toda grande aventura precisa de uma boa refeição.',
-    );
     expect(CHEF_LINES.stories).toBe(
       'Uma receita guarda mais do que ingredientes. Guarda histórias, lugares e pessoas.',
-    );
-    expect(CHEF_LINES.pages).toBe(
-      'Algumas páginas do meu caderno de receitas desapareceram. Talvez um aventureiro consiga encontrá-las.',
     );
     expect(MACHU_PICCHU.description).toBe(
       'Uma paisagem distante. Talvez ainda existam muitas aventuras esperando por vocês.',

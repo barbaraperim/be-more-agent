@@ -548,7 +548,9 @@ export abstract class HomeScene extends ExplorationScene {
   }
 
   /** Puts a character on a seat (sofa, chair, bed) with a little settle animation. */
-  protected async seat(character: Character, seat: Seat): Promise<void> {
+  /** `whileHidden` runs while the character is faded out, already in place (a change of
+   * clothes, a sleeping bag), so the change never pops in view. */
+  protected async seat(character: Character, seat: Seat, whileHidden?: () => void): Promise<void> {
     character.walk(null);
     await new Promise<void>((resolve) => {
       this.tweens.add({
@@ -560,6 +562,7 @@ export abstract class HomeScene extends ExplorationScene {
           const y = seat.pose === 'lie' ? seat.y + 12 : seat.y;
           character.setPosition(seat.x, y);
           character.setPose(seat.pose, seat.facing);
+          whileHidden?.();
           this.tweens.add({ targets: character, alpha: 1, duration: 160 });
           this.tweens.add({
             targets: character,
@@ -577,6 +580,7 @@ export abstract class HomeScene extends ExplorationScene {
     character: Character,
     at: Point,
     facing: Character['facing'],
+    whileHidden?: () => void,
   ): Promise<void> {
     await new Promise<void>((resolve) => {
       this.tweens.add({
@@ -584,6 +588,7 @@ export abstract class HomeScene extends ExplorationScene {
         alpha: 0,
         duration: 120,
         onComplete: () => {
+          whileHidden?.();
           character.setPose('stand', facing);
           character.setPosition(at.x, at.y);
           this.tweens.add({
