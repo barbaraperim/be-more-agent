@@ -42,7 +42,9 @@ The relative positions follow the hand-drawn placement draft, with wider gaps be
   sector (A purple, B yellow, C tan, D orange, E green), the library square with trees, and
   the sports field. Tiles are orthogonal, so the angled buildings are approximated with
   staggered rows. The middle Setor D block, past the library, is **As 40s**: a "40s" sign,
-  posters, room plates and an original mural signed `@aragaios` (`unesp_lich_mural`). The library door
+  posters, room plates and an original mural signed `@aragaios` (`unesp_lich_mural`). Vic and
+  Belly, friends of Luís, chat on the path outside (`FORTIES_FRIENDS` in `unesp/content.ts`;
+  sprites `town/vic` and `town/belly` from `town_cast.py`). The library door
   (`unesp_library_door`) leads to the explorable Biblioteca da UNESP
   ([unesp-library.md](unesp-library.md)).
 - **UBA Taverna** (location id `bar_uba`) is a wide single-storey building with a low clay

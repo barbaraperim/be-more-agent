@@ -20,7 +20,7 @@ import {
   startQuest,
 } from '../state/actions';
 import type { Companionable } from '../entities/Companionable';
-import { FORTIES, MURAL } from '../unesp/content';
+import { FORTIES, FORTIES_FRIENDS, MURAL } from '../unesp/content';
 import { MuralView } from '../unesp/views';
 import { ExplorationScene, type Actor } from './ExplorationScene';
 
@@ -98,13 +98,21 @@ export class OverworldScene extends ExplorationScene {
   }
 
   protected override interactiveActors(): Actor[] {
-    const vendors: readonly CharacterId[] = [ICE_CREAM.vendorId, WINE_STAND.vendorId];
+    const vendors: readonly CharacterId[] = [
+      ICE_CREAM.vendorId,
+      WINE_STAND.vendorId,
+      ...FORTIES_FRIENDS.map((f) => f.id),
+    ];
     return this.actors.filter((a) => vendors.includes(a.sprite.definition.id));
   }
 
   protected override async interactWithActor(actor: Actor): Promise<void> {
     if (actor.sprite.definition.id === ICE_CREAM.vendorId) await this.iceCream(actor);
     else if (actor.sprite.definition.id === WINE_STAND.vendorId) await this.wineStand();
+    else {
+      const friend = FORTIES_FRIENDS.find((f) => f.id === actor.sprite.definition.id);
+      if (friend) await this.talkToFriend(actor, friend);
+    }
   }
 
   protected override updateContent(): void {
@@ -179,6 +187,36 @@ export class OverworldScene extends ExplorationScene {
     const dy = to.y - from.y;
     if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? ('left' as const) : ('right' as const);
     return dy < 0 ? ('up' as const) : ('down' as const);
+  }
+
+  /** Vic and Belly, chatting outside As 40s. */
+  private createFortiesFriends(): Npc[] {
+    const tile = this.tiled.map.tileWidth;
+    return FORTIES_FRIENDS.map(
+      (f) =>
+        new Npc(this, {
+          characterId: f.id,
+          x: f.tile.x * tile + tile / 2,
+          y: (f.tile.y + 1) * tile - 2,
+          facing: f.facing,
+          behavior: 'idle',
+          wanderRadius: 0,
+        }),
+    );
+  }
+
+  /** A friend turns to Luís, says her line and goes back to the conversation. */
+  private async talkToFriend(
+    actor: Actor,
+    friend: (typeof FORTIES_FRIENDS)[number],
+  ): Promise<void> {
+    const dx = this.hero.x - actor.sprite.x;
+    const dy = this.hero.y - actor.sprite.y;
+    actor.sprite.stopAndFace(
+      Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up',
+    );
+    await this.say(friend.name, [...friend.line]);
+    actor.sprite.stopAndFace(friend.facing);
   }
 
   /** A vendor beside every cart: on its right, or its left when that tile is blocked. */
@@ -355,7 +393,7 @@ export class OverworldScene extends ExplorationScene {
       npc.sprite.depthBase = this.characterDepth;
       return npc;
     });
-    npcs.push(...this.createVendors(isSolid));
+    npcs.push(...this.createVendors(isSolid), ...this.createFortiesFriends());
     npcs.forEach((n) => (n.sprite.depthBase = this.characterDepth));
     this.actors = npcs;
     const sprites = npcs.map((n) => n.sprite);

@@ -66,6 +66,28 @@ export const FORTIES = {
   },
 } as const;
 
+/**
+ * Vic and Belly, friends of Luís, chatting outside As 40s (the owner's idea; their look from
+ * photos the owner shared, only the look: town_cast.py `vic` and `belly`). They face each other
+ * and turn to Luís when he talks to them.
+ */
+export const FORTIES_FRIENDS = [
+  {
+    id: 'vic',
+    name: 'Vic',
+    tile: { x: 150, y: 218 },
+    facing: 'right',
+    line: ['Luís! Bleeh!'],
+  },
+  {
+    id: 'belly',
+    name: 'Belly',
+    tile: { x: 151, y: 218 },
+    facing: 'left',
+    line: ['Oi, Luís! Vai entrar na aula ou vai ficar aqui fora com a gente?'],
+  },
+] as const;
+
 // --- the library ----------------------------------------------------------------------------
 
 export const LIBRARY_MAP_ID = 'unesp_library';
