@@ -238,7 +238,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, CharacterDefinition>> = {
   // The wine stand's vendor at the Piazza di Siena (cartography/stories.ts WINE_STAND).
   vinheiro: { ...patron('vinheiro', 'Moço da tenda', 'town/vinheiro'), lazy: false },
   // Friends of Luís outside As 40s (unesp/content.ts FORTIES_FRIENDS): only their look.
-  vic: { ...patron('vic', 'Vic', 'town/vic'), lazy: false },
+  vic: { ...patron('vic', 'Vic (bleeh)', 'town/vic'), lazy: false },
   belly: { ...patron('belly', 'Belly', 'town/belly'), lazy: false },
 };
 

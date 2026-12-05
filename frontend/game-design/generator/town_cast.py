@@ -8,7 +8,7 @@
   and a wine-red apron.
 - `vic` and `belly`: friends of Luís at As 40s (UNESP), their look from photos the owner shared
   (only the look). Vic: long strawberry-blonde hair, round glasses, red lipstick, a black band
-  tee over a white shirt, a black fanny pack, grey jeans. Belly: burgundy curls, a pearl
+  tee over a white shirt, a black fanny pack, grey jeans. Belly: wavy burgundy hair past the shoulders, a pearl
   choker, a white blouse printed with little coloured stars, a tattoo on her arm.
 
 Built on the UBA patron parts (uba_cast.person), so the sheet has the same frame size, layout
@@ -65,28 +65,59 @@ def _choker(rows: list[str]) -> list[str]:
     return rows[:-1] + [rows[-1].replace("S", "e")]
 
 
-BELLY_HEAD = {view: _choker(HEADS["curly"][view]) for view in ("down", "left")}
-BELLY_HEAD["up"] = _choker(back_of_head(HEADS["curly"]["down"]))
+# Belly's hair: wavy (not curly), a lock over the forehead, volume at the sides, past the
+# shoulders (the first body rows carry its tips).
+BELLY_WAVY = {
+    "down": [
+        "................",
+        ".....OOOOOO.....",
+        "....OHHHHHHO....",
+        "...OHHHHhhHHO...",
+        "..OHHHhhHHHHHO..",
+        "..OHhhSSSSHHHO..",
+        "..OHHSSSSSSSHO..",
+        "..OHSESSSSESHO..",
+        ".OHHSSSSSSSShHO.",
+        ".OHhHSSmmSSHHhO.",
+        ".OHHhOSSSSOHhHO.",
+    ],
+    "left": [
+        "................",
+        ".....OOOOOO.....",
+        "....OHHHHHHO....",
+        "...OHHHhhHHHO...",
+        "...OHHHHHHhHHO..",
+        "...OHhHHHHHhHO..",
+        "...OSSSHHHHhHO..",
+        "..OSESSHHHHHhHO.",
+        "...OSSSHhHHHHhO.",
+        "...OmSSHHhHHHHO.",
+        "....OOSOHHhHHHO.",
+    ],
+}
+BELLY_HEAD = {view: _choker(BELLY_WAVY[view]) for view in ("down", "left")}
+# From behind, the hair covers the neck (and the pearls).
+BELLY_HEAD["up"] = back_of_head(BELLY_WAVY["down"])[:-1] + [".OHHhHHHHHHHhHO."]
 BELLY_BODY = {
     "down": [
-        "....OSSSSSSO....",
-        "...OWWSSSSWWO...",
+        ".OHhOSSSSSSOHhO.",
+        "..OhWWSSSSWWhO..",
         "..OWrWWbWWrWWO..",
         "..OtOWbWWrWOSO..",
         "..OSOWWrWWbOSO..",
         "...OO111111OO...",
     ],
     "up": [
-        "....OWWWWWWO....",
-        "...OWWrWWbWWO...",
+        "..OHHHhHHhHHHO..",
+        "..OhWWrWWbWWhO..",
         "..OWbWWrWWbWWO..",
         "..OSOWWbWWrOtO..",
         "..OSOWrWWbWOSO..",
         "...OO111111OO...",
     ],
     "left": [
-        ".....OSSSSO.....",
-        "....OWWSSWWO....",
+        ".....OSSSOhHO...",
+        "....OWWSSWhO....",
         "....OWrWWbWO....",
         "....OWttWrWO....",
         "....OWSSbWO.....",

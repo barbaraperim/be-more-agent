@@ -74,10 +74,10 @@ export const FORTIES = {
 export const FORTIES_FRIENDS = [
   {
     id: 'vic',
-    name: 'Vic',
+    name: 'Vic (bleeh)',
     tile: { x: 150, y: 218 },
     facing: 'right',
-    line: ['Luís! Bleeh!'],
+    line: ['Oi, Luís!'],
   },
   {
     id: 'belly',

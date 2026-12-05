@@ -125,7 +125,7 @@ describe('As 40s and the mural (overworld)', () => {
       x: (sign.shape as { x: number }).x / 16,
       y: (sign.shape as { y: number }).y / 16,
     };
-    expect(FORTIES_FRIENDS.map((f) => f.name)).toEqual(['Vic', 'Belly']);
+    expect(FORTIES_FRIENDS.map((f) => f.name)).toEqual(['Vic (bleeh)', 'Belly']);
     for (const f of FORTIES_FRIENDS) {
       expect(CHARACTERS[f.id].lazy).toBe(false);
       expect(overworld.reach.has(f.tile.y * W + f.tile.x)).toBe(true);
