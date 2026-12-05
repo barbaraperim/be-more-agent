@@ -114,28 +114,26 @@ def _umbrella_pine(cv: Canvas, x: int, y: int, w: int = 13) -> None:
 def up_club() -> Canvas:
     cv = Canvas(LANDMARK_W, LANDMARK_H)
     _ground(cv, 2, 30, 60, 17)
-    # pool + deck
-    cv.rect(41, 36, 16, 7, PATH)
-    cv.rect(43, 37, 12, 5, WATER)
-    cv.hline(44, 38, 6, WATER_L)
-    # two residential towers, white with blue glass
-    for tx, th in ((10, 36), (26, 30)):
-        top = 40 - th
-        cv.rect(tx, top, 14, th, STONE_D)
-        cv.rect(tx, top, 13, th, WHITE)
-        cv.rect(tx + 1, top - 2, 11, 2, STONE_D)  # roof cap
-        cv.hline(tx + 3, top - 3, 4, ROAD)  # roof machinery
-        _windows(cv, tx + 2, top + 3, 4, (th - 6) // 4, 3, 4, seed=tx)
-        cv.vline(tx + 12, top, th, STONE)
+    # one tall residential tower, white with blue glass
+    tx, tw, th = 22, 20, 38
+    top = 40 - th
+    cv.rect(tx, top, tw, th, STONE_D)
+    cv.rect(tx, top, tw - 1, th, WHITE)
+    cv.rect(tx + 1, top - 2, tw - 2, 2, STONE_D)  # roof cap
+    cv.hline(tx + 4, top - 3, 5, ROAD)  # roof machinery
+    cv.hline(tx + 12, top - 3, 3, ROAD)
+    _windows(cv, tx + 2, top + 3, 4, (th - 7) // 4, 4, 4, seed=tx)
+    cv.vline(tx + tw - 1, top, th, STONE)
     # landscaped entrance: canopy, path, bushes
-    cv.rect(16, 37, 14, 2, ROOF)
-    cv.rect(20, 39, 5, 3, GLASS_D)
-    cv.rect(21, 42, 3, 5, PATH)
-    _bush(cv, 12, 41)
-    _bush(cv, 27, 41)
-    _flowers(cv, 6, 44, 14, 3)
-    _palm(cv, 6, 30)
-    _palm(cv, 58, 28)
+    cv.rect(tx + 3, 37, 14, 2, ROOF)
+    cv.rect(tx + 7, 39, 6, 3, GLASS_D)
+    cv.rect(tx + 8, 42, 4, 5, PATH)
+    _bush(cv, 16, 41)
+    _bush(cv, 46, 41)
+    _flowers(cv, 4, 44, 14, 3)
+    _flowers(cv, 46, 44, 14, 7)
+    _palm(cv, 8, 30)
+    _palm(cv, 55, 28)
     return cv
 
 
@@ -163,11 +161,17 @@ def golden_park() -> Canvas:
     cv.rect(30, 40, 4, 7, PATH)
     # gardens
     _bush(cv, 5, 36, GRASS_D, 4)
-    _bush(cv, 50, 37, GRASS_D, 4)
     _flowers(cv, 14, 42, 14, 5)
-    _flowers(cv, 37, 42, 14, 6)
     cv.ellipse(4, 41, 8, 4, rgb("e48ac0"))
-    cv.ellipse(53, 42, 8, 4, GOLD)
+    # pool + deck in the front garden, right of the entrance
+    cv.rect(38, 40, 22, 7, PATH)
+    cv.rect(40, 41, 18, 5, WATER)
+    cv.hline(42, 42, 7, WATER_L)
+    cv.hline(51, 44, 4, WATER_L)
+    cv.hline(40, 45, 18, WATER_D)
+    cv.vline(57, 41, 3, WHITE)  # ladder
+    cv.vline(58, 41, 3, WHITE)
+    _bush(cv, 56, 37, GRASS_D, 3)
     return cv
 
 
