@@ -11,6 +11,7 @@ import { photoMemoryFor } from '../state/memories';
 import { BMO, CARTOGRAPHY_TEXT } from '../cartography/content';
 import { isActive } from '../cartography/model';
 import { GOETHE_NIGHT, WINE_QUEST, WINE_STAND } from '../cartography/stories';
+import type { CharacterId } from '../characters/types';
 import {
   completeEvent,
   completeObjective,
@@ -97,11 +98,13 @@ export class OverworldScene extends ExplorationScene {
   }
 
   protected override interactiveActors(): Actor[] {
-    return this.actors.filter((a) => a.sprite.definition.id === ICE_CREAM.vendorId);
+    const vendors: readonly CharacterId[] = [ICE_CREAM.vendorId, WINE_STAND.vendorId];
+    return this.actors.filter((a) => vendors.includes(a.sprite.definition.id));
   }
 
   protected override async interactWithActor(actor: Actor): Promise<void> {
     if (actor.sprite.definition.id === ICE_CREAM.vendorId) await this.iceCream(actor);
+    else if (actor.sprite.definition.id === WINE_STAND.vendorId) await this.wineStand();
   }
 
   protected override updateContent(): void {
@@ -329,7 +332,7 @@ export class OverworldScene extends ExplorationScene {
 
   protected override createContent(): void {
     this.drawParkMapSign();
-    this.createWineStand();
+    const wineVendor = this.createWineStand();
     // NPCs: from the optional Tiled `NPCs` layer, else the defaults anchored to spawns.
     const map = this.tiled.map;
     const fromMap = parseNpcObjects(this.tiled.objects(NPC_LAYER)).filter((n) => !n.visitOnly);
@@ -360,6 +363,8 @@ export class OverworldScene extends ExplorationScene {
       this.physics.add.collider(this.hero, sprites);
       if (this.collisionLayer) this.physics.add.collider(sprites, this.collisionLayer);
     }
+    // Behind the (solid) counter: kept out of the colliders so the tiles never push him out.
+    this.actors.push(wineVendor);
   }
 
   /**
@@ -416,10 +421,11 @@ export class OverworldScene extends ExplorationScene {
 
   /**
    * The wine stand in the middle of the Villa Borghese (Piazza di Siena): no tile for it, so it is
-   * drawn (striped awning, counter, bottles, the vendor behind it). Its tiles become solid
-   * and its interaction joins the map's.
+   * drawn (striped awning, counter, bottles). Its tiles become solid and its interaction joins
+   * the map's. The vendor (town/vinheiro) stands behind the counter: the counter is drawn in
+   * front of his legs and the awning over his head. Returns him, to join the actors.
    */
-  private createWineStand(): void {
+  private createWineStand(): Npc {
     const ts = this.tiled.map.tileWidth;
     const { tile, width, height } = WINE_STAND;
     const layer = this.collisionLayer;
@@ -449,16 +455,17 @@ export class OverworldScene extends ExplorationScene {
     g.fillStyle(0x5a3a28, 1)
       .fillRect(left + 2, top + 4, 2, height * ts - 4)
       .fillRect(left + w - 4, top + 4, 2, height * ts - 4);
-    // The vendor behind the counter: shirt, head, dark hair.
-    const vx = left + w / 2;
-    g.fillStyle(0x3b5a8c, 1).fillRect(vx - 5, top + 13, 10, 8);
-    g.fillStyle(0xe2b28a, 1).fillRect(vx - 3, top + 6, 6, 7);
-    g.fillStyle(0x3a2a22, 1)
-      .fillRect(vx - 3, top + 5, 6, 2)
-      .fillRect(vx - 4, top + 6, 1, 3);
-    g.fillStyle(0x1f1a1a, 1)
-      .fillRect(vx - 2, top + 9, 1, 1)
-      .fillRect(vx + 1, top + 9, 1, 1);
+    // The vendor: feet hidden behind the counter, so only his head and shoulders show.
+    const vendor = new Npc(this, {
+      characterId: WINE_STAND.vendorId,
+      x: left + w / 2,
+      y: top + 31,
+      facing: 'down',
+      behavior: 'idle',
+      wanderRadius: 0,
+    });
+    vendor.sprite.depthBase = this.characterDepth;
+    vendor.sprite.setImmovable(true);
     // Counter with bottles and two glasses.
     g.fillStyle(0x7a4a2c, 1).fillRect(left + 1, top + 19, w - 2, 13);
     g.fillStyle(0x93603a, 1).fillRect(left + 1, top + 19, w - 2, 2);
@@ -473,18 +480,17 @@ export class OverworldScene extends ExplorationScene {
     g.fillStyle(0x8c1f33, 1)
       .fillRect(left + 15, top + 16, 2, 2)
       .fillRect(left + 30, top + 16, 2, 2);
-    // Striped awning with a scalloped edge.
+    // Striped awning with a scalloped edge, over the vendor's head.
+    const awning = this.add.graphics().setDepth(this.characterDepth + (foot + 1) / 100_000);
     const stripe = 6;
     for (let x = 0; x < w; x += stripe) {
-      g.fillStyle((x / stripe) % 2 ? 0xf1e6d2 : 0x8c1f33, 1).fillRect(
-        left + x,
-        top - 4,
-        Math.min(stripe, w - x),
-        9,
-      );
-      g.fillCircle(left + x + stripe / 2, top + 5, stripe / 2);
+      awning
+        .fillStyle((x / stripe) % 2 ? 0xf1e6d2 : 0x8c1f33, 1)
+        .fillRect(left + x, top - 4, Math.min(stripe, w - x), 9);
+      awning.fillCircle(left + x + stripe / 2, top + 5, stripe / 2);
     }
-    g.fillStyle(0x5a1424, 1).fillRect(left, top - 5, w, 1);
+    awning.fillStyle(0x5a1424, 1).fillRect(left, top - 5, w, 1);
+    return vendor;
   }
 
   /** The stand: alone, its line; with Babi, the night (once); afterwards, one callback. */

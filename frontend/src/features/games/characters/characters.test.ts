@@ -45,6 +45,7 @@ describe('character registry', () => {
       'sirius',
       'sorveteiro',
       'tocheco',
+      'vinheiro',
       'virgilio',
     ]);
     // The tavern's patrons (and Annie, a friend there), the restaurant's and the library's
