@@ -1,20 +1,42 @@
-import { useCallback, useEffect } from 'react';
+import { lazy, Suspense, useCallback, useEffect } from 'react';
 import { ConnectionBadge } from './components/ConnectionBadge';
 import { DevPanel } from './components/DevPanel';
 import { MessageBubble } from './components/MessageBubble';
+import { useFacePreview } from './dev/facePreview';
+import { AlarmOverlay } from './features/alarms/AlarmOverlay';
+import { localApi } from './features/assistant/api';
+import { CloudBadge } from './features/assistant/CloudBadge';
+import { CameraCapture, CameraIndicator } from './features/camera/CameraCapture';
+import { SpeechBubble } from './features/assistant/SpeechBubble';
 import { Face } from './features/face/Face';
+import { faceState } from './features/face/look';
 import { GameHost } from './features/games/core/GameHost';
 import type { GameEndReason } from './features/games/core/types';
+import { MicIndicator } from './features/voice/MicIndicator';
+import { useVoice } from './features/voice/useVoice';
 import { useBmo } from './hooks/useBmo';
+import { useFpsReport } from './hooks/useFpsReport';
 import { buttons } from './services/input';
 import { STANDALONE, STANDALONE_GAME } from './standalone';
 
+/** `?kiosk` in development: the screen alone, as on the device. */
+const KIOSK = new URLSearchParams(window.location.search).has('kiosk');
+const WITH_DEV_SHELL = import.meta.env.DEV && !STANDALONE && !KIOSK;
+// Loaded only in development: production builds contain no dashboard code.
+const DevShell = WITH_DEV_SHELL ? lazy(() => import('./dev/DevShell')) : null;
+
 export function App() {
   const { state, status, dispatch, send } = useBmo();
+  const preview = useFacePreview();
 
   useEffect(() => buttons.attachKeyboard(window), []);
+  // While a game is open: its frame rate, so the backend keeps local AI out of its way.
+  useFpsReport(!STANDALONE && state.gameId !== null && status === 'open', send);
+  const say = useCallback((text: string) => dispatch({ type: 'show_message', text }), [dispatch]);
+  const voice = useVoice(state, send, say, !STANDALONE && status === 'open');
 
-  // Standalone (GitHub Pages): back on the face, START / A or a tap opens the game again.
+  // Standalone (GitHub Pages): back on the face, the triangle / red button or a tap opens
+  // the game again.
   const openGame = useCallback(
     () => dispatch({ type: 'open_game', gameId: STANDALONE_GAME }),
     [dispatch],
@@ -22,7 +44,8 @@ export function App() {
   useEffect(() => {
     if (!STANDALONE || state.gameId) return;
     return buttons.subscribe((button, action) => {
-      if (action === 'press' && (button === 'start' || button === 'a')) openGame();
+      if (action === 'press' && (button === 'select' || button === 'start' || button === 'a'))
+        openGame();
     });
   }, [state.gameId, openGame]);
 
@@ -42,26 +65,51 @@ export function App() {
     [dispatch, send],
   );
 
-  return (
+  const speech = state.gameId ? null : state.assistant.speech;
+  const screen = (
     <main className="screen">
       {state.gameId ? (
         <GameHost
           key={state.gameId}
           gameId={state.gameId}
+          resume={state.resumeGame}
           onStarted={gameStarted}
           onEnded={gameEnded}
         />
       ) : (
         <Face
           expression={state.expression}
-          speaking={state.speaking}
+          speaking={state.speaking || voice.talking}
           animation={state.animation}
+          assistantState={
+            (import.meta.env.DEV && preview) ||
+            faceState(state.assistant.state, voice.talking, voice.tts !== 'text')
+          }
           onTouch={() => (STANDALONE ? openGame() : send({ type: 'touch', target: 'face' }))}
         />
       )}
-      <MessageBubble message={state.message} onExpire={expireMessage} />
+      <SpeechBubble speech={speech} />
+      <MicIndicator voice={voice} />
+      {state.capture && <CameraCapture key={state.capture.captureId} request={state.capture} />}
+      <CameraIndicator />
+      {!STANDALONE && <CloudBadge route={state.assistant.route} />}
+      <AlarmOverlay
+        ringing={state.ringing}
+        gameOpen={state.gameId !== null}
+        onStop={() => void localApi.stopRinging().catch(() => undefined)}
+      />
+      {!speech && <MessageBubble message={state.message} onExpire={expireMessage} />}
       {!STANDALONE && <ConnectionBadge status={status} />}
       {import.meta.env.DEV && <DevPanel />}
     </main>
+  );
+
+  if (!DevShell) return screen;
+  return (
+    <Suspense fallback={screen}>
+      <DevShell state={state} status={status} send={send}>
+        {screen}
+      </DevShell>
+    </Suspense>
   );
 }

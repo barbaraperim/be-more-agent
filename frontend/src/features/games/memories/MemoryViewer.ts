@@ -114,7 +114,7 @@ export class MemoryViewer {
     );
     const many = (this.media?.urls.length ?? 0) > 1;
     const hint = this.add(
-      bitmapText(this.scene, cx, 225, `${many ? '< >: fotos   ' : ''}START: ampliar   A/B: voltar`)
+      bitmapText(this.scene, cx, 225, `${many ? '< >: fotos   ' : ''}▲: ampliar   A/B: voltar`)
         .setOrigin(0.5, 0)
         .setTint(0xc9b48e)
         .setAlpha(0),

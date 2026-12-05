@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { SESSION_KEY, getBridge, getSession } from '../core/createGame';
+import { RESUME_KEY, SESSION_KEY, getBridge, getSession } from '../core/createGame';
 import type { GameBridge } from '../core/types';
 import { PALETTE, UI_FONT } from '../overworld/config';
 import { applySettingsChoice, settingsItems, type MenuItem } from '../overworld/settingsMenu';
@@ -110,6 +110,11 @@ export class TitleScene extends Phaser.Scene {
     if (session && session.status !== 'ready') {
       await this.recoveryScreen(session);
       return;
+    }
+    // "BMO, continua a aventura": straight back to where the save left off (once).
+    if (this.registry.get(RESUME_KEY)) {
+      this.registry.set(RESUME_KEY, false);
+      if (session?.hasProgress()) return this.continueGame(session);
     }
     for (;;) {
       const hasSave = session?.hasProgress() ?? false;

@@ -234,7 +234,7 @@ export const LICH_TEXT = {
     lichEnd: ['Tudo o que existe caminha em direção ao fim.'],
   },
   phaseTitle: 'O Guerreiro Contra a Morte',
-  controls: 'A: espada   B: esquivar   START: pausa',
+  controls: 'A: espada   B: esquivar   segure ▲: pausa',
   /** Hitting him while his magic protects him. */
   deflected: 'A magia dele desvia a espada. Espere uma abertura!',
   vulnerable: 'Agora!',

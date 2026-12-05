@@ -5,7 +5,7 @@
   <pages>
     <page id="0" file="bmo-pixel.png"/>
   </pages>
-  <chars count="120">
+  <chars count="121">
     <char id="32" x="0" y="0" width="3" height="11" xoffset="0" yoffset="0" xadvance="4" page="0" chnl="15"/>
     <char id="33" x="8" y="0" width="1" height="11" xoffset="0" yoffset="0" xadvance="2" page="0" chnl="15"/>
     <char id="34" x="16" y="0" width="3" height="11" xoffset="0" yoffset="0" xadvance="4" page="0" chnl="15"/>
@@ -124,7 +124,8 @@
     <char id="8211" x="24" y="84" width="5" height="11" xoffset="0" yoffset="0" xadvance="6" page="0" chnl="15"/>
     <char id="8212" x="32" y="84" width="7" height="11" xoffset="0" yoffset="0" xadvance="8" page="0" chnl="15"/>
     <char id="8230" x="40" y="84" width="5" height="11" xoffset="0" yoffset="0" xadvance="6" page="0" chnl="15"/>
-    <char id="9660" x="48" y="84" width="5" height="11" xoffset="0" yoffset="0" xadvance="6" page="0" chnl="15"/>
-    <char id="9829" x="56" y="84" width="5" height="11" xoffset="0" yoffset="0" xadvance="6" page="0" chnl="15"/>
+    <char id="9650" x="48" y="84" width="5" height="11" xoffset="0" yoffset="0" xadvance="6" page="0" chnl="15"/>
+    <char id="9660" x="56" y="84" width="5" height="11" xoffset="0" yoffset="0" xadvance="6" page="0" chnl="15"/>
+    <char id="9829" x="64" y="84" width="5" height="11" xoffset="0" yoffset="0" xadvance="6" page="0" chnl="15"/>
   </chars>
 </font>

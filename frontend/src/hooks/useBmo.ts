@@ -27,9 +27,10 @@ export function useBmo() {
     socketRef.current = socket;
     socket.start();
 
-    // Keyboard presses also go to the backend so device behavior can react.
+    // Keyboard and virtual presses also go to the backend so device behavior can react
+    // (hardware presses came from the backend in the first place).
     const unsubscribe = buttons.subscribe((button, action, source) => {
-      if (source === 'keyboard') socket.send({ type: 'button', button, action });
+      if (source !== 'hardware') socket.send({ type: 'button', button, action });
     });
 
     return () => {

@@ -1002,7 +1002,7 @@ export class RhythmScene extends Phaser.Scene {
       .setOrigin(0, 0)
       .setDepth(HUD_DEPTH + 1);
     objects.push(progress);
-    t(rx, 214, 'START: pausa', RHYTHM_COLORS.muted);
+    t(rx, 214, 'B: pausa', RHYTHM_COLORS.muted);
     const countdown = t(200, 186, '', RHYTHM_COLORS.text)
       .setOrigin(0.5)
       .setScale(3)

@@ -12,6 +12,45 @@
   stroke-width: 7;
   stroke-linecap: round;
 }
+.face .highlight {
+  fill: var(--screen);
+}
+
+/* Idle: relaxed blinking. Each eye squashes vertically around its own center. */
+.eyes.blink > g > * {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 4.6s ease-in-out infinite;
+}
+@keyframes blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+
+/* Thinking: eyes drift a little while looking up. */
+.eyes-up {
+  animation: ponder 2.4s ease-in-out infinite alternate;
+}
+@keyframes ponder {
+  to {
+    transform: translateX(-8px);
+  }
+}
+
+.offline-icon path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: 0.7;
+}
+
 .mouth-talk {
   transform-origin: 200px 160px;
   animation: talk 0.18s ease-in-out infinite alternate;
@@ -44,6 +83,45 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .face,
+  .face .highlight {
+    fill: var(--screen);
+  }
+
+  /* Idle: relaxed blinking. Each eye squashes vertically around its own center. */
+  .eyes.blink > g > * {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: blink 4.6s ease-in-out infinite;
+  }
+  @keyframes blink {
+    0%,
+    93%,
+    100% {
+      transform: scaleY(1);
+    }
+    96% {
+      transform: scaleY(0.12);
+    }
+  }
+
+  /* Thinking: eyes drift a little while looking up. */
+  .eyes-up {
+    animation: ponder 2.4s ease-in-out infinite alternate;
+  }
+  @keyframes ponder {
+    to {
+      transform: translateX(-8px);
+    }
+  }
+
+  .offline-icon path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    opacity: 0.7;
+  }
+
   .mouth-talk {
     animation: none !important;
   }

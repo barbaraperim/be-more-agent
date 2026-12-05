@@ -1,23 +1,54 @@
 import logging
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from app.core.runtime import Runtime
-from app.protocol import ErrorEvent, parse_client_event
+from app.protocol import AlarmRingingEvent, ErrorEvent, parse_client_event
 
 log = logging.getLogger(__name__)
 
 router = APIRouter()
 
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def origin_allowed(origin: str | None, host: str | None) -> bool:
+    """Refuse WebSockets opened by other websites (browsers send ``Origin``; CORS does not
+    protect WebSockets). Allowed: no Origin (non-browser clients), the backend's own host
+    (production), and localhost (the Vite dev server)."""
+    if origin is None:
+        return True
+    parsed = urlsplit(origin)
+    if parsed.hostname in LOCAL_HOSTS:
+        return True
+    return host is not None and parsed.netloc == host
+
 
 @router.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket) -> None:
     runtime: Runtime = ws.app.state.runtime
+    if not origin_allowed(ws.headers.get("origin"), ws.headers.get("host")):
+        log.warning("refusing websocket from origin %s", ws.headers.get("origin"))
+        await ws.close(code=1008)
+        return
     await ws.accept()
     runtime.hub.add(ws)
     try:
         await runtime.hub.send(ws, runtime.controller.snapshot())
+        await runtime.hub.send(ws, runtime.assistant.state_event())
+        await runtime.hub.send(ws, runtime.controller.mode_event())
+        for alarm in runtime.alarms.ringing():  # a screen connecting while an alarm rings
+            await runtime.hub.send(
+                ws,
+                AlarmRingingEvent(
+                    alarm_id=alarm["id"],
+                    kind=alarm["kind"],
+                    label=alarm["label"],
+                    time=alarm["time"],
+                ),
+            )
         while True:
             raw = await ws.receive_text()
             try:

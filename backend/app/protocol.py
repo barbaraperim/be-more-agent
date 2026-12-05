@@ -8,18 +8,49 @@ silently. Keep the three in sync when adding an event.
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 from pydantic.alias_generators import to_camel
 
 PROTOCOL_VERSION = 1
 
-Expression = Literal["neutral", "happy", "sad", "surprised", "sleepy"]
+Expression = Literal["neutral", "happy", "sad", "surprised", "sleepy", "confused"]
 ButtonName = Literal["up", "down", "left", "right", "a", "b", "start", "select"]
 ButtonAction = Literal["press", "release"]
 
 # Shared constraints, mirrored in the TS schemas.
 GameId = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[a-z0-9_-]+$")]
 ShortText = Annotated[str, Field(min_length=1, max_length=500)]
+RequestId = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[a-z0-9-]+$")]
+ToolName = Annotated[str, Field(min_length=1, max_length=64)]
+AssistantStateName = Literal[
+    "idle",
+    "sleeping",
+    "listening",
+    "transcribing",
+    "thinking",
+    "executing_tool",
+    "speaking",
+    "interrupted",
+    "offline",
+    "error",
+]
+AssistantErrorKind = Literal[
+    "offline",
+    "timeout",
+    "rate_limit",
+    "auth",
+    "not_found",
+    "unavailable",
+    "invalid_request",
+    "not_configured",
+    "budget",
+    "tool_limit",
+    "no_speech",
+    "invalid_audio",
+    "local_unavailable",
+    "unknown",
+]
+ToolStatus = Literal["invalid_arguments", "unavailable", "failed", "timeout"]
 
 
 class _Event(BaseModel):
@@ -58,6 +89,8 @@ class SpeakingEvent(_Event):
 class OpenGameEvent(_Event):
     type: Literal["open_game"] = "open_game"
     game_id: GameId
+    # Skip the title screen and continue the saved adventure (asked by voice: "continua").
+    resume: bool = False
 
 
 class CloseGameEvent(_Event):
@@ -87,6 +120,184 @@ class ErrorEvent(_Event):
     message: ShortText
 
 
+# --- Assistant (server -> client), docs/assistant.md ---------------------------------
+
+
+class AssistantStateEvent(_Event):
+    """The assistant state machine moved (also sent once on connect)."""
+
+    type: Literal["assistant_state"] = "assistant_state"
+    state: AssistantStateName
+    request_id: RequestId | None = None
+
+
+class AssistantUserMessageEvent(_Event):
+    """What the user said or typed, as accepted for a request."""
+
+    type: Literal["assistant_user_message"] = "assistant_user_message"
+    request_id: RequestId
+    text: Annotated[str, Field(min_length=1, max_length=2000)]
+    source: Literal["text", "voice"]
+
+
+class AssistantResponseStartedEvent(_Event):
+    type: Literal["assistant_response_started"] = "assistant_response_started"
+    request_id: RequestId
+
+
+class AssistantResponseChunkEvent(_Event):
+    type: Literal["assistant_response_chunk"] = "assistant_response_chunk"
+    request_id: RequestId
+    text: Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class AssistantResponseCompletedEvent(_Event):
+    """The whole answer. ``fallback``: an in-character line the app wrote (error, budget)."""
+
+    type: Literal["assistant_response_completed"] = "assistant_response_completed"
+    request_id: RequestId
+    text: Annotated[str, Field(max_length=4000)]
+    fallback: bool = False
+
+
+class AssistantResponseCancelledEvent(_Event):
+    type: Literal["assistant_response_cancelled"] = "assistant_response_cancelled"
+    request_id: RequestId
+
+
+class AssistantToolRequestedEvent(_Event):
+    type: Literal["assistant_tool_requested"] = "assistant_tool_requested"
+    request_id: RequestId
+    call_id: Annotated[str, Field(min_length=1, max_length=64)]
+    name: ToolName
+    arguments: dict[str, JsonValue]
+
+
+class AssistantToolCompletedEvent(_Event):
+    type: Literal["assistant_tool_completed"] = "assistant_tool_completed"
+    request_id: RequestId
+    call_id: Annotated[str, Field(min_length=1, max_length=64)]
+    name: ToolName
+    arguments: dict[str, JsonValue]
+    duration_ms: Annotated[int, Field(ge=0)]
+    result: dict[str, JsonValue]
+
+
+class AssistantToolFailedEvent(_Event):
+    type: Literal["assistant_tool_failed"] = "assistant_tool_failed"
+    request_id: RequestId
+    call_id: Annotated[str, Field(min_length=1, max_length=64)]
+    name: ToolName
+    arguments: dict[str, JsonValue]
+    duration_ms: Annotated[int, Field(ge=0)]
+    status: ToolStatus
+    result: dict[str, JsonValue]
+
+
+class AssistantErrorEvent(_Event):
+    """``message`` is BMO's line; ``detail`` is technical, for the dev dashboard only."""
+
+    type: Literal["assistant_error"] = "assistant_error"
+    request_id: RequestId | None = None
+    kind: AssistantErrorKind
+    message: ShortText
+    detail: Annotated[str, Field(max_length=500)] | None = None
+
+
+# --- Application modes, alarms, memory (assistant milestone 3) -----------------------
+
+AppMode = Literal["companion", "game", "sleep", "alarm"]
+AlarmId = Annotated[str, Field(min_length=1, max_length=16, pattern=r"^[0-9a-f]+$")]
+
+
+class AppModeEvent(_Event):
+    """What the device is doing (also sent once on connect). ``alarm`` while one rings: it
+    is shown over whatever runs (a game is never closed)."""
+
+    type: Literal["app_mode"] = "app_mode"
+    mode: AppMode
+
+
+class AlarmRingingEvent(_Event):
+    type: Literal["alarm_ringing"] = "alarm_ringing"
+    alarm_id: AlarmId
+    kind: Literal["alarm", "timer"]
+    label: Annotated[str, Field(max_length=60)]
+    time: Annotated[str, Field(pattern=r"^\d{2}:\d{2}$")]
+
+
+class AlarmStoppedEvent(_Event):
+    type: Literal["alarm_stopped"] = "alarm_stopped"
+    alarm_id: AlarmId
+    reason: Literal["stopped", "timeout", "cancelled"]
+
+
+class MemoryChangedEvent(_Event):
+    """The assistant memory changed (by BMO or the dashboard). Content is not included."""
+
+    type: Literal["memory_changed"] = "memory_changed"
+    action: Literal["created", "updated", "deleted", "cleared"]
+    memory_id: Annotated[str, Field(min_length=1, max_length=20)] | None = None
+
+
+# --- Camera (assistant milestone 4) --------------------------------------------------
+
+CaptureId = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[0-9a-f]+$")]
+
+
+class CameraCaptureEvent(_Event):
+    """BMO needs one photo: the screen opens the camera with a visible preview, counts down,
+    uploads one resized frame to ``/api/camera/frames/{captureId}`` and closes the camera."""
+
+    type: Literal["camera_capture"] = "camera_capture"
+    capture_id: CaptureId
+    max_size: Annotated[int, Field(ge=64, le=4096)]
+    countdown_ms: Annotated[int, Field(ge=0, le=10000)] = 0
+
+
+class CameraCaptureEndedEvent(_Event):
+    """The capture is over (whatever happened): the screen must close the camera now."""
+
+    type: Literal["camera_capture_ended"] = "camera_capture_ended"
+    capture_id: CaptureId
+    reason: Literal["done", "timeout", "cancelled", "failed"]
+
+
+# --- AI routing (which provider answers, and what leaves the device) ------------------
+
+ProviderName = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[a-z_]+$")]
+
+
+class AssistantRouteEvent(_Event):
+    """A model call is starting: who answers, why, and whether data leaves the device
+    (``cloud``; ``sends`` lists what goes: text, image). The screen shows a cloud badge."""
+
+    type: Literal["assistant_route"] = "assistant_route"
+    request_id: RequestId | None = None
+    provider: ProviderName
+    model: Annotated[str, Field(max_length=100)] | None = None
+    reason: Annotated[str, Field(max_length=200)]
+    cloud: bool
+    sends: list[Literal["text", "image", "audio"]]
+    fallback_from: ProviderName | None = None
+
+
+class AssistantModelCallEvent(_Event):
+    """A model call ended (dashboard metrics)."""
+
+    type: Literal["assistant_model_call"] = "assistant_model_call"
+    request_id: RequestId | None = None
+    provider: ProviderName
+    model: Annotated[str, Field(max_length=100)] | None = None
+    ok: bool
+    error: AssistantErrorKind | None = None
+    ttft_ms: Annotated[int, Field(ge=0)] | None = None
+    total_ms: Annotated[int, Field(ge=0)]
+    input_tokens: Annotated[int, Field(ge=0)] | None = None
+    output_tokens: Annotated[int, Field(ge=0)] | None = None
+    tokens_per_second: Annotated[float, Field(ge=0)] | None = None
+
+
 ServerEvent = Annotated[
     StateEvent
     | ExpressionEvent
@@ -96,7 +307,25 @@ ServerEvent = Annotated[
     | AnimationEvent
     | ShowMessageEvent
     | HardwareButtonEvent
-    | ErrorEvent,
+    | ErrorEvent
+    | AssistantStateEvent
+    | AssistantUserMessageEvent
+    | AssistantResponseStartedEvent
+    | AssistantResponseChunkEvent
+    | AssistantResponseCompletedEvent
+    | AssistantResponseCancelledEvent
+    | AssistantToolRequestedEvent
+    | AssistantToolCompletedEvent
+    | AssistantToolFailedEvent
+    | AssistantErrorEvent
+    | AppModeEvent
+    | AlarmRingingEvent
+    | AlarmStoppedEvent
+    | MemoryChangedEvent
+    | CameraCaptureEvent
+    | CameraCaptureEndedEvent
+    | AssistantRouteEvent
+    | AssistantModelCallEvent,
     Field(discriminator="type"),
 ]
 
@@ -129,8 +358,46 @@ class TouchEvent(_Event):
     target: Literal["face"]
 
 
+class SpeechEvent(_Event):
+    """The screen presented BMO's answer: text shown (M1) or audio played (M2+)."""
+
+    type: Literal["speech"] = "speech"
+    request_id: RequestId
+    status: Literal["started", "completed", "cancelled", "failed"]
+
+
+class AssistantListeningEvent(_Event):
+    """The user is composing input (typing now; push-to-talk held in M2)."""
+
+    type: Literal["assistant_listening"] = "assistant_listening"
+    active: bool
+
+
+class PushToTalkEvent(_Event):
+    """The push-to-talk button: ``start`` interrupts BMO and opens the microphone, ``end``
+    closes it (the recording or transcript follows over HTTP), ``cancel`` discards it."""
+
+    type: Literal["push_to_talk"] = "push_to_talk"
+    action: Literal["start", "end", "cancel"]
+
+
+class ScreenMetricsEvent(_Event):
+    """The screen's frame rate while a game runs (resource policy: local inference must
+    not slow the RPG down)."""
+
+    type: Literal["screen_metrics"] = "screen_metrics"
+    fps: Annotated[float, Field(ge=0, le=500)]
+
+
 ClientEvent = Annotated[
-    ButtonInputEvent | GameStartedEvent | GameEndedEvent | TouchEvent,
+    ButtonInputEvent
+    | GameStartedEvent
+    | GameEndedEvent
+    | TouchEvent
+    | SpeechEvent
+    | AssistantListeningEvent
+    | PushToTalkEvent
+    | ScreenMetricsEvent,
     Field(discriminator="type"),
 ]
 

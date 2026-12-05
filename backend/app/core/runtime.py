@@ -3,15 +3,114 @@
 import asyncio
 import logging
 from dataclasses import dataclass, field
+from typing import Any
 
+from pydantic import BaseModel
+
+from app.assistant.alarms import AlarmCallbacks, AlarmService
+from app.assistant.camera import CameraBroker
+from app.assistant.context import ContextBuilder, ConversationHistory
+from app.assistant.db import open_db
+from app.assistant.local_models import LocalModelManager, LocalModelOptions
+from app.assistant.memory import MemoryStore
+from app.assistant.orchestrator import ConversationOrchestrator, OrchestratorConfig, ToolServices
+from app.assistant.personality import load_personality
+from app.assistant.providers import AIProviderRouter, build_router
+from app.assistant.resources import ResourceMonitor, ResourcePolicy, ResourceThresholds
+from app.assistant.simulation import Simulation
+from app.assistant.speech import PiperTTS, SpeechRouter, create_stt
+from app.assistant.tools import ToolRegistry, default_tools
+from app.assistant.usage import AIUsageManager
 from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
-from app.hardware import Hardware, create_hardware
-from app.protocol import ButtonAction, ButtonName, HardwareButtonEvent
+from app.hardware import Hardware, MockHardware, create_hardware
+from app.protocol import (
+    AlarmRingingEvent,
+    AlarmStoppedEvent,
+    AppModeEvent,
+    AssistantModelCallEvent,
+    AssistantRouteEvent,
+    AssistantStateEvent,
+    ButtonAction,
+    ButtonName,
+    HardwareButtonEvent,
+)
 from app.saves import SaveFileStore
 
 log = logging.getLogger(__name__)
+
+
+class RuntimeDevice:
+    """The device as the assistant sees it (DeviceBridge). Backend-side knowledge only:
+    browser microphone/camera are reported by the screen itself."""
+
+    def __init__(self, runtime: "Runtime") -> None:
+        self._rt = runtime
+
+    async def set_expression(self, value: str) -> None:
+        await self._rt.controller.set_expression(value)  # type: ignore[arg-type]
+
+    def game_open(self) -> bool:
+        return self._rt.controller.state.game_id is not None
+
+    def capabilities(self) -> set[str]:
+        sim = self._rt.simulation
+        caps = {"screen", "buttons", "alarms", "game"}
+        if self._rt.memory is not None:
+            caps.add("memory")
+        # The screen's camera (Browser Mode). A missing or refused camera is found out when
+        # BMO tries, and explained in its own words.
+        # ... and only if some provider can look at a photo now (not in local-only mode).
+        if (
+            self._rt.settings.camera_enabled
+            and self._rt.hub.client_count > 0
+            and self._rt.provider.can_see()
+        ):
+            caps.add("camera")
+        if not sim.internet_loss:
+            caps.add("internet")
+        if not isinstance(self._rt.hardware, MockHardware) and not sim.gpio_unavailable:
+            caps.add("gpio")
+        return caps
+
+    def device_status(self) -> dict[str, Any]:
+        sim = self._rt.simulation
+        settings = self._rt.settings
+        battery: dict[str, Any] = {"available": False}
+        if sim.low_battery:
+            battery = {"available": True, "percent": 8, "simulated": True}
+        return {
+            "mode": settings.device_mode,
+            "hardware": settings.hardware,
+            "gpio": "gpio" in self.capabilities(),
+            "connectivity": "offline" if sim.internet_loss else "online",
+            "battery": battery,
+            "camera": "camera" in self.capabilities(),
+            "gameOpen": self.game_open(),
+            "appMode": self._rt.controller.mode,
+        }
+
+
+class RuntimeGame:
+    """The game for the assistant's tools: open it, and metadata only (never save content)."""
+
+    def __init__(self, runtime: "Runtime") -> None:
+        self._rt = runtime
+
+    def status(self) -> dict[str, Any]:
+        slots = self._rt.saves.list_slots()
+        saved = [s["savedAt"] for s in slots if s.get("savedAt")]
+        return {
+            "open": self._rt.controller.state.game_id is not None,
+            "title": "Be More Affection",
+            "hasSave": bool(saved),
+            "lastSavedAt": max(saved) if saved else None,
+        }
+
+    async def open(self, resume: bool) -> None:
+        if self._rt.controller.state.game_id is None:
+            await self._rt.controller.open_game(resume=resume)
 
 
 @dataclass
@@ -21,18 +120,200 @@ class Runtime:
     hardware: Hardware = field(init=False)
     controller: DeviceController = field(init=False)
     saves: SaveFileStore = field(init=False)
+    simulation: Simulation = field(default_factory=Simulation)
+    provider: AIProviderRouter = field(init=False)
+    local_models: LocalModelManager = field(init=False)
+    resources: ResourceMonitor = field(init=False)
+    policy: ResourcePolicy = field(init=False)
+    usage: AIUsageManager = field(init=False)
+    assistant: ConversationOrchestrator = field(init=False)
+    stt: SpeechRouter = field(init=False)
+    tts: PiperTTS = field(init=False)
+    device: RuntimeDevice = field(init=False)
+    memory: MemoryStore | None = field(init=False)
+    alarms: AlarmService = field(init=False)
+    camera: CameraBroker = field(init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
+    _background: set[asyncio.Task[None]] = field(default_factory=set, init=False)
 
     def __post_init__(self) -> None:
-        self.controller = DeviceController(emit=self.hub.broadcast)
-        self.hardware = create_hardware(self.settings)
-        self.saves = SaveFileStore(self.settings.save_dir)
+        s = self.settings
+        self.controller = DeviceController(emit=self.emit)
+        self.hardware = create_hardware(s)
+        self.saves = SaveFileStore(s.save_dir)
+        self.device = RuntimeDevice(self)
+
+        db = open_db(s.assistant_data_dir / "assistant.db")
+        self.memory = MemoryStore(db) if s.assistant_memory_enabled else None
+        self.alarms = AlarmService(
+            db,
+            timezone_name=s.timezone,
+            ring_seconds=s.alarm_ring_seconds,
+            callbacks=AlarmCallbacks(ringing=self._alarm_ringing, stopped=self._alarm_stopped),
+        )
+        self.controller.alarms = self.alarms
+        self.camera = CameraBroker(
+            self.emit,
+            screens=lambda: self.hub.client_count,
+            available=lambda: s.camera_enabled and not self.simulation.missing_camera,
+            max_size=s.camera_max_size,
+            countdown_ms=s.camera_countdown_ms,
+        )
+
+        self.local_models = LocalModelManager(
+            s.ollama_base_url,
+            LocalModelOptions(
+                enabled=s.ollama_enabled,
+                model=s.ollama_model,
+                context_size=s.ollama_context_size,
+                keep_alive=s.ollama_keep_alive,
+                num_thread=s.ollama_num_thread,
+                tools=s.ollama_tools,
+            ),
+            max_concurrent=s.ollama_max_concurrent_requests,
+            timeout_s=s.ollama_timeout_s,
+        )
+        self.resources = ResourceMonitor(
+            active_inference=lambda: self.local_models.active_count,
+            app_mode=lambda: self.controller.mode,
+        )
+        self.controller.on_fps = self.resources.report_fps
+        self.policy = ResourcePolicy(
+            self.resources,
+            ResourceThresholds(
+                min_free_memory_mb=s.local_min_free_memory_mb,
+                max_cpu_temp_c=s.local_max_cpu_temp_c,
+                max_cpu_percent=s.local_max_cpu_percent,
+                allow_during_game=s.local_allow_during_game,
+            ),
+        )
+        self.usage = AIUsageManager(
+            s.assistant_data_dir / "usage.json",
+            daily_limit=s.ai_daily_request_limit,
+            min_interval_ms=s.ai_min_interval_ms,
+            timezone=s.timezone,
+        )
+        self.provider = build_router(
+            s,
+            lambda: self.simulation,
+            local=self.local_models,
+            policy=self.policy,
+            usage_dir=s.assistant_data_dir,
+            timezone=s.timezone,
+        )
+        self.provider.on_event = self._route_event
+        self.provider.metered = self.usage
+        self.stt = create_stt(s, lambda: self.simulation, lambda: self.provider.prefs.local_only)
+        self.stt.on_event = self._route_event
+        self.tts = PiperTTS(s.piper_bin, s.piper_model, length_scale=s.piper_length_scale)
+        self.assistant = ConversationOrchestrator(
+            provider=self.provider,
+            tools=ToolRegistry(default_tools()),
+            context=ContextBuilder(
+                load_personality(s.personality_file),
+                timezone=s.timezone,
+                token_budget=s.ai_context_token_budget,
+                max_output_tokens=s.ai_max_output_tokens,
+            ),
+            history=ConversationHistory(s.ai_history_turns),
+            usage=self.usage,
+            device=self.device,
+            emit=self.emit,
+            simulation=lambda: self.simulation,
+            services=ToolServices(
+                memory=self.memory,
+                alarms=self.alarms,
+                game=RuntimeGame(self),
+                camera=self.camera,
+            ),
+            stt=self.stt,
+            config=OrchestratorConfig(
+                timezone=s.timezone,
+                timeout_s=s.ai_timeout_s,
+                max_retries=s.ai_max_retries,
+                retry_base_s=s.ai_retry_base_s,
+                max_model_iterations=s.ai_max_model_iterations,
+                max_tool_calls=s.ai_max_tool_calls,
+                speech_safety_timeout_s=s.speech_safety_timeout_s,
+                stt_language=s.stt_language,
+                stt_max_seconds=s.stt_max_seconds,
+            ),
+        )
+        self.controller.assistant = self.assistant
+        caps = self.provider.capabilities()
+        log.info(
+            "assistant: provider=%s model=%s configured=%s", caps.name, caps.model, caps.configured
+        )
+
+    async def emit(self, event: BaseModel) -> None:
+        """Everything sent to the screens goes through here; the application mode follows
+        the assistant state (sleep). Opening the RPG unloads local models."""
+        await self.hub.broadcast(event)
+        if isinstance(event, AssistantStateEvent):
+            await self.controller.sync_mode()
+        if (
+            isinstance(event, AppModeEvent)
+            and event.mode == "game"
+            and self.settings.ollama_unload_in_game
+        ):
+            task = asyncio.create_task(self.local_models.unload_all_if_loaded())
+            self._background.add(task)
+            task.add_done_callback(self._background.discard)
+
+    async def _route_event(self, kind: str, data: dict[str, Any]) -> None:
+        rid = data.get("requestId")
+        if kind == "route":
+            await self.emit(
+                AssistantRouteEvent(
+                    request_id=rid,
+                    provider=data["provider"],
+                    model=data.get("model"),
+                    reason=data["reason"][:200],
+                    cloud=data["cloud"],
+                    sends=data["sends"],
+                    fallback_from=data.get("fallbackFrom"),
+                )
+            )
+        else:
+            await self.emit(
+                AssistantModelCallEvent(
+                    request_id=rid,
+                    provider=data["provider"],
+                    model=data.get("model"),
+                    ok=data["ok"],
+                    error=data.get("error"),
+                    ttft_ms=data.get("ttftMs"),
+                    total_ms=data["totalMs"],
+                    input_tokens=data.get("inputTokens"),
+                    output_tokens=data.get("outputTokens"),
+                    tokens_per_second=data.get("tokensPerSecond"),
+                )
+            )
+
+    async def _alarm_ringing(self, alarm: dict[str, Any]) -> None:
+        await self.assistant.wake()  # an alarm wakes BMO up
+        await self.emit(
+            AlarmRingingEvent(
+                alarm_id=alarm["id"], kind=alarm["kind"], label=alarm["label"], time=alarm["time"]
+            )
+        )
+        await self.controller.sync_mode()
+
+    async def _alarm_stopped(self, alarm: dict[str, Any], reason: str) -> None:
+        await self.emit(AlarmStoppedEvent(alarm_id=alarm["id"], reason=reason))  # type: ignore[arg-type]
+        await self.controller.sync_mode()
 
     def start(self) -> None:
         self._loop = asyncio.get_running_loop()
         self.hardware.start(self._on_hardware_button)
+        self.alarms.start()
+        if self.settings.ollama_enabled:
+            self.local_models.start()
 
-    def stop(self) -> None:
+    async def stop(self) -> None:
+        await self.local_models.stop()
+        await self.alarms.stop()
+        await self.assistant.shutdown()
         self.hardware.stop()
 
     def _on_hardware_button(self, button: ButtonName, action: ButtonAction) -> None:

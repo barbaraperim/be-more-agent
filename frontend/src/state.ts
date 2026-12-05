@@ -1,12 +1,35 @@
-import type { Expression, ServerEvent } from './protocol/events';
+import {
+  assistantReducer,
+  initialAssistant,
+  isAssistantEvent,
+  type AssistantView,
+} from './features/assistant/assistantState';
+import type { AppMode, Expression, ServerEvent } from './protocol/events';
+
+export interface RingingAlarm {
+  alarmId: string;
+  kind: 'alarm' | 'timer';
+  label: string;
+  time: string;
+}
 
 export interface BmoState {
   expression: Expression;
   speaking: boolean;
   gameId: string | null;
+  /** The game was opened to continue the saved adventure (skips the title screen). */
+  resumeGame: boolean;
+  mode: AppMode;
+  /** Alarms and timers ringing now (shown over anything). */
+  ringing: RingingAlarm[];
+  /** Increments when the assistant memory changes (the dashboard refetches). */
+  memoryRev: number;
+  /** BMO asked for one photo (the camera is open while this is set). */
+  capture: { captureId: string; maxSize: number; countdownMs: number } | null;
   /** `id` changes on every new message/animation so the UI can re-trigger effects. */
   message: { text: string; id: number } | null;
   animation: { name: string; id: number } | null;
+  assistant: AssistantView;
 }
 
 export type BmoAction =
@@ -19,13 +42,22 @@ export const initialState: BmoState = {
   expression: 'neutral',
   speaking: false,
   gameId: null,
+  resumeGame: false,
+  mode: 'companion',
+  ringing: [],
+  memoryRev: 0,
+  capture: null,
   message: null,
   animation: null,
+  assistant: initialAssistant,
 };
 
 let seq = 0;
 
 export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
+  if (isAssistantEvent(action)) {
+    return { ...state, assistant: assistantReducer(state.assistant, action) };
+  }
   switch (action.type) {
     case 'state':
       return { ...state, expression: action.expression, gameId: action.gameId };
@@ -34,10 +66,37 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
     case 'speaking':
       return { ...state, speaking: action.active };
     case 'open_game':
-      return { ...state, gameId: action.gameId };
+      return { ...state, gameId: action.gameId, resumeGame: action.resume ?? false };
     case 'close_game':
     case 'game_closed_locally':
-      return { ...state, gameId: null };
+      return { ...state, gameId: null, resumeGame: false };
+    case 'app_mode':
+      return { ...state, mode: action.mode };
+    case 'alarm_ringing': {
+      const alarm: RingingAlarm = {
+        alarmId: action.alarmId,
+        kind: action.kind,
+        label: action.label,
+        time: action.time,
+      };
+      const others = state.ringing.filter((a) => a.alarmId !== alarm.alarmId);
+      return { ...state, ringing: [...others, alarm] };
+    }
+    case 'alarm_stopped':
+      return { ...state, ringing: state.ringing.filter((a) => a.alarmId !== action.alarmId) };
+    case 'memory_changed':
+      return { ...state, memoryRev: state.memoryRev + 1 };
+    case 'camera_capture':
+      return {
+        ...state,
+        capture: {
+          captureId: action.captureId,
+          maxSize: action.maxSize,
+          countdownMs: action.countdownMs ?? 0,
+        },
+      };
+    case 'camera_capture_ended':
+      return state.capture?.captureId === action.captureId ? { ...state, capture: null } : state;
     case 'show_message':
       return { ...state, message: { text: action.text, id: ++seq } };
     case 'message_expired':

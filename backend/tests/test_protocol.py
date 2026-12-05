@@ -48,6 +48,7 @@ def test_wire_format_is_camel_case() -> None:
     assert json.loads(dump_event(OpenGameEvent(game_id="demo"))) == {
         "type": "open_game",
         "gameId": "demo",
+        "resume": False,
     }
     assert json.loads(dump_event(StateEvent(expression="happy")))["protocolVersion"] == 1
 
