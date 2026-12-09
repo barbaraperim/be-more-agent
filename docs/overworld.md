@@ -42,7 +42,9 @@ The relative positions follow the hand-drawn placement draft, with wider gaps be
   sector (A purple, B yellow, C tan, D orange, E green), the library square with trees, and
   the sports field. Tiles are orthogonal, so the angled buildings are approximated with
   staggered rows. The middle Setor D block, past the library, is **As 40s**: a "40s" sign,
-  posters, room plates and an original mural signed `@aragaios` (`unesp_lich_mural`). The library door
+  posters, room plates and an original mural signed `@aragaios` (`unesp_lich_mural`). Vic and
+  Belly, friends of Luís, chat on the path outside (`FORTIES_FRIENDS` in `unesp/content.ts`;
+  sprites `town/vic` and `town/belly` from `town_cast.py`). The library door
   (`unesp_library_door`) leads to the explorable Biblioteca da UNESP
   ([unesp-library.md](unesp-library.md)).
 - **UBA Taverna** (location id `bar_uba`) is a wide single-storey building with a low clay
@@ -64,16 +66,25 @@ Sparse layers are loaded with Phaser's `insertNull` so empty cells cost no memor
 
 ## Controls
 
-| Button (keyboard)                 | In the overworld                                                        |
-| --------------------------------- | ----------------------------------------------------------------------- |
-| D-pad (arrows / WASD)             | Walk. Four directions, the most recently pressed one wins               |
-| A (Z / Space)                     | Talk, read, open a door; advance dialogue; confirm in menus             |
-| START (Enter)                     | Pause menu (save, settings, title); clothes only at Luís's wardrobe     |
-| SELECT (Q / M)                    | BMO's menu: missions, map, cartography, memories, Catedex               |
-| B (X / Esc)                       | Cancel the open menu or dialogue; with nothing open, back to BMO's face |
-| START (Enter), on the face screen | Opens the overworld                                                     |
+The printed BMO has a yellow D-pad, a big **red** button, a **green** circle and a **blue
+triangle**. The game keeps its semantic buttons (A, B, START, SELECT); the physical ones are
+translated in one place (`services/input.ts` on the screen, `app/hardware/buttons.py` for
+GPIO): red = A, green = B, a **tap** on the triangle = SELECT, **holding** it for 0.6 s =
+START.
 
-The same buttons arrive from BMO's GPIO, so nothing changes on the device. Which button does
+| Physical button (keyboard)                 | In the overworld                                                        |
+| ------------------------------------------ | ----------------------------------------------------------------------- |
+| D-pad (arrows / WASD)                      | Walk. Four directions, the most recently pressed one wins               |
+| Red = A (Z / Space)                        | Talk, read, open a door; advance dialogue; confirm in menus             |
+| Triangle tap = SELECT (Enter / Q / M)      | BMO's menu: missions, map, cartography, memories, Catedex               |
+| Triangle held = START (hold Enter / Q / M) | Pause menu (save, settings, title); clothes only at Luís's wardrobe     |
+| Green = B (X / Esc)                        | Cancel the open menu or dialogue; with nothing open, back to BMO's face |
+| Triangle tap, on the face screen           | Opens the overworld (holding it puts BMO to sleep or wakes him)         |
+| Red held, on the face screen               | Talk to BMO (push-to-talk)                                              |
+
+On-screen hints say "▲" for a tap and "segure ▲" for a hold.
+
+The GPIO buttons go through the same translation, so nothing changes on the device. Which button does
 what is configured in one place: `ACTION_BUTTONS` in `src/features/games/overworld/config.ts`.
 
 **URL options (dev):** `?spawn=bar_uba` starts at another spawn point,

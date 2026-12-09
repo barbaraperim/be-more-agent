@@ -98,7 +98,8 @@ All lines are in `stories.ts`.
 - **"Consumir com cautela"** (`OverworldScene`): a wine stand drawn at runtime in the middle
   of the Piazza di Siena, the empty sand oval inside the Villa Borghese (tiles 69–71 × 101–102,
   made solid; its
-  interaction `tenda_vinho` is added to the map's). Alone, the vendor's line (and the quest starts
+  interaction `tenda_vinho` is added to the map's). The vendor, "Moço da tenda", is an NPC
+  (`vinheiro`, `town_cast.py`) behind the counter; talking to him or to the stand is the same. Alone, the vendor's line (and the quest starts
   after Babi's call). With Babi near: the song (Luís picks how he joins in, Babi does not know
   it), the toast, the incident off-screen (shake, green, dark), Luís's reaction as a choice,
   "Que nojoooo, Luís!", "Tá tudo bem.", BMO, "Vem, vamos sentar lá no Goethe." Then at

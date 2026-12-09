@@ -39,6 +39,8 @@ export const WINE_STAND = {
   interactionId: 'tenda_vinho',
   name: 'Tenda de vinho',
   vendorName: 'Moço da tenda',
+  /** His sprite (town_cast.py `vinheiro`), behind the counter. */
+  vendorId: 'vinheiro' as const,
   /** Babi counts as "with Luís" within this distance (px). */
   togetherPx: 64,
   /** Alone, before the story. */

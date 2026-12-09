@@ -12,12 +12,15 @@ export const GAME_HEIGHT = 240;
 const BRIDGE_KEY = 'bmo:bridge';
 /** The adventure session (save, settings, autosave), shared by every scene. */
 export const SESSION_KEY = 'bmo:session';
+/** Set when BMO was asked to "continue the adventure": the title screen continues at once. */
+export const RESUME_KEY = 'bmo:resume';
 
 export function createPhaserGame(
   parent: HTMLElement,
   bridge: GameBridge,
   scenes: SceneClass[],
   session?: GameSession,
+  options: { resume?: boolean } = {},
 ): Phaser.Game {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -40,6 +43,7 @@ export function createPhaserGame(
       preBoot: (game) => {
         game.registry.set(BRIDGE_KEY, bridge);
         if (session) game.registry.set(SESSION_KEY, session);
+        game.registry.set(RESUME_KEY, options.resume ?? false);
       },
     },
     scene: scenes,

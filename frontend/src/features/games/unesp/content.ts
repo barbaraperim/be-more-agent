@@ -28,7 +28,7 @@ export const MURAL = {
   signatureIntro: 'Embaixo do desenho, em tinta branca:',
   /** Close-up hints. */
   viewHint: 'A/B: voltar',
-  viewHintPhoto: 'SELECT: foto original   A/B: voltar',
+  viewHintPhoto: '▲: foto original   A/B: voltar',
   pixelLabel: 'Recriação em pixel art',
   photoLabel: 'Foto do desenho original',
   /**
@@ -65,6 +65,28 @@ export const FORTIES = {
     ],
   },
 } as const;
+
+/**
+ * Vic and Belly, friends of Luís, chatting outside As 40s (the owner's idea; their look from
+ * photos the owner shared, only the look: town_cast.py `vic` and `belly`). They face each other
+ * and turn to Luís when he talks to them.
+ */
+export const FORTIES_FRIENDS = [
+  {
+    id: 'vic',
+    name: 'Vic (bleeh)',
+    tile: { x: 150, y: 218 },
+    facing: 'right',
+    line: ['Oi, Luís!'],
+  },
+  {
+    id: 'belly',
+    name: 'Belly',
+    tile: { x: 151, y: 218 },
+    facing: 'left',
+    line: ['Oi, Luís! Vai entrar na aula ou vai ficar aqui fora com a gente?'],
+  },
+] as const;
 
 // --- the library ----------------------------------------------------------------------------
 

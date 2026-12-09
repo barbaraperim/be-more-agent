@@ -39,12 +39,15 @@ describe('character registry', () => {
   it('has the whole cast', () => {
     expect([...CORE_CHARACTER_IDS].sort()).toEqual([
       'babi',
+      'belly',
       'gi',
       'luis',
       'siena',
       'sirius',
       'sorveteiro',
       'tocheco',
+      'vic',
+      'vinheiro',
       'virgilio',
     ]);
     // The tavern's patrons (and Annie, a friend there), the restaurant's and the library's

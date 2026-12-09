@@ -16,6 +16,11 @@ dev = [
   "httpx>=0.27",
   "ruff>=0.6",
 ]
+# Google Gemini (the default online LLM provider). Optional: without it the backend still
+# runs (mock provider, or BMO says it is offline).
+gemini = [
+  "google-genai>=2.33,<3",
+]
 # Installed on the Raspberry Pi only, once real GPIO support lands.
 pi = [
   "gpiozero>=2.0",
@@ -27,6 +32,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+[tool.setuptools.package-data]
+"app.assistant.personality" = ["*.md"]
 
 [tool.ruff]
 line-length = 100

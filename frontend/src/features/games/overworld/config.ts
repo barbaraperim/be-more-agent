@@ -43,9 +43,10 @@ export const TILE_LAYERS = {
 } as const;
 
 /**
- * Which BMO button does what while exploring. BMO has a D-pad, A, B, START and SELECT, so
- * change a mapping here (not in the scenes). On a keyboard: A = Z/Space, B = X/Esc,
- * START = Enter, SELECT = Q or M.
+ * Which BMO button does what while exploring (change a mapping here, not in the scenes).
+ * The physical BMO has a D-pad, a red button (A), a green one (B) and a blue triangle:
+ * a tap on the triangle is SELECT, holding it is START (services/input.ts). On a keyboard:
+ * A = Z/Space, B = X/Esc, triangle = Enter, Q or M (hold for START).
  */
 export const ACTION_BUTTONS = {
   interact: 'a',

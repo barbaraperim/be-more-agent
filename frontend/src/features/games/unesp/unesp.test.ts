@@ -18,6 +18,7 @@ import {
   CATALOG,
   DUNGEON_AUDIO,
   DUNGEON_MAP,
+  FORTIES_FRIENDS,
   LIBRARIAN_LINES,
   LIBRARY_AUDIO,
   LIBRARY_CAST_IDS,
@@ -97,7 +98,7 @@ function loadMap(url: string, spawnId = 'entrance', areas = 'Areas') {
     }
     return false;
   };
-  return { json, objects, world, usable, names: json.layers.map((l) => l.name) };
+  return { json, objects, world, usable, reach, names: json.layers.map((l) => l.name) };
 }
 
 const library = loadMap(LIBRARY_MAP.url);
@@ -115,6 +116,25 @@ describe('As 40s and the mural (overworld)', () => {
     expect(overworld.world.spawns.map((s) => s.id)).toContain('unesp_library');
     const mural = overworld.world.interactions.find((i) => i.id === 'unesp_lich_mural')!;
     expect(overworld.usable(mural)).toBe(true);
+  });
+
+  it('puts Vic and Belly side by side outside As 40s, on reachable tiles, facing each other', () => {
+    const W = overworld.json.width;
+    const sign = overworld.world.interactions.find((i) => i.id === 'unesp_40s_sign')!;
+    const signTile = {
+      x: (sign.shape as { x: number }).x / 16,
+      y: (sign.shape as { y: number }).y / 16,
+    };
+    expect(FORTIES_FRIENDS.map((f) => f.name)).toEqual(['Vic (bleeh)', 'Belly']);
+    for (const f of FORTIES_FRIENDS) {
+      expect(CHARACTERS[f.id].lazy).toBe(false);
+      expect(overworld.reach.has(f.tile.y * W + f.tile.x)).toBe(true);
+      expect(Math.hypot(f.tile.x - signTile.x, f.tile.y - signTile.y)).toBeLessThan(8);
+      expect(f.line.length).toBeGreaterThan(0);
+    }
+    const [vic, belly] = FORTIES_FRIENDS;
+    expect(belly.tile.x - vic.tile.x).toBe(1);
+    expect([vic.facing, belly.facing]).toEqual(['right', 'left']);
   });
 
   it('signs the mural "@aragaios", keeps the photo private and the hooks off', () => {

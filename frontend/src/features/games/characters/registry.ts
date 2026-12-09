@@ -235,6 +235,11 @@ export const CHARACTERS: Readonly<Record<CharacterId, CharacterDefinition>> = {
   // The ice cream vendor by the cart near the UBA (overworld/iceCream.ts). One small sheet:
   // loaded with every map, like the core cast.
   sorveteiro: { ...patron('sorveteiro', 'Sorveteiro', 'town/sorveteiro'), lazy: false },
+  // The wine stand's vendor at the Piazza di Siena (cartography/stories.ts WINE_STAND).
+  vinheiro: { ...patron('vinheiro', 'Moço da tenda', 'town/vinheiro'), lazy: false },
+  // Friends of Luís outside As 40s (unesp/content.ts FORTIES_FRIENDS): only their look.
+  vic: { ...patron('vic', 'Vic (bleeh)', 'town/vic'), lazy: false },
+  belly: { ...patron('belly', 'Belly', 'town/belly'), lazy: false },
 };
 
 export const CHARACTER_IDS = Object.keys(CHARACTERS) as CharacterId[];

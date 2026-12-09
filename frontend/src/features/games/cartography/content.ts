@@ -39,7 +39,7 @@ export const MAIN_QUEST = {
   title: 'Uma cartografia incompleta',
   objectives: {
     investigar_apartamento: 'Investigue algo incomum em seu apartamento.',
-    ver_cartografia: 'Veja o Projeto Cartografia no menu do BMO (SELECT).',
+    ver_cartografia: 'Veja o Projeto Cartografia no menu do BMO (▲).',
     explorar: 'Saia e explore a cidade.',
     visitar_babi: 'Visite a Princesa Babi no Golden Park.',
   },
@@ -71,9 +71,9 @@ export const CARTOGRAPHY_TEXT = {
   noConnections: 'Nenhuma conexão identificada. Ainda.',
   bmoNote: 'BMO',
   mission: 'Missão',
-  hintGraph: 'A: abrir  SELECT: lista  B: sair',
-  hintList: 'A: abrir  SELECT: hipóteses  B: sair',
-  hintObservations: 'SELECT: mapa  B: sair',
+  hintGraph: 'A: abrir  ▲: lista  B: sair',
+  hintList: 'A: abrir  ▲: hipóteses  B: sair',
+  hintObservations: '▲: mapa  B: sair',
   hintDetail: 'A: seguir  B: voltar',
   openMemory: 'Ver memória',
   openCatedex: 'Ver no Catedex',
@@ -171,12 +171,12 @@ export const PROLOGUE = {
   ],
   afterFirstPhenomenon: [
     'BMO guardou no Projeto Cartografia.',
-    'Aperta SELECT para abrir o menu do BMO e dá uma olhada!',
+    'Aperta o triângulo ▲ para abrir o menu do BMO e dá uma olhada!',
   ],
   /** Trying to leave before looking at the Cartografia (prologue mission). */
   seeCartographyFirst: [
     'Espera! Antes de sair, olha o Projeto Cartografia.',
-    'Aperta SELECT: está no menu do BMO.',
+    'Aperta o triângulo ▲: está no menu do BMO.',
   ],
   /** After the first look at the Cartografia. */
   afterCartography: [
