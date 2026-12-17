@@ -1497,8 +1497,6 @@ export class LibraryDungeonScene extends HomeScene {
     if (!first) return;
     await this.bmoSay(t.bmo);
     await this.say('', t.got);
-    // Optional Cartografia entry: BMO's hypothesis, read in "Hipóteses de BMO".
-    this.noteObservation(MEANING.observation);
   }
 
   /** Every text reached so far, to read again (nothing to memorise). */

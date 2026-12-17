@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CONNECTIONS, NODES, OBSERVATIONS } from '../cartography/content';
-import { discoveredNodes, observe } from '../cartography/model';
+import { CONNECTIONS, NODES } from '../cartography/content';
+import {
+  addAuthored,
+  hypothesisById,
+  hypothesisCandidates,
+  interpretation,
+} from '../cartography/hypotheses';
+import { discoveredNodes, unlocked } from '../cartography/model';
 import { prop, reachableTiles, type RawTiledObject } from '../overworld/world';
 import { emptySave, parseSave, type SaveData } from '../state/save';
 import { ITEM_CATALOG } from '../theatre/items';
@@ -343,17 +349,23 @@ describe('O Significado Perdido: rewards', () => {
   it('adds an optional Cartografia entry once solved, and a hypothesis from BMO', () => {
     const node = NODES.find((n) => n.id === 'significado_perdido');
     expect(node?.unlock).toEqual({ kind: 'event', id: MEANING.event });
-    expect(CONNECTIONS.some((c) => c.a === 'significado_perdido' && c.b === 'unesp')).toBe(true);
-    expect(OBSERVATIONS.find((o) => o.id === MEANING.observation)?.lines).toContain(
-      'Talvez apareça quando elas se encontram.',
+    expect(CONNECTIONS.some((c) => c.a === 'significado_perdido' && c.b === 'biblioteca')).toBe(
+      true,
     );
+    const hypothesis = hypothesisById('onde_fica_o_significado')!;
+    expect(hypothesis.intro).toContain('Talvez apareça quando elas se encontram.');
     const d = fresh();
     d.narrative.completed.cartografia_ativada = '2026-12-01T00:00:00Z';
     expect(discoveredNodes(d).some((n) => n.id === 'significado_perdido')).toBe(false);
+    expect(unlocked(d, hypothesis.availableWhen)).toBe(false);
     solveAll(d);
     expect(discoveredNodes(d).some((n) => n.id === 'significado_perdido')).toBe(true);
-    expect(observe(d, MEANING.observation)).toBe(true);
-    expect(observe(d, MEANING.observation)).toBe(false);
+    // Hipótese V opens with the riddle and highlights its book; any pair is Luís's to draw.
+    expect(unlocked(d, hypothesis.availableWhen)).toBe(true);
+    expect(hypothesisCandidates(d, hypothesis)[0]).toBe('significado_perdido');
+    expect(hypothesis.maxConnections).toBe(1);
+    expect(addAuthored(d, 'significado_perdido', 'luis')).toBe(true);
+    expect(interpretation('significado_perdido', 'mem_mirror_photo').length).toBeGreaterThan(0);
   });
 });
 

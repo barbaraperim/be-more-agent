@@ -143,7 +143,21 @@ import {
   startQuest,
   type GameplayEvent,
 } from '../state/actions';
-import { CartographyView } from '../cartography/CartographyView';
+import { CARTOGRAPHY_OVERLAY_DEPTH, CartographyView } from '../cartography/CartographyView';
+import { HYPOTHESIS_TEXT, type HypothesisDefinition } from '../cartography/hypothesisContent';
+import {
+  addAuthored,
+  canDrawFreely,
+  completeHypothesis,
+  hypothesisCandidates,
+  hypothesisToAnnounce,
+  interpretation,
+  isAuthored,
+  isHypothesisDone,
+  markHypothesisAnnounced,
+  pendingHypothesis,
+  removeAuthored,
+} from '../cartography/hypotheses';
 import { ITEM_ICONS } from '../theatre/assets';
 import {
   BABI_AFTER,
@@ -201,6 +215,12 @@ import {
   pendingAnnouncements as pendingCartography,
   projectTitle,
 } from '../cartography/model';
+
+/** Connecting two records in the Cartografia: the Lich arena's reconnect sound (lich.md §5). */
+const CARTOGRAPHY_SOUND = {
+  key: 'cartography-connect',
+  url: 'assets/games/audio/lich/restore.wav',
+};
 
 export interface ExplorationConfig {
   /** Scene key; also the `targetScene` doors use to come here. */
@@ -1137,7 +1157,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
                 // "Cartografia" fits under its icon; the final name is shown whole.
                 label: title === CARTOGRAPHY_TEXT.title ? MISSIONS_TEXT.cartographyShort : title,
                 icon: 'cartography' as const,
-                news: hasNews(this.save.data),
+                news: hasNews(this.save.data) || pendingHypothesis(this.save.data) !== null,
               },
             ]
           : []),
@@ -2218,7 +2238,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
       return () => this.arriveAtGoldenPark();
     }
     // The final message is pending (the game closed during it): it plays wherever Luís is,
-    // and Chapter IV waits for it, so its closing lines never come before the message.
+    // and Chapter VI waits for it, so its closing lines never come before the message.
     if (endingStage(d) === 'message') {
       if (this.epilogueTried) return null;
       this.epilogueTried = true;
@@ -2471,6 +2491,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private announceCartography(): void {
     const d = this.save.data;
     if (!isActive(d)) return;
+    this.announceHypothesis();
     const pending = pendingCartography(d);
     if (!pending.length) return;
     this.save.update((draft) => void markAnnounced(draft, pending), {
@@ -2515,8 +2536,21 @@ export abstract class ExplorationScene extends Phaser.Scene {
     return null;
   }
 
+  /**
+   * A hypothesis is waiting (cartography/hypotheses.ts): one discreet notification, once, only
+   * when nothing else is happening (this runs from `tickStory`). Never all at once: the next
+   * one is announced only after this one is done.
+   */
+  private announceHypothesis(): void {
+    const h = hypothesisToAnnounce(this.save.data);
+    if (!h) return;
+    this.save.update((d) => void markHypothesisAnnounced(d, h), { reason: 'hypothesis_news' });
+    this.toast.show(HYPOTHESIS_TEXT.notify, HYPOTHESIS_TEXT.notifyWhere);
+  }
+
   /** The Projeto Cartografia screen (adventure menu). */
   protected async openCartography(focus?: string): Promise<void> {
+    this.loadCartographySound();
     const view = new CartographyView(
       this,
       () => this.save.data,
@@ -2531,15 +2565,34 @@ export abstract class ExplorationScene extends Phaser.Scene {
         return changed;
       },
       () => this.currentObjective(),
+      () => this.settings.data.reducedMotion,
     );
     const cleanup = () => view.close();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
     view.open(focus);
+    /** The hypothesis being played on the sheet, and how many lines it got this time. */
+    let session: { h: HypothesisDefinition; made: number } | null = null;
+    session = await this.offerHypothesis(view);
     const buttons = ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select'] as const;
     for (;;) {
       const result = view.press(await this.waitForButton(buttons));
       if (result === 'open') continue;
       if (result === 'closed') break;
+      if (result === 'pickCancelled') {
+        // Leaving a hypothesis: what was drawn stays; with nothing drawn it keeps waiting.
+        if (session && session.made > 0) await this.finishHypothesis(view, session.h);
+        else view.endPick();
+        session = null;
+        continue;
+      }
+      if ('connect' in result) {
+        session = await this.drawConnection(view, result.connect, session);
+        continue;
+      }
+      if ('remove' in result) {
+        await this.removeHypothesis(view, result.remove);
+        continue;
+      }
       // A memory or a Catedex page, then back to the same node.
       view.close();
       const link = result.link;
@@ -2554,6 +2607,145 @@ export abstract class ExplorationScene extends Phaser.Scene {
     }
     view.close();
     this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+  }
+
+  // --- Hipóteses Cartográficas (cartography/hypotheses.ts, docs/cartography.md) ----------
+
+  /** The arena's "reconnect" sound, loaded on demand: the same sound as in the Lich's network. */
+  private loadCartographySound(): void {
+    const { key, url } = CARTOGRAPHY_SOUND;
+    if (this.cache.audio.exists(key)) return;
+    this.load.audio(key, url);
+    this.load.start();
+  }
+
+  /** Dialogue and menus drawn over the Cartografia while `fn` runs. */
+  private async overSheet<T>(fn: () => Promise<T>): Promise<T> {
+    this.dialogue.setLayer(CARTOGRAPHY_OVERLAY_DEPTH);
+    this.menu.setLayer(CARTOGRAPHY_OVERLAY_DEPTH);
+    try {
+      return await fn();
+    } finally {
+      this.dialogue.setLayer();
+      this.menu.setLayer();
+    }
+  }
+
+  /** Opening the sheet with a hypothesis waiting: BMO asks (Luís can leave it for later). */
+  private async offerHypothesis(
+    view: CartographyView,
+  ): Promise<{ h: HypothesisDefinition; made: number } | null> {
+    const h = pendingHypothesis(this.save.data);
+    if (!h) return null;
+    this.save.update((d) => void markHypothesisAnnounced(d, h), { reason: 'hypothesis_news' });
+    const choice = await this.overSheet(() =>
+      this.choose(
+        [
+          { id: 'listen', label: HYPOTHESIS_TEXT.listen },
+          { id: 'later', label: HYPOTHESIS_TEXT.later },
+        ],
+        { title: HYPOTHESIS_TEXT.offer(h.label, h.title) },
+      ),
+    );
+    if (choice !== 'listen') return null;
+    await this.overSheet(() => this.bmoSay(h.intro));
+    this.startHypothesisPick(view, h);
+    return { h, made: 0 };
+  }
+
+  private startHypothesisPick(view: CartographyView, h: HypothesisDefinition): void {
+    view.startPick({
+      candidates: hypothesisCandidates(this.save.data, h),
+      label: h.label,
+      question: h.question,
+    });
+  }
+
+  /**
+   * Luís confirmed a line: it is saved at once (closing the game now keeps it), turns solid,
+   * and BMO reads it. In a hypothesis, the first line closes it, except the last one, which
+   * allows up to three. Returns the hypothesis still being played, if any.
+   */
+  private async drawConnection(
+    view: CartographyView,
+    [a, b]: [string, string],
+    session: { h: HypothesisDefinition; made: number } | null,
+  ): Promise<{ h: HypothesisDefinition; made: number } | null> {
+    let added = false;
+    this.save.update(
+      (d) => {
+        added = addAuthored(d, a, b);
+      },
+      { priority: 'important', reason: 'hypothesis_connection' },
+    );
+    if (!added) {
+      view.endPick();
+      return session;
+    }
+    this.gameAudio.playEffect(CARTOGRAPHY_SOUND.key, 0.5);
+    await view.showConnection(a, b);
+    await this.overSheet(() => this.bmoSay(interpretation(a, b)));
+    if (!session) {
+      view.endPick(a);
+      return null;
+    }
+    session.made += 1;
+    const { h } = session;
+    const candidates = hypothesisCandidates(this.save.data, h);
+    const free = candidates.some((x, i) =>
+      candidates.slice(i + 1).some((y) => !isAuthored(this.save.data, x, y)),
+    );
+    if (session.made < h.maxConnections && free) {
+      const again = await this.overSheet(() =>
+        this.choose([
+          { id: 'again', label: HYPOTHESIS_TEXT.another },
+          { id: 'enough', label: HYPOTHESIS_TEXT.enough },
+        ]),
+      );
+      if (again === 'again') {
+        this.startHypothesisPick(view, h);
+        return session;
+      }
+    }
+    await this.finishHypothesis(view, h, a);
+    return null;
+  }
+
+  /** The hypothesis is done: BMO's closing lines, and (the first time) free drawing. */
+  private async finishHypothesis(
+    view: CartographyView,
+    h: HypothesisDefinition,
+    focus?: string,
+  ): Promise<void> {
+    const firstEver = !canDrawFreely(this.save.data);
+    if (!isHypothesisDone(this.save.data, h)) {
+      this.save.update((d) => void completeHypothesis(d, h), {
+        priority: 'important',
+        reason: 'hypothesis_done',
+      });
+    }
+    view.endPick(focus);
+    await this.overSheet(() => this.bmoSay(h.outro));
+    if (firstEver) await this.overSheet(() => this.bmoSay(HYPOTHESIS_TEXT.freeUnlocked));
+  }
+
+  /** "Apagar esta hipótese": asked first; the discovered connections are never removable. */
+  private async removeHypothesis(view: CartographyView, [a, b]: [string, string]): Promise<void> {
+    const answer = await this.overSheet(() =>
+      this.choose(
+        [
+          { id: 'keep', label: HYPOTHESIS_TEXT.removeNo },
+          { id: 'remove', label: HYPOTHESIS_TEXT.removeYes },
+        ],
+        { title: HYPOTHESIS_TEXT.removeQuestion },
+      ),
+    );
+    if (answer !== 'remove') return;
+    this.save.update((d) => void removeAuthored(d, a, b), {
+      priority: 'important',
+      reason: 'hypothesis_removed',
+    });
+    view.afterRemove();
   }
 
   // --- Catedex --------------------------------------------------------------------------

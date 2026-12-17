@@ -7,7 +7,10 @@ loading screens or player-visible debug tools. The main bible is
 **The final message is written by the owner.** This file holds only the structure and the
 fixed questions. Do not draft or "improve" the message itself.
 
-## Chapter VI: O que não cabe em um mapa
+## O que não cabe em um mapa (the end of Chapter VI)
+
+In the game this has no chapter card: it is the aftermath after the Lich, in the library, and
+Chapter VI closes after the message ([lich.md](lich.md) §2.4).
 
 After the required milestones, BMO starts a conversation (outside any minigame):
 

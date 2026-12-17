@@ -455,13 +455,13 @@ describe('UNESP assets', () => {
 });
 
 describe('the playable dungeon path', () => {
-  it('opens the shelf only after the library, then the mural, in Chapter V, once', async () => {
+  it('opens the shelf only after the library, then the mural, in Chapter VI, once', async () => {
     const { canUnlockDungeon, libraryHint, linkMural, noticeLibraryStrangeness, unlockDungeon } =
       await import('./dungeon');
     const { DUNGEON_PATH } = await import('./content');
     const d = emptySave(new Date('2026-12-01T00:00:00Z'));
     expect(canUnlockDungeon(d)).toBe(false);
-    // Before Chapter V nothing counts: no clue, no hint.
+    // Before Chapter VI nothing counts: no clue, no hint.
     expect(noticeLibraryStrangeness(d)).toBe(false);
     expect(libraryHint(d)).toBeNull();
     d.quests.conhecimentos_proibidos = {

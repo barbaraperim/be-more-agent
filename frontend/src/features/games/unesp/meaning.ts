@@ -18,7 +18,8 @@ import type { SaveData } from '../state/save';
  *
  * Solving all three opens the passage (a way back to the crossing), lights the book's last
  * page (the old librarian's record, kept in BMO → Itens), gives the title Intérprete dos
- * Conhecimentos Proibidos (titles/rules.ts) and an entry in the Projeto Cartografia.
+ * Conhecimentos Proibidos (titles/rules.ts), an entry in the Projeto Cartografia and its
+ * Hipótese V (cartography/hypothesisContent.ts).
  *
  * Saved only in fields that already exist (no migration): each stage in
  * `dungeon.puzzlesSolved`, the links of stage 3 and the last page in `dungeon.flags`, the
@@ -94,8 +95,6 @@ export const MEANING = {
   recordItem: 'registro_bibliotecario',
   /** `narrative.completed`: unlocks the Cartografia node (cartography/content.ts). */
   event: 'significado_perdido',
-  /** BMO's observation for the Cartografia ("Hipóteses de BMO"). */
-  observation: 'obs_significado',
   /** Wrong tries in a stage (this visit) before the hint is offered. */
   hintAfter: 2,
   /** Tiled interactions (interior_dungeon.py). */

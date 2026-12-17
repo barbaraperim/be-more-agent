@@ -129,15 +129,15 @@ entrada ─┬─ labirinto (exploração) ─┐                             �
 
 ### The way to the throne (playable)
 
-Chapter V ("Os conhecimentos proibidos") leads here. The rules are in `unesp/dungeon.ts`, the
+Chapter VI ("Os conhecimentos proibidos") leads here. The rules are in `unesp/dungeon.ts`, the
 data and every line in `DUNGEON_PATH` / `DUNGEON_PATH_TEXT` (`unesp/content.ts`).
 
 1. **The unlock (library), in order** (beta-test feedback: BMO used to mention the 40s out of
-   nowhere). Chapter V opens with BMO's strange reading at the UNESP. Then:
+   nowhere). Chapter VI opens with BMO's strange reading at the UNESP. Then:
    - **Something strange in the library:** the "Estante estranha" or the mysterious book,
-     during Chapter V, records `biblioteca_estranha` and BMO: "BMO detectou! A leitura estranha
+     during Chapter VI, records `biblioteca_estranha` and BMO: "BMO detectou! A leitura estranha
      vem daqui. [...] A bibliotecária talvez saiba."
-   - **The librarian** (Chapter V only): her menu swaps "Perguntar sobre o arquivo" for
+   - **The librarian** (Chapter VI only): her menu swaps "Perguntar sobre o arquivo" for
      "Perguntar sobre coisas estranhas", with a hint for each step (`libraryHint`): the noises
      and the shelf; then the mural at the 40s, whose eyes glow the same green; then the book;
      then the uncatalogued collections.
@@ -274,11 +274,11 @@ Ler a última página, Reler os relatos, Sair.
   mais do que saber descrevê-la."), from `titles/rules.ts`;
 - the item **Registro do antigo bibliotecário** in BMO → Itens (icon 17): its card, then the full
   text again;
-- in the Projeto Cartografia: the node "O livro sem a última página" (linked to UNESP, "Uma
-  descoberta") and BMO's hypothesis `obs_significado` ("Talvez o significado não esteja escondido
-  dentro das coisas. Talvez apareça quando elas se encontram."). The free "Hipóteses
-  Cartográficas" (the player connecting two nodes of their choice) do not exist yet: this is where
-  that feature would plug in.
+- in the Projeto Cartografia: the node "O livro sem a última página" (linked to the Biblioteca
+  da UNESP, "Uma descoberta") and **Hipótese V: Onde fica o significado** ("Talvez o significado
+  não esteja escondido dentro das coisas. Talvez apareça quando elas se encontram."), where Luís
+  draws one connection of his choice between records already found, with no right answer
+  ([cartography.md](cartography.md), "Hipóteses Cartográficas").
 - No XP, attributes or numbers.
 
 **In the Lich's fight** (Phase II, after his first lines, only if the riddle was solved): "Uma
@@ -290,8 +290,8 @@ and nothing changes in the fight.
 `significado_promessa`, `significado_objetos` and `significado_perdido` (the whole riddle, the
 door's requirement); `dungeon.flags` gets `significado_visto` (BMO's first look),
 `significado_ligacoes` (stage 3's links) and `significado_ultima_pagina`; `inventory.items` gets
-`registro_bibliotecario`; `narrative.completed` gets `significado_perdido` (the node) and
-`obs_significado`. Wrong tries and links not yet complete are per visit. Leaving the room keeps
+`registro_bibliotecario`; `narrative.completed` gets `significado_perdido` (the node and
+Hipótese V). Wrong tries and links not yet complete are per visit. Leaving the room keeps
 every solved stage; reloading redraws the runes, the book and the open passage; the texts stay
 readable after the end. Older saves simply start at stage 1.
 
@@ -367,7 +367,7 @@ These are object layers in Tiled. Nothing in them is mandatory.
 ## Testing
 
 - **Open a map directly:** `?map=unesp_library` or `?map=unesp_library_dungeon`.
-- **Reach the dungeon in play:** Chapter V, the strange shelf (or the book), the mural, then "Tentar abrir" on the mysterious
+- **Reach the dungeon in play:** Chapter VI, the strange shelf (or the book), the mural, then "Tentar abrir" on the mysterious
   book; or set `library.dungeonUnlocked` in the save and use the suspicious shelf.
 
 ## Save data
