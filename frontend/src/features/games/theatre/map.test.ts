@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS, getOutfit, sheetsOf } from '../characters/registry';
 import {
@@ -21,7 +21,18 @@ import {
   THEATRE_SHEETS,
   AUDIENCE_CLAP,
 } from './assets';
-import { EVIDENCE, EVIDENCE_ORDER, PROPS, THEATRE_SCENE, TICKET } from './content';
+import {
+  EVIDENCE,
+  EVIDENCE_ORDER,
+  PROPS,
+  THEATRE_DOOR,
+  THEATRE_SCENE,
+  THEATRE_SITE,
+  TICKET,
+} from './content';
+import { OVERWORLD_MAP } from '../overworld/config';
+import { LANDMARK_ART } from '../worldmap/assets';
+import { getLocation, publicLocations } from '../worldmap/locations';
 import { ITEM_CATALOG, knownItems } from './items';
 
 const PUBLIC = '../../../../public/';
@@ -221,5 +232,65 @@ describe('around the theatre', () => {
 
   it('keeps Babi outside the show', () => {
     expect(BABI_COMPANION.policies[THEATRE_SCENE]).toBe('waits_outside');
+  });
+});
+
+describe('the theatre in the bosque', () => {
+  const town = JSON.parse(
+    readFileSync(new URL(PUBLIC + OVERWORLD_MAP.url, import.meta.url), 'utf8'),
+  ) as TiledJson;
+  const W = town.width;
+  const T = town.tilewidth;
+  const layer = (name: string) => town.layers.find((l) => l.name === name)!;
+  const solid = layer('Collisions').data!.map((g) => g !== 0);
+  const townWorld = parseOverworld(
+    Object.fromEntries(
+      town.layers.filter((l) => l.type === 'objectgroup').map((l) => [l.name, l.objects ?? []]),
+    ),
+  );
+  const { tile, width, height } = THEATRE_SITE;
+  const tileOf = (x: number, y: number) => Math.floor(y / T) * W + Math.floor(x / T);
+
+  it('stands on a solid site cleared of trees (place_theatre.py)', () => {
+    const vegetation = layer('Vegetation').data!;
+    for (let y = tile.y; y < tile.y + height; y++) {
+      for (let x = tile.x; x < tile.x + width; x++) {
+        expect(solid[y * W + x], `${x},${y}`).toBe(true);
+        expect(vegetation[y * W + x], `${x},${y}`).toBe(0);
+      }
+    }
+    expect(existsSync(new URL(PUBLIC + THEATRE_SITE.facade.url, import.meta.url))).toBe(true);
+  });
+
+  it('has its door, arrival and discovery in front of it, reachable from home', () => {
+    const start = townWorld.spawns.find((s) => s.isDefault)!;
+    const reach = reachableTiles(solid, W, town.height, {
+      tx: Math.floor(start.x / T),
+      ty: Math.floor(start.y / T),
+    });
+    const door = townWorld.interactions.find((i) => i.id === THEATRE_SITE.door)!;
+    expect(door).toMatchObject({ kind: 'interactable', locationId: THEATRE_SITE.locationId });
+    const b = shapeBounds(door.shape);
+    expect(b.y + b.height).toBe((tile.y + height + 1) * T);
+    expect(reach.has(tileOf(b.x + b.width / 2, b.y + b.height - 1))).toBe(true);
+    const arrival = townWorld.spawns.find((s) => s.id === THEATRE_SITE.locationId)!;
+    expect(reach.has(tileOf(arrival.x, arrival.y))).toBe(true);
+    const discovery = layer('Discovery').objects!.filter(
+      (o) => prop(o, 'locationId') === THEATRE_SITE.locationId,
+    );
+    expect(discovery).toHaveLength(1);
+    expect(THEATRE_DOOR.locked.join(' ')).toContain('Somente com ingresso');
+  });
+
+  it('is a secret place of the Mapa de Aventuras, with its own art', () => {
+    const place = getLocation(THEATRE_SITE.locationId)!;
+    expect(place).toMatchObject({
+      secret: true,
+      fastTravel: true,
+      arrival: { scene: 'overworld', spawn: THEATRE_SITE.locationId },
+      interiors: [THEATRE_SCENE],
+    });
+    expect(LANDMARK_ART).toContain(place.art);
+    expect(publicLocations()).not.toContain(place);
   });
 });

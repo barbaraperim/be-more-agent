@@ -194,13 +194,26 @@ export interface TheatreHost {
 
 // --- the mission's state ------------------------------------------------------------------------
 
-/** Luís has seen the show at least once: Lestat (at the UBA) offers it again. */
+/** Luís has seen the show at least once (Lestat greets him as an old friend). */
 export function hasSeenShow(d: Readonly<TheatreHost>): boolean {
   return d.theatre.completions > 0;
 }
 
+/** The ticket opens the theatre's door in the bosque. */
 export function hasTicket(d: Readonly<TheatreHost>): boolean {
   return d.inventory.items.includes(TICKET.id);
+}
+
+/**
+ * Lestat's invitation accepted: the ticket, once (it is no longer a reward of the show). True
+ * when it is new.
+ */
+export function grantTicket(d: TheatreHost): boolean {
+  const t = d.theatre;
+  if (!t.rewardsGranted.includes(TICKET.id)) t.rewardsGranted.push(TICKET.id);
+  if (d.inventory.items.includes(TICKET.id)) return false;
+  d.inventory.items.push(TICKET.id);
+  return true;
 }
 
 export function endingsSeen(d: Readonly<TheatreHost>): EndingId[] {
@@ -350,9 +363,10 @@ export function endingFor(trial: Trial, option: IdentityOption, helped = false):
 export interface FinishResult {
   /** The first time this ending was reached. */
   newEnding: boolean;
-  /** The first ending ever (Lestat leaves the UBA). */
+  /** The first ending ever. */
   firstCompletion: boolean;
-  /** Rewards granted now: `ticket`, `outfit` (never twice). */
+  /** Rewards granted now: `outfit` (never twice); `ticket` only for a save that came in
+   * without one (Lestat gives it before the show). */
   rewarded: ('ticket' | 'outfit')[];
   /** Where Luís goes back to. */
   returnTo: TheatreReturn | null;

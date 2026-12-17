@@ -33,6 +33,17 @@ invent memories, conversations or personality. The cats' personalities are the o
 words (see "Cat personalities" below). The Catedex has no Curiosidades section (removed in
 December 2026: nothing to say there that was not invented).
 
+## Her menu
+
+Talking to Babi: **Conversar**, the scene's own options, **Fazer algo juntos** (when there is
+something to do there), and one follow option, the one that fits:
+
+- **Vamos passear? (seguir)** when she is on her own, or waiting where Luís left her;
+- **Até mais! (deixar de seguir)** when she is following him.
+
+There is no "Esperar aqui" in the menu any more: she still waits outside on her own where she
+cannot go in (`waits_outside`), and "(seguir)" brings her along again.
+
 ## Add a companion
 
 1. Add the character sprite (see `docs/characters.md`).

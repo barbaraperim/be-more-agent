@@ -1,7 +1,7 @@
 import type { Clue, ClueTier, WordEntry } from './types';
 
 /**
- * The word bank of O Impostor da UBA: data only, separate from the game logic (engine.ts).
+ * The word bank of O Impostor do UBA: data only, separate from the game logic (engine.ts).
  *
  * To add a word: copy an entry, keep its clues short (they are shown next to the players on a
  * 5" screen, so about 16 characters), give it `tags` (its themes) and `mislead` (themes its

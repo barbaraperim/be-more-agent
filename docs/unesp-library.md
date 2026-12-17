@@ -183,10 +183,36 @@ data and every line in `DUNGEON_PATH` / `DUNGEON_PATH_TEXT` (`unesp/content.ts`)
 
 Saved: keys and the marked books in `inventory.items` (keys also in `dungeon.collected`), gates in `dungeon.doorsOpen`, the
 puzzle in `dungeon.puzzlesSolved`. Half a sequence of symbols is never saved: leaving the room
-starts it over. The treasure gate still waits for the Lich (`flag:dungeon.bossDefeated`).
+starts it over. The treasure gate opens once the Lich is beaten (`flag:dungeon.bossDefeated`,
+which `requirementMet` also takes from `dungeon.bossesDefeated`).
 
 **To change it:** the riddle and every line are in `DUNGEON_PATH_TEXT`; which keys appear is
 `DUNGEON_PATH.collectibles`; the symbols' order is the `order` of `simbolo_1..4` in Tiled.
+
+### The dungeon's secrets (optional, `unesp/secrets.ts`)
+
+Off the way to the throne, three puzzles and the treasure chest each hide one of the chef's
+lost recipe pages. None is needed for the Lich. Which page each one gives is in
+`RECIPE_PAGE_PLACEMENTS` (`cooking/pages.ts`, field `puzzle`). The page then goes to the chef
+like any other ("Entregar uma página").
+
+| Secret                    | Where                             | How                                                                                                                                                                                                                                                                | Page           |
+| ------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| A estante que range       | labirinto (`estante_movel`)       | "Puxar um livro": four books; the one with no name on its spine is a lever and the shelf's back slides open. The others only describe themselves.                                                                                                                  | Arroz Chaufa   |
+| A inscrição oculta        | arquivo proibido (inscription)    | "Olhar mais de perto": BMO lights the stone, and under the sentence: "Na estante que range, o livro que perdeu o nome guarda o que foi esquecido."                                                                                                                 | — (the hint)   |
+| As placas da lua          | sala de enigmas (`interruptores`) | Three bronze plates in the floor with a moon each (cheia, minguante, crescente from west to east). Stepping on them in the moon's order (crescente, cheia, minguante) opens a stone. A wrong plate pops all of them up; BMO's hint after the first: "Como no céu." | Causa Limeña   |
+| A estante das disciplinas | arquivo proibido (`disciplinas`)  | Three shelves (Psicologia, Filosofia, Artes) and three fallen books: Assim Falou Zaratustra, A História da Arte, A Interpretação dos Sonhos. All right: the shelf's back comes loose. A wrong one: the books fall back.                                            | Ají de Gallina |
+| O baú                     | tesouro (after the Lich)          | No puzzle: the skull padlock lies broken on the floor.                                                                                                                                                                                                             | Anticuchos     |
+
+Saved in `dungeon.puzzlesSolved` (`passagem_do_labirinto`, `inscricao_oculta`, `interruptores`,
+`disciplinas`, `bau_do_tesouro`). Plates stepped on so far are not saved: leaving the room starts
+over. If the game closed between solving and the page, the page is still there on the next
+visit. The moons are drawn as seen from Brazil (crescente lit on the left), engraved dark on
+the plate and green when it is down.
+
+**To change it:** every line is in `SECRETS_TEXT`, the books in `SHELF_BOOKS` and
+`FALLEN_BOOKS`, the plates' positions and orders in `interior_dungeon.py` (`SWITCHES`,
+`SWITCH_ORDER`; then run `build_unesp_library.py`).
 
 ### The leaf sword (optional, `unesp/leafSword.ts`)
 
@@ -215,14 +241,16 @@ in `overworld/bmoMenuData.ts`; scenes add BMO menu entries with `extraBmoItems` 
 
 ### Hooks (still open)
 
-These are object layers in Tiled. They are all disabled, and nothing is mandatory.
+These are object layers in Tiled. Nothing in them is mandatory.
 
 - **Puzzles (`PuzzleObjects`):**
   - kinds: `symbol`, `floor_switch`, `book_order` (with `solution`), `movable_shelf`,
     `discipline_match`, `hidden_inscription`, `catalog_clue`;
-  - a module registers a handler with `registerPuzzle(kind, handler)`;
-  - the scene calls it from the pedestals and the book slots, and records the puzzle in
-    `dungeon.puzzlesSolved` when the handler returns `'solved'`.
+  - in use: the symbols (the way to the throne), and the floor switches, the movable shelf,
+    the disciplines and the hidden inscription (the secrets, above);
+  - not used: `ordem_dos_livros` and `pista_do_catalogo` (the escape room's table and the
+    riddle took their places);
+  - a module can still register a handler with `registerPuzzle(kind, handler)`.
 - **Enemies (`EnemySpawns`):**
   - types: possessed textbooks, ink creature, floating cursed books, paper stack, academic
     ghost and boss;
@@ -231,7 +259,7 @@ These are object layers in Tiled. They are all disabled, and nothing is mandator
 - **Collectibles (`Collectibles`):**
   - keys `chave_arquivo` and `chave_camara`;
   - two lost recipe pages (`recipe_page`, in the chest and in the old cookbook) with
-    **`recipeId` empty**: no recipe is assigned yet;
+    **`recipeId` empty**: unused, the secrets hand out the dungeon's pages instead;
   - `collect()` sends pages through the restaurant's existing `recoverPage`, and keys and
     clues to `inventory.items`.
 - **Memories:**

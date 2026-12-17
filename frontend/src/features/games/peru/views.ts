@@ -68,12 +68,14 @@ export abstract class PeruView {
 // --- the menu ----------------------------------------------------------------------------
 
 /**
- * The menu card: nine dishes in a 3x3 grid on the left, the selected dish on the right.
- * Every dish name is on the menu, but its picture stays a silhouette until Luís inspects it
- * (A). Inspecting discovers the dish; it never teaches the recipe.
+ * The menu card: nine dishes in a 3x3 grid on the left, the selected dish on the right
+ * (picture, description, ingredients). Seeing a dish never teaches its recipe: that takes its
+ * page (cooking/pages.ts) and the chef.
  */
 export class MenuView extends PeruView {
   private cursor = 0;
+  /** Seated at the table: A orders the dish under the cursor. */
+  private ordering = false;
   private dynamic: Phaser.GameObjects.GameObject[] = [];
 
   constructor(
@@ -82,17 +84,17 @@ export class MenuView extends PeruView {
       recipes: Readonly<Record<string, RecipeProgressSave>>;
       inventory: Inventory;
     },
-    private readonly onInspect: (recipe: RecipeDefinition) => void,
   ) {
     super(scene);
   }
 
-  open(): void {
+  open(ordering = false): void {
     this.close();
+    this.ordering = ordering;
     this.veil();
     this.add(this.scene.add.image(200, 116, PERU_IMAGES.menu.key));
     this.text(40, 24, MENU.title, RED);
-    this.text(200, 224, MENU.hint, 0xf3e6cc).setOrigin(0.5, 0);
+    this.text(200, 224, ordering ? MENU.orderHint : MENU.hint, 0xf3e6cc).setOrigin(0.5, 0);
     this.render();
   }
 
@@ -101,19 +103,16 @@ export class MenuView extends PeruView {
     super.close();
   }
 
-  /** Returns 'close' on B, otherwise keeps the menu open. */
-  press(button: string): 'close' | 'none' {
+  /** 'close' on B; 'order' on A when ordering (see `selected`); otherwise keeps it open. */
+  press(button: string): 'close' | 'order' | 'none' {
     if (button === 'b' || button === 'start') return 'close';
+    if (button === 'a' && this.ordering && this.selected) return 'order';
     const col = this.cursor % 3;
     const row = Math.floor(this.cursor / 3);
     if (button === 'left') this.cursor = row * 3 + wrapIndex(col - 1, 3);
     else if (button === 'right') this.cursor = row * 3 + wrapIndex(col + 1, 3);
     else if (button === 'up') this.cursor = wrapIndex(row - 1, 3) * 3 + col;
     else if (button === 'down') this.cursor = wrapIndex(row + 1, 3) * 3 + col;
-    else if (button === 'a') {
-      const recipe = MENU_RECIPES[this.cursor];
-      if (recipe) this.onInspect(recipe);
-    }
     this.render();
     return 'none';
   }
@@ -144,7 +143,7 @@ export class MenuView extends PeruView {
       const img = keep(
         this.add(this.scene.add.image(x, y, PERU_SHEETS.dishes.key, recipe.frame), DEPTH + 2),
       );
-      if (!view.progress.discovered)
+      if (view.silhouette)
         img.setTint(SILHOUETTE).setTintMode(Phaser.TintModes.FILL).setAlpha(0.75);
     });
     const recipe = MENU_RECIPES[this.cursor];
@@ -160,7 +159,7 @@ export class MenuView extends PeruView {
         GOLD,
       ),
     );
-    if (view.progress.discovered) {
+    if (!view.silhouette) {
       keep(this.text(x, 66, recipe.description, INK, 168));
       const names = recipe.ingredients.map((i) => ingredientById(i.id)?.name ?? i.id).join(', ');
       keep(this.text(x, 120, `Ingredientes: ${names}`, MUTED, 168));
@@ -172,8 +171,6 @@ export class MenuView extends PeruView {
           view.progress.learned ? GOLD : MUTED,
         ),
       );
-    } else {
-      keep(this.text(x, 70, 'A: ver o prato', MUTED));
     }
   }
 }

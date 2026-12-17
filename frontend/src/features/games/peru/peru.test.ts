@@ -341,10 +341,17 @@ describe('Receitas Perdidas', () => {
     expect(view.instructions).toBeNull();
     expect(learnRecipe(save, 'ceviche')).toBe(false); // no page yet
 
-    // Pages can be recovered in any order; an unknown dish becomes known with its page.
+    // The chef's dishes are always known; only the secret one waits for its page.
     expect(recipeView(recipeById('pisco_sour')!, save.restaurant.recipes, {}).silhouette).toBe(
-      true,
+      false,
     );
+    expect(recipeView(recipeById('carbonara')!, save.restaurant.recipes, {}).silhouette).toBe(true);
+    const other = emptySave();
+    expect(recoverPage(other, 'pagina_carbonara')).toBe(true);
+    expect(recipeView(recipeById('carbonara')!, other.restaurant.recipes, {}).silhouette).toBe(
+      false,
+    );
+    // Pages can be recovered in any order.
     expect(recoverPage(save, 'pagina_pisco_sour')).toBe(true);
     expect(recoverPage(save, 'pagina_ceviche')).toBe(true);
     expect(recoverPage(save, 'pagina_ceviche')).toBe(false);

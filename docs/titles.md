@@ -18,7 +18,7 @@ Each track is a line of titles. A later tier replaces the earlier one.
 | ---------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `caixa_de_areia` | Guardião da Caixa de Areia, then Guardião das Caixas de Areia | One litter box cleaned, then both homes'                               |
 | `louca`          | Guerreiro das Tarefas Domésticas, then Lorde da Pia           | Washing the dishes at Luís's, then 10 times                            |
-| `impostor`       | Guerreiro de Moral Duvidosa, then Mestre da Mentira Honesta   | First match won at O Impostor da UBA, then a round won as the impostor |
+| `impostor`       | Guerreiro de Moral Duvidosa, then Mestre da Mentira Honesta   | First match won at O Impostor do UBA, then a round won as the impostor |
 | `lich`           | Caçador de Lich                                               | Defeating the Lich                                                     |
 | `folha`          | Folha Afiada                                                  | Defeating the Lich with the leaf sword equipped                        |
 | `teatro`         | Meu Nome é Luís, then Crítico de Teatro                       | The ending "Meu nome é Luís", then all three endings                   |

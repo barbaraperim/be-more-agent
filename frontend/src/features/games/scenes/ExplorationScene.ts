@@ -164,7 +164,7 @@ import {
   setLeafSwordEquipped,
 } from '../unesp/leafSword';
 import { LICH_SWORD_FLAGS, isLichDefeated, recordLichSword } from '../lich/encounter';
-import { endingsSeen, startAttempt } from '../theatre/model';
+import { endingsSeen, grantTicket, startAttempt } from '../theatre/model';
 import { itemCard } from '../theatre/views';
 import { CARBONARA, WINE_QUEST, type WineObjective } from '../cartography/stories';
 import { GI_QUEST, type GiObjective } from '../babi/content';
@@ -1370,14 +1370,27 @@ export abstract class ExplorationScene extends Phaser.Scene {
     card.destroy();
   }
 
-  /** The ticket, a keepsake: the endings seen (the show is replayed through Lestat, at the UBA). */
+  /** The ticket: the endings seen, or where the theatre is (its door opens with it). */
   private async ticketEndings(): Promise<void> {
     const names = endingsSeen(this.save.data).map((id) => ENDINGS[id].name);
-    if (names.length) await this.say(TICKET.name, TICKET.endings(names));
+    await this.say(TICKET.name, names.length ? TICKET.endings(names) : TICKET.where);
+  }
+
+  /** Lestat's ticket (theatre/model.ts `grantTicket`) and its card, the first time. */
+  protected async giveTicket(): Promise<void> {
+    let fresh = false;
+    this.save.update(
+      (d) => {
+        fresh = grantTicket(d);
+      },
+      { reason: 'theatre_ticket' },
+    );
+    const ticket = knownItems([TICKET.id])[0];
+    if (fresh && ticket) await this.showItemCard(ticket, REWARD_TEXT.item);
   }
 
   /**
-   * Into the Théâtre des Vampires (Lestat's invitation, at the UBA): the return point (map,
+   * Into the Théâtre des Vampires (its door in the bosque, with the ticket): the return point (map,
    * position, clothes) is saved, the world fades slowly to black and the curtain rises there.
    */
   protected async enterTheatre(): Promise<void> {
@@ -1869,8 +1882,17 @@ export abstract class ExplorationScene extends Phaser.Scene {
     );
     placed.forEach((o) => o.destroy());
     if (shared && carbonara) this.noteObservation('obs_carbonara');
-    if (shared) await this.say('', [...SHARED_MEAL.end]);
+    if (shared) {
+      const end: string[] = [...SHARED_MEAL.end];
+      if (this.mealAtHome) end.push(SHARED_MEAL.endAtHome);
+      await this.say('', end);
+    }
     return shared;
+  }
+
+  /** A shared meal here ends on the sofa (the apartments override it). */
+  protected get mealAtHome(): boolean {
+    return false;
   }
 
   /** Takes from a kitchen's sources (e.g. the apartment fridge) what learned recipes lack. */
@@ -1970,10 +1992,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
   }
 
   /**
-   * Talking to Babi (A). Independent: Conversar, Vamos passear? (seguir), Fazer algo juntos,
-   * Até mais!
-   * Accompanying: Conversar, Fazer algo juntos, Esperar aqui / Continuar juntos, Nos vemos
-   * depois! No score anywhere; nothing here is required.
+   * Talking to Babi (A): Conversar, the scene's extras, Fazer algo juntos, and only the follow
+   * option that fits: "Vamos passear? (seguir)" when she is on her own (or waiting for Luís),
+   * "Até mais! (deixar de seguir)" when she is following. No score anywhere; nothing here is
+   * required.
    */
   protected async talkToBabi(): Promise<void> {
     const babi = this.babi;
@@ -1999,26 +2021,12 @@ export abstract class ExplorationScene extends Phaser.Scene {
     const activities = this.activitiesHere();
     const together = activities.length ? [{ id: 'together', label: m.together }] : [];
     const extras = this.babiMenuExtras(companion !== null);
-    const items = companion
-      ? [
-          { id: 'talk', label: m.talk },
-          ...extras,
-          ...together,
-          ...(companion.isWaiting
-            ? [{ id: 'resume', label: m.continueTogether }]
-            : [
-                { id: 'wait', label: m.wait },
-                { id: 'continue', label: m.continueTogether },
-              ]),
-          { id: 'dismiss', label: m.dismiss },
-        ]
-      : [
-          { id: 'talk', label: m.talk },
-          ...extras,
-          { id: 'invite', label: m.invite },
-          ...together,
-          { id: 'goodbye', label: m.goodbye },
-        ];
+    const follow = !companion
+      ? { id: 'invite', label: m.invite }
+      : companion.isWaiting
+        ? { id: 'resume', label: m.invite }
+        : { id: 'dismiss', label: m.dismiss };
+    const items = [{ id: 'talk', label: m.talk }, ...extras, follow, ...together];
     const choice = await this.choose(items, { title: def.name });
     if (choice && extras.some((e) => e.id === choice)) {
       if ((await this.babiMenuExtra(choice)) === 'gone') return;
@@ -2038,16 +2046,9 @@ export abstract class ExplorationScene extends Phaser.Scene {
         await this.runBabiActivity(activity);
         return;
       }
-    } else if (choice === 'goodbye') {
-      await this.say(def.name, def.lines.goodbyeIndependent);
-    } else if (choice === 'wait') {
-      await this.say(def.name, def.lines.wait);
-      this.companions.wait();
     } else if (choice === 'resume') {
       await this.say(def.name, def.lines.resume);
       this.companions.resume();
-    } else if (choice === 'continue') {
-      await this.say(def.name, def.lines.continueTogether);
     } else if (choice === 'dismiss') {
       await this.say(def.name, def.lines.dismiss);
       babi.release();

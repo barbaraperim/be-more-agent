@@ -33,7 +33,7 @@ export const CLUE_PASSES = 2;
 export const WINS_NEEDED = 2;
 
 /**
- * One match of O Impostor da UBA, as pure logic: no Phaser, no save. The scene drives it phase
+ * One match of O Impostor do UBA, as pure logic: no Phaser, no save. The scene drives it phase
  * by phase (types.ts `Phase`), and a method called in the wrong phase throws, so the flow stays
  * explicit:
  *

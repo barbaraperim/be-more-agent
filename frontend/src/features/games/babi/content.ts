@@ -114,10 +114,11 @@ export const GI = {
 } as const;
 
 /**
- * Side quest "Conquistar a Gi" (the owner's idea): Luís walks up to Gi and picks one of three
- * topics. Music is the one: they end up talking about twenty one pilots, and Gi is won over.
- * The other two never fail the quest; the conversation just does not take off, and he can
- * try again. No score: winning her over is one moment, not a meter.
+ * Side quest "Conquistar a Gi" (the owner's idea): Luís walks up to Gi and picks a topic.
+ * Music is the one: they end up talking about twenty one pilots, she asks him who plays the
+ * drums, and the right answer wins her over. Food brings the hint about the carbonara (the
+ * card hidden in the Tempietto di Diana, cooking/pages.ts). Nothing ever fails the quest; the
+ * conversation just does not take off, and he can try again. No score.
  */
 export const GI_QUEST = {
   id: 'conquistar_a_gi',
@@ -144,6 +145,12 @@ export const GI_TALK = {
       reply: ['Gi concorda com um sorriso educado.', 'A conversa não engrena.'],
     },
     {
+      id: 'comida',
+      label: 'Falar sobre comida',
+      luis: 'Tô querendo aprender uma receita nova.',
+      reply: [],
+    },
+    {
       id: 'musica',
       label: 'Falar sobre música',
       luis: 'E aí, Gi, o que você anda ouvindo?',
@@ -157,11 +164,33 @@ export const GI_TALK = {
     },
   ],
   leave: 'Deixar para depois',
-  /** The right topic. */
+  /** Food: the carbonara hint (or, once the card is found, a nudge to cook it). */
+  food: {
+    hint: [
+      'Já pensou numa carbonara? Do jeito romano, sem creme.',
+      'Dizem que tem uma receita escondida na Villa Borghese, num templozinho redondo entre os pinheiros.',
+    ],
+    found: 'Carbonara? Se você já tem a receita, agora é só cozinhar!',
+    after: 'A conversa é boa, mas ainda falta alguma coisa.',
+  },
+  /** The right topic: twenty one pilots, and Gi's question. */
   music: {
     narration: 'O assunto chega em twenty one pilots.',
     gi: 'Você também curte twenty one pilots?!',
     luis: 'Curto! Dá pra passar a tarde inteira falando deles.',
+    quiz: {
+      question: 'Então me diz: quem toca bateria na banda?',
+      title: 'Quem toca bateria?',
+      options: [
+        { id: 'tyler', label: 'Tyler Joseph', reply: 'Quase! O Tyler é o vocalista.' },
+        { id: 'travis', label: 'Travis Barker', reply: 'Esse aí é de outra banda!' },
+        { id: 'josh', label: 'Josh Dun', reply: 'Josh Dun! Isso aí!' },
+        { id: 'grohl', label: 'Dave Grohl', reply: 'Esse aí é de outra banda!' },
+      ],
+      answer: 'josh',
+      wrong: 'A conversa esfria um pouco.',
+      retry: 'Melhor ouvir mais twenty one pilots antes de tentar de novo.',
+    },
     after: 'Os dois falam da banda sem ver a hora passar.',
     won: 'Gi foi conquistada!',
   },
@@ -198,7 +227,8 @@ export { RECORDS, recordById } from '../rhythm/records';
 export type { RecordDefinition } from '../rhythm/types';
 
 export const RECORD_LINES = {
-  choose: 'Qual disco?',
+  collection: 'Ver coleção de discos',
+  stop: 'Parar música',
   noRecord: 'Primeiro, escolha um disco.',
   silent: 'A agulha desce. O disco gira em silêncio, com um chiado gostoso de vinil.',
   playing: (title: string) => `Tocando: ${title}.`,
@@ -322,11 +352,6 @@ export const BABI_FRIDGE_ITEMS: Readonly<Record<BabiFridgeItemId, InventoryItem>
   },
 };
 
-export const STOVE_LINES = [
-  'Luís esquenta uma panela de batata-doce. A cozinha fica quentinha.',
-  'Um omelete improvisado. A princesa aprovaria? Provavelmente.',
-  'Algo cheira muito bem. Sirius aparece para fiscalizar.',
-];
 export const COUNTER_CEVICHE = [
   'Peixe, limão, cebola roxa, coentro... Os ingredientes estão aqui.',
   'Falta a receita. Quem sabe no restaurante peruano?',
@@ -402,6 +427,8 @@ export const LITTER_LINE = 'O guerreiro sanitário agora atua em dois territóri
 export const BABI_NAME = 'Princesa Babi';
 export const BABI_TALK = [
   'Oi, guerreiro! Fica à vontade, a casa é sua também.',
+  // [real] They first kissed here, at Golden Park, after a Copa game (narrative-bible §9.6).
+  'Aqui foi nosso primeiro beijo, lembra? Depois do jogo da Copa.',
   'Já escolheu um disco? Hoje está com cara de Cabaret.',
   'O Sirius finge que não liga, mas ele gosta de você.',
   'Quer café? Sempre tem café.',

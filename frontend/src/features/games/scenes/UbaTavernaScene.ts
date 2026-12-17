@@ -22,6 +22,7 @@ import {
   BABI_TALK,
   BARTENDER_GREETING,
   BARTENDER_NAME,
+  BEER_WITH_BABI,
   BARTENDER_TALK,
   CHATTER,
   FIREFLIES,
@@ -47,14 +48,12 @@ import {
   UBA_MAP_ID,
   UBA_NAME,
   UBA_PATRON_IDS,
-  UBA_RUMORS,
   UBA_SHEETS,
   VOLUMES,
   memoryForHook,
   orderById,
   lestatIsHere,
   outfitReaction,
-  pickRumor,
   ubaFxFrame,
   type OrderDefinition,
   type Song,
@@ -67,6 +66,7 @@ import { GO_FOR_A_WALK, SIXTY_SEVEN } from '../cartography/stories';
 import { completeEvent, isEventDone } from '../state/actions';
 import { hearVenue } from '../rhythm/progress';
 import { ubaMinigame } from '../uba/minigames';
+import { FUNK_QUEST, funkQuestStatus } from '../uba/funk';
 import { IMPOSTOR_TEXT } from '../impostor/dialogues';
 import { parseGuests } from '../impostor/guests';
 import { IMPOSTOR_SCENE, type ImpostorInput, type ImpostorOutcome } from '../impostor/launch';
@@ -89,10 +89,10 @@ import { LocalAudio, probeAudio } from '../apartment/media';
 import type { AmbientLoop } from '../worldmap/audio';
 import type { Actor, BabiActivityHandler } from './ExplorationScene';
 import { INVITATION, THEATRE_SCENE, type Beat } from '../theatre/content';
-import { hasSeenShow } from '../theatre/model';
+import { hasSeenShow, hasTicket } from '../theatre/model';
 import { HomeScene, TILE } from './HomeScene';
 
-/** O Impostor da UBA's table (Tiled `uba_seating` variant) and its fifth chair. */
+/** O Impostor do UBA's table (Tiled `uba_seating` variant) and its fifth chair. */
 const IMPOSTOR_TABLE = {
   id: 'mesa_filosofia',
   babiSpot: 'impostor_table',
@@ -361,7 +361,7 @@ export class UbaTavernaScene extends HomeScene {
     this.physics.add.collider(this.hero, this.annie.sprite);
   }
 
-  /** Lestat, on the right side of the social area, always (he offers the show again). */
+  /** Lestat, on the right side of the social area, always. */
   private createLestat(): void {
     const tile = this.nav.nearestWalkable({ tx: LESTAT.tile.x, ty: LESTAT.tile.y });
     const feet = tile ? this.nav.feetOf(tile) : this.tileFeet(LESTAT.tile.x, LESTAT.tile.y);
@@ -476,7 +476,7 @@ export class UbaTavernaScene extends HomeScene {
   }
 
   /**
-   * O Impostor da UBA (docs/impostor.md): the philosophy table, now a card table. Babi has to be
+   * O Impostor do UBA (docs/impostor.md): the philosophy table, now a card table. Babi has to be
    * here (she is a player); the match runs over the paused tavern and saves itself once done.
    */
   private async impostorTable(dev = false): Promise<void> {
@@ -637,6 +637,7 @@ export class UbaTavernaScene extends HomeScene {
         pause: () => audio.pause(),
         resume: () => audio.resume(),
         stop: () => audio.stop(),
+        fadeOut: (ms) => audio.fadeOut(ms),
       };
     } else {
       this.music = this.gameAudio.loop(song.key, volume);
@@ -891,11 +892,15 @@ export class UbaTavernaScene extends HomeScene {
    */
   private async danceRhythm(babi: Companionable | null): Promise<void> {
     if (babi) await this.say(BABI_NAME, BABI_LINES.dance);
+    const funkBefore = funkQuestStatus(this.save.data);
     await this.startRhythm({
       venueId: 'uba_taverna_music',
       mode: 'select',
       withBabi: babi !== null,
     });
+    // "Funk no pátio" (uba/funk.ts): derived from the bests, so it is announced here.
+    if (funkBefore !== 'completed' && funkQuestStatus(this.save.data) === 'completed')
+      this.toast.show(FUNK_QUEST.done, FUNK_QUEST.title);
     this.memoryHook('song');
     await this.announceRecords();
   }
@@ -969,7 +974,6 @@ export class UbaTavernaScene extends HomeScene {
           { id: 'talk', label: 'Conversar' },
           { id: 'order', label: 'Pedir uma bebida' },
           { id: 'up', label: 'Levantar' },
-          { id: 'stay', label: 'Continuar sentado' },
         ],
         { title: SEATING.title },
       );
@@ -992,6 +996,7 @@ export class UbaTavernaScene extends HomeScene {
           this.carrying = order;
         }
         await this.say(BARTENDER_NAME, 'Já vai! Uma gelada saindo para a mesa.');
+        if (together) await this.beerWithBabi();
       }
     }
     onTable.forEach((s) => s.destroy());
@@ -1001,6 +1006,20 @@ export class UbaTavernaScene extends HomeScene {
       babi.release();
     }
     await this.standUp(this.hero, back, backFacing);
+  }
+
+  /** "Cerveja com a Babi" (side quest, the owner's lines): the first drink at a table with her. */
+  private async beerWithBabi(): Promise<void> {
+    if (isEventDone(this.save.data, BEER_WITH_BABI.event)) return;
+    for (const line of BEER_WITH_BABI.lines) await this.say(line.speaker, line.text);
+    let first = false;
+    this.save.update(
+      (d) => {
+        first = completeEvent(d, BEER_WITH_BABI.event);
+      },
+      { priority: 'important', reason: 'cerveja_com_babi' },
+    );
+    if (first) this.toast.show(BEER_WITH_BABI.done, BEER_WITH_BABI.title);
   }
 
   // --- posters and trees --------------------------------------------------------------------
@@ -1014,79 +1033,12 @@ export class UbaTavernaScene extends HomeScene {
     await this.say(poster.title, poster.text);
   }
 
+  /** The courtyard's trees: only the memory of that night (the UBA night photo). */
   private async trees(): Promise<void> {
-    const choice = await this.choose(
-      [
-        { id: 'sky', label: 'Observar o céu' },
-        { id: 'rest', label: 'Descansar' },
-        { id: 'talk', label: 'Conversar' },
-        { id: 'company', label: 'Fazer companhia à princesa' },
-        { id: 'remember', label: 'Relembrar um momento' },
-        { id: 'leave', label: 'Sair' },
-      ],
-      { title: TREES.title },
-    );
-    if (choice === 'remember') {
-      await this.rememberMoment('uba_night');
-      return;
-    }
-    if (choice === 'sky') {
-      for (let i = 0; i < 4; i++) {
-        this.fx.float('star', this.hero.x + Phaser.Math.Between(-30, 30), this.hero.y - 40, {
-          rise: 8,
-          duration: 1400,
-          delay: i * 250,
-        });
-      }
-      await this.say('Luís', cycleLine(TREES.sky, this.lineIndex++));
-      this.memoryHook('courtyard');
-    } else if (choice === 'rest') {
-      await this.restOnBench(false);
-    } else if (choice === 'talk') {
-      const rumor = pickRumor(UBA_RUMORS, Math.random());
-      await this.say(TREES.title, rumor ?? cycleLine(TREES.talk, this.lineIndex++));
-    } else if (choice === 'company') {
-      if (!this.babi) {
-        await this.say(TREES.title, TREES.noPrincess);
-        return;
-      }
-      await this.restOnBench(true);
-    }
-  }
-
-  private async restOnBench(withBabi: boolean): Promise<void> {
-    const seat = this.seats.find((s) => s.id === 'banco:luis');
-    const babiSeat = this.seats.find((s) => s.id === 'banco:babi');
-    if (!seat) return;
-    const back = { x: this.hero.x, y: this.hero.y };
-    await this.seat(this.hero, seat);
-    const babi = withBabi ? this.babi : null;
-    let babiBack: Point | null = null;
-    if (babi && babiSeat) {
-      babi.hold();
-      babiBack =
-        babi.sprite.pose === 'stand'
-          ? { x: babi.sprite.x, y: babi.sprite.y }
-          : this.besideSeat(babiSeat);
-      await this.seat(babi.sprite, babiSeat);
-    }
-    let stopHearts: (() => void) | undefined;
-    if (babi) {
-      stopHearts = this.fx.loop(900, () =>
-        this.fx.hearts((babi.sprite.x + this.hero.x) / 2, this.hero.y - 24, 1),
-      );
-      await this.say(BABI_NAME, TREES.company);
-      this.memoryHook('courtyard');
-    } else {
-      await this.say('Luís', TREES.rest);
-    }
-    await this.waitForButton(['a', 'b', 'start'], 'B: levantar');
-    stopHearts?.();
-    if (babi && babiBack) {
-      await this.standUp(babi.sprite, babiBack, 'down');
-      babi.release();
-    }
-    await this.standUp(this.hero, back, 'down');
+    const choice = await this.choose([{ id: 'remember', label: 'Relembrar um momento' }], {
+      title: TREES.title,
+    });
+    if (choice === 'remember') await this.rememberMoment('uba_night');
   }
 
   // --- people --------------------------------------------------------------------------------
@@ -1103,9 +1055,11 @@ export class UbaTavernaScene extends HomeScene {
   }
 
   /**
-   * Lestat's invitation (docs/theatre.md). A vampire Luís is "Louis" to him: the invitation and
-   * its three options (he can come back and accept later); after the first show, "Voltou, mon
-   * cher?" and Assistir de novo / Perguntar / Agora não. Any other look: a polite mistake.
+   * Lestat (docs/theatre.md). A vampire Luís is "Louis" to him. Without the ticket: the
+   * invitation and its three options (he can come back and accept later); accepting gives the
+   * ticket and the way to the theatre, in the bosque. With the ticket: where the theatre is,
+   * or, after the first show, "Voltou, mon cher?". Later talks in the same visit: one of his
+   * `lines`. Any other look: a polite mistake.
    */
   private async talkToLestat(lestat: Npc): Promise<void> {
     const dx = this.hero.x - lestat.sprite.x;
@@ -1118,32 +1072,29 @@ export class UbaTavernaScene extends HomeScene {
         if ('who' in b) await this.say(b.who === 'lestat' ? LESTAT.name : 'Luís', b.text);
       }
     };
+    const done = () => lestat.sprite.stopAndFace(LESTAT.facing);
     if (!lestatIsHere(this.hero.outfit)) {
       await play(INVITATION.mistaken);
-      lestat.sprite.stopAndFace(LESTAT.facing);
-      return;
+      return done();
     }
-    const seen = hasSeenShow(this.save.data);
-    const options = seen ? INVITATION.replayOptions : INVITATION.options;
-    if (this.lestatTalks === 0) {
-      this.fx.float('sparkle', lestat.sprite.x + 8, lestat.sprite.y - 12, { rise: 6 });
-      await play(
-        seen
-          ? INVITATION.back
-          : this.save.data.theatre.refused
-            ? INVITATION.again
-            : INVITATION.opening,
-      );
+    const talk = this.lestatTalks++;
+    if (talk > 0) {
+      await this.say(LESTAT.name, cycleLine(LESTAT.lines, talk - 1));
     } else {
-      await this.say(LESTAT.name, cycleLine(LESTAT.lines, this.lestatTalks - 1));
+      this.fx.float('sparkle', lestat.sprite.x + 8, lestat.sprite.y - 12, { rise: 6 });
     }
-    this.lestatTalks++;
+    const d = this.save.data;
+    if (hasTicket(d)) {
+      if (talk === 0) await play(hasSeenShow(d) ? INVITATION.back : INVITATION.waiting);
+      return done();
+    }
+    if (talk === 0) await play(d.theatre.refused ? INVITATION.again : INVITATION.opening);
     for (;;) {
       const pick = await this.choose(
         [
-          { id: 'accept', label: options.accept },
-          { id: 'ask', label: options.ask },
-          { id: 'refuse', label: options.refuse },
+          { id: 'accept', label: INVITATION.options.accept },
+          { id: 'ask', label: INVITATION.options.ask },
+          { id: 'refuse', label: INVITATION.options.refuse },
         ],
         { title: INVITATION.menuTitle },
       );
@@ -1153,23 +1104,18 @@ export class UbaTavernaScene extends HomeScene {
       }
       if (pick === 'accept') {
         this.fx.float('sparkle', lestat.sprite.x, lestat.sprite.y - 24, { rise: 10 });
-        await this.enterTheatre();
-        return;
-      }
-      if (seen) {
-        await play(INVITATION.later);
-        lestat.sprite.stopAndFace(LESTAT.facing);
-        return;
+        await play(INVITATION.accepted);
+        await this.giveTicket();
+        return done();
       }
       await play(INVITATION.refused);
       this.save.update(
-        (d) => {
-          d.theatre.refused = true;
+        (draft) => {
+          draft.theatre.refused = true;
         },
         { reason: 'theatre_refused' },
       );
-      lestat.sprite.stopAndFace(LESTAT.facing);
-      return;
+      return done();
     }
   }
 

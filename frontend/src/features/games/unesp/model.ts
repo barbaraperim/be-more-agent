@@ -100,6 +100,8 @@ export function requirementMet(req: Requirement, save: Readonly<SaveData>): bool
       return save.dungeon.puzzlesSolved.includes(req.id);
     case 'flag':
       if (req.id === 'library.dungeonUnlocked') return save.library.dungeonUnlocked;
+      // The Lich is the dungeon's boss: beating him opens the treasure.
+      if (req.id === 'dungeon.bossDefeated' && save.dungeon.bossesDefeated.length > 0) return true;
       return save.dungeon.flags.includes(req.id.replace(/^dungeon\./, ''));
   }
 }

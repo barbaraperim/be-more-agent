@@ -1,6 +1,7 @@
 import { GameState } from './actions';
 import { TITLES, wornTitle } from '../titles/titles';
 import { memoryProgress } from './memories';
+import { publicLocations } from '../worldmap/locations';
 import { AutosaveScheduler, DEFAULT_AUTOSAVE, type AutosaveConfig } from './autosave';
 import { legacySettings } from './migrations';
 import { BackendSaveRepository, LocalSaveRepository, type SaveRepository } from './repository';
@@ -68,6 +69,7 @@ export interface SaveSummary {
   playtimeMs: number;
   savedAt: string;
   locationsDiscovered: number;
+  locationsTotal: number;
   /** Memories found / defined ("Memórias descobertas: 3/9"). */
   memories: { found: number; total: number };
   questsCompleted: number;
@@ -405,7 +407,9 @@ export function saveSummary(d: Readonly<SaveData>): SaveSummary {
     scene: d.position?.scene ?? d.checkpoint?.scene ?? null,
     playtimeMs: d.meta.playtimeMs,
     savedAt: d.meta.savedAt,
-    locationsDiscovered: Object.keys(d.exploration.locations).length,
+    // The public places only, as on the Mapa de Aventuras ("x/6"): secret ones never count.
+    locationsDiscovered: publicLocations().filter((l) => d.exploration.locations[l.id]).length,
+    locationsTotal: publicLocations().length,
     memories: memoryProgress(d.memories),
     questsCompleted: Object.values(d.quests).filter((q) => q.status === 'completed').length,
   };

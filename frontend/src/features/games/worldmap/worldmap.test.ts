@@ -9,6 +9,7 @@ import {
   type RawTiledObject,
 } from '../overworld/world';
 import { SaveStore, emptySave, parseSave, type StorageLike } from '../state/save';
+import { saveSummary } from '../state/session';
 import {
   DISCOVERY_SOUND_DIR,
   LANDMARK_ART,
@@ -326,11 +327,13 @@ describe('discovery service', () => {
       arrival: { scene: 'overworld', spawn: 'luis_apartment' },
       requiresOutfit: 'russian',
     });
-    const { service } = newService();
+    const { service, save } = newService();
     expect(service.progress().total).toBe(6);
     expect(service.discovered()).toEqual([]);
     expect(service.discover('test_secret_crypt').kind).toBe('new');
     expect(service.progress()).toEqual({ found: 0, total: 6 });
+    // The title screen's "Locais descobertos" counts the same way.
+    expect(saveSummary(save.data)).toMatchObject({ locationsDiscovered: 0, locationsTotal: 6 });
     expect(service.discovered().map((l) => l.id)).toEqual(['test_secret_crypt']);
     expect(getLocation('test_secret_crypt')).toMatchObject({
       art: 'secret',

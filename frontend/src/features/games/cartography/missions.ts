@@ -4,6 +4,11 @@ import { chapterObjectivesMet } from './model';
 import { WINE_QUEST } from './stories';
 import type { SaveData } from '../state/save';
 import { GI_QUEST } from '../babi/content';
+import { RECIPE_PAGE_PLACEMENTS } from '../cooking/pages';
+import { pageById, recipeById } from '../peru/recipes';
+import { FUNK_QUEST, formatPoints, funkBest, funkQuestStatus } from '../uba/funk';
+import { IMPOSTOR_CHAPTER } from '../impostor/quest';
+import { BEER_WITH_BABI } from '../uba/content';
 
 /**
  * BMO's mission log ("Missões"), derived from the save: a menu of the phases unlocked so far,
@@ -92,6 +97,51 @@ export const SIDE_QUESTS: readonly (QuestLike & { hint: string; phase: string })
   { ...WINE_QUEST, phase: 'cidade_dentro_de_outra' },
 ];
 
+/** Lost recipes outside the restaurant's phase (Capítulo IV). */
+const RECIPE_QUEST_PHASES: Readonly<Record<string, string>> = { carbonara: 'pequenas_coisas' };
+
+export const RECIPE_QUEST_TEXT = {
+  title: (dish: string) => `Receita perdida: ${dish}`,
+  find: 'Encontre a página perdida.',
+  chef: 'Leve a página ao chef do Restaurante Peruano.',
+} as const;
+
+/**
+ * "Receita perdida: …" side quests: one per lost page that has a clue (`clue` in
+ * cooking/pages.ts). The chef's dishes belong to Capítulo IV (the restaurant's phase); the
+ * carbonara to Capítulo II (Gi, at Babi's, knows where it is). Derived from the save, never
+ * stored: to do while the page is missing (with its clue), active once found, done once the
+ * chef has taught it (a complete card, the carbonara, is learned as soon as it is found).
+ */
+export interface RecipeQuest {
+  phase: string;
+  recipeId: string;
+  title: string;
+  hint: string;
+}
+
+export const RECIPE_QUESTS: readonly RecipeQuest[] = RECIPE_PAGE_PLACEMENTS.flatMap((p) => {
+  const recipe = recipeById(pageById(p.pageId)?.recipeId ?? '');
+  if (!p.clue || !recipe) return [];
+  return [
+    {
+      phase: RECIPE_QUEST_PHASES[recipe.id] ?? 'receita_para_dois',
+      recipeId: recipe.id,
+      title: RECIPE_QUEST_TEXT.title(recipe.name),
+      hint: p.clue,
+    },
+  ];
+});
+
+export function recipeQuestStatus(
+  d: Readonly<SaveData>,
+  q: RecipeQuest,
+): 'pending' | 'active' | 'completed' {
+  const p = d.restaurant.recipes[q.recipeId];
+  if (p?.learned) return 'completed';
+  return p?.pageRecovered ? 'active' : 'pending';
+}
+
 /** An ordered quest: the objectives done, then the current one. */
 function orderedSteps(d: Readonly<SaveData>, quest: QuestLike): MissionStep[] {
   const q = d.quests[quest.id];
@@ -132,6 +182,50 @@ function sideQuestsOf(d: Readonly<SaveData>, phase: string): MissionPhase['side'
     const status = d.quests[q.id]?.status;
     if (status === 'active') {
       side.active.push({ label: MISSIONS_TEXT.side, title: q.title, steps: orderedSteps(d, q) });
+    } else if (status === 'completed') {
+      side.completed.push(q.title);
+    } else {
+      side.pending.push({ title: q.title, hint: q.hint });
+    }
+  }
+  if (phase === IMPOSTOR_CHAPTER) {
+    // "Cerveja com a Babi" (uba/content.ts), a moment: to do, then done.
+    if (d.narrative.completed[BEER_WITH_BABI.event]) side.completed.push(BEER_WITH_BABI.title);
+    else side.pending.push({ title: BEER_WITH_BABI.title, hint: BEER_WITH_BABI.hint });
+    // "Funk no pátio" (uba/funk.ts), the UBA's phase.
+    const status = funkQuestStatus(d);
+    const best = funkBest(d);
+    if (status === 'active') {
+      side.active.push({
+        label: MISSIONS_TEXT.side,
+        title: FUNK_QUEST.title,
+        steps: [
+          {
+            text: FUNK_QUEST.step(
+              formatPoints(FUNK_QUEST.points),
+              best !== null ? formatPoints(best) : null,
+            ),
+            done: false,
+          },
+        ],
+      });
+    } else if (status === 'completed') {
+      side.completed.push(FUNK_QUEST.title);
+    } else {
+      side.pending.push({ title: FUNK_QUEST.title, hint: FUNK_QUEST.hint });
+    }
+  }
+  for (const q of RECIPE_QUESTS.filter((x) => x.phase === phase)) {
+    const status = recipeQuestStatus(d, q);
+    if (status === 'active') {
+      side.active.push({
+        label: MISSIONS_TEXT.side,
+        title: q.title,
+        steps: [
+          { text: RECIPE_QUEST_TEXT.find, done: true },
+          { text: RECIPE_QUEST_TEXT.chef, done: false },
+        ],
+      });
     } else if (status === 'completed') {
       side.completed.push(q.title);
     } else {

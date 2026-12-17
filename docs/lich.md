@@ -6,7 +6,8 @@ of the Projeto Cartografia into the Rede de Afetos, and the ending. The story is
 
 **Status:** Milestones 1–5 are implemented: combat (Phase I), memory corruption (Phase II),
 the Rede de Afetos (Phase III), Babi and the final strike (Phase IV), and the ending (the
-aftermath, the final message, the post-game and its replay). Polish (Milestone 6) is next.
+aftermath, the final message, the post-game and its replay). Polish (Milestone 6) is done,
+except for a test on the Raspberry Pi itself (section 5).
 
 ## 1. Architecture assessment
 
@@ -18,7 +19,7 @@ aftermath, the final message, the post-game and its replay). Polish (Milestone 6
 | Buttons (arrows, A, B, START)  | `bridge.input` (keyboard and BMO's GPIO); no mouse, no touch                               |
 | Luís's sprite and outfit       | `entities/Character` and `characters/` (his current outfit is passed in)                   |
 | Dialogue, menus                | `DialogueBox`, `ChoiceMenu` (`overworld/ui.ts`)                                            |
-| Sounds                         | `GameAudio` (`worldmap/audio.ts`), existing files only                                     |
+| Sounds                         | `GameAudio` (`worldmap/audio.ts`); its own music and effects in `audio/lich/` (section 5)  |
 | Save                           | `dungeon.flags`, `dungeon.bossesDefeated` (already in the schema: no migration)            |
 | Reduced motion                 | `settings.reducedMotion` (no shake, no blinking)                                           |
 | Way in                         | The throne of books in the dungeon's `camara` room (`dungeon_throne`)                      |
@@ -226,7 +227,7 @@ importante."
 3. "A: o último golpe". Luís walks up and strikes with the sword: the real hit of the fight,
    not a button prompt.
 4. A flash (none with reduced motion), his green flames flicker out of control, the books fly
-   back to the shelves, he fades into the dark with his health bar, the drone stops, and the
+   back to the shelves, he fades into the dark with his health bar, the music stops, and the
    room is quiet. Then Babi: "Acabou?"; BMO: "BMO não detecta mais o Lich. Só a rede. E ela
    está brilhando."
 
@@ -327,10 +328,43 @@ phase).
   `lich` from `bossesDefeated`, `lich_resolvido`, `mensagem_final_vista` and the milestone
   `rede_de_afetos`).
 
-## 5. Next milestones (from the brief)
+## 5. Polish (Milestone 6)
 
-- **6. Polish:** timing, sound and visual effects, accessibility review, performance on the
-  Raspberry Pi.
+### Sound and music
+
+The music and effects are original. `frontend/game-design/generator/lich_sounds.py` makes them
+(no samples, nothing downloaded) and writes them to `public/assets/games/audio/lich/`:
+
+| File                                       | What it is                                                      | Where                        |
+| ------------------------------------------ | --------------------------------------------------------------- | ---------------------------- |
+| `battle`                                   | E minor, 132 bpm, bass, pad and drums                           | Phases I and IV              |
+| `memories`                                 | A minor music box, 66 bpm                                       | Phase II                     |
+| `network`                                  | D major, 84 bpm, warm pad and bells                             | Phase III                    |
+| `swing`, `hit`, `deflect`, `hurt`, `dodge` | the sword, a hit on the Lich, a blocked hit, Luís hurt, a dodge | the fight                    |
+| `window`                                   | his guard opens                                                 | after every attack           |
+| `restore`                                  | a memory or a node comes back                                   | Phases II and III, the light |
+| `strike`                                   | the last strike                                                 | Phase IV                     |
+
+The loops have no fade at their ends, so they repeat without a gap. To change one, edit the
+script and run `python3 frontend/game-design/generator/lich_sounds.py`.
+
+`MUSIC` in `LichBossScene.ts` holds the volumes (multiplied by the music volume in the
+settings). `playMusic` fades out the previous track; `stopMusic` fades out at the end of each
+phase. The intro keeps the old drone.
+
+### Accessibility
+
+- Warnings pulse at about 2 Hz, softly, never on and off. The Caia command's warning covers
+  the whole floor, so it must not flash. With reduced motion, they are steady.
+- Small things still blink: the flames when he is unstable, and Luís after a hit. With
+  reduced motion, none blink: Luís is dimmed instead.
+- No shake and no flash with reduced motion (as before).
+
+### Performance
+
+Measured in Chrome with the CPU slowed 6× (DevTools throttling, close to a Raspberry Pi 4):
+58 fps in Phase I (95% of frames under 16.8 ms) and 57.9 fps in Phase III, the heaviest one
+(every node and line). It still needs a test on the Pi itself, with BMO's screen and buttons.
 
 ## 6. Open questions for the owner
 

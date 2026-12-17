@@ -71,21 +71,23 @@ export const INVITATION = {
   ],
   /** After a refusal, coming back in the vampire outfit. (game) */
   again: [lestat('Louis! Mudou de ideia? A cortina não espera para sempre. Eu, sim.')],
-  /** After the first show, coming back in the vampire outfit. (game, draft) */
-  back: [lestat('Voltou, mon cher? O palco sente sua falta.')],
+  /** Accepting: Lestat gives the ticket and says where the theatre is. (game, draft) */
+  accepted: [
+    lestat('Magnifique. Aqui está seu ingresso. Sem ele, as portas não abrem.'),
+    lestat('O teatro fica no bosque, do outro lado da avenida. Siga a trilha entre as árvores.'),
+  ],
+  /** With the ticket, before the show: where to go. (game, draft) */
+  waiting: [lestat('O teatro fica no bosque, mon cher. A cortina espera por você.')],
+  /** After the first show, in the vampire outfit. (game, draft) */
+  back: [
+    lestat('Voltou, mon cher? O palco sente sua falta.'),
+    lestat('Você sabe o caminho: o bosque. Traga o ingresso.'),
+  ],
   options: {
     accept: 'Aceitar o convite',
     ask: 'Perguntar sobre o espetáculo',
     refuse: 'Recusar',
   },
-  /** The menu after the first show. (game, draft) */
-  replayOptions: {
-    accept: 'Assistir de novo',
-    ask: 'Perguntar sobre o espetáculo',
-    refuse: 'Agora não',
-  },
-  /** "Agora não", after the first show. (game, draft) */
-  later: [lestat('Como quiser. O palco não vai a lugar nenhum. Nem eu.')],
   about: [
     lestat(
       'Amor, traição, morte, ressentimento. Uma comédia, dependendo de quem estiver assistindo.',
@@ -95,6 +97,34 @@ export const INVITATION = {
     lestat('Muito bem. Esperarei uma eternidade, se necessário. Tenho bastante experiência nisso.'),
   ],
   menuTitle: 'Lestat',
+} as const;
+
+// --- the theatre in the town --------------------------------------------------------------------
+
+/**
+ * The theatre in the bosque of the overworld (south-west, inside the loop of the dirt trail):
+ * its façade (sprites/theatre/facade.png) is drawn at `tile`, `width` × `height` tiles, over
+ * the site that game-design/generator/place_theatre.py clears and makes solid. Its door
+ * (`door`, a Tiled `Interactive` zone) opens only with the ticket.
+ */
+export const THEATRE_SITE = {
+  locationId: 'theatre_vampires',
+  tile: { x: 26, y: 224 },
+  width: 9,
+  height: 7,
+  door: 'theatre_vampires_door',
+  facade: { key: 'theatre-facade', url: 'assets/games/sprites/theatre/facade.png' },
+} as const;
+
+export const THEATRE_DOOR = {
+  name: 'Théâtre des Vampires',
+  /** Without the ticket. (game, draft) */
+  locked: [
+    'As portas estão trancadas.',
+    'Um cartaz: "Esta noite: Entrevista com Luís, o Vampiro. Somente com ingresso."',
+  ],
+  /** With the ticket. (game, draft) */
+  options: { enter: 'Entrar com o ingresso', leave: 'Agora não' },
 } as const;
 
 // --- Act I: the characters ---------------------------------------------------------------------
@@ -651,6 +681,8 @@ export const TICKET = {
   category: 'Memória / Colecionável',
   description:
     'Um ingresso para um espetáculo cujo final não estava necessariamente escrito. Válido por uma noite ou por toda a eternidade.',
+  /** Inspecting it: where the theatre is (before any ending). (game, draft) */
+  where: 'O Théâtre des Vampires fica no bosque, do outro lado da avenida.',
   /** Inspecting it: the endings seen. */
   endings: (names: readonly string[]) =>
     names.length === 1

@@ -85,8 +85,9 @@ export const COOKING_TEXT = {
   newBest: 'Seu melhor resultado até agora!',
   stepsSpotOn: (n: number, total: number) => `Passos no ponto: ${n} de ${total}`,
   actions: {
-    store: 'Guardar prato',
-    serve: 'Servir prato',
+    // Clear about where the dish goes: kept for a dinner with Babi, or eaten by the chef.
+    store: 'Guardar (jantar com a Babi)',
+    serve: 'Servir ao chef',
     again: 'Cozinhar novamente',
     back: 'Voltar',
   },
@@ -113,8 +114,9 @@ export const SHARED_MEAL = {
     'Os dois comem...',
     'Luís fica com indigestão porque esqueceu a lactase.',
     'Babi pega uma cervejinha pra finalizar.',
-    'Eles se abraçam no sofá depois.',
   ],
+  /** Its last page, only at home (an apartment has a sofa; the restaurant does not). */
+  endAtHome: 'Eles se abraçam no sofá depois.',
   /** Narrative event recorded the first time (no score, no affection meter). */
   firstEventId: 'shared_meal_first',
   /** Optional owner-provided memory ids to offer after a meal (empty: none). */

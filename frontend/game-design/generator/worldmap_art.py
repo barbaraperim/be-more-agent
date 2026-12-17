@@ -23,6 +23,7 @@ LANDMARK_IDS = [
     "peruvian_restaurant",
     "bar_uba",
     "unesp",
+    "theatre_vampires",
     "secret",
 ]
 UI_FRAMES = [
@@ -341,6 +342,45 @@ def unesp() -> Canvas:
     return cv
 
 
+def theatre_vampires() -> Canvas:
+    """Théâtre des Vampires, in the bosque: a dark stone theatre with two pointed turrets, a
+    rose window, the lit marquee and a red door, among the trees (theatre_fx.facade)."""
+    cv = Canvas(LANDMARK_W, LANDMARK_H)
+    stone, stone_d, slate = rgb("4b4157"), rgb("372f42"), rgb("2d2638")
+    _ground(cv, 1, 30, 62, 17, rgb("6f9a52"))
+    cv.ellipse(22, 38, 20, 8, rgb("d9d2c2"))  # the little square
+    for bx in (1, 53):
+        cv.rect(bx + 4, 30, 2, 7, TRUNK)
+        cv.ellipse(bx, 17, 11, 15, PINE)
+        cv.ellipse(bx + 2, 19, 7, 8, PINE_L)
+    cv.rect(13, 12, 38, 6, slate)  # roof
+    cv.hline(13, 12, 38, shade(slate, 1.4))
+    cv.rect(13, 18, 38, 20, stone)
+    for y in range(20, 38, 4):
+        cv.hline(13, y, 38, stone_d)
+    for i in range(7):  # gable
+        cv.hline(32 - i, 5 + i, 2 * i, stone)
+    cv.ellipse(28, 9, 8, 8, RED)
+    cv.px(31, 12, GOLD)
+    cv.px(32, 12, GOLD)
+    for tx in (10, 49):  # turrets
+        cv.rect(tx, 10, 6, 28, stone_d)
+        for i in range(7):
+            cv.hline(tx + 3 - i // 2, 3 + i, max(1, i), slate)
+        cv.rect(tx + 1, 16, 4, 9, RED)
+    cv.rect(20, 20, 24, 7, rgb("141016"))  # marquee
+    for x in range(21, 44, 2):
+        cv.px(x, 20, GOLD)
+        cv.px(x, 26, GOLD)
+    cv.hline(24, 23, 16, GOLD)
+    cv.rect(29, 29, 6, 9, rgb("62101a"))  # door
+    cv.hline(30, 28, 4, rgb("62101a"))
+    cv.vline(32, 29, 9, rgb("1a1420"))
+    for wx in (17, 45):
+        cv.rect(wx, 29, 2, 5, rgb("e0a64a"))
+    return cv
+
+
 def secret_place() -> Canvas:
     """Fallback illustration for future secret locations (a glowing mysterious door)."""
     cv = Canvas(LANDMARK_W, LANDMARK_H)
@@ -364,6 +404,7 @@ LANDMARK_ART = {
     "peruvian_restaurant": peruvian_restaurant,
     "bar_uba": bar_uba,
     "unesp": unesp,
+    "theatre_vampires": theatre_vampires,
     "secret": secret_place,
 }
 

@@ -2,7 +2,19 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../characters/registry';
 import { parseOverworld, reachableTiles, type RawTiledObject } from '../overworld/world';
-import { RECIPE_PAGES } from '../peru/recipes';
+import { RECIPES, RECIPE_PAGES } from '../peru/recipes';
+import { RECIPE_PAGE_PLACEMENTS } from '../cooking/pages';
+import {
+  SECRETS,
+  SECRETS_TEXT,
+  SHELF_BOOKS,
+  isSecretSolved,
+  moonOf,
+  pullBook,
+  secretPage,
+  shelvesRight,
+  solveSecret,
+} from './secrets';
 import { emptySave, parseSave } from '../state/save';
 import { parsePatrons, parseRoutes, tableSeats } from '../uba/model';
 import { parseSeats } from '../apartment/model';
@@ -677,5 +689,73 @@ describe('escape room (dungeon)', () => {
     withSafe[y * W + x] = true;
     const after = reachableTiles(withSafe, W, json.height, start);
     expect(after.size).toBe(open.size - 1);
+  });
+});
+
+describe("the dungeon's secrets", () => {
+  const pieces = parsePuzzleObjects(dungeon.objects('PuzzleObjects'));
+  const T = dungeon.json.tilewidth;
+  const W = dungeon.json.width;
+  const tileOf = (p: { x: number; y: number }) => Math.floor(p.y / T) * W + Math.floor(p.x / T);
+
+  it('puts the moon plates on reachable floor, in an order that is not the row', () => {
+    const plates = pieces.filter((p) => p.puzzleId === SECRETS.plates);
+    expect(plates).toHaveLength(3);
+    expect(plates.every((p) => dungeon.reach.has(tileOf(p)))).toBe(true);
+    expect(plates.map((p) => moonOf(p.order))).toEqual(['cheia', 'minguante', 'crescente']);
+    expect([...plates].sort((a, b) => a.x - b.x).map((p) => p.order)).not.toEqual([1, 2, 3]);
+  });
+
+  it('can reach the shelves of the secrets', () => {
+    for (const id of [SECRETS.shelf, SECRETS.disciplines]) {
+      const piece = pieces.find((p) => p.puzzleId === id)!;
+      // As the scene does: the disciplines' zone also covers the shelf's bottom row.
+      const shape = { ...piece, height: piece.height + (id === SECRETS.disciplines ? T : 0) };
+      expect(dungeon.usable({ shape })).toBe(true);
+    }
+  });
+
+  it('hides one recipe page per secret, and every playable page is somewhere now', () => {
+    const ids = [SECRETS.shelf, SECRETS.plates, SECRETS.disciplines, SECRETS.chest];
+    const pages = ids.map((id) => secretPage(id)?.pageId);
+    expect(new Set(pages).size).toBe(4);
+    expect(pages.every((p) => p && RECIPE_PAGES.some((r) => r.id === p))).toBe(true);
+    const placed = new Set(RECIPE_PAGE_PLACEMENTS.map((p) => p.pageId));
+    const missing = RECIPES.filter((r) => r.unlock === 'page' && r.steps.length > 0).filter(
+      (r) => !placed.has(r.pageId),
+    );
+    expect(missing.map((r) => r.id)).toEqual([]);
+  });
+
+  it('opens the creaky shelf with the nameless book only', () => {
+    expect(SHELF_BOOKS.filter((b) => pullBook(b.id) === 'lever').map((b) => b.id)).toEqual([
+      'sem_nome',
+    ]);
+    expect(pullBook('nope')).toBeNull();
+    expect(SECRETS_TEXT.inscription.reveal.join(' ')).toContain('perdeu o nome');
+  });
+
+  it('wants each fallen book on its own shelf', () => {
+    expect(shelvesRight(['filosofia', 'artes', 'psicologia'])).toBe(true);
+    expect(shelvesRight(['artes', 'filosofia', 'psicologia'])).toBe(false);
+    expect(shelvesRight(['filosofia', 'artes'])).toBe(false);
+  });
+
+  it('saves a secret once', () => {
+    const save = emptySave();
+    expect(solveSecret(save, SECRETS.plates)).toBe(true);
+    expect(solveSecret(save, SECRETS.plates)).toBe(false);
+    expect(isSecretSolved(save, SECRETS.plates)).toBe(true);
+    expect(save.dungeon.puzzlesSolved).toEqual(['interruptores']);
+  });
+
+  it('opens the treasure once the Lich is beaten', () => {
+    const gate = parseLockedDoors(dungeon.objects('LockedDoors')).find(
+      (d) => d.id === 'gate_tesouro',
+    )!;
+    const save = emptySave();
+    expect(doorOpen(gate, save)).toBe(false);
+    save.dungeon.bossesDefeated.push('lich');
+    expect(doorOpen(gate, save)).toBe(true);
   });
 });

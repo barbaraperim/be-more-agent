@@ -370,7 +370,7 @@ describe('chapters', () => {
     expect(play(d)).toBe('end:receita_para_dois');
     expect(d.narrative.milestones).toContain('capitulo_encontro');
 
-    // Chapter V: O Impostor da UBA (a whole match, then a match won).
+    // Chapter V: O Impostor do UBA (a whole match, then a match won).
     expect(play(d)).toBe('start:mesa_de_suspeitos');
     expect(m.chapterMission(d)).toBe(chImpostor.objectives[0]?.text);
     expect(play(d)).toBeNull();
@@ -452,7 +452,14 @@ describe('mission log (BMO menu)', () => {
     expect(phases.map((p) => p.id)).toEqual([MAIN_QUEST.id, ii.id]);
     expect(currentPhaseIndex(phases)).toBe(1);
     const gi = SIDE_QUESTS.find((q) => q.phase === ii.id);
-    expect(phases[1]?.side.pending).toEqual([{ title: gi?.title, hint: gi?.hint }]);
+    // Its side quests: Gi, and the carbonara (a lost recipe, Gi has the clue).
+    expect(phases[1]?.side.pending).toEqual([
+      { title: gi?.title, hint: gi?.hint },
+      {
+        title: 'Receita perdida: Spaghetti alla Carbonara',
+        hint: 'A Gi entende de comida. Talvez ela saiba onde procurar.',
+      },
+    ]);
     const wine = SIDE_QUESTS.find((q) => q.phase === 'cidade_dentro_de_outra');
     expect(JSON.stringify(phases)).not.toContain(wine?.title ?? '?');
 
@@ -470,6 +477,49 @@ describe('mission log (BMO menu)', () => {
     m.startChapter(d, vi);
     const log = missionPhases(d).find((p) => p.id === vi.id);
     expect(log?.steps.map((s) => s.text)).toEqual([vi.objectives[0]?.text]);
+  });
+});
+
+describe('lost recipes (Capítulo IV side quests)', () => {
+  it('lists one per chef dish whose page is hidden, from the save', async () => {
+    const { RECIPE_QUESTS, recipeQuestStatus, missionPhases, RECIPE_QUEST_TEXT } =
+      await import('./missions');
+    const { startQuest } = await import('../state/actions');
+    const { recoverPage, learnRecipe } = await import('../peru/recipes');
+    expect(RECIPE_QUESTS.map((q) => q.recipeId).sort()).toEqual(
+      [
+        'aji_de_gallina',
+        'anticuchos',
+        'arroz_chaufa',
+        'carbonara',
+        'causa_limena',
+        'chicha_morada',
+        'lomo_saltado',
+      ].sort(),
+    );
+    expect(RECIPE_QUESTS.every((q) => q.hint)).toBe(true);
+    // The carbonara is Capítulo II's (Gi knows); the chef's dishes are Capítulo IV's.
+    expect(
+      RECIPE_QUESTS.filter((q) => q.phase !== 'receita_para_dois').map((q) => q.recipeId),
+    ).toEqual(['carbonara']);
+    expect(RECIPE_QUESTS.find((q) => q.recipeId === 'carbonara')?.phase).toBe('pequenas_coisas');
+    // No clue gives the dungeon away.
+    expect(RECIPE_QUESTS.map((q) => q.hint).join(' ')).not.toMatch(/masmorra|Lich|UNESP/i);
+
+    const d = emptySave(new Date(at));
+    const lomo = RECIPE_QUESTS.find((q) => q.recipeId === 'lomo_saltado')!;
+    expect(recipeQuestStatus(d, lomo)).toBe('pending');
+    recoverPage(d, 'pagina_lomo_saltado');
+    expect(recipeQuestStatus(d, lomo)).toBe('active');
+    learnRecipe(d, 'lomo_saltado');
+    expect(recipeQuestStatus(d, lomo)).toBe('completed');
+
+    // Listed only under Capítulo IV, once it is unlocked.
+    expect(missionPhases(d).some((p) => p.side.completed.includes(lomo.title))).toBe(false);
+    startQuest(d, 'receita_para_dois', 'encontro');
+    const iv = missionPhases(d).find((p) => p.id === 'receita_para_dois')!;
+    expect(iv.side.completed).toEqual([RECIPE_QUEST_TEXT.title('Lomo Saltado')]);
+    expect(iv.side.pending).toHaveLength(5);
   });
 });
 

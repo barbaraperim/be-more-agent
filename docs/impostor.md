@@ -1,4 +1,4 @@
-# O Impostor da UBA
+# O Impostor do UBA
 
 A card game at the UBA Taverna: Luís, Princess Babi and three guests around a plastic table
 (see [Who sits at the table](#who-sits-at-the-table)). It is **Chapter V, "Uma mesa de suspeitos"**,

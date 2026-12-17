@@ -83,7 +83,12 @@ type Handler = (button: ButtonName) => void;
 const CAT_SPRITES: readonly CharacterId[] = ['sirius', 'tocheco', 'virgilio', 'siena'];
 const ARROW_BUTTONS: readonly string[] = ['up', 'right', 'down', 'left'];
 
-/** Sound effects: existing files, reused (keys of their own so nothing collides). */
+const LICH_AUDIO = 'assets/games/audio/lich';
+
+/**
+ * Sound effects: the fight's own (game-design/generator/lich_sounds.py) and the dungeon's
+ * (keys of their own so nothing collides).
+ */
 const SFX = {
   drone: { key: 'lich-drone', url: 'assets/games/audio/unesp/dungeon.wav' },
   mystery: { key: 'lich-mystery', url: 'assets/games/audio/unesp/mystery.wav' },
@@ -91,17 +96,32 @@ const SFX = {
   flame: { key: 'lich-flame-sfx', url: 'assets/games/audio/unesp/flame.wav' },
   page: { key: 'lich-page', url: 'assets/games/audio/unesp/page.wav' },
   stamp: { key: 'lich-stamp', url: 'assets/games/audio/unesp/stamp.wav' },
-  swing: { key: 'lich-swing', url: 'assets/games/audio/cooking/cut.wav' },
-  hit: { key: 'lich-hit', url: 'assets/games/audio/peru/chop.wav' },
-  hurt: { key: 'lich-hurt', url: 'assets/games/audio/cooking/soft.wav' },
-  dodge: { key: 'lich-dodge', url: 'assets/games/audio/cooking/flip.wav' },
-  window: { key: 'lich-window', url: 'assets/games/audio/cooking/ding.wav' },
+  swing: { key: 'lich-swing', url: `${LICH_AUDIO}/swing.wav` },
+  hit: { key: 'lich-hit', url: `${LICH_AUDIO}/hit.wav` },
+  deflect: { key: 'lich-deflect', url: `${LICH_AUDIO}/deflect.wav` },
+  hurt: { key: 'lich-hurt', url: `${LICH_AUDIO}/hurt.wav` },
+  dodge: { key: 'lich-dodge', url: `${LICH_AUDIO}/dodge.wav` },
+  window: { key: 'lich-window', url: `${LICH_AUDIO}/window.wav` },
+  restore: { key: 'lich-restore', url: `${LICH_AUDIO}/restore.wav` },
+  strike: { key: 'lich-strike', url: `${LICH_AUDIO}/strike.wav` },
 } as const;
+
+/**
+ * The music of each phase (lich_sounds.py, loops): the battle (Phases I and IV), the memories
+ * (Phase II), the network waking up (Phase III). The dungeon's drone plays under the intro.
+ */
+const MUSIC = {
+  battle: { key: 'lich-music-battle', url: `${LICH_AUDIO}/battle.wav`, volume: 0.55 },
+  memories: { key: 'lich-music-memories', url: `${LICH_AUDIO}/memories.wav`, volume: 0.45 },
+  network: { key: 'lich-music-network', url: `${LICH_AUDIO}/network.wav`, volume: 0.45 },
+  drone: { key: SFX.drone.key, url: SFX.drone.url, volume: 0.4 },
+} as const;
+type MusicId = keyof typeof MUSIC;
 
 const EVENT_SOUND: Partial<Record<FightEvent, { key: string; volume: number }>> = {
   swing: { key: SFX.swing.key, volume: 0.35 },
   hit: { key: SFX.hit.key, volume: 0.6 },
-  deflect: { key: SFX.stamp.key, volume: 0.4 },
+  deflect: { key: SFX.deflect.key, volume: 0.45 },
   hurt: { key: SFX.hurt.key, volume: 0.7 },
   dodge: { key: SFX.dodge.key, volume: 0.3 },
   volley: { key: SFX.flame.key, volume: 0.5 },
@@ -146,7 +166,8 @@ export class LichBossScene extends Phaser.Scene {
   private hypothesisSaid = false;
   private nudgeShownAt = -10000;
   private hero: Character | null = null;
-  private drone: AmbientLoop | null = null;
+  private music: AmbientLoop | null = null;
+  private musicId: MusicId | null = null;
   private modal: Handler[] = [];
   private fight: FightState | null = null;
   private fighting = false;
@@ -181,7 +202,7 @@ export class LichBossScene extends Phaser.Scene {
       this.load.bitmapFont(UI_FONT.key, UI_FONT.png, UI_FONT.xml);
     }
     preloadCharacters(this, ['luis', 'babi', ...CAT_SPRITES]);
-    for (const s of Object.values(SFX)) {
+    for (const s of [...Object.values(SFX), ...Object.values(MUSIC)]) {
       if (!this.cache.audio.exists(s.key)) this.load.audio(s.key, s.url);
     }
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
@@ -211,8 +232,9 @@ export class LichBossScene extends Phaser.Scene {
     });
     const cleanup = () => {
       unsubscribe();
-      this.drone?.stop();
-      this.drone = null;
+      this.music?.stop();
+      this.music = null;
+      this.musicId = null;
       this.view?.destroy();
       this.view = null;
       this.card?.destroy();
@@ -335,6 +357,21 @@ export class LichBossScene extends Phaser.Scene {
     });
   }
 
+  /** The phase's music: the previous one fades out (the same one keeps playing). */
+  private playMusic(id: MusicId): void {
+    if (this.musicId === id && this.music) return;
+    this.stopMusic(600);
+    const m = MUSIC[id];
+    this.music = this.audio.loop(m.key, m.volume);
+    this.musicId = id;
+  }
+
+  private stopMusic(fadeMs = 800): void {
+    this.music?.fadeOut(fadeMs);
+    this.music = null;
+    this.musicId = null;
+  }
+
   private wait(ms: number): Promise<void> {
     return new Promise((resolve) => this.time.delayedCall(ms, resolve));
   }
@@ -349,6 +386,7 @@ export class LichBossScene extends Phaser.Scene {
     this.phase = entryPhase(this.store.data);
     this.fight = createFight(this.tuning());
     if (this.phase === 'intro') {
+      this.playMusic('drone');
       await this.wait(500);
       this.audio.playEffect(SFX.mystery.key, 0.6);
       await this.say(LICH_NAME, LICH_TEXT.intro.lich);
@@ -397,7 +435,7 @@ export class LichBossScene extends Phaser.Scene {
 
   /** Phase I until the Lich is at half health ('done'), or Luís leaves ('left'). */
   private async physicalCombat(): Promise<'done' | 'left'> {
-    this.drone ??= this.audio.loop(SFX.drone.key, 0.45);
+    this.playMusic('battle');
     for (;;) {
       this.fight = createFight(this.tuning());
       this.view?.showHint(LICH_TEXT.controls, 5000);
@@ -406,8 +444,7 @@ export class LichBossScene extends Phaser.Scene {
       this.fighting = false;
       if (over === 'left') return 'left';
       if (over === 'phase_end') {
-        this.drone?.stop();
-        this.drone = null;
+        this.stopMusic(500);
         await this.wait(700);
         await this.say(LICH_NAME, LICH_TEXT.phaseOneEnd.lich);
         return 'done';
@@ -467,7 +504,7 @@ export class LichBossScene extends Phaser.Scene {
     this.card = card;
     this.audio.playEffect(SFX.rumble.key, 0.6);
     if (!this.settings.data.reducedMotion) this.cameras.main.shake(400, 0.004);
-    this.drone ??= this.audio.loop(SFX.drone.key, 0.3);
+    this.playMusic('memories');
     await card.darken();
     await this.say(BMO_NAME, MEMORY_TEXT.intro.bmo);
     await this.say(LICH_NAME, MEMORY_TEXT.intro.lich);
@@ -478,15 +515,14 @@ export class LichBossScene extends Phaser.Scene {
       if (result === 'left') return 'left';
       markRestored(corruption, challenge.id);
       card.setProgress(MEMORY_TEXT.progress(corruption.restored.length, total));
-      this.audio.playEffect(SFX.window.key, 0.5);
+      this.audio.playEffect(SFX.restore.key, 0.6);
       await this.say(BMO_NAME, this.restoredLines(challenge));
       // Babi, on the other side of the barrier, investigating it on her own.
       if (i === 0) await this.say(BABI_FAR, FINALE_TEXT.voiceFirst);
       if (i === total - 2 || total === 1) await this.say(BABI_FAR, FINALE_TEXT.voiceSecond);
     }
     card.hide();
-    this.drone?.stop();
-    this.drone = null;
+    this.stopMusic(1200);
     await this.say(LICH_NAME, MEMORY_TEXT.end.lich);
     await this.say(BMO_NAME, MEMORY_TEXT.end.bmo);
     return 'done';
@@ -537,7 +573,7 @@ export class LichBossScene extends Phaser.Scene {
         }
         card.restorePortrait();
         card.setSubject(cat.name, true);
-        this.audio.playEffect(SFX.window.key, 0.4);
+        this.audio.playEffect(SFX.restore.key, 0.45);
         await this.say(BMO_NAME, [felinos.restoredOne(cat.name)]);
       }
       return 'done';
@@ -729,12 +765,12 @@ export class LichBossScene extends Phaser.Scene {
     const fight = this.fight;
     if (fight) fight.lich.hp = Math.min(fight.lich.hp, fight.phaseEndHp);
     this.networkView = new ArenaNetworkView(this, reduced);
+    this.playMusic('network');
     await this.revealNetwork(restored, reduced);
     await this.say(LICH_NAME, NETWORK_TEXT.lichImmune);
     await this.say(BMO_NAME, NETWORK_TEXT.bmoPlan);
     const net = createNetwork(this.store.data, restored);
     this.network = net;
-    this.drone ??= this.audio.loop(SFX.drone.key, 0.35);
     const lichHp = this.fight?.lich.hp ?? 0;
     for (;;) {
       const f = createFight(calmTuning(this.tuning(), warmth(net)), lichHp);
@@ -753,8 +789,7 @@ export class LichBossScene extends Phaser.Scene {
       if ((await this.afterDefeat()) === 'left') return 'left';
     }
     this.mode = 'sword';
-    this.drone?.stop();
-    this.drone = null;
+    this.stopMusic(1500);
     this.audio.playEffect(SFX.mystery.key, 0.6);
     await this.wait(600);
     await this.say(BMO_NAME, NETWORK_TEXT.allAwake);
@@ -799,7 +834,7 @@ export class LichBossScene extends Phaser.Scene {
       if (i % 4 === 1) this.audio.playEffect(SFX.page.key, 0.25);
     });
     await view.dissolve();
-    this.audio.playEffect(SFX.window.key, 0.6);
+    this.audio.playEffect(SFX.restore.key, 0.6);
     await view.rename(NETWORK_TEXT.newTitle);
     await this.say(BMO_NAME, NETWORK_TEXT.reveal);
     await view.close();
@@ -822,10 +857,10 @@ export class LichBossScene extends Phaser.Scene {
     if (r.kind === 'none') return;
     this.networkView?.burst(r.node);
     if (r.kind === 'repaired') {
-      this.audio.playEffect(SFX.window.key, 0.5);
+      this.audio.playEffect(SFX.restore.key, 0.45);
       this.view?.showHint(NETWORK_TEXT.repaired(r.node.title), 2000);
     } else {
-      this.audio.playEffect(SFX.window.key, 0.6);
+      this.audio.playEffect(SFX.restore.key, 0.55);
       if (r.links.length > 0) this.audio.playEffect(SFX.flame.key, 0.25);
       const link = r.links[0];
       const other =
@@ -871,7 +906,7 @@ export class LichBossScene extends Phaser.Scene {
     this.audio.playEffect(SFX.rumble.key, 0.7);
     if (!reduced) this.cameras.main.shake(350, 0.005);
     await finale.openPortal();
-    this.audio.playEffect(SFX.window.key, 0.5);
+    this.audio.playEffect(SFX.restore.key, 0.5);
     this.spawnBabi();
     await this.walkBabi(FINALE.babiSpot);
     this.babi?.stopAndFace('up');
@@ -884,7 +919,7 @@ export class LichBossScene extends Phaser.Scene {
     await this.say(BABI_TITLE, FINALE_TEXT.babiRunes);
 
     // His last command, with Babi showing the safe circles.
-    this.drone ??= this.audio.loop(SFX.drone.key, 0.3);
+    this.playMusic('battle');
     for (;;) {
       const f = createFight(finaleTuning(this.tuning()), lichHp);
       f.phaseEndHp = -1;
@@ -910,7 +945,7 @@ export class LichBossScene extends Phaser.Scene {
     this.audio.playEffect(SFX.stamp.key, 0.6);
     await this.say(BMO_NAME, FINALE_TEXT.bmoLights);
     if (this.networkView) this.networkView.bright = true;
-    this.audio.playEffect(SFX.window.key, 0.7);
+    this.audio.playEffect(SFX.restore.key, 0.7);
     this.view?.showHint(FINALE_TEXT.strikeHint);
     this.fighting = true;
     const struck = await this.until<'struck' | 'defeat' | 'phase_end'>(() =>
@@ -926,7 +961,9 @@ export class LichBossScene extends Phaser.Scene {
   /** The strike lands; his flames flicker out; the books go home; he fades; quiet. */
   private async defeatCinematic(reduced: boolean): Promise<void> {
     const fight = this.fight;
-    this.audio.playEffect(SFX.hit.key, 0.8);
+    // The battle stops at the blow; the chord rings out alone.
+    this.stopMusic(250);
+    this.audio.playEffect(SFX.strike.key, 0.9);
     if (!reduced) {
       this.cameras.main.flash(250, 255, 255, 255);
       this.cameras.main.shake(400, 0.008);
@@ -950,8 +987,6 @@ export class LichBossScene extends Phaser.Scene {
     await Promise.all([fade, this.finaleView?.booksReturn() ?? Promise.resolve()]);
     this.view?.setUnstable(false);
     this.view?.setLichAlpha(0);
-    this.drone?.stop();
-    this.drone = null;
     // The arena goes quiet.
     await this.wait(1600);
     this.babi?.stopAndFace('up');

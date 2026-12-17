@@ -136,6 +136,20 @@ const BUILTIN_LOCATIONS: LocationDefinition[] = [
     parent: 'unesp',
   },
   {
+    // In the bosque, hidden until Luís walks up to its door; then fast travel to the door
+    // (docs/theatre.md). The door opens only with Lestat's ticket.
+    id: 'theatre_vampires',
+    name: 'Théâtre des Vampires',
+    shortName: 'Théâtre des Vampires',
+    secret: true,
+    fastTravel: true,
+    arrival: { scene: 'overworld', spawn: 'theatre_vampires' },
+    art: 'theatre_vampires',
+    sound: 'secret',
+    animation: 'secret',
+    interiors: ['theatre_vampires'],
+  },
+  {
     // Hidden until found; never a fast-travel destination (its rules come with the dungeon).
     id: 'unesp_library_dungeon',
     name: 'Biblioteca dos Conhecimentos Proibidos',

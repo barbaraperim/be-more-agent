@@ -305,14 +305,6 @@ export const FRIDGE_ITEMS: Readonly<Record<FridgeItemId, FridgeItem>> = {
   },
 };
 
-// --- stove -----------------------------------------------------------------------------------
-
-export const STOVE_LINES = [
-  'Ovo frito: a especialidade da casa. Na verdade, o único item do cardápio.',
-  'Luís mexe a panela com a confiança de um chef de televisão.',
-  'Um cheirinho bom invade o apartamento. Os gatos aparecem para fiscalizar.',
-];
-
 // --- cats -----------------------------------------------------------------------------------
 
 export const CAT_LINES: Readonly<

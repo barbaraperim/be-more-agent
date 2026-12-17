@@ -109,7 +109,7 @@ pratos.)
   "Ebaaa, depois tem sobremesa :p"
 - **A frase que fecha o momento** (também depois da carbonara): "Os dois comem..." / "Luís fica
   com indigestão porque esqueceu a lactase." / "Babi pega uma cervejinha pra finalizar." / "Eles
-  se abraçam no sofá depois."
+  se abraçam no sofá depois." (esta última só nos apartamentos: no restaurante não tem sofá)
 
 ---
 
@@ -148,19 +148,18 @@ você.
 
 ### 2.1 Babi como companheira
 
-| Momento                               | Texto atual                                          | Sua versão |
-| ------------------------------------- | ---------------------------------------------------- | ---------- |
-| Aceita passear                        | "Vamos! Quero ver onde essa aventura vai nos levar." |            |
-| Se despede (vai fazer as coisas dela) | "Até mais, Guerreiro!"                               |            |
-| Espera num lugar                      | "Tudo bem, eu espero aqui."                          |            |
-| Luís volta para buscá-la              | "Voltou! Vamos continuar?"                           |            |
-| Volta para casa                       | "Até depois, Guerreiro! Vou voltar para casa."       |            |
-| Espera do lado de fora                | "Eu espero aqui fora, tá?"                           |            |
-| Nada para fazer ali                   | "Vamos procurar algo para fazer juntos por aí."      |            |
+| Momento                  | Texto atual                                          | Sua versão |
+| ------------------------ | ---------------------------------------------------- | ---------- |
+| Aceita passear           | "Vamos! Quero ver onde essa aventura vai nos levar." |            |
+| Luís volta para buscá-la | "Voltou! Vamos continuar?"                           |            |
+| Volta para casa          | "Até depois, Guerreiro! Vou voltar para casa."       |            |
+| Espera do lado de fora   | "Eu espero aqui fora, tá?"                           |            |
+| Nada para fazer ali      | "Vamos procurar algo para fazer juntos por aí."      |            |
 
 ### 2.2 Babi em casa (Golden Park) _várias_
 
 - "Oi, guerreiro! Fica à vontade, a casa é sua também."
+- "Aqui foi nosso primeiro beijo, lembra? Depois do jogo da Copa." (sua, 2026-12-17)
 - "Já escolheu um disco? Hoje está com cara de Cabaret."
 - "O Sirius finge que não liga, mas ele gosta de você."
 - "Quer café? Sempre tem café."

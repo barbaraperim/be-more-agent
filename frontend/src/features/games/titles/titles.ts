@@ -38,7 +38,7 @@ export const TITLES: Readonly<Record<AchievementId, TitleDefinition>> = {
   },
   guerreiro_moral_duvidosa: {
     name: 'Guerreiro de Moral Duvidosa',
-    description: 'Demonstrou habilidades questionáveis de blefe e dedução na UBA Taverna.',
+    description: 'Demonstrou habilidades questionáveis de blefe e dedução no UBA.',
     bmo: 'BMO vai fingir que não viu nada.',
   },
   // The rest is earned from the save's state (titles/rules.ts). Lines written by the game.
@@ -126,7 +126,7 @@ export const TITLE_TRACKS: readonly TitleTrack[] = [
   {
     id: 'impostor',
     tiers: ['guerreiro_moral_duvidosa', 'mestre_mentira_honesta'],
-    hints: ['Na UBA, tem sempre alguém mentindo numa mesa.', 'E se o impostor for você?'],
+    hints: ['No UBA, tem sempre alguém mentindo numa mesa.', 'E se o impostor for você?'],
   },
   {
     id: 'lich',
@@ -146,7 +146,7 @@ export const TITLE_TRACKS: readonly TitleTrack[] = [
     id: 'teatro',
     tiers: ['meu_nome_e_luis', 'critico_de_teatro'],
     hints: [
-      'Alguém na UBA confunde Luís com outra pessoa.',
+      'Alguém no UBA confunde Luís com outra pessoa.',
       'Todo espetáculo pode terminar de outro jeito.',
     ],
   },

@@ -138,7 +138,7 @@ interface SeatView {
 }
 
 /**
- * O Impostor da UBA (docs/impostor.md): the card game at the UBA's table, as a minigame over
+ * O Impostor do UBA (docs/impostor.md): the card game at the UBA's table, as a minigame over
  * the paused tavern. The rules are in impostor/engine.ts (pure, tested); this scene only draws
  * the table and asks Luís. D-pad, A and B only; START quits (nothing of an unfinished match is
  * saved). Every finished match is committed once, at its end (impostor/quest.ts).

@@ -350,7 +350,7 @@ export interface LaunchOptions {
   /** Force a visit, e.g. `?visit=babi` (dev: test future narrative events). */
   visit: string | null;
   /**
-   * O Impostor da UBA straight away, in dev (`?map=uba_taverna&impostor=1&seed=42&role=impostor`):
+   * O Impostor do UBA straight away, in dev (`?map=uba_taverna&impostor=1&seed=42&role=impostor`):
    * a reproducible match with Luís's role forced (`impostor` or `investigador`).
    */
   impostor: {

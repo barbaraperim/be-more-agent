@@ -3,7 +3,7 @@ import type { SaveData } from '../state/save';
 import type { MatchSummary } from './types';
 
 /**
- * O Impostor da UBA and the save: the mission "Uma mesa de suspeitos" (Chapter V,
+ * O Impostor do UBA and the save: the mission "Uma mesa de suspeitos" (Chapter V,
  * cartography/chapters.ts) reads the two events below. One commit per finished match, at the
  * end: quitting in the middle saves nothing, so progress can never be half-written.
  */
@@ -34,7 +34,7 @@ export const IMPOSTOR_REWARDS = {
   achievement: {
     id: 'guerreiro_moral_duvidosa',
     name: 'Guerreiro de Moral Duvidosa',
-    description: 'Demonstrou habilidades questionáveis de blefe e dedução na UBA Taverna.',
+    description: 'Demonstrou habilidades questionáveis de blefe e dedução no UBA.',
   },
 } as const;
 

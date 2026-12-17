@@ -18,11 +18,12 @@ and no failure screens.
    step and each new technique.
 3. The kitchen stations open the **Livro de Receitas Perdidas**:
    - Learned recipes show everything.
-   - A known dish whose page is lost shows a torn page.
-   - Unknown dishes are silhouettes.
+   - A chef's dish whose page is lost shows a torn page (the chef's dishes are always known:
+     there is no "Prato descoberto!").
+   - A secret recipe (the carbonara) stays out of the book until its page is found.
    - Each page tells whether the recipe can be cooked here, and why not.
 4. Overview → steps (each step is one technique) → final evaluation → commit → result screen
-   → Guardar prato / Servir prato / Cozinhar novamente.
+   → Guardar (jantar com a Babi) / Servir ao chef / Cozinhar novamente.
 5. The result is one of four tiers:
    - "Uma primeira tentativa!"
    - "Ficou gostoso!"
@@ -248,10 +249,14 @@ reveals where undiscovered pages are. The player then brings the page to the che
     Morada. Their steps are designed but less polished than the Ceviche.
 - **Not playable:** Papa a la Huancaína and Pisco Sour stay in the book without steps ("O chef
   ainda não escreveu os passos desta receita.").
-- **Spaghetti alla Carbonara** (Médio): found in Villa Borghese, cooked in the apartments.
+- **Spaghetti alla Carbonara** (Médio): found in Villa Borghese, cooked in the apartments. A
+  side quest of Capítulo II ("Receita perdida") points to Gi, whose food topic gives the hint.
 - **Hidden pages:** Lomo Saltado behind the llama painting and Chicha Morada among the bottles,
-  both in the restaurant. The carbonara card is in the Tempietto di Diana. The other pages are
-  for future quests and the dungeon to place.
+  both in the restaurant. The carbonara card is in the Tempietto di Diana. Arroz Chaufa, Causa
+  Limeña, Ají de Gallina and Anticuchos are the dungeon's secrets
+  ([unesp-library.md](unesp-library.md)). Every playable recipe can now be found (a test
+  checks it), and each of the six has a "Receita perdida" side quest in Capítulo IV, with a
+  vague clue (`clue`, see [worldmap.md](worldmap.md)); Papa a la Huancaína and Pisco Sour, without steps, have no page in the world.
 
 ## Limitations
 

@@ -51,7 +51,7 @@ All text is in pt-BR, in `uba/content.ts`. Interaction ids are stable (`Interact
 | `uba_speaker`       | Escolher música (three original loops, plus the owner's funk and forró when their files exist: `OWNER_SONGS`; choosing one also turns the speaker on) / Dançar (with Babi there, then "Com quem?": Com a Babi / Sozinho) / Alterar volume (Baixo, Médio, Alto) / Desligar música (only while playing). The rhythm challenges have no entry of their own: any song danced completes the ones it meets. LED animation and notes while it plays. The rhythm game: [rhythm.md](rhythm.md) |
 | `uba_seating`       | One zone per table, `variant` = table id. Luís sits down. If Babi is here, she sits beside or across. Drinks appear on the table and the music keeps playing. A: Conversar / Pedir uma bebida / Levantar; B: stand up.                                                                                                                                                                                                                                                                |
 | `uba_posters`       | Six fictional posters (`variant`: `guerreiro`, `festa`, `cultural`, `assembleia`, `banda`, `gato`), e.g. "Procura-se guerreiro para sobreviver ao último semestre."                                                                                                                                                                                                                                                                                                                   |
-| `uba_outdoor_trees` | The bench under the trees: Observar o céu / Descansar / Conversar / Fazer companhia à princesa.                                                                                                                                                                                                                                                                                                                                                                                       |
+| `uba_outdoor_trees` | "Sob as árvores": only Relembrar um momento (the UBA night photo).                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 Sitting reuses the apartments' system (`Seats` layer, `HomeScene.seat` / `standUp`). Each
 table has `<table>:luis` and `<table>:babi` seats. Chairs already taken by a patron are never
@@ -129,8 +129,7 @@ is invented.
 
 ## Lestat de Lioncourt
 
-Lestat is a guest the owner asked for. He is **always** at the tavern, whatever Luís wears; it
-is where Luís comes back to see the show again. He waits on the right side of
+Lestat is a guest the owner asked for. He is **always** at the tavern, whatever Luís wears. He waits on the right side of
 the social area, under the string lights (tile 43,10, `LESTAT` in `uba/content.ts`). The scene places him, not the
 map, and snaps the tile to the nearest walkable one.
 
@@ -139,8 +138,10 @@ Pressing A by him makes him turn to Luís. What he says depends on the outfit Lu
 - **A vampire outfit** (`traits.vampire` in `characters/registry.ts`: "Vampiro russo", and
   "Louis de Pointe du Lac" once unlocked): he takes Luís for Louis and invites him to the
   Théâtre des Vampires, with **Aceitar o convite / Perguntar sobre o espetáculo / Recusar**.
-  After the first show (`hasSeenShow` in `theatre/model.ts`): "Voltou, mon cher? O palco sente
-  sua falta." and **Assistir de novo / Perguntar sobre o espetáculo / Agora não**. Later talks in the same visit start with one of `LESTAT.lines`. See [theatre.md](theatre.md).
+  Accepting gives the ticket and the way: the theatre is in the bosque, across the avenue. With
+  the ticket he only reminds Luís where it is (after the first show: "Voltou, mon cher? O palco
+  sente sua falta."). Later talks in the same visit start with one of `LESTAT.lines`. See
+  [theatre.md](theatre.md).
 - **Any other outfit**: "Perdoe-me, monsieur. Confundi você com alguém que conheço."
 
 `LESTAT.greeting` and `LESTAT.aboutTitle` (his old introduction, and his word on Luís's title)
@@ -196,15 +197,26 @@ Like the patrons, he loads only inside the tavern (`UBA_PATRON_IDS`, id `uba_les
 
   The Mapa de Aventuras and the future Rede de Afetos then pick it up.
 
-- **Minigames.** `uba/minigames.ts` has `registerUbaMinigame('pool' | 'dance' |
+- **Minigames.** No other UBA minigames are planned (owner decision, 2026-12-17): the bar has
+  the rhythm minigame and O Impostor. `uba/minigames.ts` still has `registerUbaMinigame('pool' | 'dance' |
 'conversations' | 'rumors', launcher)`. When a pool minigame is registered, "Jogar sinuca"
   starts it, with Babi or alone, instead of the short animation. Dancing is the rhythm
   minigame ([rhythm.md](rhythm.md)); none of them is mandatory.
-- **O Impostor da UBA.** The philosophy table (`uba_seating`, variant `mesa_filosofia`) is the
+- **Cerveja com a Babi** (side quest of Capítulo V, the owner's lines, `BEER_WITH_BABI`):
+  sitting at a table with Babi, "Pedir uma bebida" the first time plays Babi: "Você não achou
+  que aqui seria diferente, né?" / Luís: "Aqui talvez eu consiga gostar de cerveja!" / Babi:
+  "Continue tentando, guerreiro, mas sempre vou pegar uma bebida docinha pra você." The event
+  `cerveja_com_babi` completes it ("Missão concluída").
+- **Funk no pátio** (side quest of Capítulo V, `uba/funk.ts`): 80.000 points dancing "Ela É
+  Profissional" or "Bolhas Makiavélicas" (any difficulty; Tranquilo tops out around 60–70 mil,
+  so it takes Animado or Insano). Derived from the rhythm bests, never stored; "Missão
+  concluída" shows when Luís comes back from the dance floor with it. The two songs are the
+  owner's local files: without them, the quest cannot be done.
+- **O Impostor do UBA.** The philosophy table (`uba_seating`, variant `mesa_filosofia`) is the
   card game's table once it opens (after the date). Babi sits there during Chapter V, and the
   vampire fan takes the fifth chair. See [impostor.md](impostor.md).
-- **Rumors.** `UBA_RUMORS` is empty, and `pickRumor` returns null for it. The bench's
-  "Conversar" will use rumors once there are some.
+- **Rumors.** `UBA_RUMORS` is empty, and `pickRumor` returns null for it. Nothing uses them
+  now: the trees' menu has only the memory.
 
 ## Raspberry Pi
 

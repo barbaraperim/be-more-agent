@@ -13,7 +13,8 @@ Nobody fails a song: there is no health bar and no game over. Results are a clas
 
 ## How it plays
 
-1. Record player: **Dançar** / **Dançar com Babi** / **Ver coleção de discos**. Speaker:
+1. Record player: **Ver coleção de discos** only (Ouvir and Dançar are inside; with Babi
+   around she dances along, which counts as "Dançando na sala"). Speaker:
    **Dançar** (when she is with Luís, then "Com quem?": **Com a Babi** / **Sozinho**). Challenges
    are met by any song danced; the speaker has no separate challenge entry.
 2. The venue's own music and ambience are suspended (Phaser sounds are global) and restored

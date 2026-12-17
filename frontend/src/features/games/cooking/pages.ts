@@ -21,8 +21,15 @@ export interface RecipePagePlacement {
   /** Interaction id of the Tiled object. */
   interaction?: string;
   variant?: string;
+  /** The dungeon puzzle that gives it (`dungeon.puzzlesSolved` id, unesp/secrets.ts). */
+  puzzle?: string;
   /** What Luís notices when he finds it (pt-BR). */
   line?: string;
+  /**
+   * Its "Receita perdida" side quest (cartography/missions.ts) gives this as the clue of where
+   * to look. Vague on purpose (no place a player has not seen).
+   */
+  clue?: string;
 }
 
 export const RECIPE_PAGE_PLACEMENTS: readonly RecipePagePlacement[] = [
@@ -31,6 +38,7 @@ export const RECIPE_PAGE_PLACEMENTS: readonly RecipePagePlacement[] = [
     source: 'hidden_object',
     map: 'overworld',
     interaction: 'tempietto_diana',
+    clue: 'A Gi entende de comida. Talvez ela saiba onde procurar.',
     line: 'Entre as pedras do templozinho, um cartão dobrado, escrito à mão: uma receita romana!',
   },
   {
@@ -38,6 +46,7 @@ export const RECIPE_PAGE_PLACEMENTS: readonly RecipePagePlacement[] = [
     source: 'hidden_object',
     map: 'peruvian_restaurant',
     interaction: 'llama_wall',
+    clue: 'Talvez atrás de um dos quadros do Restaurante Peruano.',
     line: 'Atrás do quadro da lhama tem um papel dobrado... uma página do caderno do chef!',
   },
   {
@@ -45,7 +54,41 @@ export const RECIPE_PAGE_PLACEMENTS: readonly RecipePagePlacement[] = [
     source: 'hidden_object',
     map: 'peruvian_restaurant',
     interaction: 'bottle_shelf',
+    clue: 'Talvez entre as garrafas do Restaurante Peruano.',
     line: 'Entre as garrafas, uma folha com manchas roxas. Parece uma receita!',
+  },
+  // The dungeon's secrets (unesp/secrets.ts, docs/unesp-library.md).
+  {
+    pageId: 'pagina_arroz_chaufa',
+    source: 'dungeon',
+    map: 'unesp_library_dungeon',
+    puzzle: 'passagem_do_labirinto',
+    clue: 'Dizem que uma estante muito antiga guarda essa página.',
+    line: 'No vão escondido, uma folha com uma mancha de shoyu: uma página de receita!',
+  },
+  {
+    pageId: 'pagina_causa_limena',
+    source: 'dungeon',
+    map: 'unesp_library_dungeon',
+    puzzle: 'interruptores',
+    clue: 'Dizem que as luas sabem onde ela está.',
+    line: 'Dentro do vão, uma folha dobrada com cheiro de limão: uma página de receita!',
+  },
+  {
+    pageId: 'pagina_aji_de_gallina',
+    source: 'dungeon',
+    map: 'unesp_library_dungeon',
+    puzzle: 'disciplinas',
+    clue: 'Dizem que está onde cada livro tem sua prateleira.',
+    line: 'Presa no fundo da estante, uma folha manchada de amarelo: uma página de receita!',
+  },
+  {
+    pageId: 'pagina_anticuchos',
+    source: 'chest',
+    map: 'unesp_library_dungeon',
+    puzzle: 'bau_do_tesouro',
+    clue: 'Dizem que está guardada num baú trancado.',
+    line: 'Embrulhada num pano verde, uma folha com cheiro de brasa: uma página de receita!',
   },
 ];
 

@@ -34,6 +34,7 @@ import {
   endingFor,
   endingsSeen,
   finishShow,
+  grantTicket,
   hasTicket,
   hasSeenShow,
   menace,
@@ -204,6 +205,21 @@ describe('the three endings', () => {
     expect(endingFor(t, 'leave')).toBe('meu_nome');
     // No contradictions are needed for it.
     expect(t.support).toBe(0);
+  });
+});
+
+describe("Lestat's ticket", () => {
+  it('is given once when Luís accepts, and the show does not give it again', () => {
+    const d = emptySave(new Date(at));
+    expect(hasTicket(d)).toBe(false);
+    expect(grantTicket(d)).toBe(true);
+    expect(grantTicket(d)).toBe(false);
+    expect(d.inventory.items.filter((i) => i === TICKET.id)).toHaveLength(1);
+    startAttempt(d, fromUba, at);
+    const end = finishShow(d, trialWith([]).record('tragedia'), at);
+    expect(end.rewarded).toEqual(['outfit']);
+    expect(d.inventory.items.filter((i) => i === TICKET.id)).toHaveLength(1);
+    expect(hasSeenShow(d)).toBe(true);
   });
 });
 

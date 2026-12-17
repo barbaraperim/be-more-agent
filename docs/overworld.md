@@ -24,7 +24,7 @@ The relative positions follow the hand-drawn placement draft, with wider gaps be
  ├──────────────────────┴──────── Rua do Bar ────────────┴───────────────────┤
  │                     UBA Taverna (concrete courtyard)                     │
  ├─────────────── Av. Eng. Luiz Edmundo Carrijo Coube ──────────(rotatória)─┤
- │ bosque (dirt trail)                  │ UNESP Câmpus Bauru (Portaria 1,  │
+ │ bosque (dirt trail, the theatre)     │ UNESP Câmpus Bauru (Portaria 1,  │
  │                                      │ sectors A–E, library square,      │
  │                                      │ roundabout, football pitch)       │
  └──────────────────────────────────────────────────────────────────────────┘
@@ -47,6 +47,11 @@ The relative positions follow the hand-drawn placement draft, with wider gaps be
   sprites `town/vic` and `town/belly` from `town_cast.py`). The library door
   (`unesp_library_door`) leads to the explorable Biblioteca da UNESP
   ([unesp-library.md](unesp-library.md)).
+- **The bosque** (south-west, across the avenue from the tavern): trees and a loop of dirt
+  trail. Inside the loop stands the **Théâtre des Vampires**, a secret place whose door opens
+  only with Lestat's ticket. Its site was patched into the hand-edited map by
+  `game-design/generator/place_theatre.py`, and its façade is a sprite drawn by the scene (see
+  [theatre.md](theatre.md#the-building-on-the-town-map)).
 - **UBA Taverna** (location id `bar_uba`) is a wide single-storey building with a low clay
   roof, an open veranda on red columns, white walls with red lower sections, red metal
   shutters and the "UBA Taverna" sign. In front: an uneven concrete courtyard with plastic
@@ -230,5 +235,6 @@ open: walking into them (or pressing A) loads `luis_apartment_interior` (see
 [uba-taverna.md](uba-taverna.md)), `peruvian_restaurant` (see
 [peruvian-restaurant.md](peruvian-restaurant.md)) or `unesp_library` (see
 [unesp-library.md](unesp-library.md)). Other entrances carry
-`targetScene`/`targetSpawn` and a disabled transition (`interior:*`); they open as soon as a
-scene with that key is registered.
+`targetScene`/`targetSpawn` and a disabled transition (`interior:*`). They stay closed: no
+other interiors are planned (owner decision, 2026-12-17). The mechanism still opens one as
+soon as a scene with that key is registered.
