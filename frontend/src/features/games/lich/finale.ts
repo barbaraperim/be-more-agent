@@ -1,6 +1,7 @@
 import type { SaveData } from '../state/save';
 import { ARENA, PHASE_ONE_PATTERN, type CombatTuning } from './content';
-import { saveCheckpoint } from './encounter';
+import { recordLichSword, saveCheckpoint } from './encounter';
+import { isLeafSwordEquipped, setLeafSwordEquipped } from '../unesp/leafSword';
 
 /**
  * Babi's part in the encounter and Phase IV, "O Último Golpe" (docs/lich.md). Pure.
@@ -103,12 +104,16 @@ const BOSS_ID = 'lich';
 
 /**
  * The Lich is defeated: one atomic change (the boss and the checkpoint `aftermath` together),
- * idempotent. The ending (Milestone 5) adds the rest (the chapter, the Rede de Afetos).
+ * idempotent. The ending (Milestone 5) adds the rest (the chapter, the Rede de Afetos). The
+ * leaf sword goes back in the bag: carrying it on every map is Luís's choice (BMO → Itens).
+ * Whether it was in his hand is recorded first (the title Folha Afiada).
  */
 export function markLichDefeated(d: SaveData): boolean {
   let changed = false;
   if (!d.dungeon.bossesDefeated.includes(BOSS_ID)) {
     d.dungeon.bossesDefeated.push(BOSS_ID);
+    recordLichSword(d, isLeafSwordEquipped(d));
+    setLeafSwordEquipped(d, false);
     changed = true;
   }
   return saveCheckpoint(d, 'aftermath') || changed;

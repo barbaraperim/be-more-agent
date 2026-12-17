@@ -4,8 +4,8 @@ import type { CharacterId } from '../characters/types';
  * The cats of Be More Affection, as data (pure). Sprites come from the character registry
  * (`characterId`); behaviour from a profile (profiles.ts); what the Catedex can tell about
  * each cat from its knowledge entries. Appearance and habitat follow the existing sprites
- * and maps. Personality and curiosities are EMPTY placeholders for the owner to write:
- * nothing about the real cats is invented here.
+ * and maps. Personality traits are the owner's words: nothing about the real cats is invented
+ * here.
  *
  * To add a cat or a knowledge entry, see docs/companions.md.
  */
@@ -31,13 +31,7 @@ export type CatStateId =
   | 'returning';
 
 export type KnowledgeCategory =
-  | 'appearance'
-  | 'personality'
-  | 'behavior'
-  | 'habitat'
-  | 'favorite_activity'
-  | 'curiosity'
-  | 'memory';
+  'appearance' | 'personality' | 'behavior' | 'habitat' | 'favorite_activity' | 'memory';
 
 export type CatInteraction = 'pet' | 'play' | 'treat' | 'observe';
 
@@ -134,8 +128,6 @@ function common(cat: CatId, home: string, feminine = false): KnowledgeEntry[] {
       text: 'Aceitou um petisco das mãos de Luís.',
       unlock: { kind: 'interaction', interaction: 'treat' },
     },
-    // Owner placeholder: shown as "Uma curiosidade ainda não descoberta." until written.
-    { id: `${cat}_curiosity_1`, category: 'curiosity', text: null, unlock: { kind: 'scripted' } },
   ];
 }
 

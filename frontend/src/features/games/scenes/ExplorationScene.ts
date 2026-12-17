@@ -88,9 +88,12 @@ import {
   TITLES_TEXT,
   titleProgressLabel,
   titleRows,
+  titleToastHeading,
   wearTitle,
   wornTitle,
 } from '../titles/titles';
+import { pendingTitles } from '../titles/rules';
+import type { AchievementId } from '../state/save';
 import { MissionsView } from '../cartography/MissionsView';
 import { BmoMenuView, type BmoMenuItem } from '../overworld/bmoMenu';
 import {
@@ -153,7 +156,15 @@ import {
   type Beat,
 } from '../theatre/content';
 import { ITEMS_MENU, knownItems, type ItemEntry } from '../theatre/items';
-import { endingsSeen, hasTicket, startAttempt } from '../theatre/model';
+import {
+  LEAF_SWORD,
+  LEAF_SWORD_TEXT,
+  ensureLeafSwordTexture,
+  isLeafSwordEquipped,
+  setLeafSwordEquipped,
+} from '../unesp/leafSword';
+import { LICH_SWORD_FLAGS, isLichDefeated, recordLichSword } from '../lich/encounter';
+import { endingsSeen, startAttempt } from '../theatre/model';
 import { itemCard } from '../theatre/views';
 import { CARBONARA, WINE_QUEST, type WineObjective } from '../cartography/stories';
 import { GI_QUEST, type GiObjective } from '../babi/content';
@@ -509,6 +520,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
       );
     }
     this.hero = this.createHero(start.x, start.y, start.facing);
+    this.createHeldSword();
     if (this.collisionLayer) this.physics.add.collider(this.hero, this.collisionLayer);
     this.cameras.main.startFollow(this.hero, true, 0.2, 0.2);
 
@@ -539,6 +551,15 @@ export abstract class ExplorationScene extends Phaser.Scene {
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, detachSession);
     this.events.once(Phaser.Scenes.Events.DESTROY, detachSession);
+
+    // Titles earned from the save's state (titles/rules.ts): on arrival, after each change
+    // while this map runs, and when a minigame on top of it ends (onResume, below).
+    this.time.delayedCall(900, () => this.checkTitles());
+    offs.push(
+      this.save.subscribe(() => {
+        if (this.sys.isActive()) this.time.delayedCall(0, () => this.checkTitles());
+      }),
+    );
 
     this.mapHud = new BmoHudButton(this, () => {
       if (this.modal.length === 0 && this.busy === 0 && !this.leaving)
@@ -626,6 +647,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
       this.pendingButtons = [];
       this.gameAudio.attach(this);
       this.scheduleStory(300);
+      this.time.delayedCall(600, () => this.checkTitles());
     };
     this.events.on(Phaser.Scenes.Events.RESUME, onResume);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
@@ -1172,7 +1194,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
         continue;
       }
       if (choice === 'items') {
-        if ((await this.itemsMenu()) === 'left') return;
+        await this.itemsMenu();
         continue;
       }
       if (choice === 'missions') {
@@ -1196,8 +1218,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
     }
   }
 
-  /** BMO's "Itens": the unique items, each with its card. 'left' when the ticket took him away. */
-  private async itemsMenu(): Promise<'stay' | 'left'> {
+  /** BMO's "Itens": the unique items, each with its card. */
+  private async itemsMenu(): Promise<void> {
     let cursor = 0;
     for (;;) {
       const items = knownItems(this.save.data.inventory.items);
@@ -1209,11 +1231,130 @@ export abstract class ExplorationScene extends Phaser.Scene {
         { title: ITEMS_MENU.title, cursor },
       );
       const item = items.find((i) => i.id === pick);
-      if (!item) return 'stay';
+      if (!item) return;
       cursor = items.indexOf(item);
       await this.showItemCard(item);
-      if (item.id === TICKET.id && (await this.ticketReplay())) return 'left';
+      if (item.id === TICKET.id) await this.ticketEndings();
+      if (item.id === LEAF_SWORD.itemId) await this.leafSwordFromItems();
     }
+  }
+
+  // --- titles earned from the save (titles/rules.ts) ------------------------------------------
+
+  private checkingTitles = false;
+
+  /** Whether this map celebrates titles (not the theatre: they come after the show). */
+  protected celebratesTitles(): boolean {
+    return true;
+  }
+
+  /**
+   * Grants and celebrates every title whose rule now holds. Older saves past the Lich first
+   * get the leaf sword recorded (whether it was in hand then: the title Folha Afiada).
+   */
+  protected checkTitles(): void {
+    if (this.checkingTitles || !this.celebratesTitles()) return;
+    this.checkingTitles = true;
+    try {
+      const d = this.save.data;
+      if (isLichDefeated(d) && !d.dungeon.flags.includes(LICH_SWORD_FLAGS.checked)) {
+        this.save.update((s) => void recordLichSword(s, isLeafSwordEquipped(s)), {
+          reason: 'lich_sword',
+          priority: 'important',
+        });
+      }
+      for (const id of pendingTitles(this.save.data)) {
+        if (this.save.unlockAchievement(id)) this.celebrateTitle(id);
+      }
+    } finally {
+      this.checkingTitles = false;
+    }
+  }
+
+  /** "Novo título!" (or "Título melhorado!" for a higher tier) with the title's name. */
+  protected celebrateTitle(id: AchievementId): void {
+    this.toast.show(titleToastHeading(id), TITLES[id].name, () => this.titleSparkle());
+  }
+
+  /** A little flourish with the toast (the home scenes' stars). */
+  protected titleSparkle(): void {}
+
+  // --- the leaf sword (unesp/leafSword.ts) -----------------------------------------------------
+
+  /** Luís's leaf sword in his hand, on maps where he carries it (`carriesLeafSword`). */
+  private heldSword: Phaser.GameObjects.Image | null = null;
+
+  /**
+   * Whether this map lets Luís hold the leaf sword: anywhere once the Lich is defeated (the
+   * dungeon always; the theatre never). Equipping goes by the same rule.
+   */
+  protected carriesLeafSword(): boolean {
+    return isLichDefeated(this.save.data);
+  }
+
+  /** BMO → Itens → the sword: equip or store it, where this map allows it. */
+  private async leafSwordFromItems(): Promise<void> {
+    if (!this.carriesLeafSword()) {
+      const elsewhere = isLichDefeated(this.save.data);
+      await this.say('', elsewhere ? LEAF_SWORD_TEXT.notHere : LEAF_SWORD_TEXT.notYet);
+      return;
+    }
+    const on = isLeafSwordEquipped(this.save.data);
+    const pick = await this.choose(
+      [
+        on
+          ? { id: 'store', label: LEAF_SWORD_TEXT.store }
+          : { id: 'equip', label: LEAF_SWORD_TEXT.equip },
+        { id: 'back', label: LEAF_SWORD_TEXT.back },
+      ],
+      { title: LEAF_SWORD_TEXT.menuLabel },
+    );
+    if (pick === 'equip' || pick === 'store') await this.equipLeafSword(pick === 'equip');
+  }
+
+  /** Equips or stores the sword (one save update) and says so. */
+  protected async equipLeafSword(on: boolean): Promise<void> {
+    this.save.update((d) => void setLeafSwordEquipped(d, on), {
+      reason: 'leaf_sword_equip',
+      priority: 'important',
+    });
+    await this.say('', on ? LEAF_SWORD_TEXT.equipped : LEAF_SWORD_TEXT.stored);
+  }
+
+  private createHeldSword(): void {
+    const texture = ensureLeafSwordTexture(this);
+    this.heldSword = this.add.image(0, 0, texture).setOrigin(0.5, 0.8).setVisible(false);
+    const follow = () => this.placeHeldSword();
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, follow);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, follow);
+      this.heldSword = null;
+    });
+  }
+
+  /** In his hand, by facing: in front of him, or behind when he walks away (up). */
+  private placeHeldSword(): void {
+    const sword = this.heldSword;
+    if (!sword) return;
+    const hero = this.hero;
+    const show =
+      isLeafSwordEquipped(this.save.data) &&
+      this.carriesLeafSword() &&
+      hero.visible &&
+      hero.pose === 'stand';
+    sword.setVisible(show);
+    if (!show) return;
+    const at = {
+      down: { dx: 6, angle: 0, behind: false },
+      up: { dx: -6, angle: 0, behind: true },
+      right: { dx: 4, angle: 25, behind: false },
+      left: { dx: -4, angle: -25, behind: false },
+    }[hero.facing];
+    sword
+      .setPosition(Math.round(hero.x + at.dx), Math.round(hero.y - 7))
+      .setAngle(at.angle)
+      .setAlpha(hero.alpha)
+      .setDepth(hero.depth + (at.behind ? -0.0001 : 0.0001));
   }
 
   private async showItemCard(item: ItemEntry, header?: string): Promise<void> {
@@ -1229,35 +1370,14 @@ export abstract class ExplorationScene extends Phaser.Scene {
     card.destroy();
   }
 
-  /** The ticket: the endings seen, then "Deseja assistir novamente ao espetáculo?". */
-  private async ticketReplay(): Promise<boolean> {
+  /** The ticket, a keepsake: the endings seen (the show is replayed through Lestat, at the UBA). */
+  private async ticketEndings(): Promise<void> {
     const names = endingsSeen(this.save.data).map((id) => ENDINGS[id].name);
     if (names.length) await this.say(TICKET.name, TICKET.endings(names));
-    if (!hasTicket(this.save.data)) return false;
-    const pick = await this.choose(
-      [
-        { id: 'yes', label: TICKET.replayYes },
-        { id: 'no', label: TICKET.replayNo },
-      ],
-      { title: TICKET.replay },
-    );
-    if (pick !== 'yes') return false;
-    if (!this.canEnterTheatre()) {
-      await this.say('Luís', TICKET.notHere);
-      return false;
-    }
-    this.physics.world.resume();
-    await this.enterTheatre();
-    return true;
-  }
-
-  /** The ticket works from any ordinary map (not from the theatre itself or a minigame). */
-  protected canEnterTheatre(): boolean {
-    return this.config.key !== THEATRE_SCENE && this.sceneExists(THEATRE_SCENE);
   }
 
   /**
-   * Into the Théâtre des Vampires (Lestat's invitation, or the ticket): the return point (map,
+   * Into the Théâtre des Vampires (Lestat's invitation, at the UBA): the return point (map,
    * position, clothes) is saved, the world fades slowly to black and the curtain rises there.
    */
   protected async enterTheatre(): Promise<void> {

@@ -279,15 +279,19 @@ export class ImpostorMatch {
   }
 
   /**
-   * Counts the votes (phase `reveal`). The most voted is accused; a tie at the top accuses
-   * nobody (deterministic: the table could not agree, and the impostor slips away).
+   * Counts the votes (phase `reveal`). The most voted is accused. A tie at the top is broken by
+   * Luís's vote when it went to one of the tied players; otherwise nobody is accused (the table
+   * could not agree, and the impostor slips away). Deterministic.
    */
   tally(): PlayerId | null {
     this.expect('vote');
     if (Object.keys(this.round.votes).length < this.players.length)
       throw new Error('votes missing');
-    const [first, second] = this.votes();
-    const accused = first && (!second || second.count < first.count) ? first.player : null;
+    const counts = this.votes();
+    const top = counts.filter((c) => c.count === counts[0]?.count).map((c) => c.player);
+    const luisVote = this.round.votes.luis;
+    const accused =
+      top.length === 1 ? (top[0] ?? null) : luisVote && top.includes(luisVote) ? luisVote : null;
     this.round.accused = accused;
     this.phase = 'reveal';
     return accused;

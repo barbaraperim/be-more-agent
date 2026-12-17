@@ -4,8 +4,10 @@ import type { SaveData } from '../state/save';
 /**
  * The espadinha de folha: a little sword made of leaves, hidden in a corner of the dungeon's
  * labyrinth (off the path, under the bookshelves). Optional: once found it can be equipped in
- * the dungeon (BMO's menu there), Luís carries it, and it is his sword against the Lich. It
- * changes how the sword looks, never the fight's numbers.
+ * the dungeon (BMO's menu there, or BMO → Itens), Luís carries it, and it is his sword against
+ * the Lich. It changes how the sword looks, never the fight's numbers. Beating the Lich puts it
+ * back in the bag; from then on BMO → Itens equips or stores it on any map, and Luís carries it
+ * everywhere (ExplorationScene `heldSword`), except in the theatre.
  *
  * Saved as an inventory item (`inventory.items`) and, when equipped, `player.equipped.weapon`.
  */
@@ -33,6 +35,13 @@ export const LEAF_SWORD_TEXT = {
   keep: 'Guardar por enquanto',
   equipped: 'Luís equipou a espadinha de folha.',
   stored: 'Luís guardou a espadinha de folha.',
+  /** BMO → Itens → the sword (after its card). */
+  store: 'Guardar', // (game)
+  back: 'Voltar', // (game)
+  /** Outside the dungeon before the Lich is defeated. */
+  notYet: 'Por enquanto, a espadinha é para a masmorra.', // (game)
+  /** Where it cannot be held (the theatre). */
+  notHere: 'Aqui não é lugar para a espadinha.', // (game)
 } as const;
 
 export function hasLeafSword(d: Readonly<SaveData>): boolean {

@@ -13,6 +13,12 @@ import {
   wearTitle,
   wornTitle,
 } from './titles';
+import { TITLE_RULES, pendingTitles } from './rules';
+import type { AchievementId } from '../state/save';
+import { IMPOSTOR_EVENTS } from '../impostor/quest';
+import { recordLichSword } from '../lich/encounter';
+import { markLichDefeated } from '../lich/finale';
+import { isLeafSwordEquipped, setLeafSwordEquipped, takeLeafSword } from '../unesp/leafSword';
 
 function save(): SaveData {
   return emptySave(new Date('2026-12-01T12:00:00.000Z'));
@@ -34,7 +40,7 @@ describe('titles', () => {
   it('lists one row per track: locked with a hint, then the highest tier earned', () => {
     const d = save();
     expect(titleRows(d).every((r) => r.title === null && r.hint)).toBe(true);
-    expect(titleProgressLabel(d)).toBe('0/3 títulos');
+    expect(titleProgressLabel(d)).toBe(`0/${TITLE_TRACKS.length} títulos`);
     expect(wornTitle(d)).toBeNull();
 
     earn(d, 'litter_box_guardian', '2026-12-01T13:00:00.000Z');
@@ -46,7 +52,7 @@ describe('titles', () => {
       title: 'litter_boxes_guardian',
       hint: null,
     });
-    expect(titleProgressLabel(d)).toBe('1/3 títulos');
+    expect(titleProgressLabel(d)).toBe(`1/${TITLE_TRACKS.length} títulos`);
     expect(titleToastHeading('litter_box_guardian')).toBe(TITLES_TEXT.newTitle);
     expect(titleToastHeading('litter_boxes_guardian')).toBe(TITLES_TEXT.upgraded);
   });
@@ -75,7 +81,7 @@ describe('titles', () => {
     wearTitle(d, 'dish_warrior');
     const back = parseSave(JSON.parse(JSON.stringify(d)));
     expect(back.player.title).toBe('dish_warrior');
-    expect(saveSummary(back).title).toBe('Guerreiro das tarefas domésticas');
+    expect(saveSummary(back).title).toBe('Guerreiro das Tarefas Domésticas');
     const bad = parseSave({ ...JSON.parse(JSON.stringify(d)), player: { title: 'rei' } });
     expect(bad.player.title).toBeNull();
     expect(saveSummary(save()).title).toBeNull();
@@ -100,5 +106,54 @@ describe('titles', () => {
     for (const s of strings) {
       for (const ch of s) expect(glyphs.has(ch.codePointAt(0) ?? 0), `${ch} in "${s}"`).toBe(true);
     }
+  });
+});
+
+describe('titles earned from the save (rules.ts)', () => {
+  it('every rule is a title, and nothing is pending in a new game', () => {
+    for (const id of Object.keys(TITLE_RULES)) expect(TITLES[id as AchievementId]).toBeDefined();
+    expect(pendingTitles(save())).toEqual([]);
+  });
+
+  it('each one comes from the state it describes', () => {
+    const d = save();
+    d.apartment.dishesWashed = 9;
+    expect(pendingTitles(d)).toEqual([]);
+    d.apartment.dishesWashed = 10;
+    d.narrative.completed[IMPOSTOR_EVENTS.wonAsImpostor] = '2026-12-01T12:00:00.000Z';
+    d.theatre.endings.meu_nome = '2026-12-01T12:00:00.000Z';
+    expect(pendingTitles(d)).toEqual(['lorde_da_pia', 'mestre_mentira_honesta', 'meu_nome_e_luis']);
+    d.theatre.endings.tragedia = '2026-12-01T12:00:00.000Z';
+    d.theatre.endings.rebeliao = '2026-12-01T12:00:00.000Z';
+    expect(pendingTitles(d)).toContain('critico_de_teatro');
+    for (const id of pendingTitles(d)) earn(d, id, '2026-12-01T12:00:00.000Z');
+    expect(pendingTitles(d)).toEqual([]);
+  });
+
+  it('Folha Afiada: only with the sword in hand when the Lich fell', () => {
+    const withSword = save();
+    takeLeafSword(withSword);
+    setLeafSwordEquipped(withSword, true);
+    markLichDefeated(withSword);
+    expect(pendingTitles(withSword)).toEqual(['cacador_de_lich', 'folha_afiada']);
+
+    const without = save();
+    takeLeafSword(without);
+    markLichDefeated(without);
+    setLeafSwordEquipped(without, true); // afterwards: too late
+    expect(pendingTitles(without)).toEqual(['cacador_de_lich']);
+    // The chance is gone: its row is not listed.
+    expect(titleRows(without).some((r) => r.track.id === 'folha')).toBe(false);
+    expect(titleRows(save()).some((r) => r.track.id === 'folha')).toBe(true);
+  });
+
+  it('an older save past the Lich is looked at once (the sword it holds now)', () => {
+    const d = save();
+    takeLeafSword(d);
+    setLeafSwordEquipped(d, true);
+    d.dungeon.bossesDefeated.push('lich'); // defeated before the sword was recorded
+    expect(recordLichSword(d, isLeafSwordEquipped(d))).toBe(true);
+    expect(recordLichSword(d, false)).toBe(false);
+    expect(pendingTitles(d)).toContain('folha_afiada');
   });
 });

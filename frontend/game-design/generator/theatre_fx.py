@@ -4,7 +4,8 @@ Written by build_theatre.py:
 
 sprites/theatre/
 - icons.png      16×16 icons: the eight pieces of evidence (content.ts EVIDENCE[].icon), then
-                 the ticket (8) and the Carta da Desconfiança (9) for BMO's "Itens"
+                 the ticket (8), the Carta da Desconfiança (9) and the library dungeon's items
+                 (10–16: three books, three keys, the leaf sword) for BMO's "Itens"
 - portrait.png   Louis's portrait, shown big when Luís examines it (64×80)
 - curtain.png    one half of the main curtain (the scene mirrors it for the other half)
 - light.png      a soft radial glow, tinted and scaled per light kind (as at the UBA)
@@ -38,7 +39,50 @@ ICONS = [
     "bilhete_lestat",
     "ingresso_theatre",
     "carta_desconfianca",
+    # the library dungeon's items (unesp/escape.ts, unesp/leafSword.ts), for BMO's "Itens"
+    "livro_verde",
+    "livro_vermelho",
+    "livro_azul",
+    "chave_bronze",
+    "chave_arquivo",
+    "chave_camara",
+    "espadinha_folha",
 ]
+
+_BOOKS = {
+    "livro_verde": ("3f8a4a", 1),
+    "livro_vermelho": ("a23b3b", 2),
+    "livro_azul": ("3b5aa2", 3),
+}
+
+# The leaf sword, as drawn in the game (unesp/leafSword.ts LEAF_SWORD_PIXELS), 7 × 14.
+_LEAF_SWORD = [
+    "...G...",
+    "..GgG..",
+    "..GgG..",
+    "..GgG..",
+    "..GgG..",
+    "..GgG..",
+    "..GgG..",
+    "..GgG..",
+    ".LGgGL.",
+    "LLLGLLL",
+    "...b...",
+    "...b...",
+    "..LbL..",
+    ".L...L.",
+]
+
+
+def _key(cv: Canvas, metal: tuple, light: tuple, dark: tuple, teeth: int) -> None:
+    """A key lying diagonal-ish: ring on the left, shaft to the right, teeth under it."""
+    cv.ellipse(1, 4, 7, 7, dark)
+    cv.ellipse(2, 5, 5, 5, metal)
+    cv.ellipse(3, 6, 3, 3, (0, 0, 0, 0))
+    cv.rect(7, 7, 8, 2, metal)
+    cv.hline(7, 7, 8, light)
+    for i in range(teeth):
+        cv.rect(14 - 2 * i, 9, 1, 2 + (i % 2), metal)
 
 
 # --- icons -------------------------------------------------------------------------------------
@@ -126,6 +170,36 @@ def _icon(kind: str) -> Canvas:
         cv.ellipse(7, 6, 2, 3, o)
         cv.px(5, 3, P["velvet"])
         cv.px(10, 12, P["velvet"])
+    elif kind in _BOOKS:
+        colour, numeral = _BOOKS[kind]
+        c = rgb(colour)
+        cv.rect(2, 1, 12, 14, o)
+        cv.rect(3, 2, 10, 12, c)
+        cv.rect(12, 3, 1, 10, P["paper"])  # the pages' edge
+        cv.vline(4, 2, 12, shade(c, 0.6))  # the spine
+        for i in range(numeral):  # the spine's numeral: I, II, III
+            cv.vline(7 + 2 * i, 5, 6, P["gold_l"])
+        cv.hline(6, 4, 6, P["gold"])
+        cv.hline(6, 11, 6, P["gold"])
+    elif kind == "chave_bronze":
+        _key(cv, rgb("b07a3a"), rgb("e0b070"), rgb("6e4a22"), 2)
+    elif kind == "chave_arquivo":
+        _key(cv, P["iron_l"], rgb("d8dce4"), P["iron"], 3)
+    elif kind == "chave_camara":
+        bone, bone_d = rgb("e8e0cc"), rgb("8a8070")
+        _key(cv, P["iron"], P["iron_l"], P["iron_d"], 2)
+        cv.ellipse(2, 5, 5, 5, bone)  # a little horned skull in the ring
+        cv.px(3, 7, o)
+        cv.px(5, 7, o)
+        cv.px(4, 9, bone_d)
+        cv.px(1, 4, bone_d)
+        cv.px(7, 4, bone_d)
+    elif kind == "espadinha_folha":
+        colours = {"G": rgb("3f7a2a"), "g": rgb("9bd34a"), "L": rgb("5f9a2c"), "b": rgb("7a5a2a")}
+        for y, row in enumerate(_LEAF_SWORD):
+            for x, ch in enumerate(row):
+                if ch in colours:
+                    cv.px(4 + x, 1 + y, colours[ch])
     return cv
 
 

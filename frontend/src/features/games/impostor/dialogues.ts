@@ -51,7 +51,7 @@ export const IMPOSTOR_INTRO = {
     'Cinco jogadores. Quatro recebem a mesma palavra secreta.',
     'Um é o impostor: não sabe a palavra e precisa fingir que sabe.',
     'Cada um dá uma pista, em duas voltas. Sem falar a palavra, né.',
-    'Depois todo mundo vota em quem acha que é o impostor. Empate: ninguém sai.',
+    'Depois todo mundo vota em quem acha que é o impostor. Empate: seu voto desempata.',
     'Se pegarem o impostor, ele ainda chuta a palavra. Se acertar, rouba a vitória.',
     'São três rodadas. Ganhe duas e eu admito que você é bom. Talvez.',
   ],
@@ -89,6 +89,7 @@ export const IMPOSTOR_TEXT = {
   },
   reveal: {
     tie: 'Empate! A mesa não chegou a um acordo.',
+    tieBroken: 'Empate! O voto do Luís desempata.',
     accused: (name: string) => `${name} foi acusado(a)!`,
     drum: 'E o impostor era...',
     was: (name: string) => `${name}!`,

@@ -41,7 +41,7 @@ describe('cat definitions', () => {
     expect(new Set(CAT_IDS.map((id) => CATS[id].number)).size).toBe(4);
   });
 
-  it('appearance matches the sprites; personality comes from the owner, curiosities are open', () => {
+  it('appearance matches the sprites; personality comes from the owner', () => {
     expect(CATS.sirius.appearance).toEqual({
       fur: 'Pelagem preta',
       eyes: 'Olhos verde-amarelados',
@@ -50,7 +50,6 @@ describe('cat definitions', () => {
     expect(CATS.tocheco.appearance.fur).toMatch(/peito branco/);
     for (const id of CAT_IDS) {
       for (const k of CATS[id].knowledge) {
-        if (k.category === 'curiosity') expect(k.text).toBeNull();
         if (k.category === 'personality') expect(k.text).toBeTruthy();
       }
     }
@@ -240,14 +239,10 @@ describe('Catedex progression', () => {
       'Habitat',
       'Personalidade',
       'Comportamentos observados',
-      'Curiosidades',
       'Memórias',
     ]);
     const behaviors = profileSection(d, CATS.sirius, 'behaviors');
     expect(behaviors).toEqual([{ text: CATEDEX_TEXT.lockedHint, locked: true }]);
-    expect(profileSection(d, CATS.sirius, 'curiosities')).toEqual([
-      { text: CATEDEX_TEXT.lockedCuriosity, locked: true },
-    ]);
     const id = profileSection(d, CATS.sirius, 'identification').map((l) => l.text);
     expect(id).toContain('Pelagem preta e olhos verde-amarelados.');
     expect(profileSection(d, CATS.sirius, 'memories')).toEqual([

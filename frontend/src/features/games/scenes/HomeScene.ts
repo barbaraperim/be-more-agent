@@ -1,7 +1,7 @@
 import { markMemoryNotified } from '../state/actions';
 import Phaser from 'phaser';
 import { APARTMENT_SHEETS, CAT_LINES, MEMORIES } from '../apartment/content';
-import { TITLES, titleToastHeading } from '../titles/titles';
+import { catMemoryFor } from '../state/memories';
 import { Fx } from '../apartment/fx';
 import {
   APARTMENT_LAYERS,
@@ -305,12 +305,22 @@ export abstract class HomeScene extends ExplorationScene {
     if (!choice || choice === 'leave') return;
     this.emitEvent({ type: 'cat.interacted', catId: cat.id, action: choice });
     const shy = isShy(profile, this.knownAbout(cat.id));
+    // A memory with this cat (state/memories.ts CAT_MEMORIES): where it rests, before it moves.
+    const where = {
+      scene: this.config.key,
+      near: cat.restingAt?.near ?? null,
+      state: cat.state as string,
+    };
+    const memoryFor = (action: 'play' | 'pet' | 'observe') =>
+      catMemoryFor(cat.id, action, where, (id) => this.save.isMemoryDiscovered(id));
     if ((choice === 'pet' || choice === 'play') && shy) {
       await this.scareCat(cat, profile);
     } else if (choice === 'pet') {
+      const memory = memoryFor('pet');
       await this.petCat(cat);
       this.learnFromCat(cat.id, (d) => recordInteraction(d, cat.id, 'pet'));
-      if (scratches(profile, Math.random())) await this.scratchLuis(cat, profile);
+      if (memory) await this.rememberMoment(memory);
+      else if (scratches(profile, Math.random())) await this.scratchLuis(cat, profile);
     } else if (choice === 'flip') {
       await this.flipCat(cat, profile);
     } else if (choice === 'play') {
@@ -318,10 +328,15 @@ export abstract class HomeScene extends ExplorationScene {
       this.fx.hearts(cat.sprite.x, cat.sprite.y - 14, 2);
       await this.say(name, `Luís balança um barbante. ${name} entra na brincadeira!`);
       this.learnFromCat(cat.id, (d) => recordInteraction(d, cat.id, 'play'));
-      if (scratches(profile, Math.random())) await this.scratchLuis(cat, profile);
+      // The first time with Sirius: his memory (no scratch then).
+      const memory = memoryFor('play');
+      if (memory) await this.rememberMoment(memory);
+      else if (scratches(profile, Math.random())) await this.scratchLuis(cat, profile);
     } else if (choice === 'observe') {
       const state = cat.state;
+      const memory = memoryFor('observe');
       await this.say(name, `${name} ${catStateLine(state, catById(cat.id)?.feminine)}`);
+      if (memory) await this.rememberMoment(memory);
       this.emitEvent({ type: 'cat.behaviorObserved', catId: cat.id, behavior: state });
       this.learnFromCat(cat.id, (d) =>
         observeBehavior(d, cat.id, state, cat.restingAt?.near ?? null),
@@ -543,10 +558,11 @@ export abstract class HomeScene extends ExplorationScene {
 
   /** A new title for Luís ("Novo título!", or "Título melhorado!" for a higher tier). */
   protected celebrateAchievement(id: AchievementId): void {
-    if (!this.save.unlockAchievement(id)) return;
-    this.toast.show(titleToastHeading(id), TITLES[id].name, () =>
-      this.fx.burst('star', this.hero.x, this.hero.y - 14, 6, 16),
-    );
+    if (this.save.unlockAchievement(id)) this.celebrateTitle(id);
+  }
+
+  protected override titleSparkle(): void {
+    this.fx.burst('star', this.hero.x, this.hero.y - 14, 6, 16);
   }
 
   /** Puts a character on a seat (sofa, chair, bed) with a little settle animation. */

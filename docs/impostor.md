@@ -11,8 +11,9 @@ open as free play.
   fifth, the impostor, only learns their role.
 - Everyone gives a clue, in turns, in **two passes**. Then everyone votes for who they think is
   the impostor.
-- The most voted player is accused. **A tie at the top accuses nobody**, and the impostor gets
-  away with it.
+- The most voted player is accused. **A tie at the top is broken by Luís's vote** when he
+  voted for one of the tied players ("Empate! O voto do Luís desempata."). Otherwise nobody is
+  accused, and the impostor gets away with it.
 - A caught impostor still gets a **last chance**: picking the word among four options (the
   word and three related ones). Right: the impostor wins. Wrong: the investigators win.
 - A match is **three independent rounds**, with no repeated word. Luís wins a round when his
@@ -137,21 +138,23 @@ Babi is competitive, a good bluffer and hard to fool, but not infallible (deduct
 0.85, error 0.1).
 
 - **Investigators** pick one of the word's clues by tier, weighted by specificity, and never
-  repeat a clue already said. They judge every clue against the word they know, with noise
-  when their deduction is low. A vague innocent can look suspicious.
+  repeat a clue already said. Everyone leans vague (`tierWeights`): a near-giveaway
+  (`especifica`) is rare, rarer still on the first pass, because the caught impostor guesses
+  the word from these clues. They judge every clue against the word they know, with noise
+  when their deduction is low and a rare misread. A vague innocent can look suspicious.
 - **The impostor** never receives the word: its function takes only the public clues. It
   picks from the generic bank, or from other words' clues that share the themes already said
-  at the table. A better bluffer picks the clues that fit best. When caught, it guesses from
-  the public clues, with a capped certainty, so the investigators can still win.
+  at the table. A better bluffer picks the clues that fit best, but stays vague: a borrowed
+  clue that was precise for its own word is rarely used (`BLUFF_TIER`). When caught, it
+  guesses from the public clues, with a certainty capped at about one in three, so the
+  investigators can still win.
 - **Votes** go to the top suspect, or to the second when the NPC is hesitant and the two are
   close.
 
-A simulation of 2,000 matches, with Luís as investigator, gave these win rates:
-
-| How Luís plays                                          | Match win rate |
-| ------------------------------------------------------- | -------------- |
-| Careful: votes for whoever said clues that are off-word | ≈ 56%          |
-| Votes at random                                         | ≈ 27%          |
+A simulation of 2,000 matches, with Luís as investigator always voting for the impostor:
+the impostor is accused in ≈ 95% of rounds (ties ≈ 1%, an innocent ≈ 4%), the caught
+impostor guesses the word ≈ 32% of the time, and Luís wins ≈ 65% of rounds and ≈ 71% of
+matches. As impostor, Luís is caught ≈ 81% of the time, so his last guess matters.
 
 The test `is winnable but not free` keeps that balance.
 

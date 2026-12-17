@@ -1,8 +1,9 @@
+import { LICH_SWORD_FLAGS } from '../lich/encounter';
 import type { AchievementId, SaveData } from '../state/save';
 
 /**
  * Luís's titles (the save's `achievements`): small epithets earned by caring for the homes, the
- * cats, or bluffing at the UBA. They never change the game's numbers; they are who Luís is.
+ * cats, bluffing at the UBA, the dungeon, the theatre, the kitchen, the dance floor... They never change the game's numbers; they are who Luís is.
  *
  * - Each **track** is a line of titles; a later tier replaces the earlier one (one box cleaned:
  *   Guardião da Caixa de Areia; both homes' boxes: Guardião das Caixas de Areia).
@@ -31,7 +32,7 @@ export const TITLES: Readonly<Record<AchievementId, TitleDefinition>> = {
     bmo: 'Dois territórios, nenhuma caixa suja. BMO está impressionado.',
   },
   dish_warrior: {
-    name: 'Guerreiro das tarefas domésticas',
+    name: 'Guerreiro das Tarefas Domésticas',
     description: 'Lavou a louça sem ninguém pedir.',
     bmo: 'A espada mais poderosa é uma esponja. BMO leu isso em algum lugar.',
   },
@@ -39,6 +40,62 @@ export const TITLES: Readonly<Record<AchievementId, TitleDefinition>> = {
     name: 'Guerreiro de Moral Duvidosa',
     description: 'Demonstrou habilidades questionáveis de blefe e dedução na UBA Taverna.',
     bmo: 'BMO vai fingir que não viu nada.',
+  },
+  // The rest is earned from the save's state (titles/rules.ts). Lines written by the game.
+  lorde_da_pia: {
+    name: 'Lorde da Pia',
+    description: 'Lavou a louça dez vezes.',
+    bmo: 'A pia se curva diante de Luís. BMO também, um pouquinho.',
+  },
+  mestre_mentira_honesta: {
+    name: 'Mestre da Mentira Honesta',
+    description: 'Ganhou uma rodada do Impostor sendo o impostor.',
+    bmo: 'BMO não acredita em mais nada do que Luís diz. Por respeito.',
+  },
+  cacador_de_lich: {
+    name: 'Caçador de Lich',
+    description: 'Derrotou o Lich no fundo da biblioteca.',
+    bmo: 'O Lich era assustador. BMO ficou escondido. Luís não.',
+  },
+  folha_afiada: {
+    name: 'Folha Afiada',
+    description: 'Derrotou o Lich com a espadinha de folha.',
+    bmo: 'Uma folha venceu a escuridão. BMO vai escrever um poema sobre isso.',
+  },
+  meu_nome_e_luis: {
+    name: 'Meu Nome é Luís',
+    description: 'Deixou o palco do Théâtre des Vampires sendo ele mesmo.',
+    bmo: 'Louis é um personagem. Luís é Luís. BMO sempre soube.',
+  },
+  critico_de_teatro: {
+    name: 'Crítico de Teatro',
+    description: 'Viu os três finais do Théâtre des Vampires.',
+    bmo: 'Três finais, uma crítica: cinco estrelas. BMO dá estrelas.',
+  },
+  cartografo_dos_afetos: {
+    name: 'Cartógrafo dos Afetos',
+    description: 'Transformou a Cartografia na Rede de Afetos.',
+    bmo: 'Todos os fios no lugar. BMO está emocionado.',
+  },
+  amigo_dos_gatos: {
+    name: 'Amigo dos Gatos',
+    description: 'Registrou todos os gatos do Catedex.',
+    bmo: 'Todos os gatos conhecidos. Eles fingem que não ligam.',
+  },
+  chef_de_lima: {
+    name: 'Chef de Lima',
+    description: 'Cozinhou todas as receitas do restaurante peruano.',
+    bmo: 'BMO não come, mas aprovaria tudo.',
+  },
+  pe_de_valsa: {
+    name: 'Pé de Valsa',
+    description: 'Foi Estrela da pista no jogo de ritmo.',
+    bmo: 'BMO dançou junto. Ninguém viu.',
+  },
+  arquivista_proibido: {
+    name: 'Arquivista Proibido',
+    description: 'Abriu o cofre do arquivo proibido.',
+    bmo: 'Segredos antigos não resistem a Luís.',
   },
 };
 
@@ -48,6 +105,8 @@ export interface TitleTrack {
   tiers: readonly AchievementId[];
   /** Hint for the next tier not earned yet (same order as `tiers`). */
   hints: readonly string[];
+  /** A one-time chance that passed: the track is not listed while none of it was earned. */
+  missed?: (d: Readonly<SaveData>) => boolean;
 }
 
 export const TITLE_TRACKS: readonly TitleTrack[] = [
@@ -61,13 +120,60 @@ export const TITLE_TRACKS: readonly TitleTrack[] = [
   },
   {
     id: 'louca',
-    tiers: ['dish_warrior'],
-    hints: ['A pia não vai se lavar sozinha.'],
+    tiers: ['dish_warrior', 'lorde_da_pia'],
+    hints: ['A pia não vai se lavar sozinha.', 'Dez pilhas de louça fazem um lorde.'],
   },
   {
     id: 'impostor',
-    tiers: ['guerreiro_moral_duvidosa'],
-    hints: ['Na UBA, tem sempre alguém mentindo numa mesa.'],
+    tiers: ['guerreiro_moral_duvidosa', 'mestre_mentira_honesta'],
+    hints: ['Na UBA, tem sempre alguém mentindo numa mesa.', 'E se o impostor for você?'],
+  },
+  {
+    id: 'lich',
+    tiers: ['cacador_de_lich'],
+    hints: ['Algo antigo espera no fundo da biblioteca.'],
+  },
+  {
+    id: 'folha',
+    tiers: ['folha_afiada'],
+    hints: ['Uma espadinha escondida pode fazer história.'],
+    // The Lich is fought once: if the sword was not in hand then, the chance is gone.
+    missed: (d) =>
+      d.dungeon.flags.includes(LICH_SWORD_FLAGS.checked) &&
+      !d.dungeon.flags.includes(LICH_SWORD_FLAGS.won),
+  },
+  {
+    id: 'teatro',
+    tiers: ['meu_nome_e_luis', 'critico_de_teatro'],
+    hints: [
+      'Alguém na UBA confunde Luís com outra pessoa.',
+      'Todo espetáculo pode terminar de outro jeito.',
+    ],
+  },
+  {
+    id: 'cartografia',
+    tiers: ['cartografo_dos_afetos'],
+    hints: ['Cada lugar guarda um fio. Siga todos.'],
+  },
+  {
+    id: 'catedex',
+    tiers: ['amigo_dos_gatos'],
+    hints: ['Ainda tem gato sem nome no Catedex.'],
+  },
+  {
+    id: 'cozinha',
+    tiers: ['chef_de_lima'],
+    hints: ['O restaurante peruano ainda tem receitas para ensinar.'],
+  },
+  {
+    id: 'ritmo',
+    tiers: ['pe_de_valsa'],
+    hints: ['Uma dança perfeita merece uma estrela.'],
+  },
+  {
+    id: 'cofre',
+    tiers: ['arquivista_proibido'],
+    hints: ['Um cofre trancado no fundo do arquivo.'],
   },
 ];
 
@@ -113,10 +219,11 @@ export interface TitleRow {
 
 /** One row per track, for BMO's list. */
 export function titleRows(d: Readonly<SaveData>): TitleRow[] {
-  return TITLE_TRACKS.map((track) => {
+  return TITLE_TRACKS.flatMap((track) => {
     const title = trackTitle(d, track);
+    if (!title && track.missed?.(d)) return [];
     const next = title ? track.tiers.indexOf(title) + 1 : 0;
-    return { track, title, hint: track.hints[next] ?? null };
+    return [{ track, title, hint: track.hints[next] ?? null }];
   });
 }
 

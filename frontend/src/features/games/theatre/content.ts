@@ -71,13 +71,21 @@ export const INVITATION = {
   ],
   /** After a refusal, coming back in the vampire outfit. (game) */
   again: [lestat('Louis! Mudou de ideia? A cortina não espera para sempre. Eu, sim.')],
-  /** Replaying from the ticket. (game) */
-  replay: [lestat('Mon cher, você voltou. A plateia sabia que voltaria.')],
+  /** After the first show, coming back in the vampire outfit. (game, draft) */
+  back: [lestat('Voltou, mon cher? O palco sente sua falta.')],
   options: {
     accept: 'Aceitar o convite',
     ask: 'Perguntar sobre o espetáculo',
     refuse: 'Recusar',
   },
+  /** The menu after the first show. (game, draft) */
+  replayOptions: {
+    accept: 'Assistir de novo',
+    ask: 'Perguntar sobre o espetáculo',
+    refuse: 'Agora não',
+  },
+  /** "Agora não", after the first show. (game, draft) */
+  later: [lestat('Como quiser. O palco não vai a lugar nenhum. Nem eu.')],
   about: [
     lestat(
       'Amor, traição, morte, ressentimento. Uma comédia, dependendo de quem estiver assistindo.',
@@ -648,11 +656,6 @@ export const TICKET = {
     names.length === 1
       ? `Final alcançado: ${names[0]}.`
       : `Finais alcançados: ${names.join(', ')}.`,
-  replay: 'Deseja assistir novamente ao espetáculo?',
-  replayYes: 'Assistir de novo',
-  replayNo: 'Agora não',
-  /** Where the ticket cannot take him (another show, a cutscene). (game) */
-  notHere: 'Agora não dá. Talvez de algum lugar mais tranquilo.',
 } as const;
 
 export const LOUIS_OUTFIT = {

@@ -194,9 +194,9 @@ export interface TheatreHost {
 
 // --- the mission's state ------------------------------------------------------------------------
 
-/** Lestat waits at the UBA until the show has ended once. */
-export function lestatAtTavern(d: Readonly<TheatreHost>): boolean {
-  return d.theatre.completions === 0;
+/** Luís has seen the show at least once: Lestat (at the UBA) offers it again. */
+export function hasSeenShow(d: Readonly<TheatreHost>): boolean {
+  return d.theatre.completions > 0;
 }
 
 export function hasTicket(d: Readonly<TheatreHost>): boolean {

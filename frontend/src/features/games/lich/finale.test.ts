@@ -12,6 +12,7 @@ import {
   markLichDefeated,
   onFloor,
 } from './finale';
+import { isLeafSwordEquipped, setLeafSwordEquipped, takeLeafSword } from '../unesp/leafSword';
 
 const at = new Date('2026-12-01T12:00:00.000Z');
 
@@ -57,6 +58,18 @@ describe('phase IV: o último golpe', () => {
     expect(markLichDefeated(d)).toBe(false);
     expect(d.dungeon.bossesDefeated.filter((b) => b === 'lich')).toHaveLength(1);
     expect(JSON.stringify({ ...d, dungeon: null })).toBe(before);
+  });
+
+  it('puts the leaf sword back in the bag (equipping it again is his choice)', () => {
+    const d = emptySave(at);
+    takeLeafSword(d);
+    setLeafSwordEquipped(d, true);
+    markLichDefeated(d);
+    expect(d.inventory.items).toContain('espadinha_folha');
+    expect(isLeafSwordEquipped(d)).toBe(false);
+    expect(setLeafSwordEquipped(d, true)).toBe(true);
+    expect(markLichDefeated(d)).toBe(false);
+    expect(isLeafSwordEquipped(d)).toBe(true); // only once, at the defeat
   });
 
   it('can be drawn with the pixel font', async () => {

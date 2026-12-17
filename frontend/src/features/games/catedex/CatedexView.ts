@@ -95,7 +95,7 @@ export interface CatedexCallbacks {
  * portrait (a silhouette until met), name, habitat and status; the selected cat is shown
  * large on the right page. Profile: portrait (or the owner's local photo) on the left, one
  * section per page on the right (Identificação, Habitat, Personalidade, Comportamentos
- * observados, Curiosidades, Memórias), with tabs and a page-turn. Buttons only:
+ * observados, Memórias), with tabs and a page-turn. Buttons only:
  * D-pad moves, A opens / switches photo, B returns.
  */
 export class CatedexView {

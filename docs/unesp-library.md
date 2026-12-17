@@ -193,12 +193,23 @@ starts it over. The treasure gate still waits for the Lich (`flag:dungeon.bossDe
 A little sword made of leaves lies in a nook of the labirinto (tile 4,16, under the west
 bookshelves, off the path, no key needed), with a faint green glint. Picking it up asks
 "Equipar a espadinha de folha?" (Equipar / Guardar por enquanto). Once found, BMO's menu in
-the dungeon gets an "Espadinha" entry that equips or stores it (no entry anywhere else).
-Equipped, Luís carries it in the dungeon, and in the Lich's fight the sword swing is green
-(`LichInput.leafSword`). It changes only the look, never the fight's numbers.
+the dungeon gets an "Espadinha" entry that equips or stores it, and BMO → **Itens** lists it
+with its card. Equipped, Luís carries it in the dungeon, and in the Lich's fight the sword
+swing is green (`LichInput.leafSword`). It changes only the look, never the fight's numbers.
+
+**After the Lich** (`markLichDefeated`), the sword goes back in the bag. From then on, BMO →
+Itens → Espadinha de folha offers **Equipar / Guardar** on any map, and Luís carries it in his
+hand everywhere (`ExplorationScene.carriesLeafSword`; the dungeon always allows it, the theatre
+never: Louis has no sword). Before the Lich, outside the dungeon, Itens only shows the card
+("Por enquanto, a espadinha é para a masmorra.").
 
 Saved as `inventory.items` (`espadinha_folha`) and `player.equipped.weapon`. Pixel art: a
-7 × 14 grid in `LEAF_SWORD_PIXELS`, drawn into a texture at run time. The BMO icon is `sword`
+7 × 14 grid in `LEAF_SWORD_PIXELS`, drawn into a texture at run time (its Itens icon, frame 16
+of `sprites/theatre/icons.png`, is drawn from the same grid).
+
+The books and the keys (`livro_verde`, `livro_vermelho`, `livro_azul`, `chave_bronze`,
+`chave_arquivo`, `chave_camara`) are listed in BMO → Itens too (`theatre/items.ts`, icons
+10–15), each with a short card. They stay there once used, as keepsakes. The BMO icon is `sword`
 in `overworld/bmoMenuData.ts`; scenes add BMO menu entries with `extraBmoItems` /
 `bmoItemChosen`.
 

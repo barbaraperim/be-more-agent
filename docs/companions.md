@@ -30,7 +30,8 @@ behaviorObserved) and `catedex.*` (catRegistered, knowledgeUnlocked, profileView
 
 All of Babi's lines and the dialogue hooks are **placeholders** for the owner to write. Do not
 invent memories, conversations or personality. The cats' personalities are the owner's own
-words (see "Cat personalities" below); their curiosities are still placeholders.
+words (see "Cat personalities" below). The Catedex has no Curiosidades section (removed in
+December 2026: nothing to say there that was not invented).
 
 ## Add a companion
 
@@ -100,7 +101,7 @@ so tests can check them with fixed rolls.
 Add a `KnowledgeEntry` to the cat's `knowledge`:
 
 ```ts
-{ id: 'sirius_curiosity_2', category: 'curiosity', text: null, unlock: { kind: 'scripted' } }
+{ id: 'sirius_behavior_2', category: 'behavior', text: null, unlock: { kind: 'scripted' } }
 ```
 
 - `category` picks the profile section:
@@ -108,7 +109,6 @@ Add a `KnowledgeEntry` to the cat's `knowledge`:
   - `habitat` → Habitat;
   - `personality` → Personalidade;
   - `behavior` and `favorite_activity` → Comportamentos observados;
-  - `curiosity` → Curiosidades;
   - `memory` → Memórias.
 - `unlock` options:
   - `register`: first encounter;
@@ -117,7 +117,7 @@ Add a `KnowledgeEntry` to the cat's `knowledge`:
   - `resting_at` with a `near`: seen resting at a CatSpot with that `near`;
   - `scripted`: your own code calls `unlockKnowledge(d, catId, id)` inside `save.update`, then `noteCatKnowledge`.
 - `text: null` means "not written yet". Until there is text, the profile shows the placeholder
-  ("Uma curiosidade ainda não descoberta." / "Observe mais este felino durante suas aventuras.").
+  ("Observe mais este felino durante suas aventuras.").
   The text of an entry Luís hasn't unlocked is never shown.
 - Keep ids stable: saves refer to them.
 
@@ -161,3 +161,12 @@ Reload the map in the dev server (`?map=<scene>&debug=1`) to check placement.
   - It appears under "Memórias" in that cat's profile only after the memory has been discovered.
   - Memories are not a second collection: they stay in the memory book.
   - Only reference real memories the owner has written.
+  - To open a memory the first time Luís does something with a cat, add a trigger to
+    `CAT_MEMORIES` (`state/memories.ts`): the action (`play`, `pet` or `observe`) and,
+    optionally, the map and CatSpot `near` where the cat must be resting and its `state`
+    (e.g. `sleeping`). That first time, the cat does not scratch. There are three:
+    - Sirius, "Brincar": "Em memória do gordinho" (`personal/memories/sirius.jpg`);
+    - Virgílio, "Fazer carinho" while he rests on Luís's bed (so only once he is won over):
+      "Carinho na barriga" (`personal/memories/virgilio.jpg`);
+    - Tocheco, "Observar" while he sleeps on Luís's bed: "Debaixo dos travesseiros"
+      (`personal/memories/tocheco.jpg`).

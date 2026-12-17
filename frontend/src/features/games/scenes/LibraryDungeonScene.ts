@@ -28,7 +28,6 @@ import {
   ensureLeafSwordTexture,
   hasLeafSword,
   isLeafSwordEquipped,
-  setLeafSwordEquipped,
   takeLeafSword,
 } from '../unesp/leafSword';
 import type { BmoMenuItem } from '../overworld/bmoMenu';
@@ -160,9 +159,8 @@ export class LibraryDungeonScene extends HomeScene {
   /** Pedestal symbols (by variant) and the orders touched so far (never saved). */
   private symbols = new Map<string, Phaser.GameObjects.Image>();
   private symbolSequence: number[] = [];
-  /** The leaf sword on the floor (until found) and in Luís's hand (while equipped). */
+  /** The leaf sword on the floor (until found); in his hand, see ExplorationScene. */
   private leafSwordOnFloor: Phaser.GameObjects.Image | null = null;
-  private heldSword: Phaser.GameObjects.Image | null = null;
   /** Escape room drawings: marked books on the floor (by id) and the safe. */
   private escapeObjects = new Map<string, Phaser.GameObjects.Graphics>();
 
@@ -565,16 +563,15 @@ export class LibraryDungeonScene extends HomeScene {
 
   // --- the leaf sword (unesp/leafSword.ts) -----------------------------------------------------
 
-  /** On the floor until found (a faint green glint so it can be noticed); then in hand. */
+  /** Here he may always hold it (it is the dungeon's sword). */
+  protected override carriesLeafSword(): boolean {
+    return true;
+  }
+
+  /** On the floor until found (a faint green glint so it can be noticed). */
   private createLeafSword(): void {
     const texture = ensureLeafSwordTexture(this);
     this.leafSwordOnFloor = null;
-    this.heldSword = this.add.image(0, 0, texture).setOrigin(0.5, 0.8).setVisible(false);
-    const follow = () => this.placeHeldSword();
-    this.events.on(Phaser.Scenes.Events.POST_UPDATE, follow);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
-      this.events.off(Phaser.Scenes.Events.POST_UPDATE, follow),
-    );
     if (hasLeafSword(this.save.data)) return;
     const ts = TILE;
     const x = LEAF_SWORD.tile.x * ts + ts / 2;
@@ -623,36 +620,7 @@ export class LibraryDungeonScene extends HomeScene {
     await this.equipLeafSword(choice === 'equip');
   }
 
-  private async equipLeafSword(on: boolean): Promise<void> {
-    this.save.update((d) => void setLeafSwordEquipped(d, on), {
-      reason: 'leaf_sword_equip',
-      priority: 'important',
-    });
-    await this.say('', on ? LEAF_SWORD_TEXT.equipped : LEAF_SWORD_TEXT.stored);
-  }
-
-  /** In his hand, by facing: in front of him, or behind when he walks away (up). */
-  private placeHeldSword(): void {
-    const sword = this.heldSword;
-    if (!sword) return;
-    const hero = this.hero;
-    const show = isLeafSwordEquipped(this.save.data) && hero.visible && hero.pose === 'stand';
-    sword.setVisible(show);
-    if (!show) return;
-    const at = {
-      down: { dx: 6, angle: 0, behind: false },
-      up: { dx: -6, angle: 0, behind: true },
-      right: { dx: 4, angle: 25, behind: false },
-      left: { dx: -4, angle: -25, behind: false },
-    }[hero.facing];
-    sword
-      .setPosition(Math.round(hero.x + at.dx), Math.round(hero.y - 7))
-      .setAngle(at.angle)
-      .setAlpha(hero.alpha)
-      .setDepth(hero.depth + (at.behind ? -0.0001 : 0.0001));
-  }
-
-  /** BMO's menu, once the sword is found: equip or store it (only here, in the dungeon). */
+  /** BMO's menu, once the sword is found: equip or store it (this shortcut only in the dungeon). */
   protected override extraBmoItems(): BmoMenuItem[] {
     if (!hasLeafSword(this.save.data)) return [];
     return [{ id: LEAF_SWORD.menuId, label: LEAF_SWORD_TEXT.menuLabel, icon: 'sword' }];

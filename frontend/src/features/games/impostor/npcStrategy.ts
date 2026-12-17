@@ -105,16 +105,20 @@ export function weightedIndex(rng: Rng, weights: readonly number[]): number {
 
 // --- clues -----------------------------------------------------------------------------------
 
-/** How much an innocent wants each tier: specific players reveal more, vague ones hide more. */
+/**
+ * How much an innocent wants each tier: specific players reveal more, vague ones hide more.
+ * Everyone keeps it rather vague: the caught impostor still guesses the word from the table's
+ * clues, so a table that almost says it hands the round over.
+ */
 function tierWeights(p: Personality, pass: number): Record<ClueTier, number> {
   const s = p.specificity;
   return {
-    sutil: 1.1 - s,
-    intermediaria: 0.9,
-    // Saying it almost outright: rarer on the first pass (the impostor is listening).
-    especifica: s * (pass === 1 ? 0.6 : 1),
-    ambigua: 0.3 + 0.5 * (1 - s),
-    enganosa: 0.1 + p.error * 0.8,
+    sutil: 1.3 - s,
+    intermediaria: 0.75,
+    // Saying it almost outright: rare, rarer still on the first pass (the impostor listens).
+    especifica: s * (pass === 1 ? 0.2 : 0.45),
+    ambigua: 0.35 + 0.5 * (1 - s),
+    enganosa: 0.1 + p.error * 0.6,
   };
 }
 
@@ -192,6 +196,19 @@ export function impostorCandidates(said: readonly SaidClue[]): { clue: Clue; fit
   return out.sort((a, b) => b.fit - a.fit);
 }
 
+/**
+ * How readily the impostor dares a borrowed clue, by the tier it had in its own word: it does
+ * not know the word, so even a good bluff stays vague (a precise clue of the wrong word sounds
+ * off to whoever knows it).
+ */
+const BLUFF_TIER: Readonly<Record<ClueTier, number>> = {
+  sutil: 1,
+  ambigua: 1,
+  enganosa: 0.6,
+  intermediaria: 0.35,
+  especifica: 0.1,
+};
+
 /** An NPC impostor's clue: a good bluffer blends in, a bad one goes vague or off. */
 export function impostorClue(rng: Rng, p: Personality, said: readonly SaidClue[]): Clue {
   const candidates = impostorCandidates(said);
@@ -202,7 +219,9 @@ export function impostorClue(rng: Rng, p: Personality, said: readonly SaidClue[]
   }
   // Bluff: how strongly it goes for the clues that fit the table best (and dares to use one).
   if (!rng.chance(0.35 + 0.6 * p.bluff)) return rng.pick(generic).clue;
-  const weights = associated.map((c) => 0.05 + Math.pow(c.fit, 1 + 3 * p.bluff));
+  const weights = associated.map(
+    (c) => (0.05 + Math.pow(c.fit, 1 + 3 * p.bluff)) * (BLUFF_TIER[c.clue.tier as ClueTier] ?? 1),
+  );
   return must(associated[weightedIndex(rng, weights)], 'clue').clue;
 }
 
@@ -250,8 +269,8 @@ export function updateSuspicion(
   const fit = context.word
     ? wordFit(context.word, clue.clue)
     : consensusFit(clue.clue, tagConsensus(context.said, clue.player));
-  let perceived = clamp01(fit + rng.noise(0.35 * (1 - p.deduction)));
-  if (rng.chance(p.error * 0.5)) perceived = clamp01(1 - perceived); // a bad read
+  let perceived = clamp01(fit + rng.noise(0.3 * (1 - p.deduction)));
+  if (rng.chance(p.error * 0.3)) perceived = clamp01(1 - perceived); // a bad read (now and then)
   const evidence = 1 - perceived;
   const before = table[clue.player] ?? 0.3;
   table[clue.player] = clamp01(before + (evidence - 0.45) * 0.6);
@@ -313,6 +332,7 @@ export function npcGuess(
   const [top, second] = ranked;
   if (!top) throw new Error('no options');
   const margin = top.e - (second?.e ?? 0);
-  const sure = Math.max(0.15, Math.min(0.5, 0.15 + 0.25 * p.deduction + 0.06 * margin));
+  // Even the best reader is far from sure: the table's clues are meant to be vague.
+  const sure = Math.max(0.1, Math.min(0.32, 0.06 + 0.18 * p.deduction + 0.04 * margin));
   return rng.chance(sure) ? top.w : rng.pick(ranked.slice(1)).w;
 }

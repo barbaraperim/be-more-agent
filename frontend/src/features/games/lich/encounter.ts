@@ -94,6 +94,21 @@ export function isLichDefeated(d: Readonly<SaveData>): boolean {
   return d.dungeon.bossesDefeated.includes(BOSS_ID);
 }
 
+/**
+ * Whether the leaf sword was in Luís's hand when the Lich fell (the title Folha Afiada), in
+ * `dungeon.flags`: `checked` once looked at (at the defeat, or later for older saves), `won`
+ * when it was equipped then. Never looked at again: equipping it afterwards does not count.
+ */
+export const LICH_SWORD_FLAGS = { checked: 'lich_espadinha_vista', won: 'lich_espadinha' } as const;
+
+/** Records it once, after the defeat. `equipped`: the sword was in his hand. True if new. */
+export function recordLichSword(d: SaveData, equipped: boolean): boolean {
+  if (!isLichDefeated(d) || d.dungeon.flags.includes(LICH_SWORD_FLAGS.checked)) return false;
+  d.dungeon.flags.push(LICH_SWORD_FLAGS.checked);
+  if (equipped) d.dungeon.flags.push(LICH_SWORD_FLAGS.won);
+  return true;
+}
+
 /** What the boss scene reports back to the dungeon. */
 export interface LichOutcome {
   /** The phase the visit ended in. */
