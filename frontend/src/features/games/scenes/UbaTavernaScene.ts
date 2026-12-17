@@ -14,6 +14,7 @@ import type { Companionable } from '../entities/Companionable';
 import { shapeBounds, shapeCenter, type Interaction, type Point } from '../overworld/world';
 import {
   ANNIE,
+  LESTAT,
   BABI_AT_TAVERN,
   BABI_GREETING,
   BABI_LINES,
@@ -51,6 +52,7 @@ import {
   VOLUMES,
   memoryForHook,
   orderById,
+  lestatIsHere,
   outfitReaction,
   pickRumor,
   ubaFxFrame,
@@ -65,6 +67,11 @@ import { GO_FOR_A_WALK, SIXTY_SEVEN } from '../cartography/stories';
 import { completeEvent, isEventDone } from '../state/actions';
 import { hearVenue } from '../rhythm/progress';
 import { ubaMinigame } from '../uba/minigames';
+import { IMPOSTOR_TEXT } from '../impostor/dialogues';
+import { parseGuests } from '../impostor/guests';
+import { IMPOSTOR_SCENE, type ImpostorInput, type ImpostorOutcome } from '../impostor/launch';
+import { IMPOSTOR_EVENTS, impostorChapterActive, impostorOpen } from '../impostor/quest';
+import { endingStage } from '../ending/ending';
 import {
   babiPresent,
   cycleLine,
@@ -81,7 +88,17 @@ import {
 import { LocalAudio, probeAudio } from '../apartment/media';
 import type { AmbientLoop } from '../worldmap/audio';
 import type { Actor, BabiActivityHandler } from './ExplorationScene';
+import { INVITATION, THEATRE_SCENE, type Beat } from '../theatre/content';
+import { lestatAtTavern } from '../theatre/model';
 import { HomeScene, TILE } from './HomeScene';
+
+/** O Impostor da UBA's table (Tiled `uba_seating` variant) and its fifth chair. */
+const IMPOSTOR_TABLE = {
+  id: 'mesa_filosofia',
+  babiSpot: 'impostor_table',
+  /** South side of the table, beside Babi's chair (tile 13,11). */
+  vampireFan: { x: 216, y: 190 },
+} as const;
 
 /** Night tint above the map and roof, then the glows, then LEDs and fireflies. All of
  * them stay under the interaction prompt and the UI. */
@@ -109,6 +126,9 @@ interface PlacedLight {
 export class UbaTavernaScene extends HomeScene {
   private patrons: Patron[] = [];
   private annie: Npc | null = null;
+  /** Only while Luís wears a vampire outfit (uba/content.ts LESTAT). */
+  private lestat: Npc | null = null;
+  private lestatTalks = 0;
   private roofZones: Rect[] = [];
   private roof?: Phaser.GameObjects.Components.Alpha;
   private roofShown = 1;
@@ -137,7 +157,10 @@ export class UbaTavernaScene extends HomeScene {
     uba_counter: () => this.counter(),
     uba_pool_table: () => this.poolTable(),
     uba_speaker: () => this.speaker(),
-    uba_seating: (i) => this.sitAt(i.variant ?? ''),
+    uba_seating: (i) =>
+      i.variant === IMPOSTOR_TABLE.id && impostorOpen(this.save.data)
+        ? this.impostorTable()
+        : this.sitAt(i.variant ?? ''),
     uba_posters: (i) => this.poster(i),
     uba_outdoor_trees: () => this.trees(),
   };
@@ -186,8 +209,10 @@ export class UbaTavernaScene extends HomeScene {
 
     this.createNight();
     this.createPatrons();
+    this.seatImpostorPlayers();
     this.createAnnie();
-    this.actors = [...this.patrons, ...(this.annie ? [this.annie] : [])];
+    this.createLestat();
+    this.actors = this.interactiveActors();
     this.createSpeaker();
     this.createFireflies();
     this.createAmbience();
@@ -201,11 +226,17 @@ export class UbaTavernaScene extends HomeScene {
 
     this.showBanner(UBA_NAME, 'A taverna universitária', true);
     this.discoverLocation(UBA_LOCATION_ID);
+    // Dev: `?map=uba_taverna&impostor=1&seed=42&role=impostor` opens the table straight away.
+    if (import.meta.env.DEV && this.launch.impostor) {
+      this.time.delayedCall(600, () => void this.impostorTable(true));
+    }
   }
 
   private resetState(): void {
     this.patrons = [];
     this.annie = null;
+    this.lestat = null;
+    this.lestatTalks = 0;
     this.glows = [];
     this.ambient = [];
     this.music = null;
@@ -223,11 +254,16 @@ export class UbaTavernaScene extends HomeScene {
   }
 
   protected override interactiveActors(): Actor[] {
-    return [...this.patrons, ...(this.annie ? [this.annie] : [])];
+    return [
+      ...this.patrons,
+      ...(this.annie ? [this.annie] : []),
+      ...(this.lestat ? [this.lestat] : []),
+    ];
   }
 
   protected override async interactWithActor(actor: Actor): Promise<void> {
     if (actor === this.annie) await this.talkToAnnie(this.annie);
+    else if (actor === this.lestat) await this.talkToLestat(this.lestat);
     else if (actor instanceof Patron) await this.talkToPatron(actor);
   }
 
@@ -260,6 +296,8 @@ export class UbaTavernaScene extends HomeScene {
     this.patrons = [];
     this.annie?.sprite.destroy();
     this.annie = null;
+    this.lestat?.sprite.destroy();
+    this.lestat = null;
     super.onLeave();
     this.unloadAssets();
   }
@@ -269,7 +307,13 @@ export class UbaTavernaScene extends HomeScene {
     const game = this.game;
     game.events.once(Phaser.Core.Events.POST_STEP, () => {
       if (this.scene.isActive()) return; // re-entered meanwhile: keep everything
-      unloadCharacters(this, UBA_PATRON_IDS);
+      // Lestat's sheet is the theatre's too: keep it while the show is starting or on.
+      const theatre = this.scene.get(THEATRE_SCENE)?.sys.settings.status ?? 0;
+      const showOn = theatre >= Phaser.Scenes.INIT && theatre <= Phaser.Scenes.SLEEPING;
+      unloadCharacters(
+        this,
+        showOn ? UBA_PATRON_IDS.filter((id) => id !== 'uba_lestat') : UBA_PATRON_IDS,
+      );
       game.anims.remove(LED_ANIM);
       for (const key of [UBA_SHEETS.fx.key, UBA_LIGHT.key, ...UBA_MAP.tilesets.map((t) => t.key)]) {
         if (game.textures.exists(key)) game.textures.remove(key);
@@ -317,6 +361,23 @@ export class UbaTavernaScene extends HomeScene {
     this.physics.add.collider(this.hero, this.annie.sprite);
   }
 
+  /** Lestat, under the lamp near the entrance, until Luís has seen his show once. */
+  private createLestat(): void {
+    if (!lestatAtTavern(this.save.data)) return;
+    const tile = this.nav.nearestWalkable({ tx: LESTAT.tile.x, ty: LESTAT.tile.y });
+    const feet = tile ? this.nav.feetOf(tile) : this.tileFeet(LESTAT.tile.x, LESTAT.tile.y);
+    this.lestat = new Npc(this, {
+      characterId: 'uba_lestat',
+      x: feet.x,
+      y: feet.y,
+      facing: LESTAT.facing,
+      behavior: 'idle',
+      wanderRadius: 0,
+    });
+    this.lestat.sprite.depthBase = this.characterDepth;
+    this.physics.add.collider(this.hero, this.lestat.sprite);
+  }
+
   private createPatrons(): void {
     const routes = parseRoutes(this.tiled.objects(UBA_LAYERS.routes));
     for (const placement of parsePatrons(this.tiled.objects(UBA_LAYERS.npcs))) {
@@ -357,6 +418,8 @@ export class UbaTavernaScene extends HomeScene {
 
   /** Her routine brings her here (CompanionManager); `at`: she stays after a walk together. */
   protected override createIndependentBabi(at: Point | null): Companionable | null {
+    // Chapter V: she is at the game table, waiting for Luís to make five.
+    if (!at && impostorChapterActive(this.save.data)) return this.babiAtImpostorTable();
     if (!at && !babiPresent(BABI_AT_TAVERN.presence, Math.random())) return null;
     const spots = parseNpcSpots(this.tiled.objects(UBA_LAYERS.npcSpots));
     const start = pickBabiSpot(spots, BABI_AT_TAVERN.spot, Math.random());
@@ -374,6 +437,71 @@ export class UbaTavernaScene extends HomeScene {
     babi.sprite.depthBase = this.characterDepth;
     if (!at) babi.goTo(start);
     return babi;
+  }
+
+  private babiAtImpostorTable(): Companionable | null {
+    const seat = tableSeats(this.seats, IMPOSTOR_TABLE.id).babi;
+    if (!seat) return null;
+    const spot: NpcSpot = {
+      id: IMPOSTOR_TABLE.babiSpot,
+      characterId: 'babi',
+      x: seat.x,
+      y: seat.y,
+      facing: seat.facing,
+      pose: 'sit',
+      near: 'uba_seating',
+    };
+    const placement: NpcPlacement = {
+      characterId: 'babi',
+      x: seat.x,
+      y: seat.y,
+      facing: seat.facing,
+      behavior: 'resident',
+      wanderRadius: 0,
+    };
+    // Her only spot is the table: she stays there the whole chapter.
+    const babi = new Resident(this, placement, this.nav, [spot], [600000, 900000]);
+    babi.sprite.depthBase = this.characterDepth;
+    babi.goTo(spot);
+    return babi;
+  }
+
+  /** Once the game exists, the vampire fan joins the philosophy table (the fifth chair). */
+  private seatImpostorPlayers(): void {
+    if (!impostorOpen(this.save.data)) return;
+    const fan = this.patrons.find((p) => p.role === 'vampire_fan');
+    if (!fan) return;
+    const { x, y } = IMPOSTOR_TABLE.vampireFan;
+    fan.sprite.setPosition(x, y);
+    fan.sprite.setPose('sit', 'up');
+  }
+
+  /**
+   * O Impostor da UBA (docs/impostor.md): the philosophy table, now a card table. Babi has to be
+   * here (she is a player); the match runs over the paused tavern and saves itself once done.
+   */
+  private async impostorTable(dev = false): Promise<void> {
+    const d = this.save.data;
+    if (!this.babi && !dev) {
+      await this.say(SEATING.title, IMPOSTOR_TEXT.waiting);
+      return;
+    }
+    const dev0 = dev ? this.launch.impostor : null;
+    const input: ImpostorInput = {
+      outfit: this.hero.outfit.id,
+      // A vampire Luís brings Lestat to the table (he is only at the UBA for a vampire).
+      vampire: lestatIsHere(this.hero.outfit),
+      guests: parseGuests(dev0?.guests ?? null) ?? undefined,
+      babiOutfit: this.babi?.sprite.outfit.id,
+      firstTime: !isEventDone(d, IMPOSTOR_EVENTS.played),
+      postgame: endingStage(d) === 'postgame',
+      seed: dev0?.seed ?? undefined,
+      luisRole: dev0?.role ?? undefined,
+    };
+    // The tavern's music keeps playing under the cards (it is still the UBA).
+    this.babi?.hold();
+    await this.startMinigame<ImpostorInput, ImpostorOutcome>(IMPOSTOR_SCENE, input);
+    this.babi?.release(60000);
   }
 
   protected override babiGreeting(): string | null {
@@ -975,6 +1103,63 @@ export class UbaTavernaScene extends HomeScene {
     annie.sprite.stopAndFace(ANNIE.facing);
   }
 
+  /**
+   * Lestat's invitation (docs/theatre.md). A vampire Luís is "Louis" to him: the invitation and
+   * its three options (he can come back and accept later). Any other look: a polite mistake.
+   */
+  private async talkToLestat(lestat: Npc): Promise<void> {
+    const dx = this.hero.x - lestat.sprite.x;
+    const dy = this.hero.y - lestat.sprite.y;
+    lestat.sprite.stopAndFace(
+      Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up',
+    );
+    const play = async (beats: readonly Beat[]) => {
+      for (const b of beats) {
+        if ('who' in b) await this.say(b.who === 'lestat' ? LESTAT.name : 'Luís', b.text);
+      }
+    };
+    if (!lestatIsHere(this.hero.outfit)) {
+      await play(INVITATION.mistaken);
+      lestat.sprite.stopAndFace(LESTAT.facing);
+      return;
+    }
+    if (this.lestatTalks === 0) {
+      this.fx.float('sparkle', lestat.sprite.x + 8, lestat.sprite.y - 12, { rise: 6 });
+      await play(this.save.data.theatre.refused ? INVITATION.again : INVITATION.opening);
+    } else {
+      await this.say(LESTAT.name, cycleLine(LESTAT.lines, this.lestatTalks - 1));
+    }
+    this.lestatTalks++;
+    for (;;) {
+      const pick = await this.choose(
+        [
+          { id: 'accept', label: INVITATION.options.accept },
+          { id: 'ask', label: INVITATION.options.ask },
+          { id: 'refuse', label: INVITATION.options.refuse },
+        ],
+        { title: INVITATION.menuTitle },
+      );
+      if (pick === 'ask') {
+        await play(INVITATION.about);
+        continue;
+      }
+      if (pick === 'accept') {
+        this.fx.float('sparkle', lestat.sprite.x, lestat.sprite.y - 24, { rise: 10 });
+        await this.enterTheatre();
+        return;
+      }
+      await play(INVITATION.refused);
+      this.save.update(
+        (d) => {
+          d.theatre.refused = true;
+        },
+        { reason: 'theatre_refused' },
+      );
+      lestat.sprite.stopAndFace(LESTAT.facing);
+      return;
+    }
+  }
+
   private async talkToPatron(patron: Patron): Promise<void> {
     patron.hold(this.hero.feet);
     const name = PATRON_NAMES[patron.role];
@@ -1019,6 +1204,9 @@ export class UbaTavernaScene extends HomeScene {
 
   protected override babiMenuExtras(following: boolean): { id: string; label: string }[] {
     return [
+      ...(impostorOpen(this.save.data)
+        ? [{ id: 'impostor', label: IMPOSTOR_TEXT.tableLabel }]
+        : []),
       ...(isEventDone(this.save.data, SIXTY_SEVEN.event)
         ? [{ id: 'sixty_seven', label: SIXTY_SEVEN.luisAsks }]
         : []),
@@ -1027,6 +1215,10 @@ export class UbaTavernaScene extends HomeScene {
   }
 
   protected override async babiMenuExtra(id: string): Promise<'stay' | 'gone'> {
+    if (id === 'impostor') {
+      await this.impostorTable();
+      return 'stay';
+    }
     if (id === 'sixty_seven') {
       await this.say(BABI_NAME, SIXTY_SEVEN.babiAnswer);
       return 'stay';

@@ -1,5 +1,4 @@
 import type { TiledMapAsset } from '../core/tiled';
-import type { AchievementId } from '../state/save';
 
 /**
  * Warrior Luís's apartment: assets and every line of text. Dialogue is Brazilian Portuguese.
@@ -103,16 +102,11 @@ export const PERSONAL_MEDIA = {
   cabaretAudio: 'personal/music/cabaret.mp3',
 } as const;
 
-// --- memories & achievements ------------------------------------------------------------
+// --- memories ------------------------------------------------------------------------------
 
 // Memories live in state/memories.ts (shared with the world map and the future Rede de Afetos).
+// The titles earned here (litter box, dishes) live in titles/titles.ts.
 export { MEMORIES, type MemoryDefinition } from '../state/memories';
-
-export const ACHIEVEMENTS: Readonly<Record<AchievementId, string>> = {
-  litter_box_guardian: 'Guardião da Caixa de Areia',
-  dish_warrior: 'Guerreiro das tarefas domésticas',
-  litter_boxes_guardian: 'Guardião das Caixas de Areia',
-};
 
 // --- outfit-dependent lines ---------------------------------------------------------------
 

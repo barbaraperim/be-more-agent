@@ -1,0 +1,167 @@
+# Entrevista com Luís, o Vampiro
+
+A secret side mission at the **Théâtre des Vampires** (`theatre_vampires`). Lestat mistakes Luís
+for Louis and invites him to a show where Luís is, without knowing it, the defendant. One map,
+three acts, three endings. There are no powers and no combat: Luís talks, finds evidence and
+decides who he is.
+
+| What                     | Where                                                             |
+| ------------------------ | ----------------------------------------------------------------- |
+| Lines, evidence, endings | `frontend/src/features/games/theatre/content.ts` (data only)      |
+| Rules, save section      | `theatre/model.ts` (pure, unit-tested in `theatre.test.ts`)       |
+| Screens                  | `theatre/views.ts` (case file, cards, title, end card, nameplate) |
+| Asset paths              | `theatre/assets.ts`                                               |
+| BMO's "Itens"            | `theatre/items.ts` (the Carta da Desconfiança and the ticket)     |
+| The scene                | `scenes/TheatreScene.ts`                                          |
+| Map, cast, sounds        | `game-design/generator/build_theatre.py` (see [Assets](#assets))  |
+| Map test                 | `theatre/map.test.ts`                                             |
+
+Lines marked `// (game)` in `content.ts` were added by the game (menus, hints, a few
+transitions). Every other line is the owner's, verbatim. Lestat's lines keep their French.
+
+## Getting in
+
+- **Lestat at the UBA** (`UbaTavernaScene.talkToLestat`). He stands under the lamp near the
+  entrance until Luís has seen the show once (`lestatAtTavern`: `completions === 0`).
+  - **Vampire outfit** (`traits.vampire`: "Vampiro russo", and "Louis de Pointe du Lac"
+    later): "Louis? Mon cher!" and the menu **Aceitar o convite / Perguntar sobre o
+    espetáculo / Recusar**. Asking loops back to the menu. Refusing sets `theatre.refused`; the
+    next visit opens with "Mudou de ideia?" and the same menu.
+  - **Any other outfit**: "Perdoe-me, monsieur. Confundi você com alguém que conheço."
+- **The ticket** (after the first show): BMO → **Itens** → Ingresso → the endings reached →
+  "Deseja assistir novamente ao espetáculo?". It works from any map except the theatre.
+
+Both call `ExplorationScene.enterTheatre()`. It saves the return point (map, x, y, facing,
+outfit, accessories) in `theatre.returnTo` and starts a new visit (`theatre.attempt`). A
+following Babi says she will wait outside (companion policy `waits_outside`), then the screen
+fades slowly to black. In the theatre the curtain sound and applause play, and on a replay
+Lestat greets him again.
+
+## Inside: Louis
+
+Luís wears Louis's coat (`luis/louis/walk.png`) and the nameplate in the corner says **Louis**.
+`persistPlayer` is off in the theatre, so the costume is never saved as his outfit. There is no
+fast travel (`canTravel` → `busy`) and no story beat.
+
+### The map
+
+34×33 tiles: shared dressing room (spawn `entrance`), the props room, Lestat's dressing room,
+the corridor and the emergency door, the stage with its wings and backdrop, and the stalls
+with the main doors. The light is a dark veil plus warm glows (`Lighting` points). The theatre
+darkens and reddens as evidence is found (`menace`).
+
+### Act I: the cast
+
+Claudia, Madeleine and Lestat in the dressing rooms, Santiago in the props room, Armand in the
+stalls. Each has a list of talks; the last one repeats (`TALKS`, `nextTalk`). Madeleine's first
+talk gives **Carta de Madeleine** (`TALK_GIVES`).
+
+The **mirror** in the dressing room plays Luís's lines and the title card **ENTREVISTA COM
+LUÍS, O VAMPIRO / Uma tragédia em três atos.** (once per visit).
+
+### Act II: the evidence
+
+| Id                   | Name                         | Where                         |
+| -------------------- | ---------------------------- | ----------------------------- |
+| `roteiro`            | Roteiro do julgamento        | props room table              |
+| `lista_producao`     | Lista de produção            | stage left wing               |
+| `carta_madeleine`    | Carta de Madeleine           | Madeleine gives it            |
+| `instrucoes_plateia` | Instruções para a plateia    | a seat in the first row       |
+| `retrato_louis`      | Retrato de Louis             | Lestat's dressing room wall   |
+| `pagina_rasgada`     | Página rasgada do roteiro    | a corner of the dressing room |
+| `chave_emergencia`   | Chave da saída de emergência | stage right wing              |
+| `bilhete_lestat`     | Bilhete de Lestat (optional) | Lestat's dressing table       |
+
+Each piece shows a card (icon, name, description), its text if it has one, and Luís's
+comment. Found pieces answer with a short line instead. The evidence lives in
+`theatre.attempt.evidence` and is cleared when the show ends.
+
+## Act III: the trial
+
+The stage spot asks "O espetáculo está prestes a começar. Deseja continuar explorando o
+teatro?". Starting it closes the curtains, puts everyone on their marks, fills the stalls,
+dims the house and opens the curtains. The spotlight follows whoever speaks. Laughter, boos,
+murmurs and applause are cues in the script (`Cue`).
+
+**Rounds 1–4** (`TRIAL_ROUNDS`): a testimony, then **Apresentar evidência / Perguntar /
+Ouvir de novo / Ficar em silêncio**. The case file lists only the evidence found in this
+visit (`Trial.present` throws on anything else). The right piece gives **CONTRADIÇÃO!** and
+counts as support. Every choice is recorded (`theatre.lastRun.decisions`). No score is ever
+shown.
+
+**Round 5: who is Luís?** Lestat comes close. Options: accept the role, keep defending,
+show the portrait, show the torn page (the last two only if found). After the page,
+**Abandonar o palco** appears. Leaving before showing the portrait only makes him hesitate,
+once; the portrait opens the way again.
+
+## The endings
+
+| Ending              | How                                                                            |
+| ------------------- | ------------------------------------------------------------------------------ |
+| **A tragédia**      | Accept the role, or defend with fewer than 3 contradictions, or with no plan   |
+| **A rebelião**      | Defend with 3+ contradictions, have the key, and answer Claudia "show the key" |
+| **Meu nome é Luís** | Show the page and the portrait, then leave the stage                           |
+
+- **Tragédia**: Santiago reads the verdict, the curtains close, and Luís and Lestat talk in
+  front of them.
+- **Rebelião**: free movement. The audience stands, the lights flicker, Santiago shouts.
+  Claudia and Madeleine follow Luís (on his trail, no pathfinding) through the wings to the
+  emergency door; Lestat is waiting there.
+- **Meu nome é Luís**: free movement down the aisle. The farther Luís walks, the more the show
+  winds down: actors and audience freeze, the music slows, the stage lights die. Only Lestat
+  follows him. At the doors the nameplate becomes **Luís** again.
+
+Each one ends on **FIM DO ESPETÁCULO** with the ending's name and caption.
+
+## Back
+
+`finishShow` (one save update) records the ending, grants the rewards once, restores the
+outfit, accessories and position from `returnTo`, clears the visit and sets `afterShow`. The
+game goes back to that map (a dev link with no `returnTo` lands in the UBA courtyard). There
+the first story beat is "... / Que rolê estranho." and the reward cards. The next talk with
+Babi, once ever, is "Onde você estava?" (`BABI_AFTER`, `theatre.babiTold`).
+
+After the first show, Lestat is no longer at the UBA. He still sits at the Impostor table for a
+vampire Luís (see [impostor.md](impostor.md)).
+
+## Rewards (once, whatever the ending)
+
+- **Ingresso do Théâtre des Vampires** (`ingresso_theatre`, inventory item): BMO → Itens shows
+  its card, the endings reached and the replay question.
+- **Louis de Pointe du Lac** (outfit `louis`): unlocked in the wardrobe
+  (`player.unlockedOutfits`). Luís keeps his name when he wears it, and it gives nothing.
+
+The wardrobe lists only unlocked outfits (and always the one he wears).
+
+## Save (`theatre`)
+
+`refused`, `attempt` (`startedAt`, `evidence`, `talks`, `mirror`), `returnTo`, `endings`
+(ending → first time), `lastEnding`, `completions`, `rewardsGranted`, `lastRun` (ending,
+contradictions, decisions), `babiTold`, `afterShow`. `parseTheatre` repairs broken data. No
+migration was needed. A game closed mid-show resumes in the theatre with the same visit.
+
+## Testing
+
+- Unit tests: `npx vitest run src/features/games/theatre`.
+- Dev links:
+  - `?map=theatre_vampires`: the theatre with an empty visit.
+  - `&evidence=all` or `&evidence=roteiro,chave_emergencia`: start with that evidence.
+  - `?map=uba_taverna` in the "Vampiro russo" outfit: Lestat's invitation (while
+    `theatre.completions` is 0).
+
+## Assets
+
+`python3 game-design/generator/build_theatre.py [--force] [--no-preview] [--no-audio]` writes
+the tileset, the `.tmx`/`.tsx`, the map JSON, the cast sheets, the icons, the portrait, the
+curtain, the light and the sounds. Preview: `docs/images/theatre-preview.png`.
+
+**Every theatre asset is provisional**, drawn and composed by the generator, never traced or
+taken from the books, films or series:
+
+- the tileset and map (`interior_theatre.py`);
+- Claudia, Madeleine, Santiago, Armand and the Louis costume (`theatre_cast.py`); Lestat reuses
+  his UBA sheet;
+- the audience sheet, the item icons, Louis's portrait, the curtain, the light
+  (`theatre_cast.py`, `theatre_fx.py`);
+- the music (an original slow waltz in D minor), murmur, applause, boos, laughter, a clap,
+  the curtain and the sting (`theatre_fx.py`).

@@ -100,12 +100,21 @@ export const SHARED_MEAL = {
   invite: 'Quer jantar comigo?',
   chooseDish: 'Qual prato?',
   /** Configurable lines, in order (placeholders: no real memory is invented). */
-  lines: [
-    { speaker: 'Luís', text: 'Eu que fiz!' },
-    { speaker: 'Princesa Babi', text: '(Fala de Babi a ser escrita.)' },
+  lines: [{ speaker: 'Luís', text: 'Eu que fiz!' }],
+  /** Babi's answer (owner's lines, docs/dialogue-to-write.md §1.7): one at random. The
+   * carbonara has its own (CARBONARA). */
+  babiReplies: [
+    'Na próxima eu cozinho para você, ou peço no iFood :p',
+    'Ebaaa, depois tem sobremesa :p',
   ],
   eating: 'Os dois dividem a refeição com calma.',
-  end: '(Momento a ser escrito.)',
+  /** The closing narration (owner's), one page each. */
+  end: [
+    'Os dois comem...',
+    'Luís fica com indigestão porque esqueceu a lactase.',
+    'Babi pega uma cervejinha pra finalizar.',
+    'Eles se abraçam no sofá depois.',
+  ],
   /** Narrative event recorded the first time (no score, no affection meter). */
   firstEventId: 'shared_meal_first',
   /** Optional owner-provided memory ids to offer after a meal (empty: none). */

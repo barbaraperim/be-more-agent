@@ -27,11 +27,16 @@ export interface DialogueConditions {
   milestone?: string;
 }
 
+/** A plain string is the companion's line; `{ speaker, text }` is someone else's (e.g. Luís). */
+export type HookLine = string | { speaker: string; text: string };
+
 export interface DialogueHook {
   id: string;
   companion: string;
   when: DialogueConditions;
-  lines: readonly string[];
+  lines: readonly HookLine[];
+  /** 'all' (default): every line, in order. 'one': one line at random each time. */
+  pick?: 'all' | 'one';
   once?: boolean;
   cooldownMs?: number;
 }
@@ -51,24 +56,92 @@ export const DIALOGUE_HOOKS: readonly DialogueHook[] = [
     id: 'villa_borghese_together',
     companion: 'babi',
     when: { location: 'villa_borghese', firstVisitTogether: true },
-    lines: ['(Fala de Babi na Villa Borghese a ser escrita.)'],
+    // The date invitation, the first time they talk in the Villa (owner's lines).
+    lines: ['Date em Roma, nadave?', { speaker: 'Luís', text: 'Tudo a ver!!!' }],
     once: true,
+  },
+  {
+    // Every other time in the Villa: one of these (owner's lines, docs/dialogue-to-write.md §1.2).
+    id: 'villa_borghese_talk',
+    companion: 'babi',
+    when: { location: 'villa_borghese' },
+    pick: 'one',
+    lines: [
+      'Seria muita coincidência se a gente tivesse no mesmo hotel...',
+      'Tinha muita fila no Coliseu hoje.',
+      'Não pode fotografar a Capela Sistina, sabia?',
+      'Trouxe o vinho que ganhei no cruzeiro e os cigarros chineses para a gente experimentar.',
+    ],
   },
   {
     id: 'sirius_watching',
     companion: 'babi',
     when: { scene: 'babi_apartment_interior', catPresent: 'sirius' },
-    lines: ['(Fala de Babi sobre o Sirius a ser escrita.)'],
+    // Owner's lines (docs/dialogue-to-write.md §1.3): one at random each time.
+    pick: 'one',
+    lines: [
+      'O Sirius é muito sapeca, cuidado, mas ele só quer brincar.',
+      'O Sirius vai te deixar marquinhas de amor.',
+      'Olha o meu gordinho, tá precisando ozempicar igual o seu.',
+    ],
     cooldownMs: 120000,
   },
   {
     id: 'carbonara_found',
     companion: 'babi',
     when: { recipeLearned: 'carbonara' },
-    lines: ['(Fala de Babi sobre a receita romana a ser escrita.)'],
+    // Owner's lines (docs/dialogue-to-write.md §1.4), said in order, once: Luís has just
+    // recovered the recipe (he has not cooked it yet).
+    lines: [
+      'Humm... não sou muito fã de macarrão, mas sou sua fã, então se você fizer para mim eu topo...',
+      'Hummm... pressinto que você vai adicionar alguns pedaços de bacon a mais na receita.',
+    ],
     once: true,
   },
+  {
+    // Luís in the vampire outfit (owner's lines).
+    id: 'vampire_outfit',
+    companion: 'babi',
+    when: { outfit: 'russian' },
+    pick: 'one',
+    cooldownMs: 90000,
+    lines: [
+      'Você está particularmente Louis de Pointe du Lac hoje.',
+      'Não acredito que desenvolvi afetos por uma criatura da noite.',
+    ],
+  },
+  {
+    // At Luís's place, about his cats (owner's lines).
+    id: 'luis_cats',
+    companion: 'babi',
+    when: { scene: 'luis_apartment_interior' },
+    pick: 'one',
+    cooldownMs: 90000,
+    lines: [
+      'Você se recusa a escolher um filho favorito. Acho isso muito digno.',
+      'Não perturbe os nenens. Eles estão realizando atividades de extrema importância.',
+      'Virgílio possui conhecimentos que estão além da nossa compreensão.',
+    ],
+  },
+  {
+    // The UNESP library (owner's lines).
+    id: 'unesp_library_talk',
+    companion: 'babi',
+    when: { scene: 'unesp_library' },
+    pick: 'one',
+    lines: [
+      'Cuidado. Algumas pessoas entraram aqui e saíram lacanianas.',
+      'Se encontrar um psicanalista hostil, não responda à demanda.',
+    ],
+  },
 ];
+
+/** The lines to say for this hook now. `roll` in [0, 1) picks the line of a 'one' hook. */
+export function hookLines(hook: DialogueHook, roll: number): readonly HookLine[] {
+  if (hook.pick !== 'one') return hook.lines;
+  const line = hook.lines[Math.floor(roll * hook.lines.length) % hook.lines.length];
+  return line === undefined ? [] : [line];
+}
 
 export function hookFlag(id: string): string {
   return `hook_${id}`;

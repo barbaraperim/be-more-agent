@@ -93,14 +93,14 @@ export const WINE_STAND = {
   /** [real] One line of "nojo", as a joke; then the space is "Tá tudo bem"'s. */
   babiNojo: 'Que nojoooo, Luís!',
   /** [real] The owner may add her own words here. */
-  babiOk: ['Tá tudo bem.'],
+  babiOk: ['Tá tudo bem, não se preocupe, é o efeito do verão europeu.'],
   bmoIncident: [
     'BMO registrou o evento.',
     'Classificação: nojento.',
     'Mas a Princesa Babi não foi embora.',
     'BMO não sabe em que pasta colocar isso.',
   ],
-  babiGoethe: 'Vem, vamos sentar lá no Goethe.',
+  babiGoethe: 'O parque está fechando, vamos sentar ali perto da estátua do Goethe.',
 } as const;
 
 export const GOETHE_NIGHT = {
@@ -109,6 +109,8 @@ export const GOETHE_NIGHT = {
   memoryId: 'goethe_monument',
   option: 'Sentar com a Babi',
   sit: 'Os dois sentam aos pés de Goethe.',
+  /** Babi, once they sit (owner's line). */
+  babi: 'Goethe nos observando cometer atrocidades contra a enologia italiana.',
   song: {
     url: 'personal/music/lover-you-shouldve-come-over.mp3',
     title: "Lover, You Should've Come Over",

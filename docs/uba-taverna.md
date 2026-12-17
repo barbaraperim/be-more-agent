@@ -127,6 +127,36 @@ Her sprite (`cast.ANNIE`, `characters/annie/walk.png`) follows a photo the owner
 Like the patrons, she loads only inside the tavern (`UBA_PATRON_IDS`). Nothing else about her
 is invented.
 
+## Lestat de Lioncourt
+
+Lestat is a guest the owner asked for. He is at the tavern **until Luís has seen his show
+once** (`lestatAtTavern` in `theatre/model.ts`), whatever Luís wears. He waits beside the street
+lamp near the entrance (tile 28,28, `LESTAT` in `uba/content.ts`). The scene places him, not the
+map, and snaps the tile to the nearest walkable one.
+
+Pressing A by him makes him turn to Luís. What he says depends on the outfit Luís wears now:
+
+- **A vampire outfit** (`traits.vampire` in `characters/registry.ts`: "Vampiro russo", and
+  "Louis de Pointe du Lac" once unlocked): he takes Luís for Louis and invites him to the
+  Théâtre des Vampires, with **Aceitar o convite / Perguntar sobre o espetáculo / Recusar**.
+  Later talks in the same visit start with one of `LESTAT.lines`. See [theatre.md](theatre.md).
+- **Any other outfit**: "Perdoe-me, monsieur. Confundi você com alguém que conheço."
+
+`LESTAT.greeting` and `LESTAT.aboutTitle` (his old introduction, and his word on Luís's title)
+are kept in `uba/content.ts` for the owner, but the invitation replaced them. His lines are
+original, never quotes from the books or the series.
+
+His sprite (`uba/lestat/walk.png`, `lestat()` in `game-design/generator/uba_cast.py`) follows
+the owner's reference:
+
+- wavy blond hair and pale skin;
+- a white jabot;
+- a navy coat with red trim and white braid;
+- a red sash;
+- coat tails over dark trousers and boots.
+
+Like the patrons, he loads only inside the tavern (`UBA_PATRON_IDS`, id `uba_lestat`).
+
 ## Night, lights and audio
 
 - **Static night.** The game has no day/night cycle, so the tavern is always at night. The
@@ -169,6 +199,9 @@ is invented.
 'conversations' | 'rumors', launcher)`. When a pool minigame is registered, "Jogar sinuca"
   starts it, with Babi or alone, instead of the short animation. Dancing is the rhythm
   minigame ([rhythm.md](rhythm.md)); none of them is mandatory.
+- **O Impostor da UBA.** The philosophy table (`uba_seating`, variant `mesa_filosofia`) is the
+  card game's table once it opens (after the date). Babi sits there during Chapter V, and the
+  vampire fan takes the fifth chair. See [impostor.md](impostor.md).
 - **Rumors.** `UBA_RUMORS` is empty, and `pickRumor` returns null for it. The bench's
   "Conversar" will use rumors once there are some.
 

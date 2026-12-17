@@ -49,7 +49,7 @@ in `babi/content.ts`.
 | `babi_office_notes`                   | Generic notes. Nothing clinical or private                                                                                                                                                                                                                                                                       |
 | `babi_bed`, `babi_wardrobe`           | Examine, sit or rest; wardrobe: Luís chooses the princess's outfit (everyday / pink gala gown / frost-majesty costume) and puts on or stores her crown (`babiStyle`)                                                                                                                                             |
 | `sirius_food_bowl`                    | Fill the star bowl; Sirius comes to eat                                                                                                                                                                                                                                                                          |
-| `sirius_litter_box`                   | Scoop. Together with Luís's box: achievement **Guardião das Caixas de Areia**                                                                                                                                                                                                                                    |
+| `sirius_litter_box`                   | Scoop. Together with Luís's box: title **Guardião das Caixas de Areia**                                                                                                                                                                                                                                          |
 | `babi_fridge`                         | Fridge overlay (coffee, Coca Zero, leftovers, ceviche, sweet potato, cat food)                                                                                                                                                                                                                                   |
 | `babi_stove`, `babi_coffee`           | Cook; prepare / serve coffee / offer coffee (Babi walks over and takes the cup)                                                                                                                                                                                                                                  |
 | `babi_counter`                        | Counter line                                                                                                                                                                                                                                                                                                     |
@@ -106,7 +106,7 @@ brown hair with curtain bangs, a black halter crop top, dark wide jeans and red 
 
 The quest (`GI_QUEST`, id `conquistar_a_gi`) was the owner's idea. It starts the first time Luís
 enters the apartment, with a "Nova missão!" toast. It is listed in BMO's Missões as a "Missão
-extra" and in the HUD objective: "Puxe assunto com a Gi.".
+extra" of Capítulo II (only in that phase) and in the HUD objective: "Puxe assunto com a Gi.".
 
 1. Pressing A by Gi makes her stop and turn to Luís, then shows the narration `GI.lines` and a
    "Puxar assunto" menu (`GI_TALK.topics`): "Falar sobre o tempo", "Falar sobre música",

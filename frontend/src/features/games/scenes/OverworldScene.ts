@@ -680,6 +680,7 @@ export class OverworldScene extends ExplorationScene {
     babi.sprite.setPose('sit', 'down');
     try {
       await this.say('', GOETHE_NIGHT.sit);
+      await this.say(this.companions.definition.name, GOETHE_NIGHT.babi);
       if (!this.goetheAudio.playing) {
         const result = await this.goetheAudio.play(
           GOETHE_NIGHT.song.url,

@@ -497,26 +497,6 @@ def bottle_crates() -> Sprite:
     return Sprite(cv, above=1, collide=[".", "#"], layer="Furniture")
 
 
-def patron_silhouette(seed: int) -> Sprite:
-    """Background patrons: two simple figures chatting at a table edge (not individual
-    characters, just atmosphere; they never move). 2x2, drawn behind the table."""
-    cv = Canvas(32, 32)
-    rng = _rng("patrons", seed)
-    tops = [rgb("6a3a52"), rgb("3a4f6a"), rgb("7a5a2a"), rgb("2f5a4a"), rgb("8a3a3a"), rgb("4a4a6a")]
-    hairs = [rgb("2a1d17"), rgb("15110f"), rgb("6b4026"), rgb("8a6a42"), rgb("1c1418")]
-    skins = [rgb("f1c9a5"), rgb("d9a273"), rgb("a8714a"), rgb("7a4b30")]
-    for k, x in enumerate((3, 18)):
-        top = rng.choice(tops)
-        cv.rect(x, 16, 11, 12, OUT)
-        cv.rect(x + 1, 17, 9, 10, top)
-        cv.ellipse(x + 1, 5, 10, 11, OUT)
-        cv.ellipse(x + 2, 6, 8, 9, rng.choice(skins))
-        cv.rect(x + 2, 5, 8, 4, rng.choice(hairs))
-        if k == 0:
-            cv.rect(x + 9, 18, 3, 5, rgb("a0521e"))  # a raised bottle
-    return Sprite(cv, collide=["..", "##"], layer="Decorations")
-
-
 def street_lamp() -> Sprite:
     return S.lamp("modern")
 
@@ -833,10 +813,7 @@ def build_interior() -> tuple[TavernMap, TileMap]:
             it.place(chair(col, facing), x + dx, y + dy)
     it.place(speaker_box(), 22, 7)
 
-    # background patrons (static atmosphere) and clutter
-    it.place(patron_silhouette(1), 18, 18)
-    it.place(patron_silhouette(2), 39, 5)
-    it.place(patron_silhouette(3), 33, 11)
+    # clutter
     it.place(bottle_crates(), 35, 4)
     it.place(garden_bench(), 4, 24)
 

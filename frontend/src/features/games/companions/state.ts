@@ -1,6 +1,7 @@
 import type { CompanionProgress, CompanionWaitSpot, SaveData } from '../state/save';
 import { catLivesIn, isCatId } from '../cats/definitions';
 import { COMPANIONS, policyFor, type CompanionDefinition } from './definitions';
+import { IMPOSTOR_SCENE_HOST, impostorChapterActive } from '../impostor/quest';
 
 /**
  * Companion persistence (pure: draft functions for `SaveStore.update`). Every function is
@@ -83,6 +84,8 @@ export function independentScene(
 ): string {
   // A visit (narrative flag `visits.babi`, or `?visit=babi` in dev) takes her to Luís's home.
   if (def.id === 'babi' && (options.visiting || d.visits.babi)) return 'luis_apartment_interior';
+  // Chapter V (Uma mesa de suspeitos): she is at the UBA's table, waiting for a fifth player.
+  if (def.id === 'babi' && impostorChapterActive(d)) return IMPOSTOR_SCENE_HOST;
   const location = companionProgress(d, def.id).location;
   return location && isRoutineStop(def, location) ? location : def.home;
 }
@@ -130,6 +133,9 @@ export function transitionOutcome(
 /**
  * Independent routine: when Luís changes maps (and is not walking into hers), she may move
  * to another of her places. `rolls` are two numbers in [0, 1).
+ *
+ * Her home is the exception: when Luís walks into it, she is always there (the story sends
+ * him to find her at home, and nothing in the game says where else she went).
  */
 export function advanceRoutine(
   d: SaveData,
@@ -140,7 +146,12 @@ export function advanceRoutine(
   const m = member(d, def.id);
   if (m.mode !== 'independent' || d.visits.babi) return false;
   const current = independentScene(d, def);
-  if (current === target || rolls[0] >= def.routineMoveChance) return false;
+  if (current === target) return false;
+  if (target === def.home) {
+    m.location = def.home;
+    return true;
+  }
+  if (rolls[0] >= def.routineMoveChance) return false;
   const options = def.routine.filter((r) => r.scene !== current && r.weight > 0);
   const total = options.reduce((s, r) => s + r.weight, 0);
   if (total <= 0) return false;

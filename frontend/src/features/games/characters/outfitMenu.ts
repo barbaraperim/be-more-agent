@@ -9,6 +9,8 @@ export type OutfitMenuItem =
 export interface OutfitState {
   outfit: OutfitId;
   isAccessoryVisible(id: AccessoryId): boolean;
+  /** Outfits Luís has (the save's `unlockedOutfits`); the worn one always shows. Omitted: all. */
+  unlocked?: readonly string[];
 }
 
 /** Outfits first, then the current outfit's accessories, then "Fechar". */
@@ -20,6 +22,7 @@ export function outfitMenuItems(
   return [
     ...character.outfits
       .filter((o) => !o.hidden)
+      .filter((o) => !state.unlocked || o.id === state.outfit || state.unlocked.includes(o.id))
       .map((o) => ({
         kind: 'outfit' as const,
         outfitId: o.id,

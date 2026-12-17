@@ -8,6 +8,7 @@ import { getLocation, locationOfScene } from '../worldmap/locations';
 import { MEMORIES } from '../state/memories';
 import {
   ANNIE,
+  LESTAT,
   BABI_GREETING,
   BABI_TALK,
   BARTENDER_GREETING,
@@ -26,6 +27,7 @@ import {
   UBA_MEMORY_HOOKS,
   UBA_PATRON_IDS,
   UBA_SHEETS,
+  lestatIsHere,
   memoryForHook,
   outfitReaction,
   pickRumor,
@@ -176,13 +178,23 @@ describe('UBA Taverna map', () => {
     expect(UBA_PATRON_IDS).toContain('annie');
   });
 
+  it('has Lestat under the lamp (the theatre invitation; a vampire Luís is Louis to him)', () => {
+    expect(reach.has(LESTAT.tile.y * W + LESTAT.tile.x)).toBe(true);
+    expect(UBA_PATRON_IDS).toContain('uba_lestat');
+    expect(CHARACTERS.uba_lestat.lazy).toBe(true);
+    const outfits = CHARACTERS.luis.outfits;
+    expect(outfits.filter(lestatIsHere).map((o) => o.id)).toEqual(['russian', 'louis']);
+    expect(LESTAT.greeting.length).toBeGreaterThan(0);
+    expect(LESTAT.lines.length).toBeGreaterThan(0);
+  });
+
   it('has the patrons (6 to 10 active), their routes and Babi spots', () => {
     const patrons = parsePatrons(objects(UBA_LAYERS.npcs));
     expect(patrons.length).toBeGreaterThanOrEqual(6);
     expect(patrons.length).toBeLessThanOrEqual(10);
-    // Annie is placed by the scene (uba/content.ts ANNIE), not by the map.
+    // Annie and Lestat are placed by the scene (uba/content.ts ANNIE, LESTAT), not by the map.
     expect(new Set(patrons.map((p) => p.characterId))).toEqual(
-      new Set(UBA_PATRON_IDS.filter((id) => id !== 'annie')),
+      new Set(UBA_PATRON_IDS.filter((id) => id !== 'annie' && id !== 'uba_lestat')),
     );
     const routes = parseRoutes(objects(UBA_LAYERS.routes));
     for (const p of patrons.filter((pp) => pp.route)) {

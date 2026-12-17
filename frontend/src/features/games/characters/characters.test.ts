@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { OutfitId } from './types';
 import { describe, expect, it } from 'vitest';
 import { OVERWORLD_MAP, TILE_LAYERS } from '../overworld/config';
 import { parseOverworld, reachableTiles, type RawTiledObject } from '../overworld/world';
@@ -54,12 +55,16 @@ describe('character registry', () => {
     // casts load only in their scenes.
     const lazy = CHARACTER_IDS.filter((id) => !CORE_CHARACTER_IDS.includes(id));
     expect(
-      lazy.every((id) => (/^(uba|peru|lib)_/.test(id) || id === 'annie') && CHARACTERS[id].lazy),
+      lazy.every(
+        (id) => (/^(uba|peru|lib|theatre)_/.test(id) || id === 'annie') && CHARACTERS[id].lazy,
+      ),
     ).toBe(true);
     expect(lazy).toContain('annie');
-    expect(lazy.filter((id) => id.startsWith('uba_'))).toHaveLength(9);
+    expect(lazy.filter((id) => id.startsWith('uba_'))).toHaveLength(10); // eight students, the bartender, Lestat
     expect(lazy.filter((id) => id.startsWith('peru_'))).toHaveLength(6);
     expect(lazy.filter((id) => id.startsWith('lib_'))).toHaveLength(5);
+    // The Théâtre des Vampires: Claudia, Madeleine, Santiago, Armand (Lestat is the UBA's).
+    expect(lazy.filter((id) => id.startsWith('theatre_'))).toHaveLength(4);
     expect(isCharacterId('luis')).toBe(true);
     expect(isCharacterId('finn')).toBe(false);
   });
@@ -91,9 +96,17 @@ describe('character registry', () => {
     }
   });
 
-  it('gives Luis both outfits; the russian one is the vampire with cap and sunglasses', () => {
+  it('gives Luis his outfits; the russian one is the vampire with cap and sunglasses', () => {
     const luis = CHARACTERS.luis;
-    expect(luis.outfits.filter((o) => !o.hidden).map((o) => o.id)).toEqual(['finn', 'russian']);
+    expect(luis.outfits.filter((o) => !o.hidden).map((o) => o.id)).toEqual([
+      'finn',
+      'russian',
+      'louis',
+    ]);
+    // Louis de Pointe du Lac (the theatre's reward): a vampire look, no accessories, no bonuses.
+    const louis = getOutfit(luis, 'louis');
+    expect(louis.traits.vampire).toBe(true);
+    expect(louis.accessories).toEqual([]);
     expect(getOutfit(luis, 'shower').hidden).toBe(true);
     const russian = getOutfit(luis, 'russian');
     expect(russian.traits.vampire).toBe(true);
@@ -109,6 +122,7 @@ describe('outfit menu', () => {
     const items = outfitMenuItems(luis, {
       outfit: 'russian',
       isAccessoryVisible: (id) => id === 'cap',
+      unlocked: ['finn', 'russian'],
     });
     expect(items.map((i) => formatMenuItem(i, false).trim())).toEqual([
       'Aventureiro',
@@ -121,8 +135,26 @@ describe('outfit menu', () => {
   });
 
   it('hides accessories that the current outfit does not have', () => {
-    const items = outfitMenuItems(luis, { outfit: 'finn', isAccessoryVisible: () => true });
+    const items = outfitMenuItems(luis, {
+      outfit: 'finn',
+      isAccessoryVisible: () => true,
+      unlocked: ['finn', 'russian'],
+    });
     expect(items.map((i) => i.kind)).toEqual(['outfit', 'outfit', 'close']);
+  });
+
+  it('lists only the unlocked outfits (and always the one he wears)', () => {
+    const labels = (outfit: OutfitId, unlocked: string[]) =>
+      outfitMenuItems(luis, { outfit, isAccessoryVisible: () => false, unlocked })
+        .filter((i) => i.kind === 'outfit')
+        .map((i) => formatMenuItem(i, false).replace(' ♥', '').trim());
+    expect(labels('finn', ['finn', 'russian'])).toEqual(['Aventureiro', 'Vampiro russo']);
+    expect(labels('finn', ['finn', 'russian', 'louis'])).toEqual([
+      'Aventureiro',
+      'Vampiro russo',
+      'Louis de Pointe du Lac',
+    ]);
+    expect(labels('louis', ['finn'])).toEqual(['Aventureiro', 'Louis de Pointe du Lac']);
   });
 
   it('wraps the cursor', () => {

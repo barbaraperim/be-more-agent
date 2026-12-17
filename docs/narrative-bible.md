@@ -180,8 +180,10 @@ The name the project eventually gets is never shown before the ending.
 
 ## 6. Chapters
 
-**Status:** Chapters I–IV implemented, V starts but stays open (see [cartography.md](cartography.md),
-"Chapters"). Chapter VI and the ending are not implemented.
+**Status:** Chapters I–V implemented, VI starts but stays open (see [cartography.md](cartography.md),
+"Chapters"). Chapter VII and the ending are not implemented. Chapter V (O Impostor da UBA,
+[impostor.md](impostor.md)) was added later: the dungeon chapter and the one after it moved
+one number up.
 
 | Chapter                                | Milestone that closes it (configurable)                                          | Main places                     |
 | -------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------- |
@@ -190,8 +192,9 @@ The name the project eventually gets is never shown before the ending.
 | II: As pequenas coisas extraordinárias | First connections (stage 2): a record, a cat, a dance.                           | Golden Park, UBA                |
 | III: Uma cidade dentro de outra        | "Consumir com cautela" (§8) or another Villa Borghese milestone.                 | Villa Borghese                  |
 | IV: Uma receita para dois              | A date at the Peruvian restaurant, a recipe, a meal cooked and shared with Babi. | Restaurante Peruano             |
-| V: Os conhecimentos proibidos          | The Lich mystery is resolved (scope still open, see §10).                        | UNESP, As 40s, library, dungeon |
-| VI: O que não cabe em um mapa          | BMO re-reads everything; the Cartografia changes (spoiler).                      | Wherever the player is          |
+| V: Uma mesa de suspeitos               | A whole match of O Impostor da UBA, then a match won (2 of 3 rounds).            | UBA Taverna                     |
+| VI: Os conhecimentos proibidos         | The Lich mystery is resolved (scope still open, see §10).                        | UNESP, As 40s, library, dungeon |
+| VII: O que não cabe em um mapa         | BMO re-reads everything; the Cartografia changes (spoiler).                      | Wherever the player is          |
 | Epílogo                                | See [narrative-ending.md](narrative-ending.md).                                  |                                 |
 
 ## 7. Prólogo: Um dia perfeitamente normal

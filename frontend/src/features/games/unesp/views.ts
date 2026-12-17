@@ -10,78 +10,67 @@ const MUTED = 0xc9b48e;
 const GLOW = 0x8de08a;
 
 /**
- * The 40s mural, close up: the game's pixel version (mural.png) and, when the owner keeps a
- * photo of the real artwork in `public/personal/`, the photo too (SELECT switches). The photo
- * is an HTML image over the canvas with `contain`: never cropped, never uploaded.
- *
- * Buttons: SELECT/START switch pixel art ↔ photo (when there is one), A or B close.
+ * The 40s mural, close up: the owner's photo of the real artwork (`public/personal/`, read
+ * when the view opens, never uploaded), whole, in a frame shaped like the photo. The photo is
+ * an HTML image over the canvas with `contain`: never cropped. Without the file, the game's
+ * pixel version (mural.png) stands in. A or B close.
  */
 export class MuralView extends PeruView {
-  private photo: HTMLImageElement | null = null;
-  private showingPhoto = false;
   private dom: Phaser.GameObjects.DOMElement | null = null;
-  private label: Phaser.GameObjects.BitmapText | null = null;
-  private art: Phaser.GameObjects.Image | null = null;
 
-  /** Loads the close-up (and looks for the photo) and opens it. */
   async open(): Promise<void> {
     this.close();
-    await loadTexture(this.scene, UNESP_IMAGES.mural.key, UNESP_IMAGES.mural.url);
-    this.photo = await loadImage(MURAL.photoUrl);
+    const photo = await loadImage(MURAL.photoUrl);
     this.veil(0.85);
-    const g = this.add(this.scene.add.graphics());
-    g.fillStyle(0x2e2a33, 1).fillRect(98, 10, 204, 180);
-    g.fillStyle(0x8a8478, 1).fillRect(100, 12, 200, 176);
-    this.art = this.add(
-      this.scene.add.image(200, 100, UNESP_IMAGES.mural.key).setScale(1.5),
-      UI_DEPTH - 3,
-    );
-    this.label = this.text(200, 196, MURAL.pixelLabel, GOLD).setOrigin(0.5, 0);
-    this.text(200, 222, this.photo ? MURAL.viewHintPhoto : MURAL.viewHint, MUTED).setOrigin(0.5, 0);
+    if (photo) this.showPhoto(photo);
+    else await this.showPixelArt();
+    this.text(200, 222, MURAL.viewHint, MUTED).setOrigin(0.5, 0);
   }
 
   /** False when the view should close. */
   press(button: string): boolean {
-    if (button === 'a' || button === 'b') return false;
-    if ((button === 'select' || button === 'start') && this.photo) this.toggle();
-    return true;
+    return !(button === 'a' || button === 'b');
   }
 
   override close(): void {
     this.dom?.destroy();
     this.dom = null;
-    this.showingPhoto = false;
-    this.label = null;
-    this.art = null;
     super.close();
   }
 
-  private toggle(): void {
-    this.showingPhoto = !this.showingPhoto;
-    this.art?.setVisible(!this.showingPhoto);
-    this.label?.setText(this.showingPhoto ? MURAL.photoLabel : MURAL.pixelLabel);
-    if (!this.showingPhoto || !this.photo) {
-      this.dom?.setVisible(false);
-      return;
-    }
-    if (!this.dom) {
-      const el = document.createElement('div');
-      Object.assign(el.style, {
-        width: '200px',
-        height: '176px',
-        backgroundImage: `url("${this.photo.src}")`,
-        backgroundSize: 'contain',
-        backgroundPosition: 'center',
-        backgroundRepeat: 'no-repeat',
-        pointerEvents: 'none',
-      } satisfies Partial<CSSStyleDeclaration>);
-      el.setAttribute('aria-label', MURAL.photoLabel);
-      this.dom = this.scene.add
-        .dom(200, 100, el)
-        .setScrollFactor(0)
-        .setDepth(UI_DEPTH - 2);
-    }
-    this.dom.setVisible(true);
+  private showPhoto(photo: HTMLImageElement): void {
+    // Fit the photo in 300 × 184 (game pixels), keeping its shape.
+    const ratio = photo.naturalWidth / Math.max(1, photo.naturalHeight);
+    const h = Math.min(184, 300 / ratio);
+    const w = Math.round(h * ratio);
+    const top = 8;
+    const g = this.add(this.scene.add.graphics());
+    g.fillStyle(0x2e2a33, 1).fillRect(200 - w / 2 - 2, top - 2, w + 4, h + 4);
+    const el = document.createElement('div');
+    Object.assign(el.style, {
+      width: `${w}px`,
+      height: `${Math.round(h)}px`,
+      backgroundImage: `url("${photo.src}")`,
+      backgroundSize: 'contain',
+      backgroundPosition: 'center',
+      backgroundRepeat: 'no-repeat',
+      pointerEvents: 'none',
+    } satisfies Partial<CSSStyleDeclaration>);
+    el.setAttribute('aria-label', MURAL.photoLabel);
+    this.dom = this.scene.add
+      .dom(200, top + h / 2, el)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH - 2);
+    this.text(200, top + h + 6, MURAL.photoLabel, GOLD).setOrigin(0.5, 0);
+  }
+
+  private async showPixelArt(): Promise<void> {
+    await loadTexture(this.scene, UNESP_IMAGES.mural.key, UNESP_IMAGES.mural.url);
+    const g = this.add(this.scene.add.graphics());
+    g.fillStyle(0x2e2a33, 1).fillRect(98, 10, 204, 180);
+    g.fillStyle(0x8a8478, 1).fillRect(100, 12, 200, 176);
+    this.add(this.scene.add.image(200, 100, UNESP_IMAGES.mural.key).setScale(1.5), UI_DEPTH - 3);
+    this.text(200, 196, MURAL.pixelLabel, GOLD).setOrigin(0.5, 0);
   }
 }
 

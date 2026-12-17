@@ -317,10 +317,14 @@ export function currentChapter(d: Readonly<SaveData>): ChapterDefinition | null 
  */
 export function nextChapterStep(d: Readonly<SaveData>): ChapterStep | null {
   if (!isActive(d)) return null;
-  for (const chapter of CHAPTERS) {
+  for (const [i, chapter] of CHAPTERS.entries()) {
     const status = d.quests[chapter.id]?.status;
     if (status === 'completed') continue;
     if (status !== 'active') {
+      // A chapter added later (Uma mesa de suspeitos) never interrupts a save that already
+      // started a chapter after it: it is skipped (its activity stays playable on its own).
+      const later = CHAPTERS.slice(i + 1).map((c) => d.quests[c.id]?.status);
+      if (later.some((s) => s === 'active' || s === 'completed')) continue;
       return unlocked(d, chapter.startsWhen) ? { kind: 'start', chapter } : null;
     }
     const done = completedObjectives(d, chapter);

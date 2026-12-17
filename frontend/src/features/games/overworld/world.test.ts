@@ -273,6 +273,20 @@ describe('spawn & launch options', () => {
       map: 'luis_apartment_interior',
       visit: 'babi',
     });
+    expect(readLaunchOptions('?map=uba_taverna').impostor).toBeNull();
+    expect(readLaunchOptions('?impostor=1&seed=42&role=impostor').impostor).toEqual({
+      seed: 42,
+      role: 'impostor',
+      guests: null,
+    });
+    expect(readLaunchOptions('?impostor=1&guests=annie,vic,lestat').impostor?.guests).toBe(
+      'annie,vic,lestat',
+    );
+    expect(readLaunchOptions('?impostor=1&seed=x&role=rei').impostor).toEqual({
+      seed: null,
+      role: null,
+      guests: null,
+    });
   });
 });
 
@@ -321,5 +335,9 @@ describe("BMO's menu", () => {
     expect(moveInGrid(2, 'down', 5)).toBe(4);
     expect(moveInGrid(4, 'down', 5)).toBe(1);
     expect(moveInGrid(1, 'up', 5)).toBe(4);
+    // 7 or 8 items: four columns, still two rows (three would leave the screen).
+    expect(moveInGrid(3, 'down', 8, 4)).toBe(7);
+    expect(moveInGrid(2, 'down', 7, 4)).toBe(6);
+    expect(moveInGrid(4, 'up', 7, 4)).toBe(0);
   });
 });

@@ -364,6 +364,8 @@ export class OutfitMenu {
       preview?: boolean;
       placement?: MenuPlacement;
       onChange?: () => void;
+      /** Only these outfits are offered (the save's unlocked ones). */
+      unlocked?: () => readonly string[];
     } = {},
   ) {
     this.menu = new ChoiceMenu(scene);
@@ -415,6 +417,7 @@ export class OutfitMenu {
     return outfitMenuItems(this.character.definition, {
       outfit: this.character.outfit.id,
       isAccessoryVisible: (id) => this.character.isAccessoryVisible(id),
+      unlocked: this.options.unlocked?.(),
     }).map((item) => ({
       id:
         item.kind === 'outfit'

@@ -48,6 +48,8 @@ const COLORS = {
 const CELL_W = 64;
 const CELL_H = 52;
 const ICON_SCALE = 2;
+/** Two rows of icons fit the 240 px screen with BMO's buttons below; three do not. */
+const MAX_ROWS = 2;
 
 export interface BmoMenuItem {
   id: string;
@@ -85,6 +87,8 @@ export class BmoMenuView {
   private readonly cursorBox: Phaser.GameObjects.Graphics;
   private readonly cells: { x: number; y: number }[] = [];
   private cursor = 0;
+  /** Columns: 3, or more so the grid never needs a third row (it would leave the screen). */
+  private readonly cols: number;
 
   constructor(
     scene: Phaser.Scene,
@@ -95,8 +99,9 @@ export class BmoMenuView {
   ) {
     ensureIcons(scene);
     const { width } = scene.scale;
-    const rows = Math.max(1, Math.ceil(items.length / COLS));
-    const screenW = COLS * CELL_W + 16;
+    this.cols = Math.max(COLS, Math.ceil(items.length / MAX_ROWS));
+    const rows = Math.max(1, Math.ceil(items.length / this.cols));
+    const screenW = this.cols * CELL_W + 16;
     const screenH = rows * CELL_H + 24;
     const bodyW = screenW + 28;
     const bodyX = Math.round((width - bodyW) / 2);
@@ -143,8 +148,8 @@ export class BmoMenuView {
     this.cursorBox = scene.add.graphics();
     const parts: Phaser.GameObjects.GameObject[] = [g, this.cursorBox, header, hintText];
     items.forEach((item, i) => {
-      const col = i % COLS;
-      const row = Math.floor(i / COLS);
+      const col = i % this.cols;
+      const row = Math.floor(i / this.cols);
       const x = screenX + 8 + col * CELL_W;
       const y = screenY + 18 + row * CELL_H;
       this.cells.push({ x, y });
@@ -186,7 +191,7 @@ export class BmoMenuView {
   press(button: string): BmoMenuResult {
     if (this.items.length === 0) return { type: 'cancel' };
     if (button === 'up' || button === 'down' || button === 'left' || button === 'right') {
-      const next = moveInGrid(this.cursor, button, this.items.length);
+      const next = moveInGrid(this.cursor, button, this.items.length, this.cols);
       if (next !== this.cursor) {
         this.cursor = next;
         this.refresh();

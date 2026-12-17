@@ -6,7 +6,14 @@ import { shareMeal } from '../cooking/service';
 import { SHARED_MEAL } from '../cooking/content';
 import { ACTIVITIES, availableActivities, completeActivity, activityById } from './activities';
 import { BABI_COMPANION, COMPANIONS, policyFor } from './definitions';
-import { DIALOGUE_HOOKS, hookFlag, markHookSaid, pickHook, type DialogueContext } from './dialogue';
+import {
+  DIALOGUE_HOOKS,
+  hookFlag,
+  hookLines,
+  markHookSaid,
+  pickHook,
+  type DialogueContext,
+} from './dialogue';
 import {
   Breadcrumbs,
   arrivalPoint,
@@ -136,6 +143,17 @@ describe('companion state (persistence)', () => {
     expect(advanceRoutine(d, babi, here, [0, 0.5])).toBe(false);
     inviteCompanion(d, 'babi');
     expect(advanceRoutine(d, babi, 'overworld', [0, 0.5])).toBe(false);
+  });
+
+  it('is always home when Luís walks into her home', () => {
+    const d = emptySave();
+    const babi = BABI_COMPANION;
+    advanceRoutine(d, babi, 'overworld', [0, 0]);
+    expect(independentScene(d, babi)).not.toBe(babi.home);
+    // Even with a roll that would never move her.
+    expect(advanceRoutine(d, babi, babi.home, [0.99, 0.99])).toBe(true);
+    expect(independentScene(d, babi)).toBe(babi.home);
+    expect(presenceIn(d, babi, babi.home).kind).toBe('independent');
   });
 
   it('restores to a safe state: bad data never loses her', () => {
@@ -308,7 +326,22 @@ describe('contextual dialogue hooks', () => {
     expect(hook?.id).toBe('villa_borghese_together');
     if (hook) markHookSaid(d, 'babi', hook);
     expect(d.npcs.babi?.flags).toContain(hookFlag('villa_borghese_together'));
-    expect(pickHook(d, 'babi', ctx({ location: 'villa_borghese' }), 0, none)).toBeNull();
+    // After the invitation, the Villa has its own lines: one at random each time.
+    const villa = pickHook(d, 'babi', ctx({ location: 'villa_borghese' }), 0, none);
+    expect(villa?.id).toBe('villa_borghese_talk');
+    if (villa) {
+      expect(hookLines(villa, 0)).toEqual([villa.lines[0]]);
+      expect(hookLines(villa, 0.99)).toEqual([villa.lines[villa.lines.length - 1]]);
+      expect(markHookSaid(d, 'babi', villa)).toBe(false);
+    }
+  });
+
+  it('the invitation has Luís answering', () => {
+    const hook = DIALOGUE_HOOKS.find((h) => h.id === 'villa_borghese_together');
+    expect(hook && hookLines(hook, 0.5)).toEqual([
+      'Date em Roma, nadave?',
+      { speaker: 'Luís', text: 'Tudo a ver!!!' },
+    ]);
   });
 
   it('cooldowns (session only) and cat / recipe conditions', () => {
@@ -327,11 +360,28 @@ describe('contextual dialogue hooks', () => {
     expect(pickHook(d, 'babi', ctx(), 0, new Map())?.id).toBe('carbonara_found');
   });
 
-  it('no hook invents a memory (lines are placeholders)', () => {
+  it('no hook invents a memory, and none is still a placeholder', () => {
     for (const h of DIALOGUE_HOOKS) {
       expect(h.when.memory).toBeUndefined();
-      for (const l of h.lines) expect(l).toMatch(/a ser escrita/);
+      for (const l of h.lines) {
+        expect(typeof l === 'string' ? l : l.text).not.toMatch(/a ser escrit/);
+      }
     }
+  });
+
+  it("the vampire outfit, the cats at Luís's and the library have their own lines", () => {
+    const d = emptySave();
+    const none = new Map<string, number>();
+    expect(pickHook(d, 'babi', ctx({ outfit: 'russian' }), 0, none)?.id).toBe('vampire_outfit');
+    expect(pickHook(d, 'babi', ctx({ scene: 'luis_apartment_interior' }), 0, none)?.id).toBe(
+      'luis_cats',
+    );
+    expect(pickHook(d, 'babi', ctx({ scene: 'unesp_library' }), 0, none)?.id).toBe(
+      'unesp_library_talk',
+    );
+    // Cooldown: right after a cat line, the usual lines get their turn.
+    const said = new Map([['luis_cats', 0]]);
+    expect(pickHook(d, 'babi', ctx({ scene: 'luis_apartment_interior' }), 1000, said)).toBeNull();
   });
 });
 

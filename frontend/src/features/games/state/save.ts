@@ -1,6 +1,7 @@
 import type { AccessoryId, OutfitId } from '../characters/types';
 import type { Direction } from '../overworld/world';
 import type { RhythmBest, RhythmClass, RhythmDifficulty } from '../rhythm/types';
+import { emptyTheatre, parseTheatre, type TheatreSave } from '../theatre/model';
 import { CURRENT_SCHEMA_VERSION, migrateSave } from './migrations';
 
 /**
@@ -35,6 +36,8 @@ export const ACHIEVEMENT_IDS = [
   'litter_box_guardian',
   'dish_warrior',
   'litter_boxes_guardian',
+  /** O Impostor da UBA, first match won (impostor/quest.ts). */
+  'guerreiro_moral_duvidosa',
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENT_IDS)[number];
 
@@ -64,6 +67,11 @@ export interface PlayerSave {
   attributes: Record<string, number>;
   /** Last place (location id) Luís walked into: shown on the title screen. */
   lastLocation: string | null;
+  /**
+   * The title Luís wears (titles/titles.ts): an achievement id, `'none'` (taken off), or null
+   * (never chosen: he wears the last one earned).
+   */
+  title: AchievementId | 'none' | null;
 }
 
 /** A place the player can always be put back safely: a map and one of its spawn points. */
@@ -287,6 +295,8 @@ export interface SaveData {
   babiStyle: BabiStyleSave;
   catedex: CatedexSave;
   rhythm: RhythmSave;
+  /** "Entrevista com Luís, o Vampiro" (theatre/model.ts): endings, this visit, rewards. */
+  theatre: TheatreSave;
 }
 
 /**
@@ -401,6 +411,7 @@ export function emptySave(now: Date = new Date()): SaveData {
       equipped: {},
       attributes: {},
       lastLocation: null,
+      title: null,
     },
     position: null,
     checkpoint: null,
@@ -450,6 +461,7 @@ export function emptySave(now: Date = new Date()): SaveData {
     babiStyle: { outfit: 'default', crown: false },
     catedex: { cats: {} },
     rhythm: emptyRhythm(),
+    theatre: emptyTheatre(),
   };
 }
 
@@ -535,6 +547,10 @@ function parsePlayer(raw: Obj): PlayerSave {
     lastLocation:
       typeof raw.lastLocation === 'string' && ID_PATTERN.test(raw.lastLocation)
         ? raw.lastLocation
+        : null,
+    title:
+      raw.title === 'none' || (ACHIEVEMENT_IDS as readonly unknown[]).includes(raw.title)
+        ? (raw.title as AchievementId | 'none')
         : null,
   };
 }
@@ -902,6 +918,7 @@ export function parseSave(raw: unknown): SaveData {
     babiStyle: parseBabiStyle(obj(r.babiStyle)),
     catedex: parseCatedex(obj(r.catedex)),
     rhythm: parseRhythm(obj(r.rhythm)),
+    theatre: parseTheatre(r.theatre),
   };
 }
 
