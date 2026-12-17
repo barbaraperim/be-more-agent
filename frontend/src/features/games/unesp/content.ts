@@ -254,7 +254,7 @@ export const LIBRARIAN_LINES = {
   rules:
     'Sem comida, sem barulho e sem dobrar a orelha das páginas. Isso vale para guerreiros também.',
   archive: 'O arquivo? Só papel velho e poeira. E aquela estante que range sozinha. Ignore.',
-  /** Chapter V hints, by step (unesp/dungeon.ts `libraryHint`). */
+  /** Chapter VI hints, by step (unesp/dungeon.ts `libraryHint`). */
   hints: {
     /** Before the strange shelf or book: where to look. */
     look: [
@@ -272,7 +272,7 @@ export const LIBRARIAN_LINES = {
     /** Afterwards. */
     after: 'Certas coleções não estão no catálogo. Nem deveriam estar.',
   },
-  /** The librarian's menu entry while Chapter V is on (replaces "Perguntar sobre o arquivo"). */
+  /** The librarian's menu entry while Chapter VI is on (replaces "Perguntar sobre o arquivo"). */
   askStrange: 'Perguntar sobre coisas estranhas',
   /** Future dialogue (unused until the quest exists). */
   future: {
@@ -739,10 +739,10 @@ export const DUNGEON_TEXT = {
  * symbols in the puzzle room. Then the chamber key, in the archive, opens the Lich's chamber.
  */
 export const DUNGEON_PATH = {
-  /** Narrative event recorded when the secret shelf is unlocked (Chapter V objective). */
+  /** Narrative event recorded when the secret shelf is unlocked (Chapter VI objective). */
   unlockEvent: 'passagem_secreta',
   /**
-   * Chapter V, in order: something strange in the library (the strange shelf or the
+   * Chapter VI, in order: something strange in the library (the strange shelf or the
    * mysterious book), then the mural at the 40s (only counts after the library), then the
    * book opens. Events in save.narrative.
    */
@@ -758,7 +758,7 @@ export const DUNGEON_PATH = {
 export type SymbolId = (typeof DUNGEON_PATH.pedestals)[keyof typeof DUNGEON_PATH.pedestals];
 
 export const DUNGEON_PATH_TEXT = {
-  /** BMO, the first time something strange is found in the library (Chapter V). */
+  /** BMO, the first time something strange is found in the library (Chapter VI). */
   strangeFound: [
     'BMO detectou! A leitura estranha vem daqui.',
     'Uma luz verde que não devia estar aqui.',
@@ -771,7 +771,7 @@ export const DUNGEON_PATH_TEXT = {
     'BMO acha que aquele livro vai abrir agora.',
   ],
   book: {
-    /** "Examinar", once the mural has been seen in Chapter IV. */
+    /** "Examinar", once the mural has been seen in Chapter VI. */
     recognised: 'O brilho verde do símbolo... é o mesmo dos olhos do desenho nas 40s.',
     opens: [
       'Desta vez, as páginas se abrem sozinhas.',

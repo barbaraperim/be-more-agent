@@ -59,6 +59,10 @@ export function unlocked(d: Readonly<SaveData>, u: NodeUnlock): boolean {
       return d.narrative.milestones.includes(u.id);
     case 'mural':
       return d.library.muralSeen;
+    case 'quest': {
+      const status = d.quests[u.id]?.status;
+      return status === 'active' || status === 'completed';
+    }
     case 'any':
       return u.of.some((x) => unlocked(d, x));
   }

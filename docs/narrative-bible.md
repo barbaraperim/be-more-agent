@@ -162,6 +162,11 @@ Roma), and BMO should notice: "BMO achava que tudo passava por um lugar só. Est
 
 The name the project eventually gets is never shown before the ending.
 
+**Hipóteses Cartográficas** ([cartography.md](cartography.md)): from Chapter II on, BMO asks
+Luís to draw some connections himself. There is no right answer; BMO is curious, never judging.
+It prepares the network of the Lich's chamber: the lines Luís drew come back there to be
+restored.
+
 ## 5. Narrative rules for the game
 
 - Semi-open: chapters are milestones, not a corridor. Places and activities can be done in
@@ -180,10 +185,12 @@ The name the project eventually gets is never shown before the ending.
 
 ## 6. Chapters
 
-**Status:** Chapters I–V implemented, VI starts but stays open (see [cartography.md](cartography.md),
-"Chapters"). Chapter VII and the ending are not implemented. Chapter V (O Impostor do UBA,
-[impostor.md](impostor.md)) was added later: the dungeon chapter and the one after it moved
-one number up.
+**Status:** Chapters I–VI and the ending are implemented (see [cartography.md](cartography.md),
+"Chapters", and [lich.md](lich.md) §2.4). "O que não cabe em um mapa" has no chapter card of
+its own: it is the aftermath after the Lich (the Cartografia becomes the Rede de Afetos), then
+the final message, and Chapter VI closes after them with BMO's post-game lines. Chapter V (O
+Impostor do UBA, [impostor.md](impostor.md)) was added later: the dungeon chapter moved one
+number up.
 
 | Chapter                                | Milestone that closes it (configurable)                                          | Main places                     |
 | -------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------- |
@@ -193,8 +200,8 @@ one number up.
 | III: Uma cidade dentro de outra        | "Consumir com cautela" (§8) or another Villa Borghese milestone.                 | Villa Borghese                  |
 | IV: Uma receita para dois              | A date at the Peruvian restaurant, a recipe, a meal cooked and shared with Babi. | Restaurante Peruano             |
 | V: Uma mesa de suspeitos               | A whole match of O Impostor do UBA, then a match won (2 of 3 rounds).            | UBA Taverna                     |
-| VI: Os conhecimentos proibidos         | The Lich mystery is resolved (scope still open, see §10).                        | UNESP, As 40s, library, dungeon |
-| VII: O que não cabe em um mapa         | BMO re-reads everything; the Cartografia changes (spoiler).                      | Wherever the player is          |
+| VI: Os conhecimentos proibidos         | The Lich is resolved (`lich_resolvido`), after the final message.                | UNESP, As 40s, library, dungeon |
+| (end of VI) O que não cabe em um mapa  | BMO re-reads everything; the Cartografia changes (spoiler).                      | The library, after the dungeon  |
 | Epílogo                                | See [narrative-ending.md](narrative-ending.md).                                  |                                 |
 
 ## 7. Prólogo: Um dia perfeitamente normal
@@ -350,7 +357,7 @@ quest.
 | The Klimt fan ("O Beijo"), the Cabaret record           | Memory exists    | Golden Park                                |
 | The Villa Borghese map sign ("Pianta generale")         | Memory exists    | Villa Borghese entrance                    |
 | The sorvete de flocos and "as pintinhas do rosto dela"  | Scene exists     | Ice cream cart near the UBA                |
-| "Quão bêbado você está?" / "67%"                        | Implemented      | UBA Taverna, after a drink; Chapter VI     |
+| "Quão bêbado você está?" / "67%"                        | Implemented      | UBA Taverna, after a drink                 |
 | Luís's carbonara with lots of bacon                     | Implemented      | Shared meal at home (carbonara recipe)     |
 | Luís: "I've had few dates in my life"                   | Designed (§9.3)  | Restaurante Peruano, the date table        |
 | "Preciso me mexer, vou dar uma volta" / "Vai lá, Lui"   | Implemented      | UBA Taverna, companion menu                |
@@ -361,10 +368,10 @@ quest.
 | The cats' real habits                                   | Designed (§9.9)  | Catedex, both apartments                   |
 | Adventure Time, the recording                           | Designed (§9.10) | Luís's guitar and shower                   |
 | Evenings at Luís's place                                | Designed (§9.11) | Luís's TV and sofa                         |
-| The Lich mural and As 40s                               | Designed (§9.12) | UNESP, Chapter V                           |
+| The Lich mural and As 40s                               | Designed (§9.12) | UNESP, Chapter VI                          |
 | The freckles and the sorvete de flocos                  | Designed (§9.13) | Ice cream cart                             |
 | "Sei lá, ai"                                            | Designed (§9.14) | Recurring dialogue choice                  |
-| Trains, Minecraft maps, the underground                 | Designed (§9.15) | Prologue, Chapter V, fast travel           |
+| Trains, Minecraft maps, the underground                 | Designed (§9.15) | Prologue, Chapter VI, fast travel          |
 | First time holding hands                                | Designed (§9.16) | Luís's sofa, during Babi's visit           |
 
 ### 9.1 The 67% joke [real]
@@ -381,8 +388,9 @@ measured: the only number in a game with no numbers is a joke.
   - BMO (queued observation, first time only): "BMO mediu também. Deu 67%." / "BMO não sabe
     como vocês fazem isso."
 - **Cartografia:** node "67%" (Uma piada interna), linked to UBA Taverna, Luís and Babi.
-- **Chapter VI callback**, when BMO reviews everything: "BMO tentou medir tudo durante o
-  projeto inteiro." / "O único número que funcionou foi 67%."
+- **Callback in BMO's review** (the aftermath after the Lich, end of Chapter VI; not in the
+  game yet): "BMO tentou medir tudo durante o projeto inteiro." / "O único número que
+  funcionou foi 67%."
 - Never used outside the UBA and that one callback, so it stays theirs.
 
 ### 9.2 The carbonara [real]
@@ -542,7 +550,7 @@ Adventure Time ones, and drawings by other people.
   people's drawings (no names unless provided).
 - Babi studies psychology: the mural connects his art to her course's space. Cartografia: As 40s
   ↔ Luís ("Uma criação") ↔ Babi ("Um lugar compartilhado").
-- For Chapter V: the antagonist was born from a community invitation. The Lich wants to
+- For Chapter VI: the antagonist was born from a community invitation. The Lich wants to
   dissolve connections, but its own origin is a wall full of people drawing together.
 
 ### 9.13 The freckles [real]
@@ -572,7 +580,7 @@ Luís loves trains, builds maps and trains in Minecraft, and loves the undergrou
 
 - **Prologue**: this is why BMO picks him. BMO: "BMO sabe que você gosta de fazer mapas. Eles têm até trens." /
   "Você é a pessoa mais qualificada da cidade." (Add to §7, BMO's problem.)
-- **Chapter V**: the way into the Biblioteca dos Conhecimentos Proibidos can be an old
+- **Chapter VI**: the way into the Biblioteca dos Conhecimentos Proibidos can be an old
   underground line beneath the library: a forgotten platform, a train that only runs one way.
 - Fast travel on the Mapa de Aventuras could show a little train.
 
@@ -583,8 +591,6 @@ decided on 2026-12-17 to leave it out).
 
 ## 10. Open questions
 
-- **Chapter V scope.** The dungeon and the Lich are the most expensive part. The ending should
-  not depend on a long dungeon; a short one (2–3 rooms) is enough for the first version.
 - **Other people in the network.** Friends from the UBA or other people dear to Luís could be
   nodes (only with their consent). It would show non-exclusivity better than any line.
 - **PT and other friends as NPCs** (§9.7): only with their consent, and with the name they

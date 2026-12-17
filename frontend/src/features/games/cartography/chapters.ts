@@ -13,7 +13,9 @@ import { IMPOSTOR_CHAPTER, IMPOSTOR_EVENTS } from '../impostor/quest';
  * started gets it counted, silently, when the chapter begins. Nothing has to be done twice.
  *
  * Chapter I is the main quest of the prologue (content.ts, MAIN_QUEST): it ends when Luís
- * arrives at Golden Park. Chapter VII (the ending) are in docs/narrative-ending.md.
+ * arrives at Golden Park. The ending has no chapter of its own: after the Lich, the aftermath
+ * (the Rede de Afetos) and the final message close Chapter VI (ending/ending.ts,
+ * docs/narrative-ending.md).
  */
 
 export interface ChapterObjective {

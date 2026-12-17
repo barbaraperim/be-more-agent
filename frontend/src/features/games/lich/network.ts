@@ -4,6 +4,8 @@ import {
   CONNECTION_LABELS,
   type NodeCategory,
 } from '../cartography/content';
+import { HYPOTHESIS_TEXT } from '../cartography/hypothesisContent';
+import { authoredConnections, pairId } from '../cartography/hypotheses';
 import { discoveredNodes, nodeById, nodeTitle, visibleConnections } from '../cartography/model';
 import type { SaveData } from '../state/save';
 import { ARENA, type CombatTuning } from './content';
@@ -40,8 +42,10 @@ export interface ArenaNode {
 export interface ArenaLink {
   a: string;
   b: string;
-  /** "Uma lembrança", "Um lugar compartilhado"... */
+  /** "Uma lembrança", "Um lugar compartilhado"... ("Hipótese de Luís" for his own). */
   label: string;
+  /** Drawn by Luís in the Cartografia (Hipóteses Cartográficas): it has his colour here too. */
+  authored?: boolean;
 }
 
 export interface NetworkState {
@@ -80,6 +84,17 @@ export const NETWORK_TEXT = {
   newTitle: CARTOGRAPHY_TEXT.finalTitle,
   reveal: ['Não é um mapa.', 'É uma rede.', 'A Rede de Afetos!'],
   lichImmune: ['Ligações...', 'Fios frágeis. Eu corto todos.'],
+  /** Only when some of the lines on the floor are Luís's own (Hipóteses Cartográficas). */
+  lichHypotheses: [
+    'Não existe nada entre essas coisas.',
+    'Apenas aquilo que você imaginou existir.',
+  ],
+  bmoHypotheses: [
+    'Guerreiro...',
+    'BMO reconhece essas ligações.',
+    'Nós desenhamos algumas delas juntos.',
+    'Você lembra como fazer?',
+  ],
   bmoPlan: [
     'A espada não alcança mais o Lich!',
     'Mas olha: pontos de luz pela câmara!',
@@ -99,10 +114,21 @@ export const NETWORK_TEXT = {
 
 // --- choosing the nodes ------------------------------------------------------------------
 
-type Edge = { a: string; b: string; label: string };
+type Edge = { a: string; b: string; label: string; authored?: boolean };
 
-function edgesOf(d: Readonly<SaveData>): Edge[] {
-  return visibleConnections(d).map((c) => ({ a: c.a, b: c.b, label: CONNECTION_LABELS[c.label] }));
+/**
+ * The network as saved: the discovered connections and Luís's own (one edge per pair; a pair
+ * he drew over a discovered connection counts as his).
+ */
+export function edgesOf(d: Readonly<SaveData>): Edge[] {
+  const edges = new Map<string, Edge>();
+  for (const c of visibleConnections(d)) {
+    edges.set(pairId(c.a, c.b), { a: c.a, b: c.b, label: CONNECTION_LABELS[c.label] });
+  }
+  for (const c of authoredConnections(d)) {
+    edges.set(c.id, { a: c.a, b: c.b, label: HYPOTHESIS_TEXT.authored, authored: true });
+  }
+  return [...edges.values()];
 }
 
 /** When the save has too little (test saves only): people and places of the main story. */
@@ -111,8 +137,9 @@ const FALLBACK_IDS = ['luis', 'up_club', 'tocheco'] as const;
 /**
  * Up to `count` discovered nodes forming one connected piece of the network, grown from what
  * came back in Phase II. Each next node must connect to one already chosen; ties prefer a
- * node restored in Phase II, then a kind not chosen yet (variety, no single centre), then more
- * links, then the definition order.
+ * node restored in Phase II, then one joined by a line Luís drew himself (his hypotheses come
+ * back as lines to restore), then a kind not chosen yet (variety, no single centre), then more
+ * links, then the definition order. A save with no hypotheses chooses exactly as before.
  */
 export function selectNetworkNodes(
   d: Readonly<SaveData>,
@@ -128,9 +155,12 @@ export function selectNetworkNodes(
   if (withEdges.length < 2) return FALLBACK_IDS.filter((id) => nodeById(id) !== undefined);
 
   const restoredSet = new Set(restored.filter((id) => ids.has(id)));
+  const drawn = new Set(edges.filter((e) => e.authored).flatMap((e) => [e.a, e.b]));
   const seed =
     withEdges.find((n) => restoredSet.has(n.id) && n.category !== 'pessoa') ??
     withEdges.find((n) => restoredSet.has(n.id)) ??
+    withEdges.find((n) => drawn.has(n.id) && n.category !== 'pessoa') ??
+    withEdges.find((n) => drawn.has(n.id)) ??
     withEdges.find((n) => n.category !== 'pessoa') ??
     withEdges[0];
   if (!seed) return [];
@@ -142,8 +172,15 @@ export function selectNetworkNodes(
       (n) => !chosen.includes(n.id) && neighbours(n.id).some((o) => chosen.includes(o)),
     );
     if (frontier.length === 0) break;
+    const authoredTo = (id: string) =>
+      edges.some(
+        (e) =>
+          e.authored &&
+          ((e.a === id && chosen.includes(e.b)) || (e.b === id && chosen.includes(e.a))),
+      );
     const score = (id: string, category: NodeCategory) => [
       restoredSet.has(id) ? 1 : 0,
+      authoredTo(id) ? 1 : 0,
       kinds.has(category) ? 0 : 1,
       neighbours(id).filter((o) => chosen.includes(o)).length,
       -(order.get(id) ?? 0),
@@ -199,6 +236,11 @@ export function createNetwork(
 }
 
 // --- playing -----------------------------------------------------------------------------
+
+/** Some line on the floor is Luís's own (BMO recognizes it: "Nós desenhamos algumas delas"). */
+export function hasAuthoredLinks(s: NetworkState): boolean {
+  return s.links.some((l) => l.authored === true);
+}
 
 export function nodeNear(
   s: NetworkState,

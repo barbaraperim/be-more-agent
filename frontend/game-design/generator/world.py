@@ -1059,7 +1059,7 @@ def unesp(w: World) -> None:
     w.reserved.update(praca)
     # Sector D (orange): engineering
     # The middle one is "As 40s": sign, posters and Luís's mural on its west wall. It stands
-    # past the library, so Luís only meets the mural after the library (Chapter IV order).
+    # past the library, so Luís only meets the mural after the library (Chapter VI order).
     for i, (x, y) in enumerate(((139, 207), (142, 213), (145, 219))):
         w.place(S.unesp_block_40s(12, "D") if i == 1 else S.unesp_block(12, "D", 10 + i), x, y)
     # Sector A (purple): amphitheatre "Guilhermão" + labs south of the avenue

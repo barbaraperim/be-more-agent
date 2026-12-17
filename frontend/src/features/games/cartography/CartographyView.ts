@@ -10,6 +10,14 @@ import {
   type NodeDefinition,
   type NodeLink,
 } from './content';
+import { HYPOTHESIS_TEXT } from './hypothesisContent';
+import {
+  authoredConnections,
+  authoredOf,
+  canConnect,
+  canDrawFreely,
+  interpretation,
+} from './hypotheses';
 import {
   connectionsOf,
   discoveredNodes,
@@ -30,6 +38,8 @@ import {
 } from './model';
 
 const DEPTH = UI_DEPTH + 20;
+/** Dialogue and menus shown over the sheet (BMO's readings, the hypothesis menus). */
+export const CARTOGRAPHY_OVERLAY_DEPTH = DEPTH + 10;
 const W = 400;
 const H = 240;
 /** The visible window onto the sheet (the sheet itself is 480 × 300). */
@@ -44,6 +54,8 @@ const LINE_DASHED = 0x799eaa;
 const LINE_SOLID = 0xb5cba5;
 const LINE_FOCUS = 0xf2d58a;
 const NEW_DOT = 0xd6453a;
+/** Luís's own connections (also used by the Lich's arena and reveal: the same language). */
+export const LINE_HYPOTHESIS = 0xe79bb0;
 
 /** Node colours by kind (also used by the Lich's Rede de Afetos reveal). */
 export const NODE_COLORS: Readonly<Record<NodeCategory, number>> = {
@@ -58,33 +70,74 @@ export const NODE_COLORS: Readonly<Record<NodeCategory, number>> = {
   atividade: 0xa9c48f,
 };
 
+/** Picking two records to connect (a hypothesis, or free drawing from a record's page). */
+interface PickState {
+  /** The nodes Luís may pick (null: every discovered one). */
+  candidates: string[] | null;
+  first: string | null;
+  second: string | null;
+  /** Shown at the top right ("Hipótese I") and in the footer (the question). */
+  label: string;
+  question: string;
+  /** Free drawing: B with nothing picked goes back to this record's page. */
+  from: string | null;
+  back: 'graph' | 'list';
+  /** A line just drawn: what it touches stays lit until the next press. */
+  bridge: [string, string] | null;
+  /** A short note in the footer ("Essa hipótese já está na Cartografia."). */
+  message: string | null;
+}
+
 type Mode =
   | { kind: 'graph' }
   | { kind: 'list'; cursor: number }
   | { kind: 'observations'; cursor: number }
-  | { kind: 'detail'; id: string; cursor: number; back: 'graph' | 'list' };
+  | { kind: 'detail'; id: string; cursor: number; back: 'graph' | 'list' }
+  | { kind: 'pick'; pick: PickState }
+  | { kind: 'authored'; a: string; b: string; from: string; back: 'graph' | 'list' };
 
 /** What `press` asks the scene to do. */
-export type CartographyResult = 'open' | 'closed' | { link: NodeLink; focus: string };
+export type CartographyResult =
+  | 'open'
+  | 'closed'
+  | { link: NodeLink; focus: string }
+  /** Luís confirmed a new connection: the scene saves it and BMO reads it. */
+  | { connect: [string, string] }
+  /** B with nothing picked, during a hypothesis (it stays waiting). */
+  | 'pickCancelled'
+  /** "Apagar esta hipótese" (the scene asks first). */
+  | { remove: [string, string] };
 
 interface DetailItem {
   label: string;
   /** Follow a connection to this node... */
   go?: string;
-  /** ...or open a memory / Catedex page. */
+  /** ...or open a memory / Catedex page... */
   link?: NodeLink;
+  /** ...or one of Luís's connections (its page)... */
+  authored?: string;
+  /** ...or start drawing a connection from this record. */
+  draw?: true;
 }
 
 /**
  * The Projeto Cartografia screen. A dark "lab sheet" with a faint grid; discovered nodes sit
- * at fixed places (stable layout), connections are dashed (stage 2) or solid (stage 3+).
+ * at fixed places (stable layout), connections are dashed (stage 2) or solid (stage 3+), and
+ * Luís's own connections (Hipóteses Cartográficas) are pink.
  * Buttons only: D-pad moves to the neighbour in that direction, A opens a node's page,
  * SELECT cycles sheet → list → BMO's hypotheses, B goes back / closes.
+ *
+ * Picking (`startPick`): the other records dim, the ones Luís may pick pulse softly (steady
+ * with reduced motion); A picks a first one, then a second (a dashed line follows the cursor),
+ * A again confirms; B undoes the last pick, then leaves.
  */
 export class CartographyView {
   private objects: Phaser.GameObjects.GameObject[] = [];
   private mode: Mode = { kind: 'graph' };
   private focus: string | null = null;
+  private pulse: Phaser.Tweens.Tween | null = null;
+  /** The sheet's pan, from the last draw (the connection animation uses it). */
+  private offset = { x: 0, y: 0 };
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -92,10 +145,15 @@ export class CartographyView {
     private readonly mutate: (change: (d: SaveData) => boolean) => void,
     /** Current main objective, shown at the top of the sheet (null: none). */
     private readonly objective: () => string | null,
+    private readonly reducedMotion: () => boolean = () => false,
   ) {}
 
   get isOpen(): boolean {
     return this.objects.length > 0;
+  }
+
+  get isPicking(): boolean {
+    return this.mode.kind === 'pick';
   }
 
   /** Opens on the sheet, focused on `focus` (or on its page, with `detail`). */
@@ -108,8 +166,106 @@ export class CartographyView {
   }
 
   close(): void {
+    this.pulse?.remove();
+    this.pulse = null;
     this.objects.forEach((o) => o.destroy());
     this.objects = [];
+  }
+
+  /** Starts picking two records (a hypothesis: `candidates`; free drawing: `from`). */
+  startPick(options: {
+    candidates: string[] | null;
+    label: string;
+    question: string;
+    first?: string;
+    from?: string;
+  }): void {
+    const back = this.mode.kind === 'detail' ? this.mode.back : 'graph';
+    const pick: PickState = {
+      candidates: options.candidates,
+      first: options.first ?? null,
+      second: null,
+      label: options.label,
+      question: options.question,
+      from: options.from ?? null,
+      back,
+      bridge: null,
+      message: null,
+    };
+    this.mode = { kind: 'pick', pick };
+    const nodes = this.pickable(pick);
+    const keep = this.focus && nodes.some((n) => n.id === this.focus) && !options.first;
+    if (!keep) {
+      this.focus = nodes.find((n) => n.id !== pick.first)?.id ?? nodes[0]?.id ?? this.focus;
+    }
+    this.render();
+  }
+
+  /** Back to the sheet (or to the record it started from), focused on `focus`. */
+  endPick(focus?: string): void {
+    const m = this.mode;
+    if (m.kind === 'pick' && m.pick.from) {
+      this.openDetail(m.pick.from, m.pick.back);
+    } else {
+      if (focus) this.focus = focus;
+      this.mode = { kind: 'graph' };
+    }
+    this.render();
+  }
+
+  /** After the scene removed one of Luís's connections: back to the record's page. */
+  afterRemove(): void {
+    const m = this.mode;
+    if (m.kind === 'authored') this.openDetail(m.from, m.back);
+    this.render();
+  }
+
+  /**
+   * The line just confirmed turns from dashed to solid (instantly with reduced motion), then
+   * what it touches stays lit: two parts of the sheet now meet there.
+   */
+  async showConnection(a: string, b: string): Promise<void> {
+    const m = this.mode;
+    if (m.kind === 'pick') {
+      m.pick.first = null;
+      m.pick.second = null;
+      m.pick.bridge = [a, b];
+      m.pick.message = null;
+    }
+    this.render();
+    const na = nodeById(a);
+    const nb = nodeById(b);
+    if (!na || !nb || this.reducedMotion()) return;
+    const g = this.add(this.scene.add.graphics());
+    const p = { x: na.at.x - this.offset.x, y: na.at.y - this.offset.y };
+    const q = { x: nb.at.x - this.offset.x, y: nb.at.y - this.offset.y };
+    await new Promise<void>((resolve) => {
+      this.scene.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: 700,
+        ease: 'Sine.easeInOut',
+        onUpdate: (tw) => {
+          if (!g.scene) return; // closed meanwhile (the scene shut down)
+          const t = tw.getValue() ?? 1;
+          g.clear();
+          // The dashed hypothesis underneath, the permanent line growing over it.
+          drawLine(g, p, q, LINE_HYPOTHESIS, true);
+          drawLine(
+            g,
+            p,
+            { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t },
+            LINE_FOCUS,
+            false,
+            2,
+          );
+        },
+        onComplete: () => resolve(),
+      });
+    });
+    g.destroy();
+    this.objects = this.objects.filter((o) => o !== g);
+    this.render();
   }
 
   press(button: string): CartographyResult {
@@ -138,6 +294,12 @@ export class CartographyView {
       if (button === 'select') this.mode = { kind: 'graph' };
       else if (button === 'up') m.cursor = Math.max(0, m.cursor - 1);
       else if (button === 'down') m.cursor = Math.min(Math.max(0, obs.length - 1), m.cursor + 1);
+    } else if (m.kind === 'pick') {
+      const result = this.pressPick(m.pick, button);
+      if (result !== 'open') return result;
+    } else if (m.kind === 'authored') {
+      if (button === 'b' || button === 'start') this.openDetail(m.from, m.back);
+      else if (button === 'a') return { remove: [m.a, m.b] };
     } else {
       const items = this.detailItems(m.id);
       if (button === 'b' || button === 'start') {
@@ -150,10 +312,64 @@ export class CartographyView {
         const item = items[m.cursor];
         if (item?.link) return { link: item.link, focus: m.id };
         if (item?.go) this.openDetail(item.go, m.back);
+        else if (item?.authored) {
+          this.mode = { kind: 'authored', a: m.id, b: item.authored, from: m.id, back: m.back };
+        } else if (item?.draw) {
+          this.startPick({
+            candidates: null,
+            label: HYPOTHESIS_TEXT.authored,
+            question: HYPOTHESIS_TEXT.freeQuestion,
+            first: m.id,
+            from: m.id,
+          });
+          return 'open';
+        }
       }
     }
     this.render();
     return 'open';
+  }
+
+  /** A picks, B undoes the last pick (then leaves), the D-pad moves among the pickable. */
+  private pressPick(p: PickState, button: string): CartographyResult {
+    p.bridge = null;
+    p.message = null;
+    if (button === 'b' || button === 'start') {
+      if (p.second) p.second = null;
+      else if (p.first && !p.from) p.first = null;
+      else if (p.from) {
+        this.openDetail(p.from, p.back);
+      } else return 'pickCancelled';
+      return 'open';
+    }
+    if (isDirection(button) && this.focus) {
+      const next = neighborInDirection(this.pickable(p), this.focus, button);
+      if (next) {
+        this.focus = next.id;
+        p.second = null;
+      }
+      return 'open';
+    }
+    if (button !== 'a' || !this.focus) return 'open';
+    if (p.first && p.second) return { connect: [p.first, p.second] };
+    if (!p.first) {
+      p.first = this.focus;
+      return 'open';
+    }
+    if (this.focus === p.first) {
+      // A on the first pick again: let go of it (free drawing keeps its record).
+      if (!p.from) p.first = null;
+      return 'open';
+    }
+    const check = canConnect(this.data(), p.first, this.focus);
+    if (check === 'ok') p.second = this.focus;
+    else if (check === 'duplicate') p.message = HYPOTHESIS_TEXT.duplicate;
+    return 'open';
+  }
+
+  private pickable(p: PickState): NodeDefinition[] {
+    const nodes = discoveredNodes(this.data());
+    return p.candidates ? nodes.filter((n) => p.candidates?.includes(n.id)) : nodes;
   }
 
   private finish(): 'closed' {
@@ -182,18 +398,20 @@ export class CartographyView {
     g.fillStyle(BG, 1).fillRect(0, 0, W, H);
     const d = this.data();
     this.text(6, 4, projectTitle(d).toUpperCase(), TEXT);
-    const label = CARTOGRAPHY_TEXT.stageLabels[stage(d)];
-    const right = this.text(0, 4, label, DIM);
+    const m = this.mode;
+    const label = m.kind === 'pick' ? m.pick.label : CARTOGRAPHY_TEXT.stageLabels[stage(d)];
+    const right = this.text(0, 4, label, m.kind === 'pick' ? LINE_HYPOTHESIS : DIM);
     right.setX(W - 6 - right.width);
 
-    const m = this.mode;
-    if (m.kind === 'graph') this.drawGraph(g);
+    if (m.kind === 'graph') this.drawGraph(g, null);
+    else if (m.kind === 'pick') this.drawGraph(g, m.pick);
     else if (m.kind === 'list') this.drawList(m.cursor);
     else if (m.kind === 'observations') this.drawObservations(m.cursor);
+    else if (m.kind === 'authored') this.drawAuthored(m.a, m.b);
     else this.drawDetail(m.id, m.cursor);
   }
 
-  private drawGraph(g: Phaser.GameObjects.Graphics): void {
+  private drawGraph(g: Phaser.GameObjects.Graphics, pick: PickState | null): void {
     const d = this.data();
     const nodes = discoveredNodes(d);
     // The faint lab grid.
@@ -213,23 +431,66 @@ export class CartographyView {
     // Pan so the focused node is in view, never past the sheet's edges.
     const ox = clamp(focus.at.x - VIEW.w / 2, 0, SHEET.w - VIEW.w) - VIEW.x;
     const oy = clamp(focus.at.y - VIEW.h / 2, 0, SHEET.h - VIEW.h) - VIEW.y;
+    this.offset = { x: ox, y: oy };
     const at = (n: NodeDefinition) => ({ x: n.at.x - ox, y: n.at.y - oy });
+    const pickable = pick ? new Set(this.pickable(pick).map((n) => n.id)) : null;
+    const bridge = new Set(pick?.bridge ?? []);
 
     const solid = stage(d) >= 3;
     for (const c of visibleConnections(d, nodes)) {
       const a = nodeById(c.a);
       const b = nodeById(c.b);
       if (!a || !b) continue;
-      const touches = c.a === focus.id || c.b === focus.id;
+      const touches = pick
+        ? bridge.has(c.a) || bridge.has(c.b)
+        : c.a === focus.id || c.b === focus.id;
       const color = touches ? LINE_FOCUS : solid ? LINE_SOLID : LINE_DASHED;
-      drawLine(g, at(a), at(b), color, !solid && !touches);
+      drawLine(g, at(a), at(b), color, !solid && !touches, 1, pick && !touches ? 0.45 : 1);
+    }
+    // Luís's own lines, always solid: they were drawn on purpose.
+    for (const c of authoredConnections(d)) {
+      const a = nodeById(c.a);
+      const b = nodeById(c.b);
+      if (!a || !b) continue;
+      const touches = pick
+        ? bridge.has(c.a) || bridge.has(c.b)
+        : c.a === focus.id || c.b === focus.id;
+      drawLine(g, at(a), at(b), touches ? LINE_FOCUS : LINE_HYPOTHESIS, false, touches ? 2 : 1);
+    }
+    // The hypothesis being drawn: a dashed line from the first pick to the cursor.
+    if (pick?.first) {
+      const a = nodeById(pick.first);
+      const b = nodeById(pick.second ?? focus.id);
+      if (a && b && a.id !== b.id) drawLine(g, at(a), at(b), LINE_HYPOTHESIS, true, 2);
     }
 
+    // Only a hypothesis rings its few records; free drawing (every record) stays calm.
+    const rings = pick?.candidates ? this.add(this.scene.add.graphics()) : null;
     for (const n of nodes) {
       const p = at(n);
       if (!inside(p, 8)) continue;
-      drawNode(g, p.x, p.y, n.category, n.id === focus.id);
-      if (!isNodeViewed(d, n.id)) g.fillStyle(NEW_DOT, 1).fillRect(p.x + 6, p.y - 9, 3, 3);
+      const dim = pickable !== null && !pickable.has(n.id) && !bridge.has(n.id);
+      drawNode(g, p.x, p.y, n.category, n.id === focus.id, 1, dim);
+      if (!dim && !isNodeViewed(d, n.id)) g.fillStyle(NEW_DOT, 1).fillRect(p.x + 6, p.y - 9, 3, 3);
+      if (!pick) continue;
+      if (n.id === pick.first) g.lineStyle(2, LINE_FOCUS, 1).strokeCircle(p.x, p.y, 12);
+      else if (n.id === pick.second) g.lineStyle(2, LINE_HYPOTHESIS, 1).strokeCircle(p.x, p.y, 12);
+      else if (pickable?.has(n.id))
+        rings?.lineStyle(1, LINE_HYPOTHESIS, 1).strokeCircle(p.x, p.y, 11);
+    }
+    if (rings) {
+      if (this.reducedMotion()) rings.setAlpha(0.8);
+      else {
+        rings.setAlpha(0.35);
+        this.pulse = this.scene.tweens.add({
+          targets: rings,
+          alpha: 1,
+          duration: 700,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
     }
 
     // The focused node's name, on a little dark tag that stays inside the window.
@@ -239,7 +500,8 @@ export class CartographyView {
     const ty = p.y + 12 + 12 > VIEW.y + VIEW.h ? p.y - 24 : p.y + 12;
     g.fillStyle(0x10171a, 0.85).fillRect(tx - 2, ty - 1, name.width + 4, 12);
     name.setPosition(tx, ty);
-    this.footer(focus);
+    if (pick) this.pickFooter(pick, focus);
+    else this.footer(focus);
   }
 
   private footer(focus: NodeDefinition | null): void {
@@ -249,7 +511,7 @@ export class CartographyView {
     const y = VIEW.y + VIEW.h + 5;
     const objective = this.objective();
     if (focus) {
-      const links = connectionsOf(d, focus.id).length;
+      const links = connectionsOf(d, focus.id).length + authoredOf(d, focus.id).length;
       this.text(6, y, ellipsis(nodeTitle(focus), 64), TEXT);
       this.text(
         6,
@@ -261,6 +523,28 @@ export class CartographyView {
       this.text(6, y, `${CARTOGRAPHY_TEXT.mission}: ${objective}`, DIM).setMaxWidth(W - 12);
     }
     this.text(6, H - 13, CARTOGRAPHY_TEXT.hintGraph, DIM);
+  }
+
+  /** While picking: the question, what is picked so far, and what A and B do now. */
+  private pickFooter(p: PickState, focus: NodeDefinition): void {
+    const d = this.data();
+    const g = this.add(this.scene.add.graphics());
+    g.fillStyle(0x1a2327, 1).fillRect(0, VIEW.y + VIEW.h + 2, W, H - VIEW.y - VIEW.h - 2);
+    const y = VIEW.y + VIEW.h + 5;
+    this.text(6, y, ellipsis(p.question, 64), LINE_HYPOTHESIS);
+    const first = p.first ? nodeById(p.first) : undefined;
+    const other = nodeById(p.second ?? focus.id);
+    const names =
+      first && other && first.id !== other.id
+        ? HYPOTHESIS_TEXT.pair(nodeLabel(d, first), nodeLabel(d, other))
+        : nodeLabel(d, focus);
+    this.text(6, y + 13, ellipsis(p.message ?? names, 64), p.message ? NEW_DOT : TEXT);
+    const hint = p.second
+      ? HYPOTHESIS_TEXT.hintConfirm
+      : p.first
+        ? HYPOTHESIS_TEXT.hintPickSecond
+        : HYPOTHESIS_TEXT.hintPickFirst;
+    this.text(6, H - 13, hint, DIM);
   }
 
   private drawList(cursor: number): void {
@@ -304,6 +588,7 @@ export class CartographyView {
   private detailItems(id: string): DetailItem[] {
     const node = nodeById(id);
     if (!node) return [];
+    const d = this.data();
     const items: DetailItem[] = [];
     if (node.link) {
       items.push({
@@ -312,7 +597,12 @@ export class CartographyView {
         link: node.link,
       });
     }
-    for (const { connection, other } of connectionsOf(this.data(), id)) {
+    if (canDrawFreely(d)) items.push({ label: HYPOTHESIS_TEXT.draw, draw: true });
+    for (const { other } of authoredOf(d, id)) {
+      const o = nodeById(other);
+      if (o) items.push({ label: `${HYPOTHESIS_TEXT.authored}: ${nodeTitle(o)}`, authored: other });
+    }
+    for (const { connection, other } of connectionsOf(d, id)) {
       items.push({
         label: `${CONNECTION_LABELS[connection.label]}: ${nodeTitle(other)}`,
         go: other.id,
@@ -363,6 +653,31 @@ export class CartographyView {
     this.text(6, H - 13, CARTOGRAPHY_TEXT.hintDetail, DIM);
   }
 
+  /** One of Luís's connections: the pair and BMO's reading of it, as it was registered. */
+  private drawAuthored(a: string, b: string): void {
+    const na = nodeById(a);
+    const nb = nodeById(b);
+    if (!na || !nb) return;
+    const g = this.add(this.scene.add.graphics());
+    drawPanel(g, 4, 18, W - 8, H - 34);
+    const ink = PALETTE.ink;
+    this.text(12, 24, HYPOTHESIS_TEXT.authored, PALETTE.accent);
+    // The two records, joined by Luís's line.
+    const y = 44;
+    drawNode(g, 20, y + 5, na.category, false, 0.7);
+    const left = this.text(30, y, ellipsis(nodeTitle(na), 24), ink);
+    const lx = 30 + left.width + 8;
+    g.lineStyle(2, LINE_HYPOTHESIS, 1).lineBetween(lx, y + 5, lx + 24, y + 5);
+    drawNode(g, lx + 34, y + 5, nb.category, false, 0.7);
+    this.text(lx + 44, y, ellipsis(nodeTitle(nb), 24), ink);
+    const quote = this.text(12, y + 22, `"${interpretation(a, b).join(' ')}"`, PALETTE.muted);
+    quote.setMaxWidth(W - 24);
+    const row = H - 34;
+    g.fillStyle(PALETTE.paperShade, 1).fillRect(8, row - 1, W - 16, 12);
+    this.text(14, row, `> ${HYPOTHESIS_TEXT.remove}`, PALETTE.accent);
+    this.text(6, H - 13, HYPOTHESIS_TEXT.hintDetail, DIM);
+  }
+
   // --- helpers ---------------------------------------------------------------------------
 
   private add<T extends Phaser.GameObjects.GameObject>(o: T): T {
@@ -399,7 +714,8 @@ function ellipsis(s: string, max: number): string {
 }
 
 /** A node's shape says its kind: circle (people, cats, music), square (places), diamond
- * (memories, art, objects), triangle (experiences, activities). */
+ * (memories, art, objects), triangle (experiences, activities). Dimmed: out of the question
+ * being asked (a hypothesis). */
 export function drawNode(
   g: Phaser.GameObjects.Graphics,
   x: number,
@@ -407,12 +723,14 @@ export function drawNode(
   category: NodeCategory,
   focused: boolean,
   scale = 1,
+  dimmed = false,
 ): void {
   const r = (focused ? 8 : 6) * scale;
   const color = NODE_COLORS[category];
+  const alpha = dimmed ? 0.3 : 1;
   if (focused) g.fillStyle(LINE_FOCUS, 1).fillCircle(x, y, r + 3);
   g.fillStyle(0x10171a, 1).fillCircle(x, y, r + 1.5);
-  g.fillStyle(color, 1);
+  g.fillStyle(color, alpha);
   if (category === 'lugar') g.fillRect(x - r, y - r, r * 2, r * 2);
   else if (category === 'memoria' || category === 'arte' || category === 'objeto') {
     g.fillTriangle(x, y - r - 1, x + r + 1, y, x, y + r + 1);
@@ -435,16 +753,19 @@ function drawLine(
   b: { x: number; y: number },
   color: number,
   dashed: boolean,
+  width = 1,
+  alpha = 1,
 ): void {
   const clipped = clip(a, b);
   if (!clipped) return;
   const [p, q] = clipped;
-  g.lineStyle(1, color, 1);
+  g.lineStyle(width, color, alpha);
   if (!dashed) {
     g.lineBetween(p.x, p.y, q.x, q.y);
     return;
   }
   const len = Math.hypot(q.x - p.x, q.y - p.y);
+  if (len < 0.5) return;
   const ux = (q.x - p.x) / len;
   const uy = (q.y - p.y) / len;
   for (let s = 0; s < len; s += 8) {
