@@ -49,7 +49,6 @@ import {
   SIRIUS_ASSESS,
   SIRIUS_BOWL,
   SIRIUS_MEOWS,
-  STOVE_LINES,
   WARDROBE_LINE,
   babiFxFrame,
   isRoomPrivate,
@@ -58,8 +57,7 @@ import {
 } from '../babi/content';
 import { parseNpcSpots, parsePrivateRooms, type NpcSpot, type PrivateRoom } from '../babi/model';
 import { CodeEditorView } from '../babi/views';
-import { activityById } from '../companions/activities';
-import { collectedRecords } from '../rhythm/records';
+import { activityById, completeActivity } from '../companions/activities';
 import { trackById } from '../rhythm/tracks';
 import { NPC_LAYER, parseNpcObjects, type NpcPlacement } from '../characters/npcs';
 import type { Cat } from '../entities/Cat';
@@ -270,6 +268,7 @@ export class BabiApartmentScene extends HomeScene {
     try {
       if (this.giQuestStatus() === 'completed') {
         await this.say('', [...GI_TALK.afterWon]);
+        if (!this.carbonaraFound()) await this.say(GI.name, [...GI_TALK.food.hint]);
         return;
       }
       await this.say(GI.name, [...GI.lines]);
@@ -283,6 +282,13 @@ export class BabiApartmentScene extends HomeScene {
       const topic = GI_TALK.topics.find((t) => t.id === choice);
       if (!topic) return;
       await this.say('Luís', topic.luis);
+      if (topic.id === 'comida') {
+        const food = GI_TALK.food;
+        await this.say(GI.name, this.carbonaraFound() ? food.found : [...food.hint]);
+        await this.say('', food.after);
+        await this.say('Luís', GI_TALK.retry);
+        return;
+      }
       if (topic.id !== 'musica') {
         await this.say('', [...topic.reply]);
         await this.say('Luís', GI_TALK.retry);
@@ -294,13 +300,33 @@ export class BabiApartmentScene extends HomeScene {
     }
   }
 
+  /** The carbonara card (Tempietto di Diana) is already Luís's. */
+  private carbonaraFound(): boolean {
+    return Boolean(this.save.data.restaurant.recipes['carbonara']?.pageRecovered);
+  }
+
+  /** twenty one pilots: Gi asks who plays the drums. The right answer wins her over. */
   private async giWonOver(gi: Resident): Promise<void> {
     const m = GI_TALK.music;
+    const q = m.quiz;
     const stopNotes = this.fx.notes(() => ({ x: gi.sprite.x, y: gi.sprite.y - 26 }), 600);
     try {
       await this.say('', m.narration);
       await this.say(GI.name, m.gi);
       await this.say('Luís', m.luis);
+      await this.say(GI.name, q.question);
+      const pick = await this.choose(
+        q.options.map((o) => ({ id: o.id, label: o.label })),
+        { title: q.title },
+      );
+      const option = q.options.find((o) => o.id === pick);
+      if (!option) return;
+      await this.say(GI.name, option.reply);
+      if (option.id !== q.answer) {
+        await this.say('', q.wrong);
+        await this.say('Luís', q.retry);
+        return;
+      }
       await this.say('', m.after);
     } finally {
       stopNotes();
@@ -339,6 +365,11 @@ export class BabiApartmentScene extends HomeScene {
     const babi = new Resident(this, { ...placement, ...(at ?? {}) }, this.nav, this.ownSpots);
     babi.sprite.depthBase = this.characterDepth;
     return babi;
+  }
+
+  /** A meal shared here ends with a hug on the sofa. */
+  protected override get mealAtHome(): boolean {
+    return true;
   }
 
   protected override babiTalkLine(): string | null {
@@ -591,55 +622,49 @@ export class BabiApartmentScene extends HomeScene {
 
   // --- record player ---------------------------------------------------------------------
 
-  /** The record player: only the options that make sense right now. */
+  /**
+   * The record player: the Coleção de Discos (listening and dancing are in there), and
+   * "Parar música" while a record spins on the platter (the Cabaret record, or "Ouvir música
+   * juntos" with Babi).
+   */
   private async recordPlayer(): Promise<void> {
     const playing = this.playerState === 'playing' || this.playerState === 'paused';
-    const items = [
-      { id: 'choose', label: 'Colocar um disco' },
-      ...(this.record && this.playerState !== 'playing'
-        ? [{ id: 'play', label: 'Ouvir música' }]
-        : []),
-      { id: 'dance', label: 'Dançar' },
-      ...(this.babi ? [{ id: 'dance_babi', label: 'Dançar com Babi' }] : []),
-      { id: 'collection', label: 'Ver coleção de discos' },
-      ...(playing ? [{ id: 'off', label: 'Parar música' }] : []),
-      { id: 'leave', label: 'Voltar' },
-    ];
-    const choice = await this.choose(items, {
-      title: this.record ? this.record.title : 'Toca-discos',
-    });
-    if (choice === 'choose') {
-      const shelf = collectedRecords(this.save.data).filter((r) => r.onShelf);
-      const pick = await this.choose(
-        [...shelf.map((r) => ({ id: r.id, label: r.title })), { id: 'none', label: 'Voltar' }],
-        { title: RECORD_LINES.choose },
-      );
-      const rec = shelf.find((r) => r.id === pick);
-      if (!rec) return;
-      // Putting a record on also drops the needle: it plays right away ("Parar música" stops it).
-      await this.loadRecord(rec);
-      await this.say('Toca-discos', rec.description);
-      await this.startPlaying();
-      await this.offerListenTogether();
-    } else if (choice === 'play') {
-      await this.startPlaying();
-      await this.offerListenTogether();
-    } else if (choice === 'dance') {
-      await this.danceRhythm(false);
-    } else if (choice === 'dance_babi') {
-      const activity = activityById('dance_together_golden_park');
-      if (activity) await this.runBabiActivity(activity);
-    } else if (choice === 'collection') {
-      await this.startRhythm({
-        venueId: 'golden_park_record_player',
-        mode: 'collection',
-        withBabi: false,
-      });
-      await this.announceRecords();
+    const choice = await this.choose(
+      [
+        { id: 'collection', label: RECORD_LINES.collection },
+        ...(playing ? [{ id: 'off', label: RECORD_LINES.stop }] : []),
+      ],
+      { title: playing && this.record ? this.record.title : 'Toca-discos' },
+    );
+    if (choice === 'collection') {
+      await this.recordCollection();
     } else if (choice === 'off') {
       this.stopRecord();
       await this.say('Toca-discos', RECORD_LINES.off);
     }
+  }
+
+  /**
+   * The Coleção de Discos: listen to a record, or dance to it. With Babi around she dances
+   * along, and that is the shared "Dançando na sala" (a chapter objective counts it).
+   */
+  private async recordCollection(): Promise<void> {
+    const result = await this.startRhythm({
+      venueId: 'golden_park_record_player',
+      mode: 'collection',
+      recordId: this.record?.id,
+      withBabi: true,
+    });
+    const activity = activityById('dance_together_golden_park');
+    if (result.value?.danced && activity && this.babi) {
+      const companionId = this.companions.definition.id;
+      this.save.update((d) => void completeActivity(d, companionId, activity), {
+        priority: 'important',
+        reason: 'shared_activity',
+      });
+      this.emitEvent({ type: 'companion.activityCompleted', companionId, activityId: activity.id });
+    }
+    await this.announceRecords();
   }
 
   /**
@@ -879,6 +904,7 @@ export class BabiApartmentScene extends HomeScene {
       this.followHero();
     } else if (choice === 'play') {
       await this.placeCabaret();
+      await this.offerListenTogether();
     }
   }
 
@@ -996,7 +1022,6 @@ export class BabiApartmentScene extends HomeScene {
             : []),
           { id: 'music', label: 'Toca-discos' },
           { id: 'up', label: 'Levantar' },
-          { id: 'stay', label: 'Continuar sentado' },
         ],
         { title: 'Sofá' },
       );
@@ -1328,7 +1353,6 @@ export class BabiApartmentScene extends HomeScene {
     const choice = await this.choose(
       [
         { id: 'cook', label: 'Cozinhar uma receita' },
-        { id: 'snack', label: 'Fritar um ovo' },
         { id: 'recipes', label: 'Livro de receitas' },
         { id: 'leave', label: 'Sair' },
       ],
@@ -1339,16 +1363,6 @@ export class BabiApartmentScene extends HomeScene {
         kitchenId: 'babi_apartment',
         mode: choice === 'cook' ? 'cook' : 'browse',
       });
-    } else if (choice === 'snack') {
-      const c = this.zoneCenter('babi_stove');
-      const pan = this.fx.icon('pan', c.x, c.y - 4);
-      const stopSteam = this.fx.loop(260, () =>
-        this.fx.float('steam', c.x + Phaser.Math.Between(-3, 3), c.y - 10, { rise: 14 }),
-      );
-      await this.waitForButtonOr(2200, ['a', 'b']);
-      stopSteam();
-      pan.destroy();
-      await this.say('Fogão', Phaser.Utils.Array.GetRandom([...STOVE_LINES]) as string);
     }
   }
 

@@ -328,3 +328,81 @@ describe('UBA Taverna content', () => {
     }
   });
 });
+
+describe('Funk no pátio (side quest)', () => {
+  it('counts the best score on either funk song of the courtyard', async () => {
+    const { FUNK_QUEST, formatPoints, funkBest, funkQuestStatus } = await import('./funk');
+    const { VENUES } = await import('../rhythm/venues');
+    const { emptySave } = await import('../state/save');
+    const { missionPhases } = await import('../cartography/missions');
+    const { IMPOSTOR_CHAPTER } = await import('../impostor/quest');
+    for (const id of FUNK_QUEST.tracks) expect(VENUES.uba_taverna_music.playlist).toContain(id);
+    expect(formatPoints(80000)).toBe('80.000');
+    expect(formatPoints(123456)).toBe('123.456');
+
+    const d = emptySave();
+    expect(funkBest(d)).toBeNull();
+    expect(funkQuestStatus(d)).toBe('pending');
+    const best = (score: number) => ({
+      score,
+      accuracy: 0.8,
+      maxCombo: 20,
+      className: 'mandou_bem' as const,
+    });
+    d.rhythm.tracks['noite_na_uba'] = {
+      discoveredAt: '',
+      completions: 1,
+      best: { insano: best(200000) },
+    };
+    expect(funkQuestStatus(d)).toBe('pending'); // not a funk
+    d.rhythm.tracks['bolhas_makiavelicas'] = {
+      discoveredAt: '',
+      completions: 1,
+      best: { tranquilo: best(54300) },
+    };
+    expect(funkQuestStatus(d)).toBe('active');
+
+    d.quests[IMPOSTOR_CHAPTER] = {
+      status: 'active',
+      currentObjective: null,
+      completedObjectives: [],
+    } as never;
+    const phase = () => missionPhases(d).find((p) => p.id === IMPOSTOR_CHAPTER)!;
+    expect(phase().side.active[0]?.steps[0]?.text).toBe(
+      'Faça 80.000 pontos dançando um funk no UBA (melhor: 54.300).',
+    );
+    d.rhythm.tracks['ela_e_profissional'] = {
+      discoveredAt: '',
+      completions: 1,
+      best: { animado: best(81000) },
+    };
+    expect(funkQuestStatus(d)).toBe('completed');
+    expect(phase().side.completed).toContain(FUNK_QUEST.title);
+  });
+});
+
+describe('Cerveja com a Babi (side quest)', () => {
+  it("is the owner's moment, to do until it happens", async () => {
+    const { BEER_WITH_BABI } = await import('./content');
+    const { emptySave } = await import('../state/save');
+    const { completeEvent } = await import('../state/actions');
+    const { missionPhases } = await import('../cartography/missions');
+    const { IMPOSTOR_CHAPTER } = await import('../impostor/quest');
+    expect(BEER_WITH_BABI.lines.map((l) => l.speaker)).toEqual([
+      'Princesa Babi',
+      'Luís',
+      'Princesa Babi',
+    ]);
+    const d = emptySave();
+    d.quests[IMPOSTOR_CHAPTER] = {
+      status: 'active',
+      currentObjective: null,
+      completedObjectives: [],
+    } as never;
+    const side = () => missionPhases(d).find((p) => p.id === IMPOSTOR_CHAPTER)!.side;
+    expect(side().pending.map((q) => q.title)).toContain(BEER_WITH_BABI.title);
+    expect(completeEvent(d, BEER_WITH_BABI.event)).toBe(true);
+    expect(side().completed).toContain(BEER_WITH_BABI.title);
+    expect(side().pending.map((q) => q.title)).not.toContain(BEER_WITH_BABI.title);
+  });
+});

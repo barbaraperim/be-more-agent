@@ -37,7 +37,15 @@ never later ones; a finished chapter shows all of them ticked), then "Missões e
 fase": only the side quests tagged with that phase in `SIDE_QUESTS` (going, "Por fazer" with
 where each one begins, "Concluídas"). Left/right go to the previous/next unlocked phase,
 up/down scroll a long one, B goes back to the list. START or SELECT close it anywhere.
-Today: "Conquistar a Gi" belongs to Capítulo II, "Consumir com cautela" to Capítulo III.
+Today: "Conquistar a Gi" and "Receita perdida: Spaghetti alla Carbonara" belong to Capítulo
+II, "Consumir com cautela" to Capítulo III, "Cerveja com a Babi" (the event `cerveja_com_babi`) and "Funk no pátio" to Capítulo V (`uba/funk.ts`:
+80.000 points on one of the UBA's two funk songs, derived from the rhythm bests; the step shows
+the best so far), and the six other "Receita perdida: …" quests (the
+chef's dishes) to Capítulo IV. The lost recipes are `RECIPE_QUESTS`, derived from the save: to
+do while the page is missing, with its clue; going once found, "Leve a página ao chef do
+Restaurante Peruano."; done once the chef taught it (the carbonara, a complete card, is done as
+soon as it is found). The clues are the `clue` of each page in `cooking/pages.ts`, vague on
+purpose (the dungeon is never named; the carbonara's sends Luís to Gi, who has the hint).
 
 The button is configurable: `ACTION_BUTTONS.worldMap` in
 `frontend/src/features/games/overworld/config.ts`. SELECT used to toggle the debug view, which
@@ -103,6 +111,11 @@ Three places have an interior (`interiors` in `worldmap/locations.ts`):
 `luis_apartment_interior`, `babi_apartment_interior` ([babi-apartment.md](babi-apartment.md))
 and `uba_taverna` ([uba-taverna.md](uba-taverna.md)). Inside them the map shows the building
 as "Você está aqui".
+
+One secret place has its own landmark: the **Théâtre des Vampires** (`theatre_vampires`), in the
+bosque. It stays hidden until Luís walks onto the little square in front of its door, is not
+counted in "x/6", and afterwards has fast travel to that square. Inside the theatre the map
+shows it as "Você está aqui". See [theatre.md](theatre.md).
 
 The UBA Taverna was called "Bar UBA" before. Its id is still `bar_uba`, so saves that had
 discovered it keep it. It is the only place whose fast-travel arrival is inside its own

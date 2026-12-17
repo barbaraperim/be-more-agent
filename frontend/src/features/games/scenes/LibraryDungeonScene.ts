@@ -69,7 +69,24 @@ import {
   type PuzzleObject,
   type Room,
 } from '../unesp/model';
+import {
+  DISCIPLINES,
+  FALLEN_BOOKS,
+  MOON_ART,
+  SECRETS,
+  SECRETS_TEXT,
+  SHELF_BOOKS,
+  isSecretSolved,
+  moonOf,
+  pullBook,
+  secretPage,
+  shelvesRight,
+  solveSecret,
+  type MoonPhase,
+  type SecretId,
+} from '../unesp/secrets';
 import type { AmbientLoop } from '../worldmap/audio';
+import { pageById } from '../peru/recipes';
 import { UI_DEPTH, bitmapText } from '../overworld/ui';
 import { sceneInUse } from '../core/sceneStatus';
 import { LICH_SCENE, LICH_TEXT } from '../lich/content';
@@ -163,6 +180,14 @@ export class LibraryDungeonScene extends HomeScene {
   private leafSwordOnFloor: Phaser.GameObjects.Image | null = null;
   /** Escape room drawings: marked books on the floor (by id) and the safe. */
   private escapeObjects = new Map<string, Phaser.GameObjects.Graphics>();
+  /** The moon plates (by order), the orders stepped on so far (never saved), the tile Luís
+   * stands on (a plate goes down once per step), and wrong tries (BMO's hint after one). */
+  private plates = new Map<number, { tile: string; moon: Phaser.GameObjects.Image }>();
+  private plateSequence: number[] = [];
+  private heroTile = '';
+  private plateMistakes = 0;
+  /** The fallen books in front of the disciplines' shelf (until shelved). */
+  private fallenBooks: Phaser.GameObjects.Graphics | null = null;
 
   private readonly handlers: Record<string, (i: Interaction) => Promise<void>> = {
     dungeon_stairs: () => this.stairs(),
@@ -175,13 +200,16 @@ export class LibraryDungeonScene extends HomeScene {
     dungeon_cookbook: () => this.describe('cookbook'),
     dungeon_banner: () => this.describe('banner'),
     dungeon_throne: () => this.throne(),
-    dungeon_chest: () => this.describe('chest'),
+    dungeon_chest: () => this.chest(),
     dungeon_portal: () => this.describe('portal'),
     dungeon_pedestal: (i) => this.pedestal(i),
     [LEAF_SWORD.interactionId]: () => this.pickUpLeafSword(),
     dungeon_book_slots: () => this.bookSlots(),
     [ESCAPE.bookInteraction]: (i) => this.markedBook(i.variant ?? ''),
     [ESCAPE.safe.interactionId]: () => this.ironSafe(),
+    dungeon_creaky_shelf: () => this.creakyShelf(),
+    dungeon_moon_plate: (i) => this.moonPlate(Number(i.variant)),
+    dungeon_disciplines: () => this.disciplinesShelf(),
   };
 
   constructor() {
@@ -233,6 +261,11 @@ export class LibraryDungeonScene extends HomeScene {
     this.symbols = new Map();
     this.symbolSequence = [];
     this.escapeObjects = new Map();
+    this.plates = new Map();
+    this.plateSequence = [];
+    this.heroTile = '';
+    this.plateMistakes = 0;
+    this.fallenBooks = null;
     this.createLighting();
     this.createGates();
     this.createAmbient();
@@ -240,6 +273,7 @@ export class LibraryDungeonScene extends HomeScene {
     this.createSymbols();
     this.createLeafSword();
     this.createEscapeRoom();
+    this.createSecrets();
 
     for (const [key, volume] of [
       [DUNGEON_AUDIO.drone.key, DUNGEON_VOLUMES.drone],
@@ -254,6 +288,7 @@ export class LibraryDungeonScene extends HomeScene {
   }
 
   protected override updateContent(): void {
+    this.stepOnPlates();
     const room = roomAt(this.rooms, this.hero)?.id ?? null;
     if (room === this.currentRoom) return;
     this.setRoomActive(this.currentRoom, false);
@@ -503,7 +538,24 @@ export class LibraryDungeonScene extends HomeScene {
   private async inscription(variant: string): Promise<void> {
     const lines = DUNGEON_PATH_TEXT.inscriptions[variant];
     if (!lines) return this.describe('inscription');
-    await this.say(DUNGEON_TEXT.inscription.title, [...lines]);
+    const title = DUNGEON_TEXT.inscription.title;
+    if (variant !== 'arquivo') return this.say(title, [...lines]);
+    // The archive's inscription hides a second one (the creaky shelf's hint).
+    const t = SECRETS_TEXT.inscription;
+    if (isSecretSolved(this.save.data, SECRETS.inscription)) {
+      return this.say(title, [...lines, ...t.reveal.slice(1)]);
+    }
+    await this.say(title, [...lines]);
+    const choice = await this.choose(
+      [
+        { id: 'closer', label: t.closer },
+        { id: 'leave', label: t.leave },
+      ],
+      { title },
+    );
+    if (choice !== 'closer') return;
+    this.save.update((d) => void solveSecret(d, SECRETS.inscription), { reason: 'dungeon_puzzle' });
+    await this.say(title, [...t.reveal]);
   }
 
   private async clue(id: string, fallback: 'giantBook' | 'manuscripts'): Promise<void> {
@@ -999,6 +1051,229 @@ export class LibraryDungeonScene extends HomeScene {
       }
     }
     await this.say(title, [...t.solved]);
+  }
+
+  // --- the dungeon's secrets (unesp/secrets.ts) --------------------------------------------
+
+  /** The creaky shelf, the moon plates and the disciplines' shelf: zones and drawings. */
+  private createSecrets(): void {
+    const zone = (
+      id: string,
+      name: string,
+      piece: PuzzleObject,
+      extraRows = 0,
+      variant?: string,
+    ): void => {
+      this.world.interactions.push({
+        id,
+        kind: 'interactable',
+        name,
+        pages: [],
+        landmark: false,
+        variant,
+        shape: {
+          kind: 'rect',
+          x: piece.x,
+          y: piece.y,
+          width: piece.width,
+          height: piece.height + extraRows * TILE,
+        },
+      });
+    };
+    const piece = (puzzleId: string) => this.pieces.find((p) => p.puzzleId === puzzleId);
+    const shelf = piece(SECRETS.shelf);
+    if (shelf) zone('dungeon_creaky_shelf', SECRETS_TEXT.shelf.title, shelf);
+    const disciplines = piece(SECRETS.disciplines);
+    if (disciplines) {
+      // The shelf is two tiles tall; its zone in the map covers only the top.
+      zone('dungeon_disciplines', SECRETS_TEXT.disciplines.title, disciplines, 1);
+      if (!isSecretSolved(this.save.data, SECRETS.disciplines)) {
+        const x = disciplines.x + disciplines.width / 2;
+        const y = disciplines.y + 2 * TILE + 6;
+        const g = this.add.graphics().setDepth(this.characterDepth - 1);
+        const pile: readonly { dx: number; dy: number; color: number }[] = [
+          { dx: -6, dy: 1, color: 0x6b4a8a },
+          { dx: 5, dy: 2, color: 0x8a6b3b },
+          { dx: 0, dy: -2, color: 0x3b6b6b },
+        ];
+        for (const { dx, dy, color } of pile) {
+          g.fillStyle(0x000000, 0.25).fillEllipse(x + dx, y + dy + 4, 12, 3);
+          g.fillStyle(0xe8dfc9, 1).fillRect(x + dx - 5, y + dy - 3, 10, 6);
+          g.fillStyle(color, 1).fillRect(x + dx - 5, y + dy - 4, 10, 6);
+        }
+        this.fallenBooks = g;
+      }
+    }
+    const solved = isSecretSolved(this.save.data, SECRETS.plates);
+    for (const plate of this.pieces.filter((p) => p.puzzleId === SECRETS.plates)) {
+      const phase = moonOf(plate.order);
+      if (!phase) continue;
+      zone('dungeon_moon_plate', SECRETS_TEXT.plates.title, plate, 0, String(plate.order));
+      const moon = this.add
+        .image(plate.x + plate.width / 2, plate.y + plate.height / 2, this.moonTexture(phase))
+        .setDepth(this.characterDepth - 1);
+      const tile = `${Math.floor(plate.x / TILE)},${Math.floor(plate.y / TILE)}`;
+      this.plates.set(plate.order, { tile, moon });
+      this.setPlateDown(plate.order, solved);
+    }
+  }
+
+  private moonTexture(phase: MoonPhase): string {
+    const key = `unesp-moon-${phase}`;
+    if (this.textures.exists(key)) return key;
+    const g = this.make.graphics({}, false);
+    g.fillStyle(0xffffff, 1);
+    MOON_ART[phase].forEach((row, y) =>
+      [...row].forEach((ch, x) => {
+        if (ch === '#') g.fillRect(x, y, 1, 1);
+      }),
+    );
+    g.generateTexture(key, 8, 8);
+    g.destroy();
+    return key;
+  }
+
+  /** A plate down glows green; up, its moon is a dark engraving in the bronze. */
+  private setPlateDown(order: number, down: boolean): void {
+    const plate = this.plates.get(order);
+    if (!plate) return;
+    plate.moon.setTint(down ? SYMBOL_LIT : 0x4a3418).setAlpha(down ? 1 : 0.8);
+  }
+
+  /** A plate goes down when Luís steps on it (once per step, not while he stands there). */
+  private stepOnPlates(): void {
+    if (!this.plates.size) return;
+    const { x, y } = this.hero.feet;
+    const tile = `${Math.floor(x / TILE)},${Math.floor(y / TILE)}`;
+    if (tile === this.heroTile) return;
+    this.heroTile = tile;
+    if (this.isBusy || isSecretSolved(this.save.data, SECRETS.plates)) return;
+    const order = [...this.plates].find(([, p]) => p.tile === tile)?.[0];
+    if (order === undefined || this.plateSequence.includes(order)) return;
+    const { sequence, step } = touchSymbol(this.plateSequence, order, this.plates.size);
+    this.plateSequence = sequence;
+    this.setPlateDown(order, true);
+    this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.15);
+    if (step === 'lit') return;
+    this.run(async () => {
+      const t = SECRETS_TEXT.plates;
+      if (step === 'wrong') {
+        for (const o of this.plates.keys()) this.setPlateDown(o, false);
+        await this.say(t.title, t.wrong);
+        if (this.plateMistakes++ === 0) await this.say('BMO', t.hint);
+        return;
+      }
+      await this.say(t.title, [...t.solved]);
+      await this.solveSecret(SECRETS.plates);
+    });
+  }
+
+  private async moonPlate(order: number): Promise<void> {
+    const phase = moonOf(order);
+    if (!phase) return;
+    const t = SECRETS_TEXT.plates;
+    if (isSecretSolved(this.save.data, SECRETS.plates)) {
+      if (!(await this.secretReward(SECRETS.plates))) await this.say(t.title, t.done);
+      return;
+    }
+    const lines = [t.plate(phase)];
+    if (this.plateSequence.includes(order)) lines.push(t.down);
+    await this.say(t.title, lines);
+  }
+
+  /** Saves the secret and hands over its recipe page. */
+  private async solveSecret(id: SecretId): Promise<void> {
+    this.save.update((d) => void solveSecret(d, id), {
+      reason: 'dungeon_puzzle',
+      priority: 'important',
+    });
+    this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.4);
+    await this.secretReward(id);
+  }
+
+  /** The secret's page, if not taken yet (closed the game right after solving: still there). */
+  private async secretReward(id: SecretId): Promise<boolean> {
+    const page = secretPage(id);
+    const recipe = page && pageById(page.pageId)?.recipeId;
+    if (!page || !recipe || this.save.data.restaurant.recipes[recipe]?.pageRecovered) return false;
+    this.gameAudio.playEffect(DUNGEON_AUDIO.page.key, 0.5);
+    return this.collectRecipePage(page.pageId, page.line);
+  }
+
+  private async creakyShelf(): Promise<void> {
+    const t = SECRETS_TEXT.shelf;
+    if (isSecretSolved(this.save.data, SECRETS.shelf)) {
+      if (!(await this.secretReward(SECRETS.shelf))) await this.say(t.title, t.done);
+      return;
+    }
+    await this.say(t.title, [...t.text]);
+    for (;;) {
+      const choice = await this.choose(
+        [
+          { id: 'pull', label: t.pull },
+          { id: 'leave', label: t.leave },
+        ],
+        { title: t.title },
+      );
+      if (choice !== 'pull') return;
+      const id = await this.choose(
+        SHELF_BOOKS.map((b) => ({ id: b.id, label: b.label })),
+        { title: t.which },
+      );
+      if (!id) continue;
+      if (pullBook(id) === 'lever') {
+        await this.say(t.title, [...t.lever]);
+        await this.solveSecret(SECRETS.shelf);
+        return;
+      }
+      const book = SHELF_BOOKS.find((b) => b.id === id);
+      if (book?.pulled) await this.say(t.title, book.pulled);
+    }
+  }
+
+  private async disciplinesShelf(): Promise<void> {
+    const t = SECRETS_TEXT.disciplines;
+    if (isSecretSolved(this.save.data, SECRETS.disciplines)) {
+      if (!(await this.secretReward(SECRETS.disciplines))) await this.say(t.title, t.done);
+      return;
+    }
+    await this.say(t.title, [...t.text]);
+    const choice = await this.choose(
+      [
+        { id: 'arrange', label: t.arrange },
+        { id: 'leave', label: t.leave },
+      ],
+      { title: t.title },
+    );
+    if (choice !== 'arrange') return;
+    const shelves = Object.entries(DISCIPLINES).map(([id, label]) => ({ id, label }));
+    const chosen: string[] = [];
+    for (const book of FALLEN_BOOKS) {
+      const shelf = await this.choose(shelves, { title: t.where(book.title) });
+      if (!shelf) return;
+      chosen.push(shelf);
+    }
+    if (!shelvesRight(chosen)) {
+      this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.2);
+      await this.say(t.title, t.wrong);
+      return;
+    }
+    this.fallenBooks?.destroy();
+    this.fallenBooks = null;
+    await this.say(t.title, [...t.solved]);
+    await this.solveSecret(SECRETS.disciplines);
+  }
+
+  /** The treasure's chest: opened once the Lich is gone (the gate only opens then). */
+  private async chest(): Promise<void> {
+    if (!isLichDefeated(this.save.data)) return this.describe('chest');
+    const t = SECRETS_TEXT.chest;
+    if (isSecretSolved(this.save.data, SECRETS.chest)) {
+      if (!(await this.secretReward(SECRETS.chest))) await this.say(t.title, t.empty);
+      return;
+    }
+    await this.say(t.title, t.open);
+    await this.solveSecret(SECRETS.chest);
   }
 
   private openGate(id: string): void {

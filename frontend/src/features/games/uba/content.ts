@@ -176,6 +176,25 @@ export function orderById(id: string | null): OrderDefinition | undefined {
   return ORDERS.find((o) => o.id === id);
 }
 
+/**
+ * Side quest "Cerveja com a Babi" (Capítulo V; the owner's lines): sitting at a table with
+ * Babi and ordering a drink, once. Recorded as a narrative event; the mission log derives it.
+ */
+export const BEER_WITH_BABI = {
+  event: 'cerveja_com_babi',
+  title: 'Cerveja com a Babi',
+  hint: 'Imprescindível! Sente com a Princesa Babi a uma mesa do UBA e peça uma bebida.',
+  lines: [
+    { speaker: 'Princesa Babi', text: 'Você não achou que aqui seria diferente, né?' },
+    { speaker: 'Luís', text: 'Aqui talvez eu consiga gostar de cerveja!' },
+    {
+      speaker: 'Princesa Babi',
+      text: 'Continue tentando, guerreiro, mas sempre vou pegar uma bebida docinha pra você.',
+    },
+  ],
+  done: 'Missão concluída',
+} as const;
+
 export const BARTENDER_TALK = [
   'Aqui todo mundo já reprovou em alguma coisa. Faz parte da tradição.',
   'Se a caixa de som parar, é porque alguém tropeçou no fio. De novo.',
@@ -314,17 +333,6 @@ export const POSTERS: Readonly<Record<string, { title: string; text: string }>> 
 
 export const TREES = {
   title: 'Sob as árvores',
-  sky: [
-    'Entre as folhas, algumas estrelas aparecem. O céu de Bauru até que colabora.',
-    'Um avião passa piscando, bem alto. Lá embaixo, a taverna nem percebe.',
-  ],
-  rest: 'Luís se encosta no banco. A música chega baixinho até aqui.',
-  talk: [
-    'Alguém no pátio conta que viu um vagalume do tamanho de um limão. Ninguém acredita.',
-    'Dois estudantes discutem se o pátio é "quintal" ou "área externa". Não há consenso.',
-  ],
-  noPrincess: 'A princesa não está por perto agora.',
-  company: 'Os dois ficam em silêncio por um tempo, olhando os vagalumes. É uma boa pausa.',
 } as const;
 
 export const SEATING = {
@@ -394,8 +402,8 @@ export const ANNIE = {
 } as const;
 
 /**
- * Lestat de Lioncourt (the owner's idea): a guest at the UBA, always; after the first show he
- * offers it again (theatre/model.ts `hasSeenShow`). He waits on the right side of the
+ * Lestat de Lioncourt (the owner's idea): a guest at the UBA, always. He gives the ticket to
+ * the theatre in the bosque (theatre/model.ts `grantTicket`). He waits on the right side of the
  * social area (east), under the string lights. A
  * vampire Luís (an outfit with `traits.vampire`) is "Louis" to him: he invites him to the
  * Théâtre des Vampires (theatre/content.ts INVITATION, docs/theatre.md); later talks in the

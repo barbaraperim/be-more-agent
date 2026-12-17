@@ -383,6 +383,7 @@ export const STATION_LINES = {
 
 export const MENU = {
   title: 'Cardápio',
-  hint: 'Setas: escolher   A: ver   B: fechar',
-  inspected: 'Você conhece o prato agora, mas ainda não sabe prepará-lo.',
+  hint: 'Setas: escolher   B: fechar',
+  /** Seated at the table: A orders the dish. */
+  orderHint: 'Setas: escolher   A: pedir   B: fechar',
 } as const;

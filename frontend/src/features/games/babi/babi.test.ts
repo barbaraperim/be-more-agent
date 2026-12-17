@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { RECIPE_PAGE_PLACEMENTS } from '../cooking/pages';
 import { trackById } from '../rhythm/tracks';
 import { describe, expect, it } from 'vitest';
 import { APARTMENT_LAYERS, parseCatSpots, parseSeats, seatFor } from '../apartment/model';
@@ -323,17 +324,34 @@ describe('NavGrid', () => {
 });
 
 describe('Conquistar a Gi', () => {
-  it('offers three topics, and only music (twenty one pilots) wins her over', () => {
-    expect(GI_TALK.topics).toHaveLength(3);
+  it('offers four topics, and only music (twenty one pilots) wins her over', () => {
+    expect(GI_TALK.topics).toHaveLength(4);
     const music = GI_TALK.topics.filter((t) => t.id === 'musica');
     expect(music).toHaveLength(1);
     expect(music[0]?.label).toBe('Falar sobre música');
     expect(Object.values(GI_TALK.music).join(' ')).toContain('twenty one pilots');
     for (const t of GI_TALK.topics) {
-      if (t.id !== 'musica') expect(t.reply.length, t.id).toBeGreaterThan(0);
+      if (t.id !== 'musica' && t.id !== 'comida') expect(t.reply.length, t.id).toBeGreaterThan(0);
     }
     expect(GI_QUEST.title).toBe('Conquistar a Gi');
     expect(Object.keys(GI_QUEST.objectives)).toEqual(['conversa']);
+  });
+
+  it('asks who plays the drums, with one right answer (Josh Dun)', () => {
+    const q = GI_TALK.music.quiz;
+    const right = q.options.filter((o) => o.id === q.answer);
+    expect(right.map((o) => o.label)).toEqual(['Josh Dun']);
+    expect(q.options[0]?.id).not.toBe(q.answer);
+  });
+
+  it('hints at the carbonara when they talk about food', () => {
+    expect(GI_TALK.topics.find((t) => t.id === 'comida')?.label).toBe('Falar sobre comida');
+    const hint = GI_TALK.food.hint.join(' ');
+    expect(hint).toContain('carbonara');
+    expect(hint).toContain('Villa Borghese');
+    expect(RECIPE_PAGE_PLACEMENTS.find((p) => p.pageId === 'pagina_carbonara')?.interaction).toBe(
+      'tempietto_diana',
+    );
   });
 
   it('can be drawn with the pixel font', () => {

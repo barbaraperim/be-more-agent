@@ -21,6 +21,8 @@ import {
 } from '../state/actions';
 import type { Companionable } from '../entities/Companionable';
 import { FORTIES, FORTIES_FRIENDS, MURAL } from '../unesp/content';
+import { THEATRE_DOOR, THEATRE_SITE } from '../theatre/content';
+import { hasTicket } from '../theatre/model';
 import { MuralView } from '../unesp/views';
 import { ExplorationScene, type Actor } from './ExplorationScene';
 
@@ -76,6 +78,7 @@ export class OverworldScene extends ExplorationScene {
       }
     }
     if (interaction.id === MURAL.id) return this.mural();
+    if (interaction.id === THEATRE_SITE.door) return this.theatreDoor();
     if (interaction.id === 'unesp_40s_sign') return this.say(FORTIES.sign.title, FORTIES.sign.text);
     if (interaction.id === 'unesp_40s_classroom') {
       return this.say(FORTIES.classroom.title, [...FORTIES.classroom.text]);
@@ -368,8 +371,13 @@ export class OverworldScene extends ExplorationScene {
     }
   }
 
+  protected override preloadExtra(): void {
+    this.load.image(THEATRE_SITE.facade.key, THEATRE_SITE.facade.url);
+  }
+
   protected override createContent(): void {
     this.drawParkMapSign();
+    this.drawTheatre();
     const wineVendor = this.createWineStand();
     // NPCs: from the optional Tiled `NPCs` layer, else the defaults anchored to spawns.
     const map = this.tiled.map;
@@ -435,6 +443,39 @@ export class OverworldScene extends ExplorationScene {
       .fillRect(x - 11, foot - 31, 3, 1)
       .fillRect(x - 11, foot - 28, 4, 1);
     g.fillStyle(0x9b5b3a, 1).fillRect(x - 11, foot - 25, 3, 1);
+  }
+
+  // --- the Théâtre des Vampires, in the bosque (docs/theatre.md) -------------------------
+
+  /**
+   * Its façade, over the site place_theatre.py cleared and made solid: sorted with the
+   * characters by its foot, so Luís walks behind it and in front of its door.
+   */
+  private drawTheatre(): void {
+    const { tile, height, facade } = THEATRE_SITE;
+    if (!this.textures.exists(facade.key)) return;
+    const ts = this.tiled.map.tileWidth;
+    const foot = (tile.y + height) * ts;
+    this.add
+      .image(tile.x * ts, foot, facade.key)
+      .setOrigin(0, 1)
+      .setDepth(this.characterDepth + foot / 100_000);
+  }
+
+  /** Its door: locked without Lestat's ticket; with it, the show. */
+  private async theatreDoor(): Promise<void> {
+    if (!hasTicket(this.save.data)) {
+      await this.say(THEATRE_DOOR.name, [...THEATRE_DOOR.locked]);
+      return;
+    }
+    const pick = await this.choose(
+      [
+        { id: 'enter', label: THEATRE_DOOR.options.enter },
+        { id: 'leave', label: THEATRE_DOOR.options.leave },
+      ],
+      { title: THEATRE_DOOR.name },
+    );
+    if (pick === 'enter') await this.enterTheatre();
   }
 
   // --- "Consumir com cautela" (docs/narrative-bible.md §8) -------------------------------

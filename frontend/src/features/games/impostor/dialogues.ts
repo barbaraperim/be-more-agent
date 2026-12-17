@@ -2,7 +2,7 @@ import type { Rng } from './rng';
 import { must, type NpcId, type PlayerId } from './types';
 
 /**
- * Every line of O Impostor da UBA. Babi's reactions are the owner's, word for word
+ * Every line of O Impostor do UBA. Babi's reactions are the owner's, word for word
  * (docs/impostor.md); the students' are in the voice of their tavern lines (uba/content.ts);
  * Lestat's are original, in his tavern voice. Annie, Vic and Belly are real friends: their
  * lines are neutral placeholders about the game only (no memories, no gendered words), for
@@ -58,7 +58,7 @@ export const IMPOSTOR_INTRO = {
 } as const;
 
 export const IMPOSTOR_TEXT = {
-  title: 'O Impostor da UBA',
+  title: 'O Impostor do UBA',
   round: (n: number, total: number) => `Rodada ${n}/${total}`,
   score: (wins: number) => `Luís ${wins}`,
   /** Who is at the table this match (the guests change every match). */

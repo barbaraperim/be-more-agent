@@ -21,22 +21,51 @@ transitions). Every other line is the owner's, verbatim. Lestat's lines keep the
 
 ## Getting in
 
+Two steps: Lestat gives the ticket at the UBA, then Luís walks to the theatre, in the bosque.
+
 - **Lestat at the UBA** (`UbaTavernaScene.talkToLestat`). He stands on the right side of the
   social area (tile 43,10, under the string lights), always.
-  - **Vampire outfit** (`traits.vampire`: "Vampiro russo", and "Louis de Pointe du Lac"
-    later): "Louis? Mon cher!" and the menu **Aceitar o convite / Perguntar sobre o
+  - **Vampire outfit, no ticket** (`traits.vampire`: "Vampiro russo", and "Louis de Pointe du
+    Lac" later): "Louis? Mon cher!" and the menu **Aceitar o convite / Perguntar sobre o
     espetáculo / Recusar**. Asking loops back to the menu. Refusing sets `theatre.refused`; the
     next visit opens with "Mudou de ideia?" and the same menu.
-  - **After the first show** (`hasSeenShow`), in a vampire outfit: "Voltou, mon cher? O palco
-    sente sua falta." and **Assistir de novo / Perguntar sobre o espetáculo / Agora não**.
-    "Agora não" saves nothing. This is the only way to see the show again: Luís goes back to
-    the UBA.
+  - **Accepting**: "Magnifique. Aqui está seu ingresso..." and "O teatro fica no bosque, do
+    outro lado da avenida...", then the "Item recebido!" card (`ExplorationScene.giveTicket`,
+    `grantTicket` in `model.ts`).
+  - **Vampire outfit, with the ticket**: "O teatro fica no bosque, mon cher..."; after the
+    first show (`hasSeenShow`), "Voltou, mon cher? O palco sente sua falta." and "Você sabe o
+    caminho: o bosque. Traga o ingresso." No menu.
+  - Later talks in the same visit: one of `LESTAT.lines`.
   - **Any other outfit**: "Perdoe-me, monsieur. Confundi você com alguém que conheço."
+- **The theatre in the bosque** (south-west of the town, inside the loop of the dirt trail,
+  next to UNESP): a dark stone building with two turrets, a rose window and the lit marquee
+  "Théâtre / des Vampires", with a little paved square in front of its door.
+  - **Without the ticket**, the door says "As portas estão trancadas." and the poster "Esta
+    noite: Entrevista com Luís, o Vampiro. Somente com ingresso." (`THEATRE_DOOR`).
+  - **With the ticket**: **Entrar com o ingresso / Agora não**. This is also how Luís sees the
+    show again.
+  - Walking onto the square discovers it on the Mapa de Aventuras as a **secret place**
+    (`theatre_vampires` in `worldmap/locations.ts`, its own miniature): hidden until then, not
+    counted in "x/6", and a fast-travel destination afterwards (arrival in front of the door).
 
-Accepting calls `ExplorationScene.enterTheatre()`. It saves the return point (map, x, y, facing,
+Entering calls `ExplorationScene.enterTheatre()`. It saves the return point (map, x, y, facing,
 outfit, accessories) in `theatre.returnTo` and starts a new visit (`theatre.attempt`). A
 following Babi says she will wait outside (companion policy `waits_outside`), then the screen
-fades slowly to black. In the theatre the curtain sound and applause play.
+fades slowly to black. In the theatre the curtain sound and applause play. After the show, Luís
+is back in front of the door.
+
+### The building on the town map
+
+The overworld map is edited by hand, so the site is patched in, not regenerated:
+`python3 frontend/game-design/generator/place_theatre.py` (idempotent) clears the trees on the
+site, makes the 9 × 7 tile footprint solid, paves the square and adds the objects to both
+`overworld.tmx` and `overworld.json`: the `Theatre` location zone, the `theatre_vampires_door`
+interactable, the `theatre_vampires` arrival spawn and the `discover_theatre_vampires` zone. The
+façade is a sprite (`sprites/theatre/facade.png`, `theatre_fx.facade()`) that
+`OverworldScene.drawTheatre` draws at `THEATRE_SITE` (`content.ts`), sorted with the characters
+by its foot. `SITE` in the script and `THEATRE_SITE` must match; `map.test.ts` checks the site,
+the door, the arrival and the discovery zone. The map's miniature is `theatre_vampires()` in
+`worldmap_art.py` (`build_worldmap.py`).
 
 ## Inside: Louis
 
@@ -122,13 +151,18 @@ game goes back to that map (a dev link with no `returnTo` lands in the UBA court
 the first story beat is "... / Que rolê estranho." and the reward cards. The next talk with
 Babi, once ever, is "Onde você estava?" (`BABI_AFTER`, `theatre.babiTold`).
 
-After the show, Lestat is still at the UBA, ready to offer it again. He also sits at the
-Impostor table for a vampire Luís (see [impostor.md](impostor.md)).
+After the show, Lestat is still at the UBA. He also sits at the Impostor table for a vampire
+Luís (see [impostor.md](impostor.md)).
 
-## Rewards (once, whatever the ending)
+## The ticket and the rewards
 
-- **Ingresso do Théâtre des Vampires** (`ingresso_theatre`, inventory item): a keepsake. BMO →
-  Itens shows its card and the endings reached. It does not take Luís to the theatre.
+- **Ingresso do Théâtre des Vampires** (`ingresso_theatre`, inventory item): given by Lestat
+  when Luís accepts, before the show. It opens the theatre's door. BMO → Itens shows its card,
+  then where the theatre is (before any show) or the endings reached. A save that reached the
+  show without it (the old flow) gets it at the end of the show, as before.
+
+After the show (once, whatever the ending):
+
 - **Louis de Pointe du Lac** (outfit `louis`): unlocked in the wardrobe
   (`player.unlockedOutfits`). Luís keeps his name when he wears it, and it gives nothing.
 
@@ -147,8 +181,9 @@ migration was needed. A game closed mid-show resumes in the theatre with the sam
 - Dev links:
   - `?map=theatre_vampires`: the theatre with an empty visit.
   - `&evidence=all` or `&evidence=roteiro,chave_emergencia`: start with that evidence.
-  - `?map=uba_taverna` in the "Vampiro russo" outfit: Lestat's invitation (while
-    `theatre.completions` is 0).
+  - `?map=uba_taverna` in the "Vampiro russo" outfit: Lestat's invitation (while Luís has no
+    ticket).
+  - `?spawn=theatre_vampires`: in front of the theatre's door in the bosque.
 
 ## Assets
 
@@ -162,7 +197,7 @@ taken from the books, films or series:
 - the tileset and map (`interior_theatre.py`);
 - Claudia, Madeleine, Santiago, Armand and the Louis costume (`theatre_cast.py`); Lestat reuses
   his UBA sheet;
-- the audience sheet, the item icons, Louis's portrait, the curtain, the light
+- the audience sheet, the item icons, Louis's portrait, the curtain, the light, the façade
   (`theatre_cast.py`, `theatre_fx.py`);
 - the music (an original slow waltz in D minor), murmur, applause, boos, laughter, a clap,
   the curtain and the sting (`theatre_fx.py`).

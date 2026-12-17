@@ -39,7 +39,7 @@ export const ACHIEVEMENT_IDS = [
   'litter_box_guardian',
   'dish_warrior',
   'litter_boxes_guardian',
-  /** O Impostor da UBA, first match won (impostor/quest.ts). */
+  /** O Impostor do UBA, first match won (impostor/quest.ts). */
   'guerreiro_moral_duvidosa',
   // Earned from the save's state (titles/rules.ts), checked by the exploration scenes.
   'lorde_da_pia',

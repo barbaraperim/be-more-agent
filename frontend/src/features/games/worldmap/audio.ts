@@ -9,6 +9,8 @@ export interface AmbientLoop {
   pause(): void;
   resume(): void;
   stop(): void;
+  /** Fades the loop out over `ms`, then stops it. */
+  fadeOut(ms: number): void;
 }
 
 /**
@@ -109,12 +111,17 @@ export class GameAudio {
         volume: volume * this.settings.data.musicVolume,
       });
       sound.play();
+      const stop = () => {
+        sound.stop();
+        sound.destroy();
+      };
       return {
         pause: () => sound.pause(),
         resume: () => sound.resume(),
-        stop: () => {
-          sound.stop();
-          sound.destroy();
+        stop,
+        fadeOut: (ms: number) => {
+          if (ms <= 0) return stop();
+          scene.tweens.add({ targets: sound, volume: 0, duration: ms, onComplete: stop });
         },
       };
     } catch {

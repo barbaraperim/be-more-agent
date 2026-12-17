@@ -9,6 +9,8 @@ sprites/theatre/
 - portrait.png   Louis's portrait, shown big when Luís examines it (64×80)
 - curtain.png    one half of the main curtain (the scene mirrors it for the other half)
 - light.png      a soft radial glow, tinted and scaled per light kind (as at the UBA)
+- facade.png     the theatre seen from the town (144×112), drawn by the overworld scene in the
+                 bosque (place_theatre.py puts its site on the map)
 audio/theatre/
 - music.wav      a slow, original minor waltz for harpsichord and strings (loops)
 - murmur.wav     the audience talking low (unintelligible, loops)
@@ -410,6 +412,164 @@ def audience_murmur() -> Track:
     return murmur()
 
 
+
+# --- the façade, in the bosque of the overworld (place_theatre.py) ----------------------------
+
+FACADE_SIZE = (144, 112)  # 9 × 7 tiles: content.ts THEATRE_SITE
+
+
+def _pointed_arch(cv: Canvas, x: int, y: int, w: int, h: int, c: tuple) -> None:
+    """A gothic opening: a rectangle with a pointed top (the point at the centre)."""
+    half = w // 2
+    for i in range(half + 1):
+        top = y + max(0, half - i) * 2 // 2
+        cv.vline(x + i, top, h - (top - y), c)
+        cv.vline(x + w - 1 - i, top, h - (top - y), c)
+
+
+def facade() -> Image.Image:
+    """The Théâtre des Vampires, seen like the other buildings of the town: a slate roof from
+    above, then a dark stone façade with a rose window, two turrets with red banners, the
+    lit marquee "Théâtre / des Vampires", gothic windows, posters, two lanterns and the
+    pointed double door at the centre of its front (DOOR_X in place_theatre.py)."""
+    from sprites import ui_text, ui_text_width
+
+    W, H = FACADE_SIZE
+    cv = Canvas(W, H)
+    out = rgb("1a1420")
+    stone, stone_l, stone_d, mortar = rgb("4b4157"), rgb("5d526b"), rgb("372f42"), rgb("2f2838")
+    slate, slate_l, slate_d = rgb("2d2638"), rgb("3f3552"), rgb("1f1a28")
+    glow, glow_d = rgb("e0a64a"), rgb("8e3b2a")
+    rng = random.Random("theatre_facade")
+    # Shadow on the grass.
+    for i in range(6):
+        cv.rect(6 + i, H - 5 + i // 2, W - 12 - 2 * i, 1, (10, 4, 8, 70 - i * 8))
+
+    def stones(x: int, y: int, w: int, h: int) -> None:
+        cv.rect(x, y, w, h, stone)
+        for r, yy in enumerate(range(y, y + h, 6)):
+            cv.hline(x, yy, w, mortar)
+            cv.hline(x, yy + 1, w, stone_l)
+            for xx in range(x + (r % 2) * 5, x + w, 10):
+                cv.vline(xx, yy, min(6, y + h - yy), mortar)
+        cv.speckle(rng, x, y, w, h, [stone_d, stone_l], w * h // 40, only_on=stone)
+
+    # The body and its roof, seen from above.
+    stones(4, 44, W - 8, 60)
+    cv.rect(4, 100, W - 8, 6, stone_d)
+    cv.hline(4, 100, W - 8, mortar)
+    cv.rect(2, 14, W - 4, 30, slate)
+    for yy in range(14, 44, 4):
+        cv.hline(2, yy, W - 4, slate_d)
+        cv.hline(2, yy + 1, W - 4, slate_l)
+        for xx in range(2 + (yy // 4 % 2) * 4, W - 2, 8):
+            cv.vline(xx, yy, 4, slate_d)
+    cv.rect(2, 42, W - 4, 2, slate_d)
+    cv.hline(2, 14, W - 4, out)
+    # The central gable with the rose window.
+    gx, gw = 52, 40
+    for i in range(17):
+        cv.hline(gx + 20 - i - (i * 3) // 16, i, 2 * (i + (i * 3) // 16), stone_l if i < 2 else stone)
+    stones(gx, 16, gw, 28)
+    for i in range(17):
+        cv.px(gx + 19 - i - (i * 3) // 16, i, out)
+        cv.px(gx + 20 + i + (i * 3) // 16, i, out)
+    cx, cy = 72, 27
+    cv.ellipse(cx - 10, cy - 10, 21, 21, out)
+    cv.ellipse(cx - 9, cy - 9, 19, 19, P["gold_d"])
+    cv.ellipse(cx - 8, cy - 8, 17, 17, P["velvet_d"])
+    for k in range(8):
+        a = k * math.pi / 4
+        col = P["velvet_l"] if k % 2 else P["purple"]
+        for r in range(3, 8):
+            cv.px(cx + round(math.cos(a + 0.35) * r), cy + round(math.sin(a + 0.35) * r), col)
+        for r in range(1, 9):
+            cv.px(cx + round(math.cos(a) * r), cy + round(math.sin(a) * r), P["gold_d"])
+    cv.ellipse(cx - 2, cy - 2, 5, 5, P["gold_l"])
+    cv.vline(gx, 16, 28, out)
+    cv.vline(gx + gw - 1, 16, 28, out)
+    # Two turrets with pointed roofs and red banners.
+    for tx in (4, W - 18):
+        stones(tx, 18, 14, 86)
+        cv.vline(tx, 18, 86, out)
+        cv.vline(tx + 13, 18, 86, out)
+        for i in range(16):
+            half = 1 + i * 7 // 15
+            cv.hline(tx + 7 - half, 3 + i, 2 * half, slate_l if i % 3 == 0 else slate)
+            cv.px(tx + 7 - half - 1, 3 + i, out)
+            cv.px(tx + 7 + half, 3 + i, out)
+        cv.vline(tx + 6, 0, 4, P["gold"])
+        cv.rect(tx + 3, 30, 8, 26, P["velvet"])
+        cv.vline(tx + 3, 30, 26, P["velvet_l"])
+        cv.vline(tx + 10, 30, 26, P["velvet_d"])
+        cv.hline(tx + 2, 29, 10, P["gold"])
+        for i in range(4):
+            cv.hline(tx + 3 + i, 56 + i, 8 - 2 * i, P["velvet_d"])
+        cv.rect(tx + 6, 38, 2, 2, P["gold_l"])
+    # Gothic windows, dimly lit.
+    for wx in (21, W - 29):
+        _pointed_arch(cv, wx - 1, 49, 10, 25, out)
+        _pointed_arch(cv, wx, 50, 8, 23, glow_d)
+        _pointed_arch(cv, wx + 1, 52, 6, 20, glow)
+        cv.vline(wx + 3, 52, 21, out)
+        cv.hline(wx + 1, 62, 6, out)
+    # The marquee: "Théâtre / des Vampires" with bulbs around it.
+    l1, l2 = "Théâtre", "des Vampires"
+    sw = max(ui_text_width(l1), ui_text_width(l2)) + 14
+    sx, sy, sh = W // 2 - sw // 2, 47, 25
+    cv.rect(sx - 1, sy - 1, sw + 2, sh + 2, out)
+    cv.rect(sx, sy, sw, sh, P["gold_d"])
+    cv.rect(sx + 2, sy + 2, sw - 4, sh - 4, P["black"])
+    for bx in range(sx + 3, sx + sw - 2, 4):
+        cv.px(bx, sy, P["bulb"])
+        cv.px(bx, sy + sh - 1, P["bulb"])
+    for line, ty in ((l1, sy + 8), (l2, sy + 17)):
+        lx = W // 2 - ui_text_width(line) // 2
+        ui_text(cv, lx + 1, ty + 1, line, P["velvet_d"])
+        ui_text(cv, lx, ty, line, P["gold_l"])
+    # Posters on each side of the door: a bat on red.
+    for px_ in (38, W - 50):
+        cv.rect(px_ - 1, 79, 14, 19, out)
+        cv.rect(px_, 80, 12, 17, P["paper"])
+        cv.rect(px_ + 1, 81, 10, 12, P["velvet"])
+        bat = ["#.....#", "##.#.##", "#######", ".#####.", "..#.#.."]
+        for by, row in enumerate(bat):
+            for bx, ch in enumerate(row):
+                if ch == "#":
+                    cv.px(px_ + 3 + bx, 84 + by, P["black"])
+        cv.hline(px_ + 2, 94, 8, P["ink"])
+    # The lanterns.
+    for lx in (56, W - 58):
+        cv.rect(lx, 78, 2, 1, P["iron_d"])
+        cv.rect(lx - 1, 79, 4, 6, P["iron"])
+        cv.rect(lx, 80, 2, 4, P["flame"])
+        cv.px(lx, 80, P["flame_l"])
+        cv.hline(lx - 1, 85, 4, P["iron_d"])
+    # The pointed double door, and two steps in front of it.
+    dx, dy, dw, dh = 62, 76, 20, 28
+    _pointed_arch(cv, dx - 2, dy - 2, dw + 4, dh + 2, out)
+    _pointed_arch(cv, dx - 1, dy - 1, dw + 2, dh + 1, P["gold_d"])
+    _pointed_arch(cv, dx, dy, dw, dh, P["velvet_d"])
+    for xx in range(dx + 2, dx + dw - 1, 4):
+        cv.vline(xx, dy + 8, dh - 9, P["velvet_dd"])
+    cv.vline(dx + dw // 2, dy + 1, dh - 1, out)
+    for yy in (dy + 12, dy + 22):
+        cv.px(dx + 3, yy, P["gold"])
+        cv.px(dx + dw - 4, yy, P["gold"])
+    cv.px(dx + dw // 2 - 2, dy + 16, P["gold_l"])
+    cv.px(dx + dw // 2 + 1, dy + 16, P["gold_l"])
+    for i, (sx_, sw_) in enumerate(((dx - 4, dw + 8), (dx - 6, dw + 12))):
+        cv.rect(sx_, 104 + i * 3, sw_, 3, stone_l if i == 0 else stone)
+        cv.hline(sx_, 104 + i * 3, sw_, rgb("8a8098"))
+        cv.hline(sx_, 106 + i * 3, sw_, out)
+    # Outline of the whole building.
+    cv.vline(3, 14, 92, out)
+    cv.vline(W - 4, 14, 92, out)
+    cv.hline(4, 106, dx - 10, out)
+    cv.hline(dx + dw + 6, 106, W - 8 - (dx + dw + 2), out)
+    return cv.im
+
+
 def build_fx(sprite_dir: Path, audio_dir: Path, audio: bool = True) -> list[Path]:
     sprite_dir.mkdir(parents=True, exist_ok=True)
     audio_dir.mkdir(parents=True, exist_ok=True)
@@ -419,6 +579,7 @@ def build_fx(sprite_dir: Path, audio_dir: Path, audio: bool = True) -> list[Path
         ("portrait.png", portrait_big()),
         ("curtain.png", curtain()),
         ("light.png", light()),
+        ("facade.png", facade()),
     ):
         path = sprite_dir / name
         img.save(path, optimize=True)

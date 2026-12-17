@@ -60,9 +60,6 @@ export interface RoutineStop {
 export interface CompanionLines {
   invite: string;
   accept: string;
-  goodbyeIndependent: string;
-  wait: string;
-  continueTogether: string;
   resume: string;
   dismiss: string;
   waitsOutside: string;
@@ -79,9 +76,6 @@ export interface CompanionMenuLabels {
   talk: string;
   invite: string;
   together: string;
-  goodbye: string;
-  wait: string;
-  continueTogether: string;
   dismiss: string;
   back: string;
 }
@@ -147,22 +141,17 @@ export const BABI_COMPANION: CompanionDefinition = {
   idle: { afterMs: 2500, everyMs: [9000, 16000], emotes: ['♥', '…'] },
   menu: {
     talk: 'Conversar',
-    // "(seguir)": makes clear she will follow Luís (beta-test feedback).
+    // "(seguir)" / "(deixar de seguir)": makes clear what she will do (beta-test feedback).
+    // Only the one that fits: "seguir" when she is not following (or waits), else the other.
     invite: 'Vamos passear? (seguir)',
     together: 'Fazer algo juntos',
-    goodbye: 'Até mais!',
-    wait: 'Esperar aqui',
-    continueTogether: 'Continuar juntos',
-    dismiss: 'Nos vemos depois!',
+    dismiss: 'Até mais! (deixar de seguir)',
     back: 'Voltar',
   },
   // Placeholders (owner-configurable): generated text, not real quotes or memories.
   lines: {
     invite: 'Vamos passear?',
     accept: 'Vamos! Quero ver onde essa aventura vai nos levar.',
-    goodbyeIndependent: 'Até mais, Guerreiro!',
-    wait: 'Tudo bem, eu espero aqui.',
-    continueTogether: 'Vamos em frente!',
     resume: 'Voltou! Vamos continuar?',
     dismiss: 'Até depois, Guerreiro! Vou voltar para casa.',
     waitsOutside: 'Eu espero aqui fora, tá?',

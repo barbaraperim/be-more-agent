@@ -289,7 +289,9 @@ export class LichArenaView {
     const g = this.fx.clear();
     const l = s.lich;
     const a = l.attack;
-    const blink = Math.floor(s.timeMs / 120) % 2 === 0;
+    // Warnings pulse softly at about 2 Hz, never a hard on/off (the command covers the whole
+    // floor: no fast flashing over large areas). Steady with reduced motion.
+    const pulse = this.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(s.timeMs / 80);
 
     if (this.unstable) {
       const a = this.lich.alpha;
@@ -317,7 +319,7 @@ export class LichArenaView {
 
     // Warnings during the telegraph.
     if (l.mode === 'telegraph' && a) {
-      g.fillStyle(COLORS.flame, 0.25).fillCircle(l.x, l.y - 28, 12 + (blink ? 2 : 0));
+      g.fillStyle(COLORS.flame, 0.25).fillCircle(l.x, l.y - 28, 12 + 2 * pulse);
       if (a.kind === 'wave') {
         g.lineStyle(2, COLORS.safe, 0.8);
         for (const gap of s.wave.gaps) {
@@ -334,7 +336,7 @@ export class LichArenaView {
       if (!m.active) continue;
       if (m.warnMs > 0) {
         g.lineStyle(1, COLORS.warn, 1).strokeCircle(m.x, m.y, m.r);
-        g.fillStyle(COLORS.warn, blink ? 0.18 : 0.08).fillCircle(m.x, m.y, m.r);
+        g.fillStyle(COLORS.warn, 0.08 + 0.1 * pulse).fillCircle(m.x, m.y, m.r);
       } else {
         g.fillStyle(COLORS.danger, 0.55).fillCircle(m.x, m.y, m.r);
       }
@@ -358,7 +360,7 @@ export class LichArenaView {
     const c = s.command;
     if (c.active) {
       const { center, rx, ry } = ARENA;
-      const alpha = c.warnMs > 0 ? (blink ? 0.16 : 0.08) : 0.5;
+      const alpha = c.warnMs > 0 ? 0.08 + 0.08 * pulse : 0.5;
       g.fillStyle(c.warnMs > 0 ? COLORS.warn : COLORS.danger, alpha).fillEllipse(
         center.x,
         center.y,

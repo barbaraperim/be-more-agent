@@ -1,5 +1,5 @@
 /**
- * O Impostor da UBA: shared types. Pure data, no Phaser (docs/impostor.md).
+ * O Impostor do UBA: shared types. Pure data, no Phaser (docs/impostor.md).
  *
  * Five players around a table at the UBA. Each round a secret word is drawn; four players get
  * it, one (the impostor) only learns their role. Two passes of clues, then everyone votes.

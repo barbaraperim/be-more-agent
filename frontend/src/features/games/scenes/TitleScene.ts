@@ -165,7 +165,7 @@ export class TitleScene extends Phaser.Scene {
         `Último local: ${placeName(s.scene, s.lastLocation)}`,
         `Tempo de jogo: ${formatPlaytime(s.playtimeMs)}`,
         `Salvo em: ${formatDate(s.savedAt)}`,
-        `Locais descobertos: ${s.locationsDiscovered}`,
+        `Locais descobertos: ${s.locationsDiscovered}/${s.locationsTotal}`,
         `Memórias descobertas: ${s.memories.found}/${s.memories.total}`,
       );
     } else {

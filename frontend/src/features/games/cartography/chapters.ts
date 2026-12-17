@@ -63,7 +63,7 @@ export const CHAPTER_MILESTONES = {
   ch3: 'capitulo_3',
   /** Chapter IV, the date at the Peruvian restaurant (added after the beta test). */
   date: 'capitulo_encontro',
-  /** Chapter V, O Impostor da UBA (impostor/; added before the dungeon). */
+  /** Chapter V, O Impostor do UBA (impostor/; added before the dungeon). */
   impostor: 'capitulo_impostor',
   /** Chapter VI, the dungeon (its id predates the date chapter, kept for existing saves). */
   ch4: 'capitulo_4',
@@ -211,7 +211,7 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
     milestones: [CHAPTER_MILESTONES.date],
   },
   {
-    // O Impostor da UBA (docs/impostor.md): a card game with Babi and three guests
+    // O Impostor do UBA (docs/impostor.md): a card game with Babi and three guests
     // (students and friends, impostor/guests.ts). Saves
     // that had already started the dungeon skip it (nextChapterStep); the table stays open.
     id: IMPOSTOR_CHAPTER,
@@ -219,7 +219,7 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
     title: 'Uma mesa de suspeitos',
     startsWhen: { kind: 'milestone', id: CHAPTER_MILESTONES.date },
     intro: [
-      'BMO registrou um fenômeno novo na UBA.',
+      'BMO registrou um fenômeno novo no UBA.',
       'Cinco pessoas, uma mesa e uma palavra secreta.',
       'Uma delas mente. As outras desconfiam.',
       'Mesmo assim, ninguém levanta da mesa.',
@@ -228,13 +228,13 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
     objectives: [
       {
         id: 'partida',
-        text: 'A Princesa Babi está na UBA com estudantes e amigos. Sente à mesa deles.',
+        text: 'A Princesa Babi está no UBA com estudantes e amigos. Sente à mesa deles.',
         short: 'a partida',
         when: { kind: 'event', id: IMPOSTOR_EVENTS.played },
       },
       {
         id: 'vitoria',
-        text: 'Vença pelo menos 2 das 3 rodadas do Impostor da UBA.',
+        text: 'Vença pelo menos 2 das 3 rodadas do Impostor do UBA.',
         short: 'a vitória',
         when: { kind: 'event', id: IMPOSTOR_EVENTS.won },
       },

@@ -58,7 +58,6 @@ import {
 import { babiRestaurantSpots, parsePeruLights, pickRestaurantSpot } from '../peru/model';
 import {
   COOKING_STATIONS,
-  MENU_RECIPES,
   discoverRecipe,
   isCookingStationId,
   itemName,
@@ -120,7 +119,9 @@ export class PeruvianRestaurantScene extends HomeScene {
   private waiterTalks = 0;
 
   private readonly handlers: Record<string, (i: Interaction) => Promise<void>> = {
-    restaurant_menu: () => this.openMenu(),
+    restaurant_menu: async () => {
+      await this.openMenu();
+    },
     peruvian_date_table: () => this.dateTable(),
     machu_picchu_painting: () => this.machuPicchu(),
     vinicunca_painting: () => this.landscape('vinicunca', VINICUNCA),
@@ -177,11 +178,7 @@ export class PeruvianRestaurantScene extends HomeScene {
     this.setupHome();
     this.resetState();
     createCharacterAnimations(this, PERU_CAST_IDS);
-    this.menuView = new MenuView(
-      this,
-      () => this.recipeState(),
-      (recipe) => this.inspectDish(recipe),
-    );
+    this.menuView = new MenuView(this, () => this.recipeState());
     this.bookView = new LostRecipeBook(this, () => ({ ...this.recipeState(), kitchen: null }));
     this.slideshow = new SlideshowView(this);
     this.painting = new PaintingView(this);
@@ -511,22 +508,17 @@ export class PeruvianRestaurantScene extends HomeScene {
 
   // --- the menu and the recipe book --------------------------------------------------------
 
-  private async openMenu(): Promise<void> {
-    this.menuView.open();
-    await this.runView((b) => this.menuView.press(b));
-    this.menuView.close();
-  }
-
-  /** Inspecting a dish discovers it (picture, description, ingredients) — not its recipe. */
-  private inspectDish(recipe: RecipeDefinition): void {
-    let first = false;
-    this.save.update((d) => {
-      first = discoverRecipe(d, recipe.id);
+  /** The menu card. Seated at the table (`ordering`), A orders a dish: returned, else null. */
+  private async openMenu(ordering = false): Promise<RecipeDefinition | null> {
+    this.menuView.open(ordering);
+    let ordered: RecipeDefinition | null = null;
+    await this.runView((b) => {
+      const r = this.menuView.press(b);
+      if (r === 'order') ordered = this.menuView.selected ?? null;
+      return r === 'order' ? 'close' : r;
     });
-    if (first) {
-      this.gameAudio.playEffect(PERU_AUDIO.page.key, 0.4);
-      this.toast.show('Prato descoberto!', recipe.name);
-    }
+    this.menuView.close();
+    return ordered;
   }
 
   private async openBook(recipeId?: string): Promise<void> {
@@ -639,20 +631,21 @@ export class PeruvianRestaurantScene extends HomeScene {
       const together = Boolean(babiBack);
       const choice = await this.choose(
         [
-          { id: 'order', label: 'Pedir uma refeição' },
+          { id: 'menu', label: 'Ver o cardápio e pedir' },
           ...(together && preparedMeals(this.save.data).length
             ? [{ id: 'share', label: SHARED_MEAL.invite }]
             : []),
           { id: 'talk', label: 'Conversar' },
           { id: 'memory', label: 'Acessar uma memória' },
-          { id: 'menu', label: 'Examinar o cardápio' },
           { id: 'up', label: 'Levantar' },
         ],
         { title: DATE_TABLE.title },
       );
       if (choice === 'up') break;
-      if (choice === 'order') await this.orderMeal(together);
-      else if (choice === 'share') await this.shareMealHere();
+      if (choice === 'menu') {
+        const dish = await this.openMenu(true);
+        if (dish) await this.orderMeal(dish, together);
+      } else if (choice === 'share') await this.shareMealHere();
       else if (choice === 'talk') {
         if (together && !dateTalked) {
           dateTalked = true;
@@ -661,7 +654,6 @@ export class PeruvianRestaurantScene extends HomeScene {
           await this.say(BABI_NAME, cycleLine(BABI_LINES.talk, this.babiTalks++));
         } else await this.say('Luís', DATE_TABLE.noBabi);
       } else if (choice === 'memory') await this.remember();
-      else if (choice === 'menu') await this.openMenu();
     }
     this.onTable.forEach((o) => o.destroy());
     this.onTable = [];
@@ -673,18 +665,8 @@ export class PeruvianRestaurantScene extends HomeScene {
     await this.standUp(this.hero, back, backFacing);
   }
 
-  /** The waiter brings a dish to the table (a discovered one, or the chef's suggestion). */
-  private async orderMeal(together: boolean): Promise<void> {
-    const known = MENU_RECIPES.filter((r) => this.save.data.restaurant.recipes[r.id]?.discovered);
-    const options = (known.length ? known : MENU_RECIPES.slice(0, 1)).map((r) => ({
-      id: r.id,
-      label: r.name,
-    }));
-    const pick = await this.choose([...options, { id: 'back', label: 'Voltar' }], {
-      title: 'Pedir uma refeição',
-    });
-    const recipe = pick ? recipeById(pick) : undefined;
-    if (!recipe) return;
+  /** The waiter brings the dish ordered from the menu card to the table. */
+  private async orderMeal(recipe: RecipeDefinition, together: boolean): Promise<void> {
     this.save.update((d) => {
       discoverRecipe(d, recipe.id);
     });

@@ -589,15 +589,21 @@ describe('kitchens', () => {
     for (const s of KITCHENS.peruvian_restaurant!.sources) expect(takeFromSource(d, s)).toEqual({});
   });
 
-  it('the book shows silhouettes, lost pages and full learned entries', () => {
+  it('the book shows the dishes, lost pages and full learned entries', () => {
     const d = emptySave();
     const k = KITCHENS.peruvian_restaurant!;
+    // A chef's dish is always shown (no "prato descoberto"); its recipe is still missing.
     const unknown = bookEntry(recipeById('anticuchos')!, d.restaurant.recipes, {}, k);
     expect(unknown).toMatchObject({
+      state: 'seen',
+      silhouette: false,
+      ingredients: [],
+    });
+    expect(unknown.description).toBeTruthy();
+    expect(bookEntry(recipeById('carbonara')!, d.restaurant.recipes, {}, k)).toMatchObject({
       state: 'unknown',
       silhouette: true,
       description: null,
-      ingredients: [],
     });
     expect(availabilityLine(unknown.availability)).toBe('Leve a página ao chef para aprender.');
     chefTeachesFirstRecipe(d);

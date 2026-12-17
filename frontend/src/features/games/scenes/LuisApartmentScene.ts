@@ -13,7 +13,6 @@ import {
   MIRROR_VAMPIRE_EPILOGUE,
   PERSONAL_MEDIA,
   SINK_DONE,
-  STOVE_LINES,
   TOILET_LINES,
   TV_MUSIC_SONG,
   TV_OFF_LINE,
@@ -179,6 +178,11 @@ export class LuisApartmentScene extends HomeScene {
   }
 
   /** "Fazer carinho" also counts as the prologue's first phenomenon. */
+  /** A meal shared here ends with a hug on the sofa. */
+  protected override get mealAtHome(): boolean {
+    return true;
+  }
+
   protected override async petCat(cat: Cat): Promise<void> {
     await super.petCat(cat);
     await this.registerFirstPhenomenon(cat.id);
@@ -450,7 +454,6 @@ export class LuisApartmentScene extends HomeScene {
         [
           { id: 'tv', label: this.tvProgram ? 'Mudar de canal' : 'Ligar a televisão' },
           { id: 'up', label: 'Levantar' },
-          { id: 'stay', label: 'Continuar sentado' },
         ],
         { title: 'Sofá' },
       );
@@ -743,7 +746,6 @@ export class LuisApartmentScene extends HomeScene {
     const choice = await this.choose(
       [
         { id: 'cook', label: 'Cozinhar uma receita' },
-        { id: 'snack', label: 'Fritar um ovo' },
         { id: 'recipes', label: 'Livro de receitas' },
         { id: 'leave', label: 'Sair' },
       ],
@@ -754,16 +756,6 @@ export class LuisApartmentScene extends HomeScene {
         kitchenId: 'luis_apartment',
         mode: choice === 'cook' ? 'cook' : 'browse',
       });
-    } else if (choice === 'snack') {
-      const c = this.zoneCenter('luis_stove');
-      const pan = this.fx.icon('pan', c.x - 6, c.y - 4);
-      const stopSteam = this.fx.loop(260, () =>
-        this.fx.float('steam', c.x - 6 + Phaser.Math.Between(-3, 3), c.y - 10, { rise: 14 }),
-      );
-      await this.waitForButtonOr(2200, ['a', 'b']);
-      stopSteam();
-      pan.destroy();
-      await this.say('Fogão', Phaser.Utils.Array.GetRandom([...STOVE_LINES]) as string);
     }
   }
 

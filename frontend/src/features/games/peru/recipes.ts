@@ -1285,7 +1285,10 @@ export function recipeProgress(
 export interface RecipeView {
   recipe: RecipeDefinition;
   progress: RecipeProgress;
-  /** Unknown dishes show as a dark silhouette and "???". */
+  /**
+   * The chef's dishes are always known (the menu shows them all); only a secret recipe (the
+   * carbonara) is a dark silhouette and "???" until found.
+   */
   silhouette: boolean;
   title: string;
   /** Instructions appear only once learned (seeing a dish is not learning it). */
@@ -1298,7 +1301,7 @@ export function recipeView(
   inventory: Inventory,
 ): RecipeView {
   const progress = recipeProgress(recipe, saved, inventory);
-  const known = progress.discovered || progress.pageRecovered || progress.learned;
+  const known = !recipe.secret || progress.discovered || progress.pageRecovered || progress.learned;
   return {
     recipe,
     progress,

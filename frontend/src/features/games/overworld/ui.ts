@@ -323,9 +323,11 @@ export class ChoiceMenu {
 
     const { width: sw, height: sh } = this.scene.scale;
     const visible = this.rows.filter((r) => r.visible);
-    const width = Math.min(sw - 12, Math.max(...visible.map((r) => r.width), 60) + 16);
-    const height = this.items.length * UI_FONT.lineHeight + 12;
     const hasTitle = this.title.text !== '';
+    // Wide enough for its title too (its tab would run off the screen).
+    const titleWidth = hasTitle ? this.title.width + 8 : 0;
+    const width = Math.min(sw - 12, Math.max(...visible.map((r) => r.width), titleWidth, 60) + 16);
+    const height = this.items.length * UI_FONT.lineHeight + 12;
     const x =
       this.placement === 'center' ? Math.round((sw - width) / 2) : Math.round(sw - width - 8);
     const y =

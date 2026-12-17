@@ -1,7 +1,7 @@
 import type { OutfitId } from '../characters/types';
 import type { Guests, MatchSummary, Role } from './types';
 
-/** How the UBA launches O Impostor da UBA (scenes/ImpostorScene.ts). */
+/** How the UBA launches O Impostor do UBA (scenes/ImpostorScene.ts). */
 export const IMPOSTOR_SCENE = 'impostor_minigame';
 
 export interface ImpostorInput {

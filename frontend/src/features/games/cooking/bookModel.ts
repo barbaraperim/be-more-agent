@@ -50,9 +50,9 @@ export function bookEntry(
     ? 'learned'
     : p.pageRecovered
       ? 'page_recovered'
-      : p.discovered
-        ? 'seen'
-        : 'unknown';
+      : view.silhouette
+        ? 'unknown'
+        : 'seen';
   const learned = state === 'learned';
   const known = state !== 'unknown';
   return {

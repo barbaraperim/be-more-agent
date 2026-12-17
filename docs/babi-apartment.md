@@ -38,24 +38,24 @@ Tiled instead.
 All interaction ids are stable (`Interactive` layer → `interactionId`). All text is in pt-BR,
 in `babi/content.ts`.
 
-| id                                    | What happens                                                                                                                                                                                                                                                                                                     |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `babi_klimt_fan`                      | Close-up of the fan (local photo) → memory **O Beijo** (`klimt_fan`)                                                                                                                                                                                                                                             |
-| `babi_cabaret_vinyl`                  | Examine the cover (local photo → memory **Life is a Cabaret**, `cabaret_vinyl`) or put it on                                                                                                                                                                                                                     |
-| `babi_record_player`                  | Colocar um disco (it starts playing right away; with Babi around it asks "Ouvir com quem?": "Ouvir com a Babi (sofá)" is the same as her "Ouvir música juntos") / Ouvir música (a record on the platter, not playing) / Dançar / Dançar com Babi / Ver coleção de discos / Parar música ([rhythm.md](rhythm.md)) |
-| `babi_bookshelf`                      | Browse books and records                                                                                                                                                                                                                                                                                         |
-| `babi_sofa`                           | Sit (A: options, B: stand up). With Babi: she sits too and leans on Luís                                                                                                                                                                                                                                         |
-| `babi_computer`                       | Examine, or "Ver projeto": a pixel editor with abstract coloured bars (no real code)                                                                                                                                                                                                                             |
-| `babi_office_notes`                   | Generic notes. Nothing clinical or private                                                                                                                                                                                                                                                                       |
-| `babi_bed`, `babi_wardrobe`           | Examine, sit or rest; wardrobe: Luís chooses the princess's outfit (everyday / pink gala gown / frost-majesty costume) and puts on or stores her crown (`babiStyle`)                                                                                                                                             |
-| `sirius_food_bowl`                    | Fill the star bowl; Sirius comes to eat                                                                                                                                                                                                                                                                          |
-| `sirius_litter_box`                   | Scoop. Together with Luís's box: title **Guardião das Caixas de Areia**                                                                                                                                                                                                                                          |
-| `babi_fridge`                         | Fridge overlay (coffee, Coca Zero, leftovers, ceviche, sweet potato, cat food)                                                                                                                                                                                                                                   |
-| `babi_stove`, `babi_coffee`           | Cook; prepare / serve coffee / offer coffee (Babi walks over and takes the cup)                                                                                                                                                                                                                                  |
-| `babi_counter`                        | Counter line                                                                                                                                                                                                                                                                                                     |
-| `babi_living_room_balcony`            | Look at the sky (day or night), water the plants; "Ouvir a música" only while a record plays                                                                                                                                                                                                                     |
-| `babi_private_balcony`                | Telescope and starry night                                                                                                                                                                                                                                                                                       |
-| `gi_bedroom_door`, `gi_bathroom_door` | Privacy line (see below)                                                                                                                                                                                                                                                                                         |
+| id                                    | What happens                                                                                                                                                                                      |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `babi_klimt_fan`                      | Close-up of the fan (local photo) → memory **O Beijo** (`klimt_fan`)                                                                                                                              |
+| `babi_cabaret_vinyl`                  | Examine the cover (local photo → memory **Life is a Cabaret**, `cabaret_vinyl`) or put it on                                                                                                      |
+| `babi_record_player`                  | Ver coleção de discos (listening and dancing are inside it; with Babi around, she dances along and it counts as "Dançando na sala") / Parar música, while a record spins ([rhythm.md](rhythm.md)) |
+| `babi_bookshelf`                      | Browse books and records                                                                                                                                                                          |
+| `babi_sofa`                           | Sit (A: options, B: stand up). With Babi: she sits too and leans on Luís                                                                                                                          |
+| `babi_computer`                       | Examine, or "Ver projeto": a pixel editor with abstract coloured bars (no real code)                                                                                                              |
+| `babi_office_notes`                   | Generic notes. Nothing clinical or private                                                                                                                                                        |
+| `babi_bed`, `babi_wardrobe`           | Examine, sit or rest; wardrobe: Luís chooses the princess's outfit (everyday / pink gala gown / frost-majesty costume) and puts on or stores her crown (`babiStyle`)                              |
+| `sirius_food_bowl`                    | Fill the star bowl; Sirius comes to eat                                                                                                                                                           |
+| `sirius_litter_box`                   | Scoop. Together with Luís's box: title **Guardião das Caixas de Areia**                                                                                                                           |
+| `babi_fridge`                         | Fridge overlay (coffee, Coca Zero, leftovers, ceviche, sweet potato, cat food)                                                                                                                    |
+| `babi_stove`, `babi_coffee`           | Cook; prepare / serve coffee / offer coffee (Babi walks over and takes the cup)                                                                                                                   |
+| `babi_counter`                        | Counter line                                                                                                                                                                                      |
+| `babi_living_room_balcony`            | Look at the sky (day or night), water the plants; "Ouvir a música" only while a record plays                                                                                                      |
+| `babi_private_balcony`                | Telescope and starry night                                                                                                                                                                        |
+| `gi_bedroom_door`, `gi_bathroom_door` | Privacy line (see below)                                                                                                                                                                          |
 
 ## Siena
 
@@ -71,8 +71,9 @@ owner's choice). Nothing else about Gi is described.
   spots (`NpcSpots` layer: sofa, bookshelf, record player, office desk, bedroom, private
   balcony, kitchen, living room). She sits on spots with `pose: sit`. Her menu is:
   - **Conversar**: rotating lines;
-  - **Ouvir música juntos**: puts a record on, then both sit on the sofa. Playing a record at
-    the record player with Babi around offers the same thing ("Ouvir com a Babi (sofá)"), so
+  - **Ouvir música juntos**: puts a record on, then both sit on the sofa. Putting the Cabaret
+    record on (from its sleeve) with Babi around offers the same thing ("Ouvir com a Babi
+    (sofá)"), so
     the Chapter II objective "Toque um disco na vitrola da Princesa Babi e ouça com ela."
     completes from either place;
   - **Fazer companhia**: hearts;
@@ -109,14 +110,22 @@ enters the apartment, with a "Nova missão!" toast. It is listed in BMO's Missõ
 extra" of Capítulo II (only in that phase) and in the HUD objective: "Puxe assunto com a Gi.".
 
 1. Pressing A by Gi makes her stop and turn to Luís, then shows the narration `GI.lines` and a
-   "Puxar assunto" menu (`GI_TALK.topics`): "Falar sobre o tempo", "Falar sobre música",
-   "Falar sobre o trânsito" or "Deixar para depois".
+   "Puxar assunto" menu (`GI_TALK.topics`): "Falar sobre o tempo", "Falar sobre comida",
+   "Falar sobre música", "Falar sobre o trânsito" or "Deixar para depois".
 2. The weather or traffic topic gets a polite reply ("A conversa não engrena."). The quest never
    fails, and Luís can try again.
-3. The music topic takes them to twenty one pilots: notes float, Gi asks "Você também curte
-   twenty one pilots?!", hearts appear and "Gi foi conquistada!" shows. This completes the
-   objective, the event `gi_conquistada` and the quest ("Missão concluída").
-4. After that, A by Gi shows `GI_TALK.afterWon`.
+3. Food (`GI_TALK.food`) is the carbonara hint: "Dizem que tem uma receita escondida na Villa
+   Borghese, num templozinho redondo entre os pinheiros." (the card is in the Tempietto di
+   Diana, `cooking/pages.ts`). Once the card is found she says "agora é só cozinhar!" instead.
+   It does not win her over ("ainda falta alguma coisa").
+4. The music topic takes them to twenty one pilots: notes float, Gi asks "Você também curte
+   twenty one pilots?!", then "Então me diz: quem toca bateria na banda?" (Tyler Joseph /
+   Travis Barker / Josh Dun / Dave Grohl, `GI_TALK.music.quiz`). Josh Dun: hearts appear and
+   "Gi foi conquistada!" shows. This completes the objective, the event `gi_conquistada` and
+   the quest ("Missão concluída"). A wrong name: "A conversa esfria um pouco.", and he can try
+   again.
+5. After that, A by Gi shows `GI_TALK.afterWon`, and the carbonara hint while the card is still
+   missing.
 
 No score: winning her over is one moment, not a meter. Her only line is the one the owner's
 idea implies. Every other text is narration or Luís speaking.

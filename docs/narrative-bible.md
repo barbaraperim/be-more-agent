@@ -181,7 +181,7 @@ The name the project eventually gets is never shown before the ending.
 ## 6. Chapters
 
 **Status:** Chapters I–V implemented, VI starts but stays open (see [cartography.md](cartography.md),
-"Chapters"). Chapter VII and the ending are not implemented. Chapter V (O Impostor da UBA,
+"Chapters"). Chapter VII and the ending are not implemented. Chapter V (O Impostor do UBA,
 [impostor.md](impostor.md)) was added later: the dungeon chapter and the one after it moved
 one number up.
 
@@ -192,15 +192,15 @@ one number up.
 | II: As pequenas coisas extraordinárias | First connections (stage 2): a record, a cat, a dance.                           | Golden Park, UBA                |
 | III: Uma cidade dentro de outra        | "Consumir com cautela" (§8) or another Villa Borghese milestone.                 | Villa Borghese                  |
 | IV: Uma receita para dois              | A date at the Peruvian restaurant, a recipe, a meal cooked and shared with Babi. | Restaurante Peruano             |
-| V: Uma mesa de suspeitos               | A whole match of O Impostor da UBA, then a match won (2 of 3 rounds).            | UBA Taverna                     |
+| V: Uma mesa de suspeitos               | A whole match of O Impostor do UBA, then a match won (2 of 3 rounds).            | UBA Taverna                     |
 | VI: Os conhecimentos proibidos         | The Lich mystery is resolved (scope still open, see §10).                        | UNESP, As 40s, library, dungeon |
 | VII: O que não cabe em um mapa         | BMO re-reads everything; the Cartografia changes (spoiler).                      | Wherever the player is          |
 | Epílogo                                | See [narrative-ending.md](narrative-ending.md).                                  |                                 |
 
 ## 7. Prólogo: Um dia perfeitamente normal
 
-**Status:** implemented (see [cartography.md](cartography.md)). Not yet: the front-door line and
-the balcony line with day/night (the balcony observation is generic).
+**Status:** implemented (see [cartography.md](cartography.md)). The balcony observation stays
+generic: the game has no day and night cycle (owner decision, 2026-12-17).
 
 The first quest. It teaches the controls through things the apartment already has, with BMO
 turning each one into "research". Every step after the opening dialogue is optional except
@@ -465,9 +465,9 @@ called him to talk, and he said he was about to call her at that very moment.
   Princesa Babi está chamando." Player choices: **"Eu ia te chamar agora mesmo!"** [real] /
   "Atender" / "Sei lá, ai." All lead to her invitation to Golden Park. This is how Babi enters
   the story: she calls him, the way it really began.
-- **Memory "Um jogo da Copa"** at Golden Park (text only unless the owner adds a photo): an
-  object in the living room (a Brazil flag or a TV still on the sports channel). Never shows the
-  kiss; the line is about the day. Text **to be written by the owner**.
+- **The first kiss** [real]. There is no memory of the game itself (no photo, no object).
+  Instead, one of Babi's lines when Luís talks to her at Golden Park (`BABI_TALK` in
+  `babi/content.ts`): "Aqui foi nosso primeiro beijo, lembra? Depois do jogo da Copa."
 
 ### 9.7 The UBA night photo [real]
 
@@ -570,7 +570,7 @@ Luís says "sei lá, ai" and waves his arms. It is cute.
 
 Luís loves trains, builds maps and trains in Minecraft, and loves the underground.
 
-- **Prologue**: this is why BMO picks him. BMO: "BMO sabe que você faz mapas. Com trens." /
+- **Prologue**: this is why BMO picks him. BMO: "BMO sabe que você gosta de fazer mapas. Eles têm até trens." /
   "Você é a pessoa mais qualificada da cidade." (Add to §7, BMO's problem.)
 - **Chapter V**: the way into the Biblioteca dos Conhecimentos Proibidos can be an old
   underground line beneath the library: a forgotten platform, a train that only runs one way.
@@ -578,9 +578,8 @@ Luís loves trains, builds maps and trains in Minecraft, and loves the undergrou
 
 ### 9.16 Holding hands [real]
 
-One of the first times they held hands was at Luís's apartment. A quiet memory for his
-apartment: during Babi's visit, "Fazer companhia" on the sofa, the first time, shows the two
-hands and "Mãos dadas" (text **to be written by the owner**). No BMO comment.
+One of the first times they held hands was at Luís's apartment. **Not in the game** (the owner
+decided on 2026-12-17 to leave it out).
 
 ## 10. Open questions
 

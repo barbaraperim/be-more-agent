@@ -24,6 +24,7 @@ export const LANDMARK_ART = [
   'peruvian_restaurant',
   'bar_uba',
   'unesp',
+  'theatre_vampires',
   'secret',
 ] as const;
 export type LandmarkArt = (typeof LANDMARK_ART)[number];

@@ -502,7 +502,10 @@ class DungeonMap(Interior):
 MAZE = [(3, 14, 5), (11, 14, 6), (1, 18, 4), (7, 18, 6), (15, 18, 4), (3, 21, 5), (12, 21, 5)]
 BRAZIERS = [(18, 3), (25, 3), (2, 12), (17, 12), (26, 12), (41, 12), (8, 27), (35, 27), (14, 35), (29, 35)]
 PEDESTALS = [(27, 13), (31, 13), (36, 13), (40, 13)]
-SWITCHES = [(28, 17), (33, 20), (39, 17)]
+# The moon plates (unesp/secrets.ts): west, middle, east, in a row on the open floor; their
+# `order` is the moon's (1 crescente, 2 cheia, 3 minguante), so the row is not the answer.
+SWITCHES = [(28, 17), (33, 17), (39, 17)]
+SWITCH_ORDER = [2, 3, 1]
 
 # id, variant, name, (x, y, w, h), fallback dialogue
 INTERACTIONS: list[tuple[str, str, str, tuple[int, int, int, int], str]] = [
@@ -622,11 +625,12 @@ def build_interior() -> tuple[DungeonMap, TileMap]:
     for gid, (x, y, w, h, requires, room) in GATES.items():
         it.zone("LockedDoors", gid, "locked_door", x, y, w, h, doorId=gid, requires=requires, leadsTo=room, interactionId="dungeon_gate", vertical=h > w)
 
-    # Puzzles (future): ids group the pieces; `order` is the solution order where relevant.
+    # Puzzles: ids group the pieces; `order` is the solution order where relevant. The book
+    # order and the catalogue clue were left unused (the escape room took their places).
     for k, (x, y) in enumerate(PEDESTALS):
         it.zone("PuzzleObjects", f"simbolo_{k + 1}", "puzzle_object", x, y + 1, 1, 1, puzzleId="simbolos", kind="symbol", order=[3, 1, 4, 2][k], roomId="enigmas")
     for k, (x, y) in enumerate(SWITCHES):
-        it.zone("PuzzleObjects", f"interruptor_{k + 1}", "puzzle_object", x, y, 1, 1, puzzleId="interruptores", kind="floor_switch", order=k + 1, roomId="enigmas")
+        it.zone("PuzzleObjects", f"interruptor_{k + 1}", "puzzle_object", x, y, 1, 1, puzzleId="interruptores", kind="floor_switch", order=SWITCH_ORDER[k], roomId="enigmas")
     it.zone("PuzzleObjects", "ordem_dos_livros", "puzzle_object", 32, 21, 3, 1, puzzleId="ordem_dos_livros", kind="book_order", roomId="enigmas", solution="psicologia,filosofia,artes,computacao,ciencias")
     it.zone("PuzzleObjects", "estante_movel", "puzzle_object", 15, 18, 4, 2, puzzleId="passagem_do_labirinto", kind="movable_shelf", roomId="labirinto")
     it.zone("PuzzleObjects", "disciplinas", "puzzle_object", 10, 27, 3, 1, puzzleId="disciplinas", kind="discipline_match", roomId="arquivo_proibido")
