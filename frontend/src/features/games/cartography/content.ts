@@ -277,6 +277,16 @@ export const OBSERVATIONS: readonly ObservationDefinition[] = [
       'BMO acha que o ingrediente principal não estava na receita.',
     ],
   },
+  {
+    // O Significado Perdido (unesp/meaning.ts), after the old librarian's last page.
+    id: 'obs_significado',
+    event: 'obs_significado',
+    lines: [
+      'BMO gostaria de testar uma hipótese.',
+      'Talvez o significado não esteja escondido dentro das coisas.',
+      'Talvez apareça quando elas se encontram.',
+    ],
+  },
 ];
 
 // --- nodes ---------------------------------------------------------------------------------
@@ -617,6 +627,20 @@ export const NODES: readonly NodeDefinition[] = [
     unlock: { kind: 'location', id: 'unesp' },
     at: { x: 410, y: 255 },
   },
+  // O Significado Perdido (unesp/meaning.ts): optional, from the dungeon's gallery.
+  {
+    id: 'significado_perdido',
+    category: 'objeto',
+    title: 'O livro sem a última página',
+    description:
+      'Um livro num pedestal da biblioteca proibida. A última página só se escreveu depois.',
+    bmo: [
+      'Uma chave, uma fotografia e um disco continuavam iguais.',
+      'O que mudou não estava dentro deles.',
+    ],
+    unlock: { kind: 'event', id: 'significado_perdido' },
+    at: { x: 452, y: 236 },
+  },
 ];
 
 // --- connections ---------------------------------------------------------------------------
@@ -705,4 +729,6 @@ export const CONNECTIONS: readonly ConnectionDefinition[] = [
   c('carbonara_luis', 'luis', 'criacao'),
   c('carbonara_luis', 'babi', 'presente'),
   c('carbonara_luis', 'up_club', 'lugar'),
+  // O Significado Perdido (unesp/meaning.ts)
+  c('significado_perdido', 'unesp', 'descoberta'),
 ];

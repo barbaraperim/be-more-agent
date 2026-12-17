@@ -347,6 +347,7 @@ describe('Biblioteca dos Conhecimentos Proibidos map', () => {
       'gate_camara',
       'gate_enigmas',
       'gate_labirinto',
+      'gate_significado',
       'gate_tesouro',
     ]);
     const save = emptySave();

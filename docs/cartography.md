@@ -120,6 +120,14 @@ All lines are in `stories.ts`.
 Nodes: "Uma música sem nome", "O vinho da tenda", "67%", "A carbonara do Luís". Observations:
 `obs_67`, `obs_vai_la_lui`, `obs_carbonara`.
 
+## From the dungeon: O Significado Perdido
+
+Optional. Solving the riddle in the dungeon's gallery ([unesp-library.md](unesp-library.md))
+completes the event `significado_perdido`: the node "O livro sem a última página" (an object,
+linked to UNESP as "Uma descoberta"). Reading the old librarian's page adds BMO's hypothesis
+`obs_significado`. The free "Hipóteses Cartográficas" (the player linking any two nodes, with no
+right answer) are not built yet; that riddle's ending is where they would start.
+
 ## How to add…
 
 **A narrative milestone.** Add its id to `MILESTONES` in `content.ts` and call

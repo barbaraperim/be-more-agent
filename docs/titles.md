@@ -27,6 +27,7 @@ Each track is a line of titles. A later tier replaces the earlier one.
 | `cozinha`        | Chef de Lima                                                  | Every recipe of the Peruvian restaurant cooked once                    |
 | `ritmo`          | Pé de Valsa                                                   | "Estrela da pista!" in the rhythm game                                 |
 | `cofre`          | Arquivista Proibido                                           | The dungeon's iron safe opened                                         |
+| `significado`    | Intérprete dos Conhecimentos Proibidos                        | O Significado Perdido solved in the dungeon's gallery                  |
 
 ### Titles from the save's state
 

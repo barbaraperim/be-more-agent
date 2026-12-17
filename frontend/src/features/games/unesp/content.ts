@@ -682,6 +682,7 @@ export const DUNGEON_ROOM_NAMES: Readonly<Record<string, string>> = {
   arquivo_proibido: 'Arquivo proibido',
   camara: 'Câmara do Lich',
   tesouro: 'Sala do tesouro',
+  significado: 'Galeria dos significados',
 };
 
 export const DUNGEON_TEXT = {
