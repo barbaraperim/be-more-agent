@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { TITLES_TEXT } from '../titles/titles';
 import { RESUME_KEY, SESSION_KEY, getBridge, getSession } from '../core/createGame';
 import type { GameBridge } from '../core/types';
 import { PALETTE, UI_FONT } from '../overworld/config';
@@ -160,6 +161,7 @@ export class TitleScene extends Phaser.Scene {
       const s = this.session.summary();
       lines.push(
         `Roupa: ${OUTFIT_NAMES[s.outfit ?? 'finn'] ?? 'Guerreiro Aventureiro'}`,
+        ...(s.title ? [TITLES_TEXT.summary(s.title)] : []),
         `Último local: ${placeName(s.scene, s.lastLocation)}`,
         `Tempo de jogo: ${formatPlaytime(s.playtimeMs)}`,
         `Salvo em: ${formatDate(s.savedAt)}`,

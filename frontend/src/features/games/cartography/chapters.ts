@@ -2,6 +2,7 @@ import { MILESTONES, STORY, type NodeUnlock } from './content';
 import { RECIPES } from '../peru/recipes';
 import { DUNGEON_PATH } from '../unesp/content';
 import { DATE_NIGHT, WINE_QUEST } from './stories';
+import { IMPOSTOR_CHAPTER, IMPOSTOR_EVENTS } from '../impostor/quest';
 
 /**
  * The chapters after the prologue (docs/narrative-bible.md §6): what starts each one, its
@@ -12,7 +13,7 @@ import { DATE_NIGHT, WINE_QUEST } from './stories';
  * started gets it counted, silently, when the chapter begins. Nothing has to be done twice.
  *
  * Chapter I is the main quest of the prologue (content.ts, MAIN_QUEST): it ends when Luís
- * arrives at Golden Park. Chapter VI and the ending are in docs/narrative-ending.md.
+ * arrives at Golden Park. Chapter VII (the ending) are in docs/narrative-ending.md.
  */
 
 export interface ChapterObjective {
@@ -62,7 +63,9 @@ export const CHAPTER_MILESTONES = {
   ch3: 'capitulo_3',
   /** Chapter IV, the date at the Peruvian restaurant (added after the beta test). */
   date: 'capitulo_encontro',
-  /** Chapter V, the dungeon (its id predates the date chapter, kept for existing saves). */
+  /** Chapter V, O Impostor da UBA (impostor/; added before the dungeon). */
+  impostor: 'capitulo_impostor',
+  /** Chapter VI, the dungeon (its id predates the date chapter, kept for existing saves). */
   ch4: 'capitulo_4',
 } as const;
 
@@ -208,10 +211,47 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
     milestones: [CHAPTER_MILESTONES.date],
   },
   {
-    id: 'conhecimentos_proibidos',
+    // O Impostor da UBA (docs/impostor.md): a card game with Babi and three guests
+    // (students and friends, impostor/guests.ts). Saves
+    // that had already started the dungeon skip it (nextChapterStep); the table stays open.
+    id: IMPOSTOR_CHAPTER,
     label: 'Capítulo V',
-    title: 'Os conhecimentos proibidos',
+    title: 'Uma mesa de suspeitos',
     startsWhen: { kind: 'milestone', id: CHAPTER_MILESTONES.date },
+    intro: [
+      'BMO registrou um fenômeno novo na UBA.',
+      'Cinco pessoas, uma mesa e uma palavra secreta.',
+      'Uma delas mente. As outras desconfiam.',
+      'Mesmo assim, ninguém levanta da mesa.',
+      'BMO não entende. Missão: sentar e observar.',
+    ],
+    objectives: [
+      {
+        id: 'partida',
+        text: 'A Princesa Babi está na UBA com estudantes e amigos. Sente à mesa deles.',
+        short: 'a partida',
+        when: { kind: 'event', id: IMPOSTOR_EVENTS.played },
+      },
+      {
+        id: 'vitoria',
+        text: 'Vença pelo menos 2 das 3 rodadas do Impostor da UBA.',
+        short: 'a vitória',
+        when: { kind: 'event', id: IMPOSTOR_EVENTS.won },
+      },
+    ],
+    outro: [
+      'BMO revisou a partida.',
+      'Todos mentiram um pouco. Todos riram muito.',
+      'Desconfiar junto também é uma forma de estar junto.',
+      'BMO anotou isso. Ainda não sabe onde colocar.',
+    ],
+    milestones: [CHAPTER_MILESTONES.impostor],
+  },
+  {
+    id: 'conhecimentos_proibidos',
+    label: 'Capítulo VI',
+    title: 'Os conhecimentos proibidos',
+    startsWhen: { kind: 'milestone', id: CHAPTER_MILESTONES.impostor },
     intro: [
       'BMO detectou uma leitura estranha.',
       'Vem da UNESP. Não aparece em mapa nenhum.',

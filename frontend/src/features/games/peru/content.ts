@@ -260,7 +260,14 @@ export const BABI_AT_RESTAURANT: {
 
 export const BABI_LINES = {
   greeting: 'Guerreiro! Que bom que você veio.',
-  talk: ['(Fala de Babi a ser escrita.)'],
+  // Owner's lines (docs/dialogue-to-write.md §1.5); [real]: from her own messages.
+  talk: [
+    'Ceviche peruano vai MUDAR SUA VIDA. Beware.', // [real]
+    'Adoro dates com você! <3',
+    'A chaufa está perfeita, né?',
+    'Adoro aqui! Tem um de lámen que você precisa experimentar!',
+    'Se você não gostar, vou respeitar sua opinião. Mas ela estará errada.',
+  ],
   invite: 'Vamos sentar? Aquela mesa com flores é perfeita.',
   menu: '(Babi olha o cardápio com atenção.)',
 } as const;
@@ -285,7 +292,17 @@ export const DATE_TABLE = {
   sit: 'Luís se senta. Da cadeira dá para ver a entrada inteira.',
   together: 'Princesa Babi se senta do outro lado da mesa.',
   alone: 'A cadeira em frente está vazia, esperando alguém.',
-  talk: '(Uma conversa a ser escrita.)',
+  /** The date conversation (owner's lines, docs/dialogue-to-write.md §1.6): the first "Conversar"
+   * at this table on each visit; after it, Babi's usual restaurant lines. */
+  talk: [
+    { speaker: 'Princesa Babi', text: 'Você está tão lindo, deixa eu tirar uma foto.' },
+    { speaker: 'Luís', text: 'Ah, eu fico sem graça...' },
+    {
+      speaker: 'Princesa Babi',
+      text: 'Vou fazer igual sua mãe na viagem e pedir mil fotos, se prepara.',
+    },
+    { speaker: 'Luís', text: 'Hummm, você pode.' },
+  ],
   noBabi: 'A princesa não está aqui agora.',
   order: 'O garçom anota o pedido com um sorriso.',
   /** Future: a shared dining animation (both seated across from each other). */

@@ -22,6 +22,13 @@ export type CharacterId =
   | 'uba_pool_player'
   | 'uba_sleepy'
   | 'uba_vampire_fan'
+  // Lestat de Lioncourt: a guest at the UBA only when Luís wears a vampire outfit
+  | 'uba_lestat'
+  // Théâtre des Vampires cast (the secret mission, theatre/content.ts; loaded only in the theatre)
+  | 'theatre_claudia'
+  | 'theatre_madeleine'
+  | 'theatre_santiago'
+  | 'theatre_armand'
   // Annie, a friend at the UBA (from a photo the owner shared; loaded only inside the tavern)
   | 'annie'
   // Restaurante Peruano cast (fictional; loaded only inside the restaurant)
@@ -44,7 +51,7 @@ export type CharacterId =
   | 'belly';
 
 /** `default` is used by characters that only have one look. */
-export type OutfitId = 'finn' | 'russian' | 'shower' | 'default' | 'gown' | 'frost';
+export type OutfitId = 'finn' | 'russian' | 'louis' | 'shower' | 'default' | 'gown' | 'frost';
 
 export type AccessoryId = 'cap' | 'sunglasses' | 'crown';
 

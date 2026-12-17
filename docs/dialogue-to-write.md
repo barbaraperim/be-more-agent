@@ -28,51 +28,73 @@ específica. É a fala mais ouvida do jogo.
 Sugestão de clima: as teorias absurdas sobre coisas pequenas, perguntas filosóficas que ela
 abandona no meio ("Enfim. Quer comer alguma coisa?"), comentários sobre o lugar.
 
-Sua versão:
+**Feito** (2026-12-17, em `BABI_COMPANION.lines.talk`, `companions/definitions.ts`):
 
--
--
--
+- "A gente podia jogar um jogo, né?"
+- "Vamos bolar um tabaquinho."
+- "Não aguento mais a supervisão do Osvaldo."
+- "Eu como uma boa histérica..."
+- "Quer ver Hora de Aventura e ficar de boa? Depois a gente volta a pensar nas outras coisas que existem pra serem pensadas." **[real]**
+- "O Finn tem medo do mar igual você." **[real]**
+- "Ninguém nunca fez amigos bebendo leite, né?" **[real]**
+- "Nossa, que preguicinha. Queria tá juntinho fazendo nada." **[real]**
+- "Meu deus, olhos holográficos. Figurinha rara." **[real]**
+- "Tô com fome. Pensei num caldinho." **[real]**
+- "Lui, se eu ficar fazendo minhas coisas enquanto você organiza sua vida, eu te atrapalho?" **[real]**
 
 ### 1.2 Na Villa Borghese, juntos _várias_
 
 Quando: "Conversar" com a Babi dentro da Villa. (Antes ou depois da missão do vinho; se quiser
 falas diferentes para depois, escreva separado.)
 
-Sua versão:
+**Feito** (2026-12-17, em `DIALOGUE_HOOKS`, `companions/dialogue.ts`):
 
--
+- Primeira conversa na Villa (o convite): Babi "Date em Roma, nadave?", Luís "Tudo a ver!!!"
+- Depois, uma por vez, sorteada:
+  - "Seria muita coincidência se a gente tivesse no mesmo hotel..."
+  - "Tinha muita fila no Coliseu hoje."
+  - "Não pode fotografar a Capela Sistina, sabia?"
+  - "Trouxe o vinho que ganhei no cruzeiro e os cigarros chineses para a gente experimentar."
 
 ### 1.3 Olhando o Sirius
 
 Quando: "Conversar" com a Babi enquanto o Sirius está perto, no Golden Park.
 
-Sua versão:
+**Feito** (2026-12-17, hook `sirius_watching` em `companions/dialogue.ts`), uma por vez, sorteada:
 
--
+- "O Sirius é muito sapeca, cuidado, mas ele só quer brincar."
+- "O Sirius vai te deixar marquinhas de amor."
+- "Olha o meu gordinho, tá precisando ozempicar igual o seu."
 
 ### 1.4 Quando o Luís acha a receita romana (carbonara)
 
 Quando: logo depois de o Luís recuperar a receita de carbonara.
 
-Sua versão:
+**Feito** (2026-12-17, hook `carbonara_found` em `companions/dialogue.ts`), uma vez, em ordem:
 
--
+- "Humm... não sou muito fã de macarrão, mas sou sua fã, então se você fizer para mim eu topo..."
+- "Hummm... pressinto que você vai adicionar alguns pedaços de bacon a mais na receita."
 
 ### 1.5 Conversar com a Babi no Restaurante Peruano _várias_
 
-Sua versão:
+**Feito** (2026-12-17, `BABI_LINES.talk` em `peru/content.ts`), em rodízio:
 
--
+- "Ceviche peruano vai MUDAR SUA VIDA. Beware." **[real]**
+- "Adoro dates com você! <3"
+- "A chaufa está perfeita, né?"
+- "Adoro aqui! Tem um de lámen que você precisa experimentar!"
 
 ### 1.6 A conversa na mesa do date (Restaurante Peruano)
 
 Quando: os dois sentados na "Mesa especial", a da memória "Visão de um date com o Luís". Pode
 ser uma troca curta (você e ele), não precisa ser só ela.
 
-Sua versão:
+**Feito** (2026-12-17, `DATE_TABLE.talk` em `peru/content.ts`), na primeira conversa na mesa:
 
--
+- Babi: "Você está tão lindo, deixa eu tirar uma foto."
+- Luís: "Ah, eu fico sem graça..."
+- Babi: "Vou fazer igual sua mãe na viagem e pedir mil fotos, se prepara."
+- Luís: "Hummm, você pode."
 
 ### 1.7 Jantar que o Luís cozinhou
 
@@ -81,8 +103,41 @@ Quando: o Luís cozinha um prato e convida "Quer jantar comigo?". Ele diz "Eu qu
 bacon extra." / "…" e você responde "Obrigada! Ficou muito bom.". Esta parte é para os outros
 pratos.)
 
-- **O que a Babi responde:**
-- **A frase que fecha o momento** (narração, ex.: "Os dois…"):
+**Feito** (2026-12-17, `SHARED_MEAL` em `cooking/content.ts`):
+
+- **O que a Babi responde** (sorteada): "Na próxima eu cozinho para você, ou peço no iFood :p" /
+  "Ebaaa, depois tem sobremesa :p"
+- **A frase que fecha o momento** (também depois da carbonara): "Os dois comem..." / "Luís fica
+  com indigestão porque esqueceu a lactase." / "Babi pega uma cervejinha pra finalizar." / "Eles
+  se abraçam no sofá depois."
+
+---
+
+## 1.8 Falas adicionais da Babi (2026-12-17, já no jogo)
+
+- **Conversa geral** (`BABI_COMPANION.lines.talk`): "Você está com uma aparência particularmente
+  beijável hoje.", "Estou ocupada produzindo conhecimento inútil. Pode ficar aqui comigo.",
+  "Tenho uma fofoca de importância geopolítica pra te contar.", "Você tem cinco minutos? Na
+  verdade, vou precisar de quarenta.", "Jesus, dai forças pra esse guerreiro. Vocês veem como
+  ele está lutando?" **[real]**, "Não fica bravo não, lindo. Sua build é muito boa
+  esteticamente.", "Você está usando essa roupa por razões estratégicas ou homoeróticas?",
+  "Neurótico obsessivo, coitado."
+- **Afetivas, mais raras** (`rareTalk`, cerca de 1 conversa em 8, em qualquer lugar): "Não tenho
+  nenhuma missão pra te oferecer hoje. Só queria sua companhia.", "Podemos não fazer nada
+  juntos. Acho uma excelente atividade.", "Você fica particularmente lindo quando está
+  entusiasmado com alguma coisa.", "Você é muito querido, sabia?"
+- **Gatos do Luís** (no apartamento dele, hook `luis_cats`): "Você se recusa a escolher um filho
+  favorito. Acho isso muito digno.", "Não perturbe os nenens. Eles estão realizando atividades
+  de extrema importância.", "Virgílio possui conhecimentos que estão além da nossa
+  compreensão."
+- **Luís de vampiro** (hook `vampire_outfit`): "Você está particularmente Louis de Pointe du Lac
+  hoje.", "Não acredito que desenvolvi afetos por uma criatura da noite."
+- **Goethe** (ao sentar, `GOETHE_NIGHT.babi`): "Goethe nos observando cometer atrocidades contra a
+  enologia italiana."
+- **Restaurante Peruano**: "Se você não gostar, vou respeitar sua opinião. Mas ela estará
+  errada."
+- **Biblioteca da UNESP** (hook `unesp_library_talk`): "Cuidado. Algumas pessoas entraram aqui e
+  saíram lacanianas.", "Se encontrar um psicanalista hostil, não responda à demanda."
 
 ---
 
@@ -150,6 +205,10 @@ Ainda não existem no jogo; vêm da [narrative-bible.md](narrative-bible.md).
 Park? Quero te mostrar uma coisa." (`PROLOGUE.babiLine` em
 `frontend/src/features/games/cartography/content.ts`). Troque pela sua versão.
 
+**Feito** (2026-12-17): a ligação agora é "Oi, Lui! Quer vir em casa? Quero te mostrar uma coisa,
+comprei lençóis novos, ou talvez seja outra coisa...". Na chegada continua o BMO e a sua fala
+**[real]** "Hmmm, não gosto muito de fenomenologia, mas gosto de classificar!".
+
 Quando: o Luís chega ao Golden Park e conta (ou o BMO conta) sobre o projeto. É a primeira vez
 que ela aparece na história. Ela é pesquisadora também: como reage à ideia de "fenômenos não
 classificados"? Concorda, discorda, tem uma teoria?
@@ -164,9 +223,8 @@ Quando: o Luís passou mal, você disse "Que nojoooo, Luís!" e "Tá tudo bem". 
 disse, ou diria? (No jogo: `WINE_STAND.babiOk` em `cartography/stories.ts`; hoje só tem "Tá tudo
 bem.")
 
-Sua versão:
-
--
+**Feito** (2026-12-17, `stories.ts`): "Tá tudo bem, não se preocupe, é o efeito do verão europeu."
+e o convite agora é "O parque está fechando, vamos sentar ali perto da estátua do Goethe."
 
 ### 3.3 No Goethe
 

@@ -299,12 +299,12 @@ describe('chapters', () => {
     }
   });
 
-  it('go from Golden Park to Chapter V, one step at a time, counting what was already done', async () => {
+  it('go from Golden Park to Chapter VI, one step at a time, counting what was already done', async () => {
     const { CHAPTERS } = await import('./chapters');
     const { DATE_NIGHT, WINE_QUEST } = await import('./stories');
     const m = await import('./model');
-    const [ch2, ch3, ch4, ch5] = CHAPTERS;
-    if (!ch2 || !ch3 || !ch4 || !ch5) throw new Error('chapters');
+    const [ch2, ch3, ch4, chImpostor, ch5] = CHAPTERS;
+    if (!ch2 || !ch3 || !ch4 || !chImpostor || !ch5) throw new Error('chapters');
     const play = (d: SaveData) => {
       const step = m.nextChapterStep(d);
       if (step?.kind === 'start') m.startChapter(d, step.chapter);
@@ -370,6 +370,18 @@ describe('chapters', () => {
     expect(play(d)).toBe('end:receita_para_dois');
     expect(d.narrative.milestones).toContain('capitulo_encontro');
 
+    // Chapter V: O Impostor da UBA (a whole match, then a match won).
+    expect(play(d)).toBe('start:mesa_de_suspeitos');
+    expect(m.chapterMission(d)).toBe(chImpostor.objectives[0]?.text);
+    expect(play(d)).toBeNull();
+    completeEvent(d, 'impostor_partida');
+    expect(play(d)).toBe('objective:partida');
+    expect(play(d)).toBeNull();
+    completeEvent(d, 'impostor_vitoria');
+    expect(play(d)).toBe('objective:vitoria');
+    expect(play(d)).toBe('end:mesa_de_suspeitos');
+    expect(d.narrative.milestones).toContain('capitulo_impostor');
+
     expect(play(d)).toBe('start:conhecimentos_proibidos');
     // In order: the UNESP, the library's green light, the mural (only after it), the book.
     d.exploration.locations.unesp = { at, order: 10, revealed: true };
@@ -384,7 +396,7 @@ describe('chapters', () => {
     expect(play(d)).toBe('objective:mural');
     expect(dungeon.unlockDungeon(d)).toBe(true);
     expect(play(d)).toBe('objective:passagem');
-    // Chapter V stays open until the Lich is resolved.
+    // Chapter VI stays open until the Lich is resolved.
     expect(play(d)).toBeNull();
     expect(m.currentChapter(d)?.id).toBe('conhecimentos_proibidos');
   });
@@ -403,39 +415,61 @@ function storyStrings(v: unknown): string[] {
 }
 
 describe('mission log (BMO menu)', () => {
-  it('lists done steps and the next one, never later ones, then what is finished', async () => {
-    const { missionLog, MISSIONS_TEXT } = await import('./missions');
+  it('lists only unlocked phases, each with its own steps and side quests', async () => {
+    const { missionPhases, currentPhaseIndex, SIDE_QUESTS } = await import('./missions');
     const { completeObjective, completeQuest, startQuest } = await import('../state/actions');
     const { MAIN_QUEST } = await import('./content');
     const { CHAPTERS } = await import('./chapters');
     const m = await import('./model');
+    const chapter = (id: string) => {
+      const ch = CHAPTERS.find((c) => c.id === id);
+      if (!ch) throw new Error(id);
+      return ch;
+    };
     const d = save();
-    const { SIDE_QUESTS } = await import('./missions');
-    // Nothing started: only the side quests to do, with where they begin.
-    expect(missionLog(d)).toEqual({
-      active: [],
-      pending: SIDE_QUESTS.map((q) => ({ title: q.title, hint: q.hint })),
-      completed: [],
-    });
+    // Nothing started: no phase to show.
+    expect(missionPhases(d)).toEqual([]);
+    expect(currentPhaseIndex([])).toBe(0);
 
+    // Capítulo I: done steps and the next one, never later ones; no side quest of its own.
     startQuest(d, MAIN_QUEST.id, 'investigar_apartamento');
     completeObjective(d, MAIN_QUEST.id, 'investigar_apartamento', 'explorar');
-    const [main] = missionLog(d).active;
-    expect(main?.steps).toEqual([
+    const [first] = missionPhases(d);
+    expect(first).toMatchObject({ id: MAIN_QUEST.id, label: 'Capítulo I', status: 'active' });
+    expect(first?.steps).toEqual([
       { text: MAIN_QUEST.objectives.investigar_apartamento, done: true },
       { text: MAIN_QUEST.objectives.explorar, done: false },
     ]);
+    expect(first?.side).toEqual({ active: [], pending: [], completed: [] });
     completeQuest(d, MAIN_QUEST.id);
-    expect(missionLog(d).completed).toEqual([MAIN_QUEST.title]);
+    expect(missionPhases(d).map((p) => p.status)).toEqual(['completed']);
 
-    // Chapter V, in order: only its first objective shows (the guardian stays hidden).
-    const ch4 = CHAPTERS.find((c) => c.id === 'conhecimentos_proibidos');
-    if (!ch4) throw new Error('chapter V');
+    // Chapter II unlocks: it is listed (and opened first), with only its side quest (Gi).
     activate(d);
-    m.startChapter(d, ch4);
-    const log = missionLog(d).active.find((x) => x.title === ch4.title);
-    expect(log?.steps.map((s) => s.text)).toEqual([ch4.objectives[0]?.text]);
-    expect(MISSIONS_TEXT.side).toBe('Missão extra');
+    const ii = chapter('pequenas_coisas');
+    m.startChapter(d, ii);
+    let phases = missionPhases(d);
+    expect(phases.map((p) => p.id)).toEqual([MAIN_QUEST.id, ii.id]);
+    expect(currentPhaseIndex(phases)).toBe(1);
+    const gi = SIDE_QUESTS.find((q) => q.phase === ii.id);
+    expect(phases[1]?.side.pending).toEqual([{ title: gi?.title, hint: gi?.hint }]);
+    const wine = SIDE_QUESTS.find((q) => q.phase === 'cidade_dentro_de_outra');
+    expect(JSON.stringify(phases)).not.toContain(wine?.title ?? '?');
+
+    // Chapter II done (every objective ticked), Chapter III open: the wine quest lives there.
+    d.quests[ii.id] = { ...d.quests[ii.id]!, status: 'completed' };
+    const iii = chapter('cidade_dentro_de_outra');
+    m.startChapter(d, iii);
+    phases = missionPhases(d);
+    expect(phases[1]?.steps).toEqual(ii.objectives.map((o) => ({ text: o.text, done: true })));
+    expect(phases[2]?.side.pending.map((q) => q.title)).toEqual([wine?.title]);
+    expect(currentPhaseIndex(phases)).toBe(2);
+
+    // Chapter VI, in order: only its first objective shows (the guardian stays hidden).
+    const vi = chapter('conhecimentos_proibidos');
+    m.startChapter(d, vi);
+    const log = missionPhases(d).find((p) => p.id === vi.id);
+    expect(log?.steps.map((s) => s.text)).toEqual([vi.objectives[0]?.text]);
   });
 });
 

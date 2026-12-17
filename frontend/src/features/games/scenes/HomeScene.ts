@@ -1,6 +1,7 @@
 import { markMemoryNotified } from '../state/actions';
 import Phaser from 'phaser';
-import { ACHIEVEMENTS, APARTMENT_SHEETS, CAT_LINES, MEMORIES } from '../apartment/content';
+import { APARTMENT_SHEETS, CAT_LINES, MEMORIES } from '../apartment/content';
+import { TITLES, titleToastHeading } from '../titles/titles';
 import { Fx } from '../apartment/fx';
 import {
   APARTMENT_LAYERS,
@@ -540,9 +541,10 @@ export abstract class HomeScene extends ExplorationScene {
     this.save.update((d) => void markMemoryNotified(d, id), { reason: 'memory_notified' });
   }
 
+  /** A new title for Luís ("Novo título!", or "Título melhorado!" for a higher tier). */
   protected celebrateAchievement(id: AchievementId): void {
     if (!this.save.unlockAchievement(id)) return;
-    this.toast.show('Conquista!', ACHIEVEMENTS[id], () =>
+    this.toast.show(titleToastHeading(id), TITLES[id].name, () =>
       this.fx.burst('star', this.hero.x, this.hero.y - 14, 6, 16),
     );
   }

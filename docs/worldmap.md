@@ -17,10 +17,8 @@ personal memories. Everything works offline and with BMO's physical buttons.
 | A / B while a place is being drawn | Skip the reveal animation                                                           |
 
 A little BMO in the top-right corner is always visible while exploring. SELECT, or a tap / click
-on it, opens BMO's menu: **Missões** (the active chapters and quests, done steps ticked; then the
-side quests not started yet, "Missões extras por fazer", with where each one begins; then the
-finished ones), **Mapa de Aventuras**, the **Projeto Cartografia** (once it exists),
-**Memórias** and the **Catedex**. These are only here, not in the pause menu.
+on it, opens BMO's menu: **Missões** (see below), **Mapa de Aventuras**, the **Projeto Cartografia** (once it exists),
+**Memórias**, the **Catedex** and the **Títulos** (see [titles.md](titles.md)). These are only here, not in the pause menu.
 
 The menu is drawn as BMO himself (`overworld/bmoMenu.ts`): a teal console whose screen shows
 one pixel icon per item (12 × 12 grids in `overworld/bmoMenuData.ts`, drawn at 2x, no image
@@ -28,8 +26,18 @@ files), with his D-pad and buttons below. The arrows move around the grid, A ope
 close, and an icon can be tapped or clicked. A red dot on an icon means something new inside. Pressing
 SELECT again in that menu goes straight to the map. BMO glows when a place is discovered and
 shows a bouncing badge while the map has something new (a reveal or a new memory star); the
-badge disappears once the map is opened. The mission log (`cartography/missions.ts`) only lists
-done steps and the next one, never later ones.
+badge disappears once the map is opened.
+
+**Missões** (`cartography/missions.ts`, `cartography/MissionsView.ts`) opens on a list of
+**phases**: Capítulo I (the prologue's main quest) and each chapter, only once it has started
+(locked phases are never listed), each marked "(em andamento)" or "(concluída)". The cursor
+starts on the phase being played. Up/down choose, A opens, B closes. Inside a phase: its
+objectives with a ticked box when done (an ordered chapter lists done steps and the next one,
+never later ones; a finished chapter shows all of them ticked), then "Missões extras desta
+fase": only the side quests tagged with that phase in `SIDE_QUESTS` (going, "Por fazer" with
+where each one begins, "Concluídas"). Left/right go to the previous/next unlocked phase,
+up/down scroll a long one, B goes back to the list. START or SELECT close it anywhere.
+Today: "Conquistar a Gi" belongs to Capítulo II, "Consumir com cautela" to Capítulo III.
 
 The button is configurable: `ACTION_BUTTONS.worldMap` in
 `frontend/src/features/games/overworld/config.ts`. SELECT used to toggle the debug view, which

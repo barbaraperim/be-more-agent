@@ -1,4 +1,5 @@
 import { GameState } from './actions';
+import { TITLES, wornTitle } from '../titles/titles';
 import { memoryProgress } from './memories';
 import { AutosaveScheduler, DEFAULT_AUTOSAVE, type AutosaveConfig } from './autosave';
 import { legacySettings } from './migrations';
@@ -58,6 +59,8 @@ export interface BootOptions {
 
 export interface SaveSummary {
   outfit: string | null;
+  /** The title Luís wears (its name), if any. */
+  title: string | null;
   /** Last location id walked into (may be secret: the title screen shows its public parent). */
   lastLocation: string | null;
   /** Scene id of the last visited map. */
@@ -389,9 +392,15 @@ export function saveHasProgress(d: Readonly<SaveData>): boolean {
   );
 }
 
+function titleName(d: Readonly<SaveData>): string | null {
+  const id = wornTitle(d);
+  return id ? TITLES[id].name : null;
+}
+
 export function saveSummary(d: Readonly<SaveData>): SaveSummary {
   return {
     outfit: d.player.outfit,
+    title: titleName(d),
     lastLocation: d.player.lastLocation,
     scene: d.position?.scene ?? d.checkpoint?.scene ?? null,
     playtimeMs: d.meta.playtimeMs,

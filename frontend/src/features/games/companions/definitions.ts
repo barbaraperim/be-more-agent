@@ -68,7 +68,12 @@ export interface CompanionLines {
   waitsOutside: string;
   nothingToDo: string;
   talk: readonly string[];
+  /** Affectionate lines, rarer: a small chance on any "Conversar" (RARE_TALK_CHANCE). */
+  rareTalk?: readonly string[];
 }
+
+/** How often a rare line replaces the usual one (about one talk in eight). */
+export const RARE_TALK_CHANCE = 0.12;
 
 export interface CompanionMenuLabels {
   talk: string;
@@ -121,6 +126,8 @@ export const BABI_COMPANION: CompanionDefinition = {
     unesp_library: 'allowed',
     // Configurable: `allowed` lets her explore the dungeon too (there is no combat AI).
     unesp_library_dungeon: 'waits_outside',
+    // Lestat invited Luís alone; she waits where he left.
+    theatre_vampires: 'waits_outside',
   },
   defaultPolicy: 'allowed',
   sideBySideLocations: ['villa_borghese'],
@@ -160,7 +167,34 @@ export const BABI_COMPANION: CompanionDefinition = {
     dismiss: 'Até depois, Guerreiro! Vou voltar para casa.',
     waitsOutside: 'Eu espero aqui fora, tá?',
     nothingToDo: 'Vamos procurar algo para fazer juntos por aí.',
-    talk: ['(Fala de Babi a ser escrita.)'],
+    // The owner's lines (docs/dialogue-to-write.md §1.1); [real]: from her own messages.
+    talk: [
+      'A gente podia jogar um jogo, né?',
+      'Vamos bolar um tabaquinho.',
+      'Não aguento mais a supervisão do Osvaldo.',
+      'Eu como uma boa histérica...',
+      'Quer ver Hora de Aventura e ficar de boa? Depois a gente volta a pensar nas outras coisas que existem pra serem pensadas.', // [real]
+      'O Finn tem medo do mar igual você.', // [real]
+      'Ninguém nunca fez amigos bebendo leite, né?', // [real]
+      'Nossa, que preguicinha. Queria tá juntinho fazendo nada.', // [real]
+      'Meu deus, olhos holográficos. Figurinha rara.', // [real]
+      'Tô com fome. Pensei num caldinho.', // [real]
+      'Lui, se eu ficar fazendo minhas coisas enquanto você organiza sua vida, eu te atrapalho?', // [real]
+      'Você está com uma aparência particularmente beijável hoje.',
+      'Estou ocupada produzindo conhecimento inútil. Pode ficar aqui comigo.',
+      'Tenho uma fofoca de importância geopolítica pra te contar.',
+      'Você tem cinco minutos? Na verdade, vou precisar de quarenta.',
+      'Jesus, dai forças pra esse guerreiro. Vocês veem como ele está lutando?', // [real]
+      'Não fica bravo não, lindo. Sua build é muito boa esteticamente.',
+      'Você está usando essa roupa por razões estratégicas ou homoeróticas?',
+      'Neurótico obsessivo, coitado.',
+    ],
+    rareTalk: [
+      'Não tenho nenhuma missão pra te oferecer hoje. Só queria sua companhia.',
+      'Podemos não fazer nada juntos. Acho uma excelente atividade.',
+      'Você fica particularmente lindo quando está entusiasmado com alguma coisa.',
+      'Você é muito querido, sabia?',
+    ],
   },
 };
 

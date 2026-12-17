@@ -82,7 +82,8 @@ export const CARTOGRAPHY_TEXT = {
   activation: [
     'PROJETO CARTOGRAFIA',
     'Status: experimental',
-    'Objetivo: investigar fenômenos não classificados.',
+    'Objetivo: descobrir uma coisa que ainda não tem nome.',
+    'Método: registrar fenômenos não classificados.',
     'Pesquisador responsável: BMO',
     'Pesquisador de campo: Guerreiro Luís Argeu',
   ],
@@ -119,10 +120,11 @@ export const PROLOGUE = {
     'BMO encontrou um problema muito sério.',
     'BMO estava fazendo um mapa do mundo.',
     'BMO colocou as casas, as árvores, os gatos e até os lugares onde os gatos fazem cocô.',
-    'Mas ainda estão faltando coisas.',
+    'Mas tem uma coisa que BMO não consegue colocar no mapa.',
+    'BMO não sabe o que ela é.',
   ],
   firstChoice: [
-    { id: 'que_coisas', label: 'Que coisas?', reply: ['É exatamente isso que BMO quer saber!'] },
+    { id: 'que_coisas', label: 'Que coisa?', reply: ['É exatamente isso que BMO quer descobrir!'] },
     {
       id: 'esqueceu',
       label: 'Você esqueceu algum lugar?',
@@ -135,10 +137,12 @@ export const PROLOGUE = {
     },
   ] satisfies readonly ScriptChoice[],
   mystery: [
-    'Existem lugares que parecem maiores por dentro.',
-    'Existem objetos que parecem guardar coisas que não estão neles.',
-    'E existem coisas que continuam acontecendo mesmo depois de terem acabado.',
-    'BMO acha que isso é um problema de cartografia.',
+    'BMO não consegue ver essa coisa. Nem medir. Nem dar um nome.',
+    'Mas BMO sabe que ela existe, porque ela deixa rastros.',
+    'Tem lugares que parecem maiores por dentro.',
+    'Tem objetos que parecem guardar coisas que não estão neles.',
+    'E tem coisas que continuam acontecendo mesmo depois de terem acabado.',
+    'BMO acha que, se mapear todos os rastros, vai descobrir o que ela é.',
     'BMO sabe que você faz mapas. Com trens.',
     'Você é a pessoa mais qualificada da cidade.',
     'Você pode ajudar BMO a investigar?',
@@ -161,13 +165,14 @@ export const PROLOGUE = {
     },
   ] satisfies readonly ScriptChoice[],
   afterActivation: [
-    'Pronto! BMO vai guardar tudo o que a gente descobrir.',
-    'Primeira tarefa: procurar alguma coisa estranha aqui mesmo, no apartamento.',
+    'Pronto! Cada rastro que a gente encontrar, BMO guarda aqui.',
+    'Primeira tarefa: procurar um rastro aqui mesmo, no apartamento.',
   ],
   firstPhenomenon: [
     'Espera. Os gatos vieram até você.',
     'Não tinha comida. Não tinha caixa. Não tinha nenhum motivo.',
     'BMO não consegue explicar isso.',
+    'É um rastro! Um rastro da coisa que BMO está procurando!',
   ],
   afterFirstPhenomenon: [
     'BMO guardou no Projeto Cartografia.',
@@ -180,8 +185,9 @@ export const PROLOGUE = {
   ],
   /** After the first look at the Cartografia. */
   afterCartography: [
-    'Viu? É ali que BMO guarda tudo.',
-    'BMO acha que lá fora tem mais coisas assim.',
+    'Viu? É ali que BMO guarda os rastros.',
+    'BMO acha que, juntando bastante, vai entender o que é a coisa.',
+    'E lá fora deve ter muito mais.',
   ],
   outside: [
     'BMO detectou leituras estranhas em vários lugares da cidade.',
@@ -193,11 +199,16 @@ export const PROLOGUE = {
     { id: 'atender', label: 'Atender', reply: [] },
     { id: 'sei_la', label: 'Sei lá, ai.', reply: [] },
   ] satisfies readonly ScriptChoice[],
-  /** Placeholder for the owner to rewrite (docs/dialogue-to-write.md §3.1). */
-  babiLine: ['Oi, Lui! Passa aqui no Golden Park? Quero te mostrar uma coisa.'],
+  /** Owner's line (docs/dialogue-to-write.md §3.1). */
+  babiLine: [
+    'Oi, Lui! Quer vir em casa? Quero te mostrar uma coisa, comprei lençóis novos, ou talvez seja outra coisa...',
+  ],
   afterBabiCall: ['A Princesa Babi também investiga coisas estranhas.', 'Talvez ela tenha dados.'],
   /** Arriving at Golden Park: BMO presents the project to Babi. */
-  goldenPark: ['Princesa Babi! BMO está investigando fenômenos não classificados.'],
+  goldenPark: [
+    'Princesa Babi! BMO está investigando uma coisa que ainda não tem nome.',
+    'BMO chama os rastros dela de fenômenos não classificados.',
+  ],
   /** [real] Babi's answer. */
   babiPhenomena: ['Hmmm, não gosto muito de fenomenologia, mas gosto de classificar!'],
 } as const;
@@ -560,7 +571,10 @@ export const NODES: readonly NodeDefinition[] = [
     category: 'lugar',
     title: 'UBA Taverna',
     description: 'Barulhento do jeito certo.',
-    bmo: ['Muitas pessoas. Muita música.', 'BMO acha que afeto não é só coisa de duas pessoas.'],
+    bmo: [
+      'Muitas pessoas. Muita música.',
+      'BMO acha que a coisa que ele procura não acontece só entre duas pessoas.',
+    ],
     unlock: { kind: 'location', id: 'bar_uba' },
     at: { x: 250, y: 245 },
   },

@@ -9,12 +9,12 @@ import type { LockedDoor } from './model';
  * Data and lines: DUNGEON_PATH and DUNGEON_PATH_TEXT in content.ts.
  */
 
-/** Chapter V: the quest id of "Os conhecimentos proibidos" (cartography/chapters.ts). */
-const CHAPTER_V = 'conhecimentos_proibidos';
+/** Chapter VI: the quest id of "Os conhecimentos proibidos" (cartography/chapters.ts). */
+const CHAPTER_VI = 'conhecimentos_proibidos';
 
 /**
  * The mysterious book opens once Luís has found the green light in the library and then
- * seen the mural, during (or after) Chapter V: the dungeon is the chapter's, never found by
+ * seen the mural, during (or after) Chapter VI: the dungeon is the chapter's, never found by
  * accident earlier.
  */
 export function canUnlockDungeon(d: Readonly<SaveData>): boolean {
@@ -22,11 +22,11 @@ export function canUnlockDungeon(d: Readonly<SaveData>): boolean {
 }
 
 function chapterVStarted(d: Readonly<SaveData>): boolean {
-  const status = d.quests[CHAPTER_V]?.status;
+  const status = d.quests[CHAPTER_VI]?.status;
   return status === 'active' || status === 'completed';
 }
 
-/** Chapter V's first library clue (the strange shelf or the mysterious book). True if new. */
+/** Chapter VI's first library clue (the strange shelf or the mysterious book). True if new. */
 export function noticeLibraryStrangeness(d: SaveData): boolean {
   if (!chapterVStarted(d)) return false;
   return completeEvent(d, DUNGEON_PATH.strangeEvent);
@@ -41,7 +41,7 @@ export function linkMural(d: SaveData): boolean {
   return completeEvent(d, DUNGEON_PATH.muralEvent);
 }
 
-/** Which hint the librarian gives about the strange things (null: outside Chapter V). */
+/** Which hint the librarian gives about the strange things (null: outside Chapter VI). */
 export function libraryHint(d: Readonly<SaveData>): 'look' | 'green' | 'book' | 'after' | null {
   if (!chapterVStarted(d)) return null;
   if (d.library.dungeonUnlocked) return 'after';

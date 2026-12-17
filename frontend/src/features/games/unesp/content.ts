@@ -26,14 +26,14 @@ export const MURAL = {
   thought: 'Esse desenho me parece familiar...' as string | null,
   signature: '@aragaios',
   signatureIntro: 'Embaixo do desenho, em tinta branca:',
-  /** Close-up hints. */
+  /** Close-up hint. */
   viewHint: 'A/B: voltar',
-  viewHintPhoto: '▲: foto original   A/B: voltar',
+  /** Only when the photo is missing (the pixel version stands in). */
   pixelLabel: 'Recriação em pixel art',
-  photoLabel: 'Foto do desenho original',
+  photoLabel: 'O mural de verdade, nas 40s',
   /**
-   * The owner's photo of the real artwork, read only from `public/personal/` when the
-   * close-up opens (never sent anywhere). Missing file: only the pixel version.
+   * The owner's photo of the real artwork (tracked in `public/personal/`), shown when Luís
+   * looks at the mural. Missing file: the pixel version.
    */
   photoUrl: 'personal/murals/aragaios-mural.jpg',
 } as const;

@@ -110,6 +110,15 @@ export const CHARACTERS: Readonly<Record<CharacterId, CharacterDefinition>> = {
         traits: { vampire: true },
       },
       {
+        // Louis de Pointe du Lac: Luís's look inside the Théâtre des Vampires, then an outfit
+        // unlocked by the mission (theatre/model.ts finishShow). He is still called Luís.
+        id: 'louis',
+        label: 'Louis de Pointe du Lac',
+        sheet: sheet('luis-louis', 'luis/louis/walk.png'),
+        accessories: [],
+        traits: { vampire: true },
+      },
+      {
         // The shower: no clothes, the scene draws a mosaic censor over him.
         id: 'shower',
         label: 'Banho',
@@ -219,6 +228,14 @@ export const CHARACTERS: Readonly<Record<CharacterId, CharacterDefinition>> = {
   uba_pool_player: patron('uba_pool_player', 'Mestre da Sinuca', 'uba/pool_player'),
   uba_sleepy: patron('uba_sleepy', 'Estudante Sonolento', 'uba/sleepy'),
   uba_vampire_fan: patron('uba_vampire_fan', 'Fã de Vampiros', 'uba/vampire_fan'),
+  // At the UBA until the theatre's show ends once (uba/content.ts LESTAT; uba_cast.py); he is
+  // also in the Théâtre des Vampires.
+  uba_lestat: patron('uba_lestat', 'Lestat de Lioncourt', 'uba/lestat'),
+  // The Théâtre des Vampires (theatre_cast.py): provisional, original sprites.
+  theatre_claudia: patron('theatre_claudia', 'Claudia', 'theatre/claudia'),
+  theatre_madeleine: patron('theatre_madeleine', 'Madeleine', 'theatre/madeleine'),
+  theatre_santiago: patron('theatre_santiago', 'Santiago', 'theatre/santiago'),
+  theatre_armand: patron('theatre_armand', 'Armand', 'theatre/armand'),
   peru_chef: patron('peru_chef', 'Chef', 'peru/chef'),
   peru_waiter: patron('peru_waiter', 'Garçom', 'peru/waiter'),
   peru_customer_a: patron('peru_customer_a', 'Cliente', 'peru/customer_a'),

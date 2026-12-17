@@ -82,7 +82,15 @@ import { createWorldMapAnimations, preloadWorldMap } from '../worldmap/assets';
 import { GameAudio } from '../worldmap/audio';
 import { DiscoveryService } from '../worldmap/discovery';
 import { BmoHudButton, DiscoveryNotification } from '../worldmap/hud';
-import { MISSIONS_TEXT, missionLog } from '../cartography/missions';
+import { MISSIONS_TEXT, missionPhases } from '../cartography/missions';
+import {
+  TITLES,
+  TITLES_TEXT,
+  titleProgressLabel,
+  titleRows,
+  wearTitle,
+  wornTitle,
+} from '../titles/titles';
 import { MissionsView } from '../cartography/MissionsView';
 import { BmoMenuView, type BmoMenuItem } from '../overworld/bmoMenu';
 import {
@@ -111,13 +119,14 @@ import type { NpcSpot } from '../babi/model';
 import { CompanionManager } from '../companions/CompanionManager';
 import { CompanionController } from '../companions/CompanionController';
 import { transitionOutcome } from '../companions/state';
+import { RARE_TALK_CHANCE } from '../companions/definitions';
 import {
   activityById,
   availableActivities,
   completeActivity,
   type ActivityDefinition,
 } from '../companions/activities';
-import { markHookSaid, pickHook, type DialogueContext } from '../companions/dialogue';
+import { hookLines, markHookSaid, pickHook, type DialogueContext } from '../companions/dialogue';
 import { catById, type CatId } from '../cats/definitions';
 import { CatedexView, pawTrail } from '../catedex/CatedexView';
 import { CATEDEX_TEXT, markCatNotified, markProfileViewed, registerCat } from '../catedex/model';
@@ -132,6 +141,20 @@ import {
   type GameplayEvent,
 } from '../state/actions';
 import { CartographyView } from '../cartography/CartographyView';
+import { ITEM_ICONS } from '../theatre/assets';
+import {
+  BABI_AFTER,
+  ENDINGS,
+  LOUIS_OUTFIT,
+  RETURN_LINES,
+  REWARD_TEXT,
+  THEATRE_SCENE,
+  TICKET,
+  type Beat,
+} from '../theatre/content';
+import { ITEMS_MENU, knownItems, type ItemEntry } from '../theatre/items';
+import { endingsSeen, hasTicket, startAttempt } from '../theatre/model';
+import { itemCard } from '../theatre/views';
 import { CARBONARA, WINE_QUEST, type WineObjective } from '../cartography/stories';
 import { GI_QUEST, type GiObjective } from '../babi/content';
 import { CHAPTER_TEXT } from '../cartography/chapters';
@@ -199,6 +222,8 @@ export interface SceneEntry {
   resume?: boolean;
   /** New game: Luís wakes up in bed and BMO starts the story (LuisApartmentScene). */
   wakeUp?: boolean;
+  /** Into the Théâtre des Vampires: the curtain rises (TheatreScene). */
+  curtain?: boolean;
 }
 
 /** A shared activity's handler in a scene ("Fazer algo juntos"). */
@@ -362,6 +387,13 @@ export abstract class ExplorationScene extends Phaser.Scene {
       this.load.tilemapTiledJSON(OVERWORLD_MAP.key, OVERWORLD_MAP.url);
     }
     preloadWorldMap(this, discoverySoundIds());
+    // Item icons (BMO's "Itens", the theatre's evidence): one tiny sheet.
+    if (!this.textures.exists(ITEM_ICONS.key)) {
+      this.load.spritesheet(ITEM_ICONS.key, ITEM_ICONS.url, {
+        frameWidth: ITEM_ICONS.frameWidth,
+        frameHeight: ITEM_ICONS.frameHeight,
+      });
+    }
     this.preloadExtra();
   }
 
@@ -780,6 +812,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
         ...options,
         placement: 'top-right',
         onChange: () => this.persistPlayer(),
+        unlocked: () => this.save.data.player.unlockedOutfits,
       });
       menu.open();
       const handler: ModalHandler = (button) => {
@@ -892,6 +925,68 @@ export abstract class ExplorationScene extends Phaser.Scene {
       },
       { priority: 'normal', reason: 'memory_viewed' },
     );
+  }
+
+  /**
+   * Luís's titles (titles/titles.ts): earned ones by name (A: wear it), the others as "???"
+   * with a hint. The worn one is marked and named in the header.
+   */
+  private async titlesMenu(): Promise<void> {
+    let cursor = 0;
+    for (;;) {
+      const d = this.save.data;
+      const rows = titleRows(d);
+      if (rows.every((r) => !r.title)) {
+        await this.say(TITLES_TEXT.menu, TITLES_TEXT.none);
+        return;
+      }
+      const worn = wornTitle(d);
+      const items = [
+        ...rows.map((r) => ({
+          id: r.title ?? `locked:${r.track.id}`,
+          label: r.title
+            ? `${TITLES[r.title].name}${r.title === worn ? ` ${TITLES_TEXT.wearing}` : ''}`
+            : TITLES_TEXT.locked,
+        })),
+        ...(worn ? [{ id: 'take_off', label: TITLES_TEXT.takeOff }] : []),
+        { id: 'back', label: TITLES_TEXT.back },
+      ];
+      const pick = await this.choose(items, {
+        title: titleProgressLabel(d),
+        placement: 'center',
+        cursor,
+      });
+      cursor = Math.max(
+        0,
+        items.findIndex((i) => i.id === pick),
+      );
+      if (!pick || pick === 'back') return;
+      if (pick === 'take_off') {
+        this.save.update((s) => void wearTitle(s, null), { reason: 'title' });
+        await this.say(TITLES_TEXT.menu, TITLES_TEXT.tookOff);
+        continue;
+      }
+      const row = rows.find((r) => (r.title ?? `locked:${r.track.id}`) === pick);
+      if (!row) return;
+      if (!row.title) {
+        await this.say(TITLES_TEXT.locked, row.hint ?? '');
+        continue;
+      }
+      const id = row.title;
+      const lines = [TITLES[id].description, ...(row.hint ? [row.hint] : [])];
+      await this.say(TITLES[id].name, lines);
+      if (id === worn) continue;
+      const wear = await this.choose(
+        [
+          { id: 'wear', label: TITLES_TEXT.wear },
+          { id: 'back', label: TITLES_TEXT.back },
+        ],
+        { title: TITLES[id].name, placement: 'center' },
+      );
+      if (wear !== 'wear') continue;
+      this.save.update((s) => void wearTitle(s, id), { reason: 'title' });
+      await this.bmoSay([TITLES[id].bmo]);
+    }
   }
 
   private async settingsMenu(): Promise<void> {
@@ -1025,6 +1120,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
           : []),
         { id: 'memories', label: MISSIONS_TEXT.memories, icon: 'memories' },
         { id: 'catedex', label: CATEDEX_TEXT.title, icon: 'catedex' },
+        { id: 'titles', label: TITLES_TEXT.menu, icon: 'titles' },
+        ...(knownItems(this.save.data.inventory.items).length
+          ? [{ id: 'items', label: ITEMS_MENU.label, icon: 'items' as const }]
+          : []),
         ...this.extraBmoItems(),
         // Only once the ending was seen: watch the message again.
         ...(canReplayEnding(this.save.data)
@@ -1068,6 +1167,14 @@ export abstract class ExplorationScene extends Phaser.Scene {
         await this.openCatedex();
         continue;
       }
+      if (choice === 'titles') {
+        await this.titlesMenu();
+        continue;
+      }
+      if (choice === 'items') {
+        if ((await this.itemsMenu()) === 'left') return;
+        continue;
+      }
       if (choice === 'missions') {
         await this.showMissions();
         continue;
@@ -1089,6 +1196,149 @@ export abstract class ExplorationScene extends Phaser.Scene {
     }
   }
 
+  /** BMO's "Itens": the unique items, each with its card. 'left' when the ticket took him away. */
+  private async itemsMenu(): Promise<'stay' | 'left'> {
+    let cursor = 0;
+    for (;;) {
+      const items = knownItems(this.save.data.inventory.items);
+      const pick = await this.choose(
+        [
+          ...items.map((i) => ({ id: i.id, label: i.name })),
+          { id: 'back', label: ITEMS_MENU.back },
+        ],
+        { title: ITEMS_MENU.title, cursor },
+      );
+      const item = items.find((i) => i.id === pick);
+      if (!item) return 'stay';
+      cursor = items.indexOf(item);
+      await this.showItemCard(item);
+      if (item.id === TICKET.id && (await this.ticketReplay())) return 'left';
+    }
+  }
+
+  private async showItemCard(item: ItemEntry, header?: string): Promise<void> {
+    const card = itemCard(
+      this,
+      header ?? item.category ?? ITEMS_MENU.label,
+      item.icon,
+      item.name,
+      item.description,
+    );
+    await this.wait(250);
+    await this.waitForButton(['a', 'b']);
+    card.destroy();
+  }
+
+  /** The ticket: the endings seen, then "Deseja assistir novamente ao espetáculo?". */
+  private async ticketReplay(): Promise<boolean> {
+    const names = endingsSeen(this.save.data).map((id) => ENDINGS[id].name);
+    if (names.length) await this.say(TICKET.name, TICKET.endings(names));
+    if (!hasTicket(this.save.data)) return false;
+    const pick = await this.choose(
+      [
+        { id: 'yes', label: TICKET.replayYes },
+        { id: 'no', label: TICKET.replayNo },
+      ],
+      { title: TICKET.replay },
+    );
+    if (pick !== 'yes') return false;
+    if (!this.canEnterTheatre()) {
+      await this.say('Luís', TICKET.notHere);
+      return false;
+    }
+    this.physics.world.resume();
+    await this.enterTheatre();
+    return true;
+  }
+
+  /** The ticket works from any ordinary map (not from the theatre itself or a minigame). */
+  protected canEnterTheatre(): boolean {
+    return this.config.key !== THEATRE_SCENE && this.sceneExists(THEATRE_SCENE);
+  }
+
+  /**
+   * Into the Théâtre des Vampires (Lestat's invitation, or the ticket): the return point (map,
+   * position, clothes) is saved, the world fades slowly to black and the curtain rises there.
+   */
+  protected async enterTheatre(): Promise<void> {
+    // A following Babi says she will wait here before the lights go down (not in the dark).
+    const def = this.companions?.definition;
+    const companion = this.companions?.companion;
+    const waits =
+      def &&
+      companion &&
+      !companion.isWaiting &&
+      transitionOutcome(this.save.data, def, THEATRE_SCENE) === 'waits_outside';
+    if (waits) {
+      companion.hold(this.hero);
+      await this.say(def.name, def.lines.waitsOutside);
+      companion.release();
+    }
+    this.persistPlayer();
+    const p = this.save.data.player;
+    const from = {
+      scene: this.config.key,
+      x: Math.round(this.hero.x),
+      y: Math.round(this.hero.y),
+      facing: this.hero.facing,
+      outfit: p.outfit,
+      accessories: { ...p.accessories } as Record<string, boolean>,
+    };
+    this.save.update((d) => startAttempt(d, from, new Date().toISOString()), {
+      priority: 'important',
+      reason: 'theatre_start',
+    });
+    this.hero.walk(null);
+    const veil = this.add
+      .rectangle(0, 0, this.scale.width, this.scale.height, 0x000000, 1)
+      .setOrigin(0)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH - 2)
+      .setAlpha(0);
+    await new Promise<void>((resolve) =>
+      this.tweens.add({
+        targets: veil,
+        alpha: 1,
+        duration: 1400,
+        ease: 'Sine.easeIn',
+        onComplete: () => resolve(),
+      }),
+    );
+    if (!this.sceneExists(THEATRE_SCENE)) return;
+    this.companions?.beforeLeave(THEATRE_SCENE);
+    this.leaveTo(THEATRE_SCENE, 'entrance', { curtain: true });
+  }
+
+  /** Plays theatre lines outside the theatre (the return, Babi): Luís and Babi only. */
+  private async playTheatreBeats(beats: readonly Beat[]): Promise<void> {
+    const babiName = this.companions?.definition.name ?? 'Babi';
+    for (const beat of beats) {
+      if ('who' in beat) await this.say(beat.who === 'babi' ? babiName : 'Luís', beat.text);
+    }
+  }
+
+  /** Back from the show: "... Que rolê estranho.", then the rewards (the first time). */
+  private async afterTheatre(): Promise<void> {
+    const after = this.save.data.theatre.afterShow;
+    if (!after) return;
+    this.save.update(
+      (d) => {
+        d.theatre.afterShow = null;
+      },
+      { priority: 'important', reason: 'theatre_return' },
+    );
+    await this.wait(500);
+    await this.playTheatreBeats(RETURN_LINES);
+    if (after.rewarded.includes('ticket')) {
+      const ticket = knownItems([TICKET.id])[0];
+      if (ticket) await this.showItemCard(ticket, REWARD_TEXT.item);
+    }
+    if (after.rewarded.includes('outfit')) {
+      this.toast.show(REWARD_TEXT.outfit, LOUIS_OUTFIT.name);
+      await this.say(LOUIS_OUTFIT.name, [LOUIS_OUTFIT.description, REWARD_TEXT.outfitWhere]);
+    }
+  }
+
   /** Entries a map adds to BMO's menu (the dungeon: the leaf sword, once found). */
   protected extraBmoItems(): BmoMenuItem[] {
     return [];
@@ -1104,13 +1354,22 @@ export abstract class ExplorationScene extends Phaser.Scene {
     });
   }
 
-  /** The mission log: what Luís is doing now, and what is done. */
+  /** The mission log, by phase: the unlocked phases, then each one's missions. */
   private async showMissions(): Promise<void> {
-    const view = new MissionsView(this, missionLog(this.save.data));
+    const view = new MissionsView(this, missionPhases(this.save.data));
     const cleanup = () => view.destroy();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
     for (;;) {
-      const button = await this.waitForButton(['up', 'down', 'a', 'b', 'start', 'select']);
+      const button = await this.waitForButton([
+        'up',
+        'down',
+        'left',
+        'right',
+        'a',
+        'b',
+        'start',
+        'select',
+      ]);
       if (!view.press(button)) break;
     }
     this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
@@ -1464,6 +1723,9 @@ export abstract class ExplorationScene extends Phaser.Scene {
       await this.say(this.companions.definition.name, CARBONARA.babi);
     } else {
       for (const line of SHARED_MEAL.lines) await this.say(line.speaker, line.text);
+      const replies = SHARED_MEAL.babiReplies;
+      const reply = replies[Math.floor(Math.random() * replies.length)];
+      if (reply) await this.say(this.companions.definition.name, reply);
     }
     // Eating, gently: the dishes empty little by little.
     await new Promise<void>((resolve) => {
@@ -1487,7 +1749,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     );
     placed.forEach((o) => o.destroy());
     if (shared && carbonara) this.noteObservation('obs_carbonara');
-    if (shared) await this.say('', SHARED_MEAL.end);
+    if (shared) await this.say('', [...SHARED_MEAL.end]);
     return shared;
   }
 
@@ -1599,9 +1861,20 @@ export abstract class ExplorationScene extends Phaser.Scene {
     const def = this.companions.definition;
     const m = def.menu;
     babi.hold(this.hero);
-    const greeting = this.babiGreetedOnce ? null : this.babiGreeting();
+    const fromTheShow = this.save.data.theatre.completions > 0 && !this.save.data.theatre.babiTold;
+    const greeting = this.babiGreetedOnce || fromTheShow ? null : this.babiGreeting();
     this.babiGreetedOnce = true;
     if (greeting) await this.say(def.name, greeting);
+    if (fromTheShow) {
+      // Once, after the first show: "Onde você estava?"
+      this.save.update(
+        (d) => {
+          d.theatre.babiTold = true;
+        },
+        { reason: 'theatre_babi' },
+      );
+      await this.playTheatreBeats(BABI_AFTER);
+    }
     const companion = this.companions.companion === babi ? this.companions.companion : null;
     const activities = this.activitiesHere();
     const together = activities.length ? [{ id: 'together', label: m.together }] : [];
@@ -1723,9 +1996,19 @@ export abstract class ExplorationScene extends Phaser.Scene {
     };
     const now = this.time.now;
     const hook = pickHook(this.save.data, def.id, context, now, this.hookCooldowns);
+    // Now and then an affectionate line, anywhere, but never instead of a one-time moment.
+    const oneTime = hook && (hook.once || hook.when.firstVisitTogether);
+    const rare = def.lines.rareTalk ?? [];
+    if (!oneTime && rare.length && Math.random() < RARE_TALK_CHANCE) {
+      await this.say(def.name, rare[Math.floor(Math.random() * rare.length)] ?? '');
+      return;
+    }
     if (hook) {
       this.hookCooldowns.set(hook.id, now);
-      for (const line of hook.lines) await this.say(def.name, line);
+      for (const line of hookLines(hook, Math.random())) {
+        if (typeof line === 'string') await this.say(def.name, line);
+        else await this.say(line.speaker, line.text);
+      }
       this.save.update((d) => void markHookSaid(d, def.id, hook), { reason: 'dialogue_hook' });
       this.emitEvent({ type: 'companion.dialogueHook', companionId: def.id, hookId: hook.id });
       return;
@@ -1794,6 +2077,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
    */
   protected storyBeat(): (() => Promise<void>) | null {
     const d = this.save.data;
+    if (d.theatre.afterShow && this.config.key !== THEATRE_SCENE) return () => this.afterTheatre();
     if (!isActive(d)) return () => this.prologueIntro(PROLOGUE.call);
     if (
       this.config.key === OVERWORLD_SCENE &&

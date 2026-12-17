@@ -349,6 +349,16 @@ export interface LaunchOptions {
   map: string | null;
   /** Force a visit, e.g. `?visit=babi` (dev: test future narrative events). */
   visit: string | null;
+  /**
+   * O Impostor da UBA straight away, in dev (`?map=uba_taverna&impostor=1&seed=42&role=impostor`):
+   * a reproducible match with Luís's role forced (`impostor` or `investigador`).
+   */
+  impostor: {
+    seed: number | null;
+    role: 'impostor' | 'investigador' | null;
+    /** `&guests=annie,vic,lestat`: three guest ids (impostor/guests.ts), checked there. */
+    guests: string | null;
+  } | null;
 }
 
 /** `?spawn=bar_uba&debug=1&map=...&visit=babi` (dev convenience; also works on the device). */
@@ -360,6 +370,17 @@ export function readLaunchOptions(search: string): LaunchOptions {
     debug: debug !== null && debug !== '0' && debug !== 'false',
     map: params.get('map'),
     visit: params.get('visit'),
+    impostor: params.has('impostor') ? readImpostor(params) : null,
+  };
+}
+
+function readImpostor(params: URLSearchParams): NonNullable<LaunchOptions['impostor']> {
+  const seed = Number.parseInt(params.get('seed') ?? '', 10);
+  const role = params.get('role');
+  return {
+    seed: Number.isFinite(seed) ? seed : null,
+    role: role === 'impostor' || role === 'investigador' ? role : null,
+    guests: params.get('guests'),
   };
 }
 

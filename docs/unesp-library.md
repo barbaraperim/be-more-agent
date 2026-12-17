@@ -24,9 +24,10 @@ made in Tiled; use `--force` to overwrite them anyway. `make map` regenerates th
 - **The mural (`unesp_lich_mural`):** a horned, hooded skull-sorcerer with a broken horn and
   green eyes. It is an **original design**, not a recreation of an existing character. A
   small `!` appears when Luís is near, and A opens the options:
-  - **Observar desenho:** a close-up of the pixel version. If the owner keeps a photo of the
-    real artwork at `frontend/public/personal/murals/aragaios-mural.jpg`, SELECT switches
-    between the pixel version and the photo. The photo is shown whole and is never uploaded.
+  - **Observar desenho:** the owner's photo of the real mural
+    (`frontend/public/personal/murals/aragaios-mural.jpg`), shown whole in a frame shaped like
+    the photo, captioned "O mural de verdade, nas 40s". Without the file, the pixel version
+    (`mural.png`) stands in.
   - **Examinar assinatura:** shows "@aragaios".
   - **Sair.**
   - After the close-up, Luís reacts with "Até os guerreiros deixam suas marcas pelo mundo."

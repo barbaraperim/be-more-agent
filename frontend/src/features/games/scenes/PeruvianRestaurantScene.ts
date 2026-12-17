@@ -632,6 +632,7 @@ export class PeruvianRestaurantScene extends HomeScene {
     else await this.say('Luís', DATE_TABLE.alone);
     if (share && babiBack) await this.shareMealHere();
 
+    let dateTalked = false; // the date conversation, once per sitting
     for (;;) {
       const button = await this.waitForButton(['a', 'b', 'start'], 'A: opções  B: levantar');
       if (button !== 'a') break;
@@ -653,8 +654,12 @@ export class PeruvianRestaurantScene extends HomeScene {
       if (choice === 'order') await this.orderMeal(together);
       else if (choice === 'share') await this.shareMealHere();
       else if (choice === 'talk') {
-        if (together) await this.say(BABI_NAME, cycleLine(BABI_LINES.talk, this.babiTalks++));
-        else await this.say('Luís', DATE_TABLE.noBabi);
+        if (together && !dateTalked) {
+          dateTalked = true;
+          for (const line of DATE_TABLE.talk) await this.say(line.speaker, line.text);
+        } else if (together) {
+          await this.say(BABI_NAME, cycleLine(BABI_LINES.talk, this.babiTalks++));
+        } else await this.say('Luís', DATE_TABLE.noBabi);
       } else if (choice === 'memory') await this.remember();
       else if (choice === 'menu') await this.openMenu();
     }

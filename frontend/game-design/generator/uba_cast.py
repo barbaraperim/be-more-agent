@@ -347,8 +347,70 @@ PATRONS: dict[str, Human] = {
     ),
 }
 
+# --- Lestat de Lioncourt ---------------------------------------------------------------------
+# A guest who only shows up when Luís wears a vampire outfit (src/features/games/uba/content.ts
+# LESTAT). His own costume, after the owner's reference: wavy blond hair, pale skin, a white
+# jabot, a navy coat with red trim and white braid (X), a red sash (A) and long coat tails over
+# dark trousers and boots.
+LESTAT_BODY: dict[str, Frame] = {
+    "down": [
+        "....OWWWWWWO....",
+        "...OCRWWWWRCO...",
+        "..OCcXRWWRXcCO..",
+        "..OcOCXRRXCOcO..",
+        "..OSOAAAAAAOSO..",
+        "...OO111111OO...",
+    ],
+    "up": [
+        "....OCCCCCCO....",
+        "...OCCXCCXCCO...",
+        "..OCcCXCCXCcCO..",
+        "..OcOXCCCCXOcO..",
+        "..OSOAAAAAAOSO..",
+        "...OOCCCCCCOO...",
+    ],
+    "left": [
+        ".....OWWWCO.....",
+        "....OWWRCCCO....",
+        "....ORXCCcCO....",
+        "....OCccCcCO....",
+        "....OASSAAO.....",
+        ".....O1111CO....",
+    ],
+}
+#: The coat's tails over the hips (front: open over the trousers; side: behind him).
+LESTAT_TAILS: dict[str, Frame] = {
+    "front": ["...OCR1111RCO...", "...OCR1gg1RCO..."],
+    "side": [".....OC11CCO....", ".....OC11vCO...."],
+}
+
+
+def _with_brows(rows: Frame, view: str) -> Frame:
+    """Darker brows over the eyes (b): a firmer, less delicate face."""
+    rows = list(rows)
+    if view == "down":
+        rows[6] = rows[6][:4] + "bb" + rows[6][6:10] + "bb" + rows[6][12:]
+    else:
+        rows[6] = rows[6][:3] + "bb" + rows[6][5:]
+    return rows
+
+
+def lestat() -> Human:
+    heads = {view: _with_brows(HEADS["long"][view], view) for view in ("down", "left")}
+    heads["up"] = back_of_head(HEADS["long"]["down"])
+    palette = {
+        **skin("f3e0d4", "dcc2b2"),
+        "H": "c98f4e", "h": "e8bb78", "m": "b98d80", "E": "2a3a5a", "b": "8a5a30",
+        "O": "1d1820", "G": "1d1b21",
+        "C": "1f2a40", "c": "141c2c", "R": "b3242e", "W": "f4efe6", "X": "e6dcc4", "A": "c0453a",
+        **legs("1b1f2a", "12151d", "141217"),
+    }
+    return Human({k: rgb(v) for k, v in palette.items()}, heads, LESTAT_BODY, skirt=LESTAT_TAILS)
+
+
 #: Published sheets (relative to sprites/characters/).
 SHEETS = {f"uba/{pid}/walk.png": human for pid, human in PATRONS.items()}
+SHEETS["uba/lestat/walk.png"] = lestat()
 
 
 def build(root: Path) -> list[Path]:

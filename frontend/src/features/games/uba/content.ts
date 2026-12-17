@@ -1,6 +1,6 @@
 import type { TiledMapAsset } from '../core/tiled';
 import type { CharacterId, OutfitId } from '../characters/types';
-import type { MemoryId } from '../state/save';
+import type { AchievementId, MemoryId } from '../state/save';
 
 /**
  * UBA Taverna (`uba_taverna`, location `bar_uba`): assets, configuration and every line of
@@ -91,6 +91,7 @@ export const UBA_PATRON_IDS: readonly CharacterId[] = [
   'uba_pool_player',
   'uba_sleepy',
   'uba_vampire_fan',
+  'uba_lestat',
   'annie',
 ];
 
@@ -391,6 +392,46 @@ export const ANNIE = {
   facing: 'left',
   line: 'Luís, queridoo! Vamos rachar um litrão com a Babi!',
 } as const;
+
+/**
+ * Lestat de Lioncourt (the owner's idea): a guest at the UBA until Luís has seen his show once
+ * (theatre/model.ts `lestatAtTavern`). He waits under the street lamp near the entrance. A
+ * vampire Luís (an outfit with `traits.vampire`) is "Louis" to him: he invites him to the
+ * Théâtre des Vampires (theatre/content.ts INVITATION, docs/theatre.md); later talks in the
+ * same visit start with one of his `lines`. Any other look: he mistook Luís for someone. The
+ * `greeting` and `aboutTitle` are kept for the owner (unused since the invitation). His look is his own (uba_cast.py); the lines are original, never
+ * quotes. `tile` is snapped to the nearest walkable tile.
+ */
+export const LESTAT = {
+  name: 'Lestat de Lioncourt',
+  tile: { x: 28, y: 28 },
+  facing: 'left',
+  greeting: [
+    'Ora, ora... um vampiro numa taverna universitária. E bem vestido, ainda por cima.',
+    'Lestat de Lioncourt, a seu dispor. Pode se curvar, se quiser. Eu não me importo.',
+  ],
+  lines: [
+    'Já tive um teatro inteiro em Paris. Este pátio, com essas luzinhas, chega bem perto.',
+    'Estou escrevendo minhas memórias de novo. Esta versão é a verdadeira. Juro.',
+    'Os mortais aqui discutem a existência a noite inteira. Eu adoro uma plateia que pensa.',
+    'A eternidade é longa demais para não dançar. Ponha uma música na caixa de som.',
+    'Gostei do seu estilo. Eu sou da Auvergne, mas sempre digo que sou de Paris.',
+    'A Fã de Vampiros me pediu um autógrafo. Assinei com floreio, claro.',
+  ],
+  /** After his greeting, about the title Luís wears (titles/titles.ts), if he has a word on it. */
+  aboutTitle: {
+    guerreiro_moral_duvidosa:
+      'Guerreiro de Moral Duvidosa? Finalmente alguém interessante nesta taverna.',
+    dish_warrior: 'Um guerreiro que lava a louça. Que coisa mais... mortal. Gostei.',
+    litter_box_guardian: 'Guardião da caixa de areia. Os gatos são os verdadeiros aristocratas.',
+    litter_boxes_guardian: 'Guardião de duas caixas de areia? Até eu tenho limites, querido.',
+  } as Readonly<Partial<Record<AchievementId, string>>>,
+} as const;
+
+/** Luís is dressed as a vampire (Lestat's invitation; Lestat sits at the Impostor table). */
+export function lestatIsHere(outfit: { traits: { vampire?: boolean } }): boolean {
+  return outfit.traits.vampire === true;
+}
 
 export const PATRON_NAMES: Readonly<Record<PatronRole, string>> = {
   bartender: BARTENDER_NAME,
