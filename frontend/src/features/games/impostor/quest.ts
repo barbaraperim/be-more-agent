@@ -20,6 +20,8 @@ export const IMPOSTOR_EVENTS = {
   played: 'impostor_partida',
   /** Luís won at least two of the three rounds (the first time: the rewards). */
   won: 'impostor_vitoria',
+  /** Luís won a round as the impostor (the title Mestre da Mentira Honesta). */
+  wonAsImpostor: 'impostor_vitoria_impostor',
 } as const;
 
 /** The first win's rewards. The item is only a description (there are no attributes). */
@@ -59,6 +61,8 @@ export interface ImpostorCommit {
 /** Records a finished match. Rewards are granted once, on the first match won. */
 export function commitMatch(d: SaveData, summary: MatchSummary): ImpostorCommit {
   const firstMatch = completeEvent(d, IMPOSTOR_EVENTS.played);
+  if (summary.rounds.some((r) => r.impostor === 'luis' && r.luisWon))
+    completeEvent(d, IMPOSTOR_EVENTS.wonAsImpostor);
   let rewarded = false;
   if (summary.luisWonMatch) {
     completeEvent(d, IMPOSTOR_EVENTS.won);

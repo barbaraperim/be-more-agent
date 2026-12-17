@@ -217,10 +217,14 @@ describe('Babi apartment map', () => {
 });
 
 describe('Babi apartment content', () => {
-  it('registers the two memories at the apartment', () => {
+  it("registers the apartment's memories (two objects, and Sirius's)", () => {
     expect(MEMORY_IDS).toContain('klimt_fan');
     expect(MEMORY_IDS).toContain('cabaret_vinyl');
-    expect(memoriesAt('babi_apartment').sort()).toEqual(['cabaret_vinyl', 'klimt_fan']);
+    expect(memoriesAt('babi_apartment').sort()).toEqual([
+      'cabaret_vinyl',
+      'klimt_fan',
+      'sirius_para_sempre',
+    ]);
     expect(MEMORIES.klimt_fan.title).toBe('O Beijo');
     expect(MEMORIES.cabaret_vinyl.title).toBe('Life is a Cabaret');
     const ids = world.interactions.map((i) => i.id);

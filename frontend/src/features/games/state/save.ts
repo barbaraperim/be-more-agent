@@ -29,6 +29,9 @@ export const MEMORY_IDS = [
   'uba_night',
   'villa_borghese_map',
   'beijo_tabaco',
+  'sirius_para_sempre',
+  'virgilio_carinho',
+  'tocheco_travesseiros',
 ] as const;
 export type MemoryId = (typeof MEMORY_IDS)[number];
 
@@ -38,6 +41,18 @@ export const ACHIEVEMENT_IDS = [
   'litter_boxes_guardian',
   /** O Impostor da UBA, first match won (impostor/quest.ts). */
   'guerreiro_moral_duvidosa',
+  // Earned from the save's state (titles/rules.ts), checked by the exploration scenes.
+  'lorde_da_pia',
+  'mestre_mentira_honesta',
+  'cacador_de_lich',
+  'folha_afiada',
+  'meu_nome_e_luis',
+  'critico_de_teatro',
+  'cartografo_dos_afetos',
+  'amigo_dos_gatos',
+  'chef_de_lima',
+  'pe_de_valsa',
+  'arquivista_proibido',
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENT_IDS)[number];
 

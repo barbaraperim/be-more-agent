@@ -30,7 +30,6 @@ export const CATEDEX_TEXT = {
   unknownHabitat: '???',
   statusKnown: 'Descoberto',
   statusUnknown: 'Não descoberto',
-  lockedCuriosity: 'Uma curiosidade ainda não descoberta.',
   lockedHint: 'Observe mais este felino durante suas aventuras.',
   noMemories: 'Nenhuma memória com este felino ainda.',
   empty: 'Nenhum felino registrado ainda.',
@@ -165,14 +164,13 @@ export function catedexCounter(d: Readonly<SaveData>): string {
 }
 
 export type ProfileSectionId =
-  'identification' | 'habitat' | 'personality' | 'behaviors' | 'curiosities' | 'memories';
+  'identification' | 'habitat' | 'personality' | 'behaviors' | 'memories';
 
 export const PROFILE_SECTIONS: readonly { id: ProfileSectionId; title: string }[] = [
   { id: 'identification', title: 'Identificação' },
   { id: 'habitat', title: 'Habitat' },
   { id: 'personality', title: 'Personalidade' },
   { id: 'behaviors', title: 'Comportamentos observados' },
-  { id: 'curiosities', title: 'Curiosidades' },
   { id: 'memories', title: 'Memórias' },
 ];
 
@@ -181,7 +179,6 @@ const SECTION_CATEGORIES: Readonly<Record<ProfileSectionId, readonly KnowledgeCa
   habitat: ['habitat'],
   personality: ['personality'],
   behaviors: ['behavior', 'favorite_activity'],
-  curiosities: ['curiosity'],
   memories: ['memory'],
 };
 
@@ -230,10 +227,7 @@ export function profileSection(
     else missing = true;
   }
   if (section !== 'memories' && (missing || lines.length === 0)) {
-    lines.push({
-      text: section === 'curiosities' ? CATEDEX_TEXT.lockedCuriosity : CATEDEX_TEXT.lockedHint,
-      locked: true,
-    });
+    lines.push({ text: CATEDEX_TEXT.lockedHint, locked: true });
   }
   return lines;
 }

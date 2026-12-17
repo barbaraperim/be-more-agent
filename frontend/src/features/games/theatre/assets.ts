@@ -27,8 +27,9 @@ export const THEATRE_CAST_IDS: readonly CharacterId[] = [
   'uba_lestat',
 ];
 
-/** 16×16 icons: the evidence (content.ts `icon`), the ticket (8), the Carta (9). Every map
- * loads this small sheet, for BMO's "Itens". */
+/** 16×16 icons: the evidence (content.ts `icon`), the ticket (8), the Carta (9), the library
+ * dungeon's books, keys and leaf sword (10–16). Every map loads this small sheet, for BMO's
+ * "Itens". */
 export const ITEM_ICONS = {
   key: 'theatre-icons',
   url: 'assets/games/sprites/theatre/icons.png',
@@ -39,6 +40,13 @@ export const ITEM_ICONS = {
 export const ICON_FRAMES: Readonly<Record<string, number>> = {
   ingresso_theatre: 8,
   carta_desconfianca: 9,
+  livro_verde: 10,
+  livro_vermelho: 11,
+  livro_azul: 12,
+  chave_bronze: 13,
+  chave_arquivo: 14,
+  chave_camara: 15,
+  espadinha_folha: 16,
 };
 
 export const THEATRE_SHEETS = {

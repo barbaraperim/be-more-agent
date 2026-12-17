@@ -129,9 +129,9 @@ is invented.
 
 ## Lestat de Lioncourt
 
-Lestat is a guest the owner asked for. He is at the tavern **until Luís has seen his show
-once** (`lestatAtTavern` in `theatre/model.ts`), whatever Luís wears. He waits beside the street
-lamp near the entrance (tile 28,28, `LESTAT` in `uba/content.ts`). The scene places him, not the
+Lestat is a guest the owner asked for. He is **always** at the tavern, whatever Luís wears; it
+is where Luís comes back to see the show again. He waits on the right side of
+the social area, under the string lights (tile 43,10, `LESTAT` in `uba/content.ts`). The scene places him, not the
 map, and snaps the tile to the nearest walkable one.
 
 Pressing A by him makes him turn to Luís. What he says depends on the outfit Luís wears now:
@@ -139,7 +139,8 @@ Pressing A by him makes him turn to Luís. What he says depends on the outfit Lu
 - **A vampire outfit** (`traits.vampire` in `characters/registry.ts`: "Vampiro russo", and
   "Louis de Pointe du Lac" once unlocked): he takes Luís for Louis and invites him to the
   Théâtre des Vampires, with **Aceitar o convite / Perguntar sobre o espetáculo / Recusar**.
-  Later talks in the same visit start with one of `LESTAT.lines`. See [theatre.md](theatre.md).
+  After the first show (`hasSeenShow` in `theatre/model.ts`): "Voltou, mon cher? O palco sente
+  sua falta." and **Assistir de novo / Perguntar sobre o espetáculo / Agora não**. Later talks in the same visit start with one of `LESTAT.lines`. See [theatre.md](theatre.md).
 - **Any other outfit**: "Perdoe-me, monsieur. Confundi você com alguém que conheço."
 
 `LESTAT.greeting` and `LESTAT.aboutTitle` (his old introduction, and his word on Luís's title)

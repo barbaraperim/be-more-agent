@@ -394,8 +394,9 @@ export const ANNIE = {
 } as const;
 
 /**
- * Lestat de Lioncourt (the owner's idea): a guest at the UBA until Luís has seen his show once
- * (theatre/model.ts `lestatAtTavern`). He waits under the street lamp near the entrance. A
+ * Lestat de Lioncourt (the owner's idea): a guest at the UBA, always; after the first show he
+ * offers it again (theatre/model.ts `hasSeenShow`). He waits on the right side of the
+ * social area (east), under the string lights. A
  * vampire Luís (an outfit with `traits.vampire`) is "Louis" to him: he invites him to the
  * Théâtre des Vampires (theatre/content.ts INVITATION, docs/theatre.md); later talks in the
  * same visit start with one of his `lines`. Any other look: he mistook Luís for someone. The
@@ -404,7 +405,7 @@ export const ANNIE = {
  */
 export const LESTAT = {
   name: 'Lestat de Lioncourt',
-  tile: { x: 28, y: 28 },
+  tile: { x: 43, y: 10 },
   facing: 'left',
   greeting: [
     'Ora, ora... um vampiro numa taverna universitária. E bem vestido, ainda por cima.',

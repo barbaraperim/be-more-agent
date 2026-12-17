@@ -686,10 +686,13 @@ export class ImpostorScene extends Phaser.Scene {
       const target = await this.votePicker();
       match.vote('luis', target);
       await this.showVotes(match);
+      const [most, next] = match.votes();
       const accused = match.tally();
       if (!accused) {
         await this.say(IMPOSTOR_TEXT.title, IMPOSTOR_TEXT.reveal.tie);
       } else {
+        if (next && most && next.count === most.count)
+          await this.say(IMPOSTOR_TEXT.title, IMPOSTOR_TEXT.reveal.tieBroken);
         await this.say(IMPOSTOR_TEXT.title, IMPOSTOR_TEXT.reveal.accused(PLAYER_NAMES[accused]));
         if (accused === 'luis')
           await this.say(

@@ -28,7 +28,6 @@ import {
   EVIDENCE,
   HERO_NAMES,
   IDENTITY,
-  INVITATION,
   MIRROR,
   MISSION_TITLE,
   MY_NAME,
@@ -341,6 +340,16 @@ export class TheatreScene extends HomeScene {
   }
 
   /** No fast travel out of the theatre: the doors open after the final. */
+  /** Titles wait for the way out (finishShow's reward cards come first, on the map). */
+  protected override celebratesTitles(): boolean {
+    return false;
+  }
+
+  /** Louis carries no leaf sword: hidden here, and BMO → Itens cannot equip it. */
+  protected override carriesLeafSword(): boolean {
+    return false;
+  }
+
   protected override canTravel(): TravelCheck {
     return { ok: false, reason: 'busy' };
   }
@@ -513,7 +522,7 @@ export class TheatreScene extends HomeScene {
     }
   }
 
-  /** The curtain rises on Luís in the dressing room (from the UBA, or the ticket). */
+  /** The curtain rises on Luís in the dressing room (Lestat's invitation at the UBA). */
   private async opening(): Promise<void> {
     const cam = this.cameras.main;
     const black = this.add
@@ -529,7 +538,6 @@ export class TheatreScene extends HomeScene {
     black.destroy();
     cam.flash(120, 40, 10, 16);
     this.showBanner('Théâtre des Vampires', 'Camarim', false);
-    if (this.save.data.theatre.completions > 0) await this.play(INVITATION.replay);
   }
 
   private async mirror(): Promise<void> {

@@ -35,7 +35,7 @@ import {
   endingsSeen,
   finishShow,
   hasTicket,
-  lestatAtTavern,
+  hasSeenShow,
   menace,
   parseTheatre,
   startAttempt,
@@ -65,7 +65,7 @@ describe('the save', () => {
   it('starts empty and survives a round trip with a visit and endings', () => {
     const d = emptySave(new Date(at));
     expect(d.theatre.completions).toBe(0);
-    expect(lestatAtTavern(d)).toBe(true);
+    expect(hasSeenShow(d)).toBe(false);
     startAttempt(d, fromUba, at);
     collectEvidence(d, 'roteiro');
     collectEvidence(d, 'chave_emergencia');
@@ -228,10 +228,10 @@ describe('the end of the show', () => {
     expect(d.position).toEqual({ scene: 'uba_taverna', x: 456, y: 460, facing: 'left' });
     expect(d.theatre.attempt).toBeNull();
     expect(d.theatre.lastRun?.contradictions).toEqual(['imparcialidade']);
-    expect(lestatAtTavern(d)).toBe(false);
+    expect(hasSeenShow(d)).toBe(true);
     expect(hasTicket(d)).toBe(true);
 
-    // Again, from the ticket: another ending, no duplicates.
+    // Again, through Lestat: another ending, no duplicates.
     startAttempt(d, { ...fromUba, scene: 'overworld' }, at);
     const again = finishShow(d, new Trial([]).record('meu_nome'), at);
     expect(again).toMatchObject({ newEnding: true, firstCompletion: false, rewarded: [] });

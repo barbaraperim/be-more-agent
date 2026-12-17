@@ -409,8 +409,8 @@ describe('NPC strategy', () => {
     let right = 0;
     for (let i = 0; i < 400; i++)
       if (npcGuess(rng, PERSONALITIES.babi, options, clear, 'vampiro') === word) right++;
-    expect(right / 400).toBeGreaterThan(0.35);
-    expect(right / 400).toBeLessThan(0.65); // never certain: the investigators can still win
+    expect(right / 400).toBeGreaterThan(0.25); // better than a blind pick among four
+    expect(right / 400).toBeLessThan(0.45); // never certain: the investigators can still win
   });
 });
 
@@ -428,13 +428,24 @@ describe('votes, reveal and the last guess', () => {
     return m;
   };
 
-  it('a tie at the top accuses nobody (the impostor escapes)', () => {
+  it("Luís's vote breaks a tie at the top", () => {
     const m = toVote(1, {
       luis: 'babi',
       babi: 'vampiro',
       psicologia: 'babi',
       filosofia: 'vampiro',
       vampiro: 'psicologia',
+    });
+    expect(m.tally()).toBe('babi');
+  });
+
+  it('a tie Luís did not vote in accuses nobody (the impostor escapes)', () => {
+    const m = toVote(1, {
+      luis: 'filosofia',
+      babi: 'vampiro',
+      psicologia: 'babi',
+      filosofia: 'vampiro',
+      vampiro: 'babi',
     });
     expect(m.tally()).toBeNull();
     expect(m.endRound().winner).toBe('impostor');

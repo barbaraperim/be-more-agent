@@ -200,6 +200,25 @@ describe('around the theatre', () => {
     expect(BMO_ICONS.items).toHaveLength(12);
   });
 
+  it("lists the library dungeon's items too, each with its own icon", () => {
+    const dungeon = [
+      'espadinha_folha',
+      'livro_verde',
+      'livro_vermelho',
+      'livro_azul',
+      'chave_bronze',
+      'chave_arquivo',
+      'chave_camara',
+    ];
+    expect(knownItems(dungeon).map((i) => i.id)).toEqual(dungeon);
+    const icons = ITEM_CATALOG.map((i) => i.icon);
+    expect(new Set(icons).size).toBe(icons.length);
+    for (const item of ITEM_CATALOG) {
+      expect(item.name, item.id).not.toBe('');
+      expect(item.description, item.id).not.toBe('');
+    }
+  });
+
   it('keeps Babi outside the show', () => {
     expect(BABI_COMPANION.policies[THEATRE_SCENE]).toBe('waits_outside');
   });

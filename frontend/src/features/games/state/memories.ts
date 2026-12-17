@@ -109,7 +109,91 @@ export const MEMORIES: Readonly<Record<MemoryId, MemoryDefinition>> = {
     category: 'Memórias afetivas',
     media: { kind: 'photo', urls: ['personal/memories/beijo-tabaco.jpg'], aspect: 1133 / 1200 },
   },
+  // The owner's words, verbatim: split between the title and the caption so each fits a line.
+  sirius_para_sempre: {
+    title: 'Em memória do gordinho',
+    description:
+      'Em memória do gordinho, meu menino, meu sonho, Siricotico, Sirilo, Sirius, te amo para sempre',
+    locationId: 'babi_apartment',
+    interactionId: 'cat_play_sirius',
+    category: 'Memórias afetivas',
+    media: {
+      kind: 'photo',
+      urls: ['personal/memories/sirius.jpg'],
+      aspect: 3 / 4,
+      pointOfView: 'meu menino, meu sonho, Siricotico, Sirilo, Sirius, te amo para sempre',
+    },
+    cats: ['sirius'],
+  },
+  // The caption is the owner's words, verbatim; the title describes the photo.
+  virgilio_carinho: {
+    title: 'Carinho na barriga',
+    description: 'Era tudo que ele queria... e ele saber pedir!',
+    locationId: 'luis_apartment',
+    interactionId: 'cat_pet_virgilio_bed',
+    category: 'Memórias afetivas',
+    media: { kind: 'photo', urls: ['personal/memories/virgilio.jpg'], aspect: 3 / 4 },
+    cats: ['virgilio'],
+  },
+  // The caption is the owner's words, verbatim; the title describes the photo.
+  tocheco_travesseiros: {
+    title: 'Debaixo dos travesseiros',
+    description: 'Tochequinhooo, que lindoooo!',
+    locationId: 'luis_apartment',
+    interactionId: 'cat_observe_tocheco_bed',
+    category: 'Memórias afetivas',
+    media: { kind: 'photo', urls: ['personal/memories/tocheco.jpg'], aspect: 3 / 4 },
+    cats: ['tocheco'],
+  },
 };
+
+/**
+ * A memory that opens the first time Luís does `action` with that cat (HomeScene's cat
+ * menu), optionally only while the cat rests at a CatSpot `near` on one map.
+ */
+export type CatMemoryAction = 'play' | 'pet' | 'observe';
+
+export interface CatMemoryTrigger {
+  memory: MemoryId;
+  action: CatMemoryAction;
+  /** The map and the CatSpot `near` where the cat must be resting. */
+  restingAt?: { scene: string; near: string };
+  /** What the cat must be doing (cats/definitions.ts CatStateId, e.g. `sleeping`). */
+  state?: string;
+}
+
+export const CAT_MEMORIES: Readonly<Partial<Record<string, CatMemoryTrigger>>> = {
+  // Playing with him.
+  sirius: { memory: 'sirius_para_sempre', action: 'play' },
+  // Lying on Luís's bed, won over, letting Luís pet his belly.
+  virgilio: {
+    memory: 'virgilio_carinho',
+    action: 'pet',
+    restingAt: { scene: 'luis_apartment_interior', near: 'bed' },
+  },
+  // "Observar" while he sleeps on Luís's bed (he likes sleeping under the pillows).
+  tocheco: {
+    memory: 'tocheco_travesseiros',
+    action: 'observe',
+    restingAt: { scene: 'luis_apartment_interior', near: 'bed' },
+    state: 'sleeping',
+  },
+};
+
+/** The memory this moment opens, if it was not found yet. */
+export function catMemoryFor(
+  catId: string,
+  action: CatMemoryAction,
+  where: { scene: string; near: string | null; state?: string },
+  discovered: (id: MemoryId) => boolean,
+): MemoryId | null {
+  const t = CAT_MEMORIES[catId];
+  if (!t || t.action !== action || discovered(t.memory)) return null;
+  if (t.state && t.state !== where.state) return null;
+  if (t.restingAt && (t.restingAt.scene !== where.scene || t.restingAt.near !== where.near))
+    return null;
+  return t.memory;
+}
 
 /**
  * "3/9 memórias descobertas", the same kind of counter as "x/6 locais descobertos": every

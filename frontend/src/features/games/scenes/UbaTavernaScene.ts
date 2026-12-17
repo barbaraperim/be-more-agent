@@ -89,7 +89,7 @@ import { LocalAudio, probeAudio } from '../apartment/media';
 import type { AmbientLoop } from '../worldmap/audio';
 import type { Actor, BabiActivityHandler } from './ExplorationScene';
 import { INVITATION, THEATRE_SCENE, type Beat } from '../theatre/content';
-import { lestatAtTavern } from '../theatre/model';
+import { hasSeenShow } from '../theatre/model';
 import { HomeScene, TILE } from './HomeScene';
 
 /** O Impostor da UBA's table (Tiled `uba_seating` variant) and its fifth chair. */
@@ -361,9 +361,8 @@ export class UbaTavernaScene extends HomeScene {
     this.physics.add.collider(this.hero, this.annie.sprite);
   }
 
-  /** Lestat, under the lamp near the entrance, until Luís has seen his show once. */
+  /** Lestat, on the right side of the social area, always (he offers the show again). */
   private createLestat(): void {
-    if (!lestatAtTavern(this.save.data)) return;
     const tile = this.nav.nearestWalkable({ tx: LESTAT.tile.x, ty: LESTAT.tile.y });
     const feet = tile ? this.nav.feetOf(tile) : this.tileFeet(LESTAT.tile.x, LESTAT.tile.y);
     this.lestat = new Npc(this, {
@@ -1105,7 +1104,8 @@ export class UbaTavernaScene extends HomeScene {
 
   /**
    * Lestat's invitation (docs/theatre.md). A vampire Luís is "Louis" to him: the invitation and
-   * its three options (he can come back and accept later). Any other look: a polite mistake.
+   * its three options (he can come back and accept later); after the first show, "Voltou, mon
+   * cher?" and Assistir de novo / Perguntar / Agora não. Any other look: a polite mistake.
    */
   private async talkToLestat(lestat: Npc): Promise<void> {
     const dx = this.hero.x - lestat.sprite.x;
@@ -1123,9 +1123,17 @@ export class UbaTavernaScene extends HomeScene {
       lestat.sprite.stopAndFace(LESTAT.facing);
       return;
     }
+    const seen = hasSeenShow(this.save.data);
+    const options = seen ? INVITATION.replayOptions : INVITATION.options;
     if (this.lestatTalks === 0) {
       this.fx.float('sparkle', lestat.sprite.x + 8, lestat.sprite.y - 12, { rise: 6 });
-      await play(this.save.data.theatre.refused ? INVITATION.again : INVITATION.opening);
+      await play(
+        seen
+          ? INVITATION.back
+          : this.save.data.theatre.refused
+            ? INVITATION.again
+            : INVITATION.opening,
+      );
     } else {
       await this.say(LESTAT.name, cycleLine(LESTAT.lines, this.lestatTalks - 1));
     }
@@ -1133,9 +1141,9 @@ export class UbaTavernaScene extends HomeScene {
     for (;;) {
       const pick = await this.choose(
         [
-          { id: 'accept', label: INVITATION.options.accept },
-          { id: 'ask', label: INVITATION.options.ask },
-          { id: 'refuse', label: INVITATION.options.refuse },
+          { id: 'accept', label: options.accept },
+          { id: 'ask', label: options.ask },
+          { id: 'refuse', label: options.refuse },
         ],
         { title: INVITATION.menuTitle },
       );
@@ -1146,6 +1154,11 @@ export class UbaTavernaScene extends HomeScene {
       if (pick === 'accept') {
         this.fx.float('sparkle', lestat.sprite.x, lestat.sprite.y - 24, { rise: 10 });
         await this.enterTheatre();
+        return;
+      }
+      if (seen) {
+        await play(INVITATION.later);
+        lestat.sprite.stopAndFace(LESTAT.facing);
         return;
       }
       await play(INVITATION.refused);

@@ -11,7 +11,7 @@ decides who he is.
 | Rules, save section      | `theatre/model.ts` (pure, unit-tested in `theatre.test.ts`)       |
 | Screens                  | `theatre/views.ts` (case file, cards, title, end card, nameplate) |
 | Asset paths              | `theatre/assets.ts`                                               |
-| BMO's "Itens"            | `theatre/items.ts` (the Carta da Desconfiança and the ticket)     |
+| BMO's "Itens"            | `theatre/items.ts` (Carta, ticket, the dungeon's items)           |
 | The scene                | `scenes/TheatreScene.ts`                                          |
 | Map, cast, sounds        | `game-design/generator/build_theatre.py` (see [Assets](#assets))  |
 | Map test                 | `theatre/map.test.ts`                                             |
@@ -21,25 +21,26 @@ transitions). Every other line is the owner's, verbatim. Lestat's lines keep the
 
 ## Getting in
 
-- **Lestat at the UBA** (`UbaTavernaScene.talkToLestat`). He stands under the lamp near the
-  entrance until Luís has seen the show once (`lestatAtTavern`: `completions === 0`).
+- **Lestat at the UBA** (`UbaTavernaScene.talkToLestat`). He stands on the right side of the
+  social area (tile 43,10, under the string lights), always.
   - **Vampire outfit** (`traits.vampire`: "Vampiro russo", and "Louis de Pointe du Lac"
     later): "Louis? Mon cher!" and the menu **Aceitar o convite / Perguntar sobre o
     espetáculo / Recusar**. Asking loops back to the menu. Refusing sets `theatre.refused`; the
     next visit opens with "Mudou de ideia?" and the same menu.
+  - **After the first show** (`hasSeenShow`), in a vampire outfit: "Voltou, mon cher? O palco
+    sente sua falta." and **Assistir de novo / Perguntar sobre o espetáculo / Agora não**.
+    "Agora não" saves nothing. This is the only way to see the show again: Luís goes back to
+    the UBA.
   - **Any other outfit**: "Perdoe-me, monsieur. Confundi você com alguém que conheço."
-- **The ticket** (after the first show): BMO → **Itens** → Ingresso → the endings reached →
-  "Deseja assistir novamente ao espetáculo?". It works from any map except the theatre.
 
-Both call `ExplorationScene.enterTheatre()`. It saves the return point (map, x, y, facing,
+Accepting calls `ExplorationScene.enterTheatre()`. It saves the return point (map, x, y, facing,
 outfit, accessories) in `theatre.returnTo` and starts a new visit (`theatre.attempt`). A
 following Babi says she will wait outside (companion policy `waits_outside`), then the screen
-fades slowly to black. In the theatre the curtain sound and applause play, and on a replay
-Lestat greets him again.
+fades slowly to black. In the theatre the curtain sound and applause play.
 
 ## Inside: Louis
 
-Luís wears Louis's coat (`luis/louis/walk.png`) and the nameplate in the corner says **Louis**.
+Luís wears Louis's costume (`luis/louis/walk.png`: his own head with oval red glasses and a burgundy pinstripe suit) and the nameplate in the corner says **Louis**.
 `persistPlayer` is off in the theatre, so the costume is never saved as his outfit. There is no
 fast travel (`canTravel` → `busy`) and no story beat.
 
@@ -121,13 +122,13 @@ game goes back to that map (a dev link with no `returnTo` lands in the UBA court
 the first story beat is "... / Que rolê estranho." and the reward cards. The next talk with
 Babi, once ever, is "Onde você estava?" (`BABI_AFTER`, `theatre.babiTold`).
 
-After the first show, Lestat is no longer at the UBA. He still sits at the Impostor table for a
-vampire Luís (see [impostor.md](impostor.md)).
+After the show, Lestat is still at the UBA, ready to offer it again. He also sits at the
+Impostor table for a vampire Luís (see [impostor.md](impostor.md)).
 
 ## Rewards (once, whatever the ending)
 
-- **Ingresso do Théâtre des Vampires** (`ingresso_theatre`, inventory item): BMO → Itens shows
-  its card, the endings reached and the replay question.
+- **Ingresso do Théâtre des Vampires** (`ingresso_theatre`, inventory item): a keepsake. BMO →
+  Itens shows its card and the endings reached. It does not take Luís to the theatre.
 - **Louis de Pointe du Lac** (outfit `louis`): unlocked in the wardrobe
   (`player.unlockedOutfits`). Luís keeps his name when he wears it, and it gives nothing.
 
