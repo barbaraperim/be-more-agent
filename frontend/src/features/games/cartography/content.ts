@@ -1,4 +1,6 @@
 import type { MemoryId } from '../state/save';
+import { IMPOSTOR_EVENTS } from '../impostor/quest';
+import { RECIPES } from '../peru/recipes';
 import { CARBONARA, SIXTY_SEVEN, WINE_QUEST } from './stories';
 
 /**
@@ -296,6 +298,8 @@ export type NodeUnlock =
   | { kind: 'milestone'; id: string }
   /** The 40s mural was looked at (UNESP). */
   | { kind: 'mural' }
+  /** A quest (a chapter) was started, or is already done. */
+  | { kind: 'quest'; id: string }
   | { kind: 'any'; of: readonly NodeUnlock[] };
 
 /** What A opens from a node's page, besides its text. */
@@ -378,6 +382,25 @@ export const NODES: readonly NodeDefinition[] = [
     link: { kind: 'memory', id: 'mirror_photo' },
   },
   {
+    id: 'bmo',
+    category: 'pessoa',
+    title: 'BMO',
+    description: 'Pesquisador responsável pelo Projeto Cartografia.',
+    bmo: ['BMO não sabia que podia se registrar.', 'Parece um erro de categoria.'],
+    // When BMO notices it is drawing the wrong kind of map (end of Chapter III).
+    unlock: { kind: 'milestone', id: MILESTONES.interdependence },
+    at: { x: 130, y: 205 },
+  },
+  {
+    id: 'theatre',
+    category: 'lugar',
+    title: 'Théâtre des Vampires',
+    description: 'Um teatro escondido no bosque.',
+    bmo: ['Ninguém marcou este teatro no mapa.', 'BMO marcou.'],
+    unlock: { kind: 'location', id: 'theatre_vampires' },
+    at: { x: 40, y: 270 },
+  },
+  {
     id: 'mem_shower_song',
     category: 'musica',
     title: '',
@@ -407,6 +430,21 @@ export const NODES: readonly NodeDefinition[] = [
     unlock: { kind: 'memory', id: 'date_with_luis_pov' },
     at: { x: 150, y: 60 },
     link: { kind: 'memory', id: 'date_with_luis_pov' },
+  },
+
+  {
+    id: 'receita_do_chef',
+    category: 'atividade',
+    title: 'Uma receita do chef',
+    description: 'Aprendida no restaurante peruano. Com ingredientes e instruções.',
+    bmo: ['Ingredientes, quantidades, instruções.', 'BMO conferiu: está tudo lá.'],
+    unlock: {
+      kind: 'any',
+      of: RECIPES.filter((r) => r.unlock !== 'found').map(
+        (r) => ({ kind: 'recipe', id: r.id }) as const,
+      ),
+    },
+    at: { x: 40, y: 55 },
   },
 
   // Villa Borghese (top centre)
@@ -531,6 +569,30 @@ export const NODES: readonly NodeDefinition[] = [
     link: { kind: 'cat', id: 'siena' },
   },
   {
+    id: 'um_disco',
+    category: 'musica',
+    title: 'Um disco na vitrola',
+    description: 'Um disco tocando na vitrola da Princesa Babi.',
+    bmo: ['BMO mediu o disco: trinta centímetros.', 'A música ocupou o apartamento inteiro.'],
+    unlock: { kind: 'activity', id: 'listen_music' },
+    at: { x: 380, y: 110 },
+  },
+  {
+    id: 'uma_danca',
+    category: 'atividade',
+    title: 'Uma dança',
+    description: 'O Guerreiro Luís e a Princesa Babi, dançando.',
+    bmo: ['BMO contou os passos.', 'Alguns não estavam na coreografia.'],
+    unlock: {
+      kind: 'any',
+      of: [
+        { kind: 'activity', id: 'dance_together_uba' },
+        { kind: 'activity', id: 'dance_together_golden_park' },
+      ],
+    },
+    at: { x: 380, y: 200 },
+  },
+  {
     id: 'mem_klimt_fan',
     category: 'arte',
     title: '',
@@ -598,6 +660,15 @@ export const NODES: readonly NodeDefinition[] = [
     at: { x: 200, y: 262 },
   },
   {
+    id: 'amigos_uba',
+    category: 'pessoa',
+    title: 'Amigos do UBA',
+    description: 'Estudantes e amigos ao redor de uma mesa.',
+    bmo: ['Todos mentiram um pouco.', 'Ninguém levantou da mesa.'],
+    unlock: { kind: 'event', id: IMPOSTOR_EVENTS.played },
+    at: { x: 300, y: 220 },
+  },
+  {
     id: 'jantar',
     category: 'experiencia',
     title: 'Um jantar dividido',
@@ -616,6 +687,15 @@ export const NODES: readonly NodeDefinition[] = [
     bmo: ['BMO detectou uma inconsistência perto das 40s.', 'BMO vai investigar depois.'],
     unlock: { kind: 'location', id: 'unesp' },
     at: { x: 410, y: 255 },
+  },
+  {
+    id: 'biblioteca',
+    category: 'lugar',
+    title: 'Biblioteca da UNESP',
+    description: 'Estantes até o teto e um silêncio que faz barulho.',
+    bmo: ['BMO tentou indexar tudo.', 'Algumas estantes não aparecem no índice.'],
+    unlock: { kind: 'location', id: 'unesp_library' },
+    at: { x: 455, y: 240 },
   },
 ];
 
@@ -705,4 +785,12 @@ export const CONNECTIONS: readonly ConnectionDefinition[] = [
   c('carbonara_luis', 'luis', 'criacao'),
   c('carbonara_luis', 'babi', 'presente'),
   c('carbonara_luis', 'up_club', 'lugar'),
+  // Added with the Hipóteses Cartográficas (docs/cartography.md). BMO, the theatre and the
+  // chef's recipe start alone on purpose: what they connect to is for Luís to draw.
+  c('um_disco', 'golden_park', 'lugar'),
+  c('uma_danca', 'babi', 'experiencia'),
+  c('uma_danca', 'luis', 'experiencia'),
+  c('amigos_uba', 'uba', 'lugar'),
+  c('amigos_uba', 'babi', 'companhia'),
+  c('biblioteca', 'unesp', 'lugar'),
 ];

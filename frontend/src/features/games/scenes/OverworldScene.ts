@@ -361,7 +361,7 @@ export class OverworldScene extends ExplorationScene {
       view.close();
       await this.say(MURAL.title, MURAL.context);
       if (MURAL.thought) await this.say('Luís', MURAL.thought);
-      // Chapter V: after the library's green light, the mural explains it.
+      // Chapter VI: after the library's green light, the mural explains it.
       if (linked) await this.bmoSay(DUNGEON_PATH_TEXT.muralLinked);
     } else if (choice === 'signature') {
       this.save.update((d) => {

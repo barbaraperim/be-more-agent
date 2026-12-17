@@ -1,4 +1,5 @@
 import { MILESTONES } from '../cartography/content';
+import { authoredConnections } from '../cartography/hypotheses';
 import { isLichDefeated, saveCheckpoint } from '../lich/encounter';
 import { completeEvent, isEventDone, reachMilestone } from '../state/actions';
 import type { SaveData } from '../state/save';
@@ -8,12 +9,12 @@ import type { SaveData } from '../state/save';
  *
  * After the Lich: the library aftermath (Babi, BMO's conclusion, the Rede de Afetos made
  * permanent), then the final message on BMO's face, then the post-game (the world stays open;
- * Chapter IV closes with BMO's post-game lines, its outro in
+ * Chapter VI closes with BMO's post-game lines, its outro in
  * cartography/chapters.ts). Each step is resumable: closing the game
  * between them plays the missing step next time Luís is in the library.
  *
  * Saved only in the existing narrative section (no schema change):
- * - event `lich_resolvido`: the aftermath is done (also Chapter IV's last objective);
+ * - event `lich_resolvido`: the aftermath is done (also Chapter VI's last objective);
  * - milestone `rede_de_afetos`: the Projeto Cartografia is now the Rede de Afetos (stage 4);
  * - event `mensagem_final_vista`: the final message was shown (unlocks its replay);
  * - event `curiosidade_pos_jogo`: BMO's post-game remark about a new discovery was said.
@@ -44,7 +45,7 @@ export function endingStage(d: Readonly<SaveData>): EndingStage {
 
 /**
  * The aftermath is done: one atomic change, idempotent (a second call changes nothing):
- * the event that ends Chapter IV's last objective, the permanent Rede de Afetos, and the
+ * the event that ends Chapter VI's last objective, the permanent Rede de Afetos, and the
  * encounter's last checkpoint.
  */
 export function completeAftermath(d: SaveData): boolean {
@@ -86,6 +87,14 @@ export const ENDING_TEXT = {
     'Mas talvez afeto seja algo que acontece entre as coisas. E entre as pessoas.',
     'BMO ainda tem muito a aprender!',
   ],
+  /** Before BMO's last line, only when Luís drew connections himself (Hipóteses Cartográficas). */
+  bmoHypotheses: [
+    'BMO revisou todos os registros.',
+    'Algumas ligações foram encontradas por BMO.',
+    'Outras foram desenhadas por você.',
+    'BMO não teria chegado a esta rede sozinho.',
+    'Talvez isso também seja uma descoberta.',
+  ],
   newDiscovery: 'Nova descoberta',
   networkName: 'Rede de Afetos',
   /** Before the message. */
@@ -98,3 +107,11 @@ export const ENDING_TEXT = {
   /** BMO's menu item that replays the message (only after it was shown). */
   replayLabel: 'Mensagem',
 } as const;
+
+/** BMO's conclusion in the library: with Luís's own lines, BMO mentions them before its last line. */
+export function aftermathLines(d: Readonly<SaveData>): string[] {
+  const lines = [...ENDING_TEXT.bmo];
+  if (authoredConnections(d).length === 0) return lines;
+  const last = lines.pop();
+  return [...lines, ...ENDING_TEXT.bmoHypotheses, ...(last ? [last] : [])];
+}

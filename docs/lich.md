@@ -23,7 +23,7 @@ except for a test on the Raspberry Pi itself (section 5).
 | Save                           | `dungeon.flags`, `dungeon.bossesDefeated` (already in the schema: no migration)            |
 | Reduced motion                 | `settings.reducedMotion` (no shake, no blinking)                                           |
 | Way in                         | The throne of books in the dungeon's `camara` room (`dungeon_throne`)                      |
-| Story progress                 | Chapter V (`cartography/chapters.ts`), objective `lich_resolvido`                          |
+| Story progress                 | Chapter VI (`cartography/chapters.ts`), objective `lich_resolvido`                         |
 | Cartography and the final name | `cartography/` (nodes, connections, stage 4 = milestone `rede_de_afetos`)                  |
 | Memories, photos, recordings   | `state/memories.ts`, `MemoryViewer` (photos keep their aspect ratio)                       |
 | Cooking selection, rhythm      | `cooking/techniques.ts` (`SelectIngredients`), `RhythmScene` (short sequences)             |
@@ -38,7 +38,7 @@ except for a test on the Raspberry Pi itself (section 5).
 
 ### Reaching the encounter in normal play
 
-- **The dungeon is playable to the throne** (Chapter V): the mysterious book opens the
+- **The dungeon is playable to the throne** (Chapter VI): the mysterious book opens the
   secret shelf after the library's green light and the mural, then a key or the symbols puzzle, then the chamber key. See
   [unesp-library.md](unesp-library.md), "The way to the throne".
 - **Foreshadowing inside the dungeon:** inscriptions about forgetting and endings, a book with
@@ -195,6 +195,14 @@ bar drops, "Por que a luz não se apaga?".
 - **Falling:** the usual words and BMO's help; trying again keeps the nodes already lit.
 - **Always achievable:** the main story alone gives enough nodes; a test save with nothing gets
   Luís, the Up Club and Tocheco.
+- **Luís's own lines** (Hipóteses Cartográficas, [cartography.md](cartography.md)): in the
+  reveal they are drawn in their pink; on the floor, nodes joined by one of his lines are
+  preferred right after the restored memories (`selectNetworkNodes`), so his hypotheses come
+  back as lines to restore (pink when lit, faded pink when the Lich dims an end). With at least
+  one on the floor, after "Fios frágeis": Lich, "Não existe nada entre essas coisas." /
+  "Apenas aquilo que você imaginou existir."; BMO, "Guerreiro... BMO reconhece essas ligações.
+  Nós desenhamos algumas delas juntos. Você lembra como fazer?". The number of his lines
+  changes nothing else: same six nodes, same calm, no damage. A save with none plays as before.
 - **Not saved:** the network, its lights and the dimming. Only the checkpoint after it. The
   milestone `rede_de_afetos` (the permanent new name of the Projeto Cartografia) is saved by the
   ending (Milestone 5), not here.
@@ -249,7 +257,10 @@ defeated), `message` (the aftermath seen, the message not yet), `postgame`.
    or standing there for this visit). A quiet moment, then Babi ("Bom... Acho que essa foi a
    visita mais estranha que já fiz a uma biblioteca.") and BMO (the Projeto Cartografia
    "concluído! Ou talvez não.", affection as something that happens between things and
-   people).
+   people). If Luís drew connections himself, BMO adds before its last line: "BMO revisou todos
+   os registros. Algumas ligações foram encontradas por BMO. Outras foram desenhadas por você.
+   BMO não teria chegado a esta rede sozinho. Talvez isso também seja uma descoberta."
+   (`aftermathLines`). His lines stay in the Rede de Afetos, and the post-game keeps drawing.
 2. **The Rede de Afetos for good.** `completeAftermath` saves, in one change: the event
    `lich_resolvido`, the milestone `rede_de_afetos` (the project's title and stage 4) and the
    checkpoint `completed`. Toast: "Nova descoberta: Rede de Afetos".
@@ -260,7 +271,7 @@ defeated), `message` (the aftermath seen, the message not yet), `postgame`.
    cue and rising hearts. No buttons to answer. Once the question is shown,
    `mensagem_final_vista` is saved. After nine seconds a discreet "A: continuar" appears; any
    button before that does nothing.
-4. **Chapter V closes.** Back in the library its last objective completes, and BMO: "BMO
+4. **Chapter VI closes.** Back in the library its last objective completes, and BMO: "BMO
    terminou o projeto. Quer dizer... BMO terminou a primeira versão. Parece que ainda existem
    muitas conexões para descobrir." The game goes on.
 5. **Post-game.** The world stays playable. BMO's menu gains "Mensagem" (replays the message;
@@ -269,7 +280,7 @@ defeated), `message` (the aftermath seen, the message not yet), `postgame`.
 
 **Resuming.** Closed during the strike or the aftermath: entering the dungeon goes straight to
 the library and the aftermath plays. Closed during the message: on the next map, wherever it
-is, BMO says the epilogue line and the message plays; Chapter V waits for it, so its closing
+is, BMO says the epilogue line and the message plays; Chapter VI waits for it, so its closing
 lines never come first.
 
 **The text.** The message and the question live only in `ending/finalMessage.ts`, loaded
@@ -311,7 +322,7 @@ phase).
 
 ## 4. Testing
 
-- Play it: Chapter V, the mural, the mysterious book ("Tentar abrir"), the shelf, then the
+- Play it: Chapter VI, the mural, the mysterious book ("Tentar abrir"), the shelf, then the
   dungeon to the throne ("Tocar no trono").
 - Or open the dungeon directly: `?debug=1&map=unesp_library_dungeon`, then in the console
   `__bmoScene.run(() => __bmoScene.lichEncounter())`.
@@ -320,7 +331,7 @@ phase).
   `lich_cp_network_restoration`; for Phase IV, also `lich_cp_final_strike`. Which challenges
   appear depends on the cats, recipes, memories and places in that save.
 - For the ending, also add `lich_cp_aftermath` and put `lich` in `dungeon.bossesDefeated`;
-  the dungeon then sends Luís to the library. To see Chapter V close, the save must have the
+  the dungeon then sends Luís to the library. To see Chapter VI close, the save must have the
   chapter open with its other objectives met (`unesp` visited, the events `biblioteca_estranha` and `mural_ligado`,
   `passagem_secreta`).
 - Use a throwaway save: `BMO_BACKEND_URL=http://127.0.0.1:9 npm run dev`.

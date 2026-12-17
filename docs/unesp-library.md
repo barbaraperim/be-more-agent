@@ -128,15 +128,15 @@ entrada ─┬─ labirinto (exploração) ─┐
 
 ### The way to the throne (playable)
 
-Chapter V ("Os conhecimentos proibidos") leads here. The rules are in `unesp/dungeon.ts`, the
+Chapter VI ("Os conhecimentos proibidos") leads here. The rules are in `unesp/dungeon.ts`, the
 data and every line in `DUNGEON_PATH` / `DUNGEON_PATH_TEXT` (`unesp/content.ts`).
 
 1. **The unlock (library), in order** (beta-test feedback: BMO used to mention the 40s out of
-   nowhere). Chapter V opens with BMO's strange reading at the UNESP. Then:
+   nowhere). Chapter VI opens with BMO's strange reading at the UNESP. Then:
    - **Something strange in the library:** the "Estante estranha" or the mysterious book,
-     during Chapter V, records `biblioteca_estranha` and BMO: "BMO detectou! A leitura estranha
+     during Chapter VI, records `biblioteca_estranha` and BMO: "BMO detectou! A leitura estranha
      vem daqui. [...] A bibliotecária talvez saiba."
-   - **The librarian** (Chapter V only): her menu swaps "Perguntar sobre o arquivo" for
+   - **The librarian** (Chapter VI only): her menu swaps "Perguntar sobre o arquivo" for
      "Perguntar sobre coisas estranhas", with a hint for each step (`libraryHint`): the noises
      and the shelf; then the mural at the 40s, whose eyes glow the same green; then the book;
      then the uncatalogued collections.
@@ -269,7 +269,7 @@ These are object layers in Tiled. Nothing in them is mandatory.
 ## Testing
 
 - **Open a map directly:** `?map=unesp_library` or `?map=unesp_library_dungeon`.
-- **Reach the dungeon in play:** Chapter V, the strange shelf (or the book), the mural, then "Tentar abrir" on the mysterious
+- **Reach the dungeon in play:** Chapter VI, the strange shelf (or the book), the mural, then "Tentar abrir" on the mysterious
   book; or set `library.dungeonUnlocked` in the save and use the suspicious shelf.
 
 ## Save data
