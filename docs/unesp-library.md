@@ -98,18 +98,19 @@ library is a **sub-place of UNESP** on the world map:
 follows the suggested progression:
 
 ```
-entrada ─┬─ labirinto (exploração) ─┐
-         └─ enigmas (quebra-cabeças) ┴─ arquivo proibido (chaves) ── câmara do Lich ── tesouro (receita perdida)
+entrada ─┬─ labirinto (exploração) ─┐                             ┌─ galeria dos significados (interpretação, opcional)
+         └─ enigmas (quebra-cabeças) ┴─ arquivo proibido (chaves) ─┴─ câmara do Lich ── tesouro (receita perdida)
 ```
 
-| Room (`roomId`)    | Contents                                                                                  | Gate (runtime)                                         |
-| ------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `entrada`          | Stairs back to the archive, braziers, inscription                                         | —                                                      |
-| `labirinto`        | Bookshelf maze, giant book, movable-shelf hook                                            | `gate_labirinto` → arquivo (`key:chave_arquivo`)       |
-| `enigmas`          | Four pedestals with symbols, three floor switches, a table with five book slots           | `gate_enigmas` → arquivo (`puzzle:simbolos`)           |
-| `arquivo_proibido` | Broken statue, manuscripts, an old cookbook missing a page, inscription                   | `gate_camara` → câmara (`key:chave_camara`)            |
-| `camara`           | Empty throne of books, torn banner with the horned skull (the mural's motif), rune circle | `gate_tesouro` → tesouro (`flag:dungeon.bossDefeated`) |
-| `tesouro`          | Chest                                                                                     | —                                                      |
+| Room (`roomId`)    | Contents                                                                                  | Gate (runtime)                                               |
+| ------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `entrada`          | Stairs back to the archive, braziers, inscription                                         | —                                                            |
+| `labirinto`        | Bookshelf maze, giant book, movable-shelf hook                                            | `gate_labirinto` → arquivo (`key:chave_arquivo`)             |
+| `enigmas`          | Four pedestals with symbols, three floor switches, a table with five book slots           | `gate_enigmas` → arquivo (`puzzle:simbolos`)                 |
+| `arquivo_proibido` | Broken statue, manuscripts, an old cookbook missing a page, inscription                   | `gate_camara` → câmara (`key:chave_camara`)                  |
+| `camara`           | Empty throne of books, torn banner with the horned skull (the mural's motif), rune circle | `gate_tesouro` → tesouro (`flag:dungeon.bossDefeated`)       |
+| `tesouro`          | Chest                                                                                     | —                                                            |
+| `significado`      | O Significado Perdido: a pedestal with a book, two shelves, three plinths, loose records  | `gate_significado` → crossing (`puzzle:significado_perdido`) |
 
 ### What is implemented (Phase 3: foundations)
 
@@ -214,6 +215,103 @@ the plate and green when it is down.
 `FALLEN_BOOKS`, the plates' positions and orders in `interior_dungeon.py` (`SWITCHES`,
 `SWITCH_ORDER`; then run `build_unesp_library.py`).
 
+### O Significado Perdido (optional, `unesp/meaning.ts`)
+
+A riddle of **interpretation**, unlike the dungeon's other puzzles (symbols, order, keys): Luís
+does not find a sequence, he reads short texts and picks the reading they support best. It is
+**optional** and lives in the **Galeria dos significados** (`significado`), a narrow gallery
+(4 × 12 tiles) carved into the rock between the labirinto and the sala de enigmas. It is entered
+from the **arquivo proibido** (a doorway in its north wall, on the carpet's axis), so the player
+reaches it after the symbols (or the maze) and before the câmara do Lich: first identifying,
+then ordering, then relating, then the Lich. Nothing of the way to the throne changed.
+
+**The room** (south to north): two plinths and a pile of loose papers, two shelves of thin books,
+a rune circle on the floor, the pedestal with the open book (left of the passage), a green
+brazier, and the **sealed passage**: a stone slab in the gallery's north wall, with the same
+three runes, opening onto the crossing near the entrance. Seen from the crossing first, it is a
+teaser ("Do outro lado, uma luz verde fraca."); once open, it is a way back to the stairs.
+
+**The pedestal** is the hub. The first time: the inscription "Conhecer as palavras não é o
+mesmo que compreender aquilo que elas significam." and BMO ("Talvez seja uma fechadura
+intelectual. Guerreiro, prepare seu cérebro."). Its menu: Ler a inscrição, Propor uma
+interpretação, Reler os relatos, Pedir uma dica a BMO (after two wrong tries), Sair. Solved:
+Ler a última página, Reler os relatos, Sair.
+
+| Stage                  | Texts (where)                                                     | Question                                                  | Best reading |
+| ---------------------- | ----------------------------------------------------------------- | --------------------------------------------------------- | ------------ |
+| 1. Casa                | O viajante, A cidade destruída, O último habitante (left shelf)   | What do the three stories say about the word "casa"?      | C            |
+| 2. A promessa          | A despedida, A ameaça, O ritual (right shelf)                     | Same words, different effects: why?                       | B            |
+| 3. O objeto impossível | A key, a photograph, a record (plinths) and three records (floor) | BMO: the objects did not change physically. What changed? | D            |
+
+- **Interpreting** ("Propor uma interpretação"): a full screen with the question and the four
+  readings, word-wrapped for the 5" screen. Up/down, A picks, B goes back. The cursor is a `>`
+  and a colour (never colour alone).
+- **Stage 3, linking**: touching a plinth or the papers opens a screen in the Cartografia's
+  style: three objects (diamonds) and three records (triangles) as nodes, the focused one's text
+  below (the object's physical description, or the record). A picks a node, A on one across
+  links them: the right record draws a line; another one gets BMO's reason from the record
+  ("Esse registro fala de uma porta. BMO não encontrou fechadura nenhuma nesse objeto."). When
+  the three are linked, BMO asks the question and the interpretation screen opens.
+- **Wrong readings** never hurt: no damage, nothing lost, no reset, no wait. BMO says what in the
+  texts the reading does not explain (each wrong reading has its own lines), and the player can
+  reread anything. After two wrong tries in a stage, BMO offers a hint ("Talvez seja interessante
+  comparar o que permaneceu igual com aquilo que mudou." plus one line for the stage). The hint
+  never gives the answer. Unlike the Cartografia's own connections, here one reading is the best
+  supported by the texts.
+- **Each stage solved**: BMO's reaction, a rune lights (on the floor and on the seal, with a few
+  rising specks), a short sound, a line of ink appears on the book's last page.
+- **The resolution**: BMO's lines ("Talvez seja necessário investigar aquilo que existe entre as
+  coisas."), the three runes join with lines of light into a small triangle (the Cartografia's
+  language), the seal slides away, and BMO points at the book.
+- **The last page** ("Ler a última página"): the old librarian's record ("Cuidado com quem afirma
+  compreender o mundo depois de separá-lo em pedaços.") and BMO ("BMO está começando a suspeitar
+  que isso não é suficiente."). The Lich is not named.
+
+**Rewards** (once each, all from the save, so a reload never repeats them):
+
+- the passage (`gate_significado`, recorded in `dungeon.doorsOpen`);
+- the title **Intérprete dos Conhecimentos Proibidos** ("Descobriu que compreender uma coisa exige
+  mais do que saber descrevê-la."), from `titles/rules.ts`;
+- the item **Registro do antigo bibliotecário** in BMO → Itens (icon 17): its card, then the full
+  text again;
+- in the Projeto Cartografia: the node "O livro sem a última página" (linked to the Biblioteca
+  da UNESP, "Uma descoberta") and **Hipótese V: Onde fica o significado** ("Talvez o significado
+  não esteja escondido dentro das coisas. Talvez apareça quando elas se encontram."), where Luís
+  draws one connection of his choice between records already found, with no right answer
+  ([cartography.md](cartography.md), "Hipóteses Cartográficas").
+- No XP, attributes or numbers.
+
+**In the Lich's fight** (Phase II, after his first lines, only if the riddle was solved): "Uma
+fotografia é apenas uma imagem. [...] Um corpo é apenas matéria." / BMO: "BMO já investigou essa
+hipótese. Ela não explica todos os registros. Guerreiro, você lembra do livro?" Nothing is saved
+and nothing changes in the fight.
+
+**Saved** (existing fields, no migration): `dungeon.puzzlesSolved` gets `significado_casa`,
+`significado_promessa`, `significado_objetos` and `significado_perdido` (the whole riddle, the
+door's requirement); `dungeon.flags` gets `significado_visto` (BMO's first look),
+`significado_ligacoes` (stage 3's links) and `significado_ultima_pagina`; `inventory.items` gets
+`registro_bibliotecario`; `narrative.completed` gets `significado_perdido` (the node and
+Hipótese V). Wrong tries and links not yet complete are per visit. Leaving the room keeps
+every solved stage; reloading redraws the runes, the book and the open passage; the texts stay
+readable after the end. Older saves simply start at stage 1.
+
+**Accessibility and performance:** buttons only (D-pad, A, B; START keeps pausing from the
+map), no typing, no dragging, no timer. With reduced motion there are no specks or fades: the
+runes, the lines and the open passage just appear. All drawn at run time with Graphics and the
+existing glow texture; nothing new to load except one icon frame.
+
+**To change it:** every text, the stages, readings, answers, hints and the objects are in
+`unesp/meaning.ts` (`MEANING_STAGES`, `MEANING_OBJECTS`, `MEANING_RECORDS`, `MEANING_TEXT`); the
+screens and the room's art in `unesp/meaningView.ts`; the gallery's layout in
+`interior_dungeon.py` (`ROOMS`, `CORRIDORS`, `GATES`, `MEANING_*`; then run
+`build_unesp_library.py`). To make it required before the Lich, give `gate_camara` a second
+requirement in the scene (the map's `requires` takes one).
+
+**Testing by hand:** `?debug=1&map=unesp_library_dungeon` (with a throwaway save:
+`BMO_BACKEND_URL=http://127.0.0.1:9 npm run dev`), walk north from the arquivo through the doorway in its north wall,
+or in the console `__bmoScene.hero.body.reset(344, 220)` to stand by the pedestal. To start over,
+remove the `significado_*` entries from `dungeon.puzzlesSolved` and `dungeon.flags`.
+
 ### The leaf sword (optional, `unesp/leafSword.ts`)
 
 A little sword made of leaves lies in a nook of the labirinto (tile 4,16, under the west
@@ -278,7 +376,8 @@ These are object layers in Tiled. Nothing in them is mandatory.
   - `dungeonUnlocked`, `muralSeen`, `signatureSeen`, `mysteriousBookSeen`,
     `secretShelfExamined`;
   - `booksRead[]`, `catalogSearches[]`.
-- `dungeon`: `doorsOpen[]`, `puzzlesSolved[]`, `collected[]`, `flags[]`.
+- `dungeon`: `doorsOpen[]`, `puzzlesSolved[]`, `collected[]`, `flags[]` (O Significado Perdido
+  uses only these, see its section).
 - `inventory.items[]`.
 
 Old saves load with empty defaults, and existing UNESP progress is kept.

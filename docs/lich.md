@@ -128,6 +128,12 @@ losing its connections, and a card on the left shows the memory being erased: it
 name with letters missing (`Vi#la`), a cat's black silhouette or a record's notes, and
 "Memórias restauradas: n/total". Luís restores them one by one.
 
+**An echo of the library** (only if O Significado Perdido was solved, see
+[unesp-library.md](unesp-library.md)): right after the Lich's opening lines, "Uma fotografia é
+apenas uma imagem. [...] Um corpo é apenas matéria." and BMO, "BMO já investigou essa hipótese.
+Ela não explica todos os registros. Guerreiro, você lembra do livro?". Two short exchanges; it
+prepares the idea, it does not explain the fight.
+
 **The corruption is never saved.** It lives in the scene (`CorruptionState`) for this visit.
 Nothing is removed from the save; leaving resumes at the start of Phase II with everything
 intact (the test checks the save is unchanged).

@@ -170,6 +170,7 @@ import {
   type Beat,
 } from '../theatre/content';
 import { ITEMS_MENU, knownItems, type ItemEntry } from '../theatre/items';
+import { MEANING, MEANING_TEXT } from '../unesp/meaning';
 import {
   LEAF_SWORD,
   LEAF_SWORD_TEXT,
@@ -1256,6 +1257,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
       await this.showItemCard(item);
       if (item.id === TICKET.id) await this.ticketEndings();
       if (item.id === LEAF_SWORD.itemId) await this.leafSwordFromItems();
+      if (item.id === MEANING.recordItem)
+        await this.say(MEANING_TEXT.lastPage.title, [...MEANING_TEXT.lastPage.text]);
     }
   }
 
