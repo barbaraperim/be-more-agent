@@ -251,3 +251,64 @@ describe('rede de afetos: the reveal', () => {
     expect([...missing]).toEqual([]);
   });
 });
+
+describe('rede de afetos: the lines Luís drew (Hipóteses Cartográficas)', () => {
+  it('come into the network as his, one edge per pair', async () => {
+    const { addAuthored } = await import('../cartography/hypotheses');
+    const { edgesOf } = await import('./network');
+    const d = fullSave();
+    addAuthored(d, 'tocheco', 'mem_villa_map');
+    // Drawn over a discovered connection: still one edge, now his.
+    addAuthored(d, 'sirius', 'golden_park');
+    const edges = edgesOf(d);
+    const mine = edges.filter((e) => e.authored);
+    expect(mine.map((e) => [e.a, e.b].sort().join('+')).sort()).toEqual([
+      'golden_park+sirius',
+      'mem_villa_map+tocheco',
+    ]);
+    expect(mine.every((e) => e.label === 'Hipótese de Luís')).toBe(true);
+    const pairs = edges.map((e) => [e.a, e.b].sort().join('+'));
+    expect(new Set(pairs).size).toBe(pairs.length);
+  });
+
+  it('are preferred on the arena floor, as lines to restore', async () => {
+    const { addAuthored } = await import('../cartography/hypotheses');
+    const { hasAuthoredLinks } = await import('./network');
+    const d = fullSave();
+    expect(hasAuthoredLinks(createNetwork(d))).toBe(false);
+    addAuthored(d, 'tocheco', 'mem_villa_map');
+    const ids = selectNetworkNodes(d);
+    expect(ids).toContain('tocheco');
+    expect(ids).toContain('mem_villa_map');
+    const net = createNetwork(d);
+    expect(hasAuthoredLinks(net)).toBe(true);
+    const link = net.links.find((l) => l.authored)!;
+    expect([link.a, link.b].sort()).toEqual(['mem_villa_map', 'tocheco']);
+    // Waking both ends brings his line back, like any other.
+    wakeNode(net, 'tocheco');
+    expect(wakeNode(net, 'mem_villa_map')).toMatchObject({ kind: 'awake' });
+    expect(linkState(net, link)).toBe('lit');
+  });
+
+  it('give no advantage: same number of nodes, same calm once all are awake', async () => {
+    const { addAuthored } = await import('../cartography/hypotheses');
+    const plain = createNetwork(fullSave());
+    const d = fullSave();
+    addAuthored(d, 'tocheco', 'mem_villa_map');
+    addAuthored(d, 'virgilio', 'mem_klimt_fan');
+    const drawn = createNetwork(d);
+    expect(drawn.nodes).toHaveLength(plain.nodes.length);
+    for (const s of [plain, drawn]) for (const n of s.nodes) wakeNode(s, n.id);
+    expect(isComplete(plain) && isComplete(drawn)).toBe(true);
+    expect(calmTuning(TUNING.normal, warmth(drawn))).toEqual(
+      calmTuning(TUNING.normal, warmth(plain)),
+    );
+  });
+
+  it('a save with none plays exactly as before', () => {
+    const d = fullSave();
+    expect(d.affectionNetwork.connections).toEqual([]);
+    expect(createNetwork(d).links.some((l) => l.authored)).toBe(false);
+    expect(NETWORK_TEXT.lichHypotheses.length).toBeGreaterThan(0);
+  });
+});

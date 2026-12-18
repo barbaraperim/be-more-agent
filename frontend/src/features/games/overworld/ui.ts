@@ -68,6 +68,11 @@ export class DialogueBox {
     return this.container.visible;
   }
 
+  /** Draws above another overlay (the Cartografia) while it is open; no depth: back to normal. */
+  setLayer(depth: number = UI_DEPTH): void {
+    this.container.setDepth(depth);
+  }
+
   open(title: string, pages: string[]): void {
     this.pages = pages.flatMap((p) => this.wrap(p));
     this.page = 0;
@@ -247,7 +252,7 @@ export class ChoiceMenu {
 
   constructor(
     private readonly scene: Phaser.Scene,
-    depth = UI_DEPTH + 1,
+    private readonly depth = UI_DEPTH + 1,
   ) {
     this.panel = scene.add.graphics();
     this.title = bitmapText(scene, 0, 0).setTint(PALETTE.paper);
@@ -256,6 +261,11 @@ export class ChoiceMenu {
       .setScrollFactor(0)
       .setDepth(depth)
       .setVisible(false);
+  }
+
+  /** Draws above another overlay (the Cartografia) while it is open; no depth: back to normal. */
+  setLayer(depth: number = this.depth): void {
+    this.container.setDepth(depth);
   }
 
   get isOpen(): boolean {

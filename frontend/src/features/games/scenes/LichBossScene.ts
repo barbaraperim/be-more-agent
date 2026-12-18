@@ -9,6 +9,7 @@ import type { OutfitId } from '../characters/types';
 import { UI_FONT } from '../overworld/config';
 import { ChoiceMenu, DialogueBox, UI_DEPTH, type ChoiceItem } from '../overworld/ui';
 import type { SaveStore } from '../state/save';
+import { MEANING_TEXT, isMeaningSolved } from '../unesp/meaning';
 import type { SettingsStore } from '../state/settings';
 import { GameAudio, type AmbientLoop } from '../worldmap/audio';
 import { createFight, stepFight, type FightEvent, type FightState } from '../lich/combat';
@@ -51,6 +52,8 @@ import {
   NETWORK_TEXT,
   calmTuning,
   createNetwork,
+  edgesOf,
+  hasAuthoredLinks,
   discoveryChain,
   discoveryLines,
   isComplete,
@@ -71,7 +74,7 @@ import {
   markLichDefeated,
 } from '../lich/finale';
 import { FinaleView } from '../lich/finaleView';
-import { discoveredNodes, visibleConnections } from '../cartography/model';
+import { discoveredNodes } from '../cartography/model';
 import { CHARACTERS, sheetsOf } from '../characters/registry';
 import { frameIndex } from '../characters/spritesheet';
 import type { CharacterId } from '../characters/types';
@@ -508,6 +511,11 @@ export class LichBossScene extends Phaser.Scene {
     await card.darken();
     await this.say(BMO_NAME, MEMORY_TEXT.intro.bmo);
     await this.say(LICH_NAME, MEMORY_TEXT.intro.lich);
+    // O Significado Perdido, if Luís solved it: a short echo, never the solution.
+    if (isMeaningSolved(this.store.data)) {
+      await this.say(LICH_NAME, MEANING_TEXT.lich.lich);
+      await this.say(BMO_NAME, MEANING_TEXT.lich.bmo);
+    }
     const total = corruption.challenges.length;
     for (const [i, challenge] of corruption.challenges.entries()) {
       card.show(challenge.title, MEMORY_TEXT.progress(corruption.restored.length, total));
@@ -767,9 +775,14 @@ export class LichBossScene extends Phaser.Scene {
     this.networkView = new ArenaNetworkView(this, reduced);
     this.playMusic('network');
     await this.revealNetwork(restored, reduced);
-    await this.say(LICH_NAME, NETWORK_TEXT.lichImmune);
-    await this.say(BMO_NAME, NETWORK_TEXT.bmoPlan);
     const net = createNetwork(this.store.data, restored);
+    await this.say(LICH_NAME, NETWORK_TEXT.lichImmune);
+    // Lines Luís drew himself are on the floor: the Lich denies them, BMO recognizes them.
+    if (hasAuthoredLinks(net)) {
+      await this.say(LICH_NAME, NETWORK_TEXT.lichHypotheses);
+      await this.say(BMO_NAME, NETWORK_TEXT.bmoHypotheses);
+    }
+    await this.say(BMO_NAME, NETWORK_TEXT.bmoPlan);
     this.network = net;
     const lichHp = this.fight?.lich.hp ?? 0;
     for (;;) {
@@ -807,11 +820,10 @@ export class LichBossScene extends Phaser.Scene {
     const d = this.store.data;
     const nodes = discoveredNodes(d);
     const index = new Map(nodes.map((n, i) => [n.id, i]));
-    const links = visibleConnections(d, nodes).flatMap((c): [number, number][] => {
-      const a = index.get(c.a);
-      const b = index.get(c.b);
-      return a === undefined || b === undefined ? [] : [[a, b]];
-    });
+    // The discovered connections and Luís's own (Hipóteses Cartográficas), his in his colour.
+    const edges = edgesOf(d).filter((e) => index.has(e.a) && index.has(e.b));
+    const links = edges.map((e): [number, number] => [index.get(e.a) ?? 0, index.get(e.b) ?? 0]);
+    const authored = new Set(edges.flatMap((e, i) => (e.authored ? [i] : [])));
     const chain = discoveryChain(d, restored);
     if (nodes.length < 2) {
       await this.say(BMO_NAME, discoveryLines(chain));
@@ -824,6 +836,7 @@ export class LichBossScene extends Phaser.Scene {
       nodes.map((n) => ({ id: n.id, category: n.category, at: n.at })),
       links,
       NETWORK_TEXT.oldTitle,
+      authored,
     );
     this.reveal = view;
     this.audio.playEffect(SFX.page.key, 0.5);

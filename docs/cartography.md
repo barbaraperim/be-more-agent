@@ -7,14 +7,16 @@ sheet of nodes and connections that grows as Luís plays. The story itself is in
 
 Code lives in `frontend/src/features/games/cartography/`:
 
-| File                  | What                                                                                                                              |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `chapters.ts`         | Chapters II–V: what starts each one, objectives (derived from progress), BMO's lines                                              |
-| `stories.ts`          | The story scenes from real stories: wine stand, Goethe, 67%, "Vai lá, Lui", carbonara                                             |
-| `content.ts`          | Every line and definition: story event ids, the main quest, prologue script, nodes, connections, BMO observations, interface text |
-| `model.ts`            | Pure logic: what is discovered, visible connections, stage, announcements, navigation                                             |
-| `CartographyView.ts`  | The screen (adventure menu → "Projeto Cartografia")                                                                               |
-| `cartography.test.ts` | Content checks (ids, layout spacing, font glyphs, no spoiler) and the model                                                       |
+| File                   | What                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `chapters.ts`          | Chapters II–V: what starts each one, objectives (derived from progress), BMO's lines                                              |
+| `stories.ts`           | The story scenes from real stories: wine stand, Goethe, 67%, "Vai lá, Lui", carbonara                                             |
+| `content.ts`           | Every line and definition: story event ids, the main quest, prologue script, nodes, connections, BMO observations, interface text |
+| `model.ts`             | Pure logic: what is discovered, visible connections, stage, announcements, navigation                                             |
+| `hypothesisContent.ts` | Hipóteses Cartográficas: the four moments, BMO's readings of pairs, the neutral lines, interface text                             |
+| `hypotheses.ts`        | Hipóteses Cartográficas, pure rules: Luís's connections (stored pairs), validation, which moment is waiting, readings             |
+| `CartographyView.ts`   | The screen (adventure menu → "Projeto Cartografia")                                                                               |
+| `cartography.test.ts`  | Content checks (ids, layout spacing, font glyphs, no spoiler) and the model                                                       |
 
 Story beats run from `scenes/ExplorationScene.ts` (section "story: Projeto Cartografia") and
 `scenes/LuisApartmentScene.ts` (waking up, the first phenomenon, observations).
@@ -28,7 +30,8 @@ Story beats run from `scenes/ExplorationScene.ts` (section "story: Projeto Carto
 - **Connections** appear when both of their nodes are discovered (plus an optional extra
   condition).
 - **The save keeps only** `affectionNetwork.announced` (what was already notified, so nothing
-  is announced twice) and `affectionNetwork.viewedEntries` (what was opened, for "(novo)").
+  is announced twice), `affectionNetwork.viewedEntries` (what was opened, for "(novo)") and
+  `affectionNetwork.connections` (the lines Luís drew himself, see "Hipóteses Cartográficas").
 - **Nothing shows before the project is activated** (`narrative.completed.cartografia_ativada`).
   At activation, what the player already had joins the sheet silently.
 - **Story beats** are checked after every interaction, on arrival, after minigames and after a
@@ -75,13 +78,14 @@ Story beats run from `scenes/ExplorationScene.ts` (section "story: Projeto Carto
    `anyOrder` (Chapter II) all objectives are listed at once and can be done in any order;
    otherwise only the next one shows.
 
-| Chapter                                | Starts               | Objectives                                                                                                                                                                           | Closes with                                                 |
-| -------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| I: Uma cartografia incompleta          | Prologue             | (main quest)                                                                                                                                                                         | arriving at Golden Park: `capitulo_1`                       |
-| II: As pequenas coisas extraordinárias | `visita_golden_park` | all 3, any order: a record, a Golden Park cat, a dance                                                                                                                               | `capitulo_2`                                                |
-| III: Uma cidade dentro de outra        | `capitulo_2`         | Villa Borghese, the wine stand, Goethe ("Consumir com cautela")                                                                                                                      | `capitulo_3` + `cartografia_interdependencia` (solid lines) |
-| IV: Uma receita para dois              | `capitulo_3`         | the date (`encontro_peruano`: Luís and Babi sit at the Peruvian date table), a recipe learned from the chef, a meal cooked and shared with Babi (`shared_meal_first`)                | `capitulo_encontro`                                         |
-| V: Os conhecimentos proibidos          | `capitulo_encontro`  | in order: the UNESP, something strange in the library (`biblioteca_estranha`), the 40s mural after it (`mural_ligado`, the librarian hints), the book (`passagem_secreta`), the Lich | `capitulo_4` (id kept from before Chapter IV existed)       |
+| Chapter                                | Starts               | Objectives                                                                                                                                                                           | Closes with                                                                    |
+| -------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| I: Uma cartografia incompleta          | Prologue             | (main quest)                                                                                                                                                                         | arriving at Golden Park: `capitulo_1`                                          |
+| II: As pequenas coisas extraordinárias | `visita_golden_park` | all 3, any order: a record, a Golden Park cat, a dance                                                                                                                               | `capitulo_2`                                                                   |
+| III: Uma cidade dentro de outra        | `capitulo_2`         | Villa Borghese, the wine stand, Goethe ("Consumir com cautela")                                                                                                                      | `capitulo_3` + `cartografia_interdependencia` (solid lines)                    |
+| IV: Uma receita para dois              | `capitulo_3`         | the date (`encontro_peruano`: Luís and Babi sit at the Peruvian date table), a recipe learned from the chef, a meal cooked and shared with Babi (`shared_meal_first`)                | `capitulo_encontro`                                                            |
+| V: Uma mesa de suspeitos               | `capitulo_encontro`  | in order: a whole match of O Impostor do UBA, then a match won (2 of 3 rounds); [impostor.md](impostor.md)                                                                           | `capitulo_impostor`                                                            |
+| VI: Os conhecimentos proibidos         | `capitulo_impostor`  | in order: the UNESP, something strange in the library (`biblioteca_estranha`), the 40s mural after it (`mural_ligado`, the librarian hints), the book (`passagem_secreta`), the Lich | `capitulo_4` (id kept from before Chapter IV existed), after the final message |
 
 Chapter IV is required before the dungeon: the Lich's library asks for a recipe Luís knows
 (`lich/memories.ts`), and recipes only come from the Peruvian chef. That is also why the shared
@@ -119,6 +123,86 @@ All lines are in `stories.ts`.
 
 Nodes: "Uma música sem nome", "O vinho da tenda", "67%", "A carbonara do Luís". Observations:
 `obs_67`, `obs_vai_la_lui`, `obs_carbonara`.
+
+## Hipóteses Cartográficas
+
+BMO registers things but does not understand why some of them seem related, so it asks Luís to
+draw the connection himself. Code: `hypothesisContent.ts` (lines), `hypotheses.ts` (rules, pure),
+`CartographyView.ts` (picking, drawing), `ExplorationScene` (`openCartography`,
+`offerHypothesis`, `drawConnection`).
+
+**Two kinds of connection.** The discovered ones (`CONNECTIONS`) are derived from progress,
+never stored and never removable. Luís's own ("Hipótese de Luís") are stored as a normalized
+pair id (`a__b`, ids sorted, so the order never makes a duplicate) in
+`affectionNetwork.connections`, a field the save already had and never used: no schema change,
+older saves simply have none. A pair is drawn only while both records are on the sheet. He may
+draw over a discovered connection: his line adds to it, never replaces it.
+
+**The moments.** Four, one per stage of the story, each available from its chapter on:
+
+| Hypothesis                          | Available from                        | Records it highlights (first discovered of each slot)                                  | Lines   |
+| ----------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------- | ------- |
+| I: Coisas que não combinam          | Chapter II started                    | a record, a cat, the dance, an apartment, Babi                                         | 1       |
+| II: Uma coisa dentro de outra       | Chapter III closed                    | Villa Borghese, Goethe, the wine, a song, a picture (map sign, Klimt fan)              | 1       |
+| III: O que acontece entre as coisas | Chapter IV closed                     | a recipe, a shared meal, the restaurant, music, the date, an apartment                 | 1       |
+| IV: Uma rede sem centro             | Chapter V closed (before the dungeon) | Luís, BMO, a cat, the friends at the UBA, the library, the theatre, the UBA (not Babi) | up to 3 |
+
+- **3 to 5 records**, the first discovered of each slot; a slot with nothing discovered is
+  skipped, so a missing optional record never blocks a moment (fewer than 3 only delays it).
+- **One at a time.** Only the oldest available moment waits; a save far into the story gets
+  them one by one. BMO announces it once, with a small notification ("BMO tem uma hipótese"),
+  only when nothing else is happening (never during a minigame, a dialogue or a cutscene), and
+  the Cartografia's entry in BMO's menu shows "(novo)".
+- **Played from the Cartografia.** Opening it with a moment waiting: "Hipótese I: …" with "Ouvir
+  o BMO" / "Agora não" (it keeps waiting). BMO's intro, then the sheet dims the other records,
+  the highlighted ones pulse softly (steady with reduced motion), and the question shows at the
+  bottom.
+- **Picking.** D-pad among the highlighted records, A picks the first (gold ring), A picks the
+  second (pink ring; a dashed pink line follows the cursor), A again connects; B undoes the last
+  pick, and with nothing picked leaves (nothing is lost: the moment keeps waiting). A record
+  cannot be connected to itself, and a pair Luís already drew says "Essa hipótese já está na
+  Cartografia.".
+- **Connecting.** Saved at once (closing the game now keeps it). The line turns from dashed to
+  solid (700 ms, instant with reduced motion), the arena's "reconnect" sound plays
+  (`audio/lich/restore.wav`, loaded on demand), and what the two records touch stays lit: two
+  parts of the sheet meet there. BMO reads the pair (`interpretation`): the owner's lines for
+  the pairs she wrote (`INTERPRETATIONS`, by groups: "a record", "a cat"…), else one of the
+  neutral lines, always the same for the same pair. No score, no right answer.
+- **Closing.** I–III close with their first line; IV asks "Desenhar outra conexão" / "Por
+  enquanto é isso" up to three lines, then BMO's closing lines. Done: event `hipotese_<id>`.
+- **Free drawing**, after the first moment (BMO explains it once): every record's page has
+  "Desenhar uma conexão", picking among all discovered records. Luís's lines are listed on the
+  page ("Hipótese de Luís: X"); opening one shows the pair and BMO's reading, with "Apagar esta
+  hipótese" (asked first). Discovered connections cannot be removed.
+- **On the sheet** his lines are solid and pink in every stage, and count in the footer's
+  connections.
+- **Never required.** No chapter, objective, title or ending condition depends on them.
+
+**In the Lich's chamber** ([lich.md](lich.md) §2.2): his lines join the network in their pink,
+are preferred on the arena floor (lines to restore, waking both ends), fade when the Lich dims
+an end, and BMO recognizes them ("Nós desenhamos algumas delas juntos."). They give no combat
+advantage. **In the ending** (§2.4) BMO mentions them before its last line, and they stay in the
+Rede de Afetos; the post-game keeps free drawing.
+
+**Records added for it** (descriptions neutral, no invented memories): "Um disco na vitrola"
+(listening to a record with Babi), "Uma dança", "Uma receita do chef" (any recipe from the
+chef), "Amigos do UBA" (a whole match of O Impostor do UBA), "BMO" (when BMO notices it is
+drawing the wrong kind of map, `cartografia_interdependencia`), "Théâtre des Vampires" and
+"Biblioteca da UNESP" (places). BMO, the theatre and the chef's recipe start with no discovered
+connection on purpose.
+
+**Hipótese V: Onde fica o significado** (optional, from the dungeon). Solving O Significado
+Perdido ([unesp-library.md](unesp-library.md)) completes the event `significado_perdido`: the
+record "O livro sem a última página" (an object, linked to the Biblioteca da UNESP as "Uma
+descoberta") and, in its turn, this moment. BMO: "BMO gostaria de testar uma hipótese. Talvez o
+significado não esteja escondido dentro das coisas. Talvez apareça quando elas se encontram."; it
+highlights the book, the library, a picture, a song, BMO and a place (first discovered of each,
+at most five), and Luís draws one connection, any. Unlike the riddle, no pair is right.
+
+**To add a moment:** append a `HypothesisDefinition` to `HYPOTHESES` (stable `id`, `label`,
+`title`, `question`, `availableWhen`, `intro`, `slots`, `maxConnections`, `outro`). **A
+reading:** add an `Interpretation` (`a`, `b`: node ids, either order; `lines`). Lines must not
+contain the project's final name (a test checks).
 
 ## How to add…
 

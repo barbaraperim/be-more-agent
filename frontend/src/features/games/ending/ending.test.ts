@@ -11,8 +11,10 @@ import {
 import { markLichDefeated } from '../lich/finale';
 import { lichCheckpoint } from '../lich/encounter';
 import { emptySave, type SaveData } from '../state/save';
+import { addAuthored, authoredConnections } from '../cartography/hypotheses';
 import {
   ENDING_TEXT,
+  aftermathLines,
   canReplayEnding,
   completeAftermath,
   endingStage,
@@ -24,7 +26,7 @@ import { FINAL_MESSAGE } from './finalMessage';
 
 const at = '2026-12-01T12:00:00.000Z';
 
-/** Chapter IV open, the project active, the Lich defeated. */
+/** Chapter VI open, the project active, the Lich defeated. */
 function defeatedSave(): SaveData {
   const d = emptySave(new Date(at));
   d.exploration.locations.luis_apartment = { at, order: 1, revealed: true };
@@ -70,7 +72,7 @@ describe('the ending', () => {
     expect(endingStage(d)).toBe('none');
   });
 
-  it('then Chapter IV completes its last objective and closes with the post-game lines', () => {
+  it('then Chapter VI completes its last objective and closes with the post-game lines', () => {
     const d = defeatedSave();
     completeAftermath(d);
     markMessageViewed(d);
@@ -136,5 +138,37 @@ describe('the final message', () => {
     for (const t of texts)
       for (const ch of t) if (!glyphs.has(ch.codePointAt(0) ?? 0)) missing.add(ch);
     expect([...missing]).toEqual([]);
+  });
+});
+
+describe('the ending and the lines Luís drew', () => {
+  it('BMO mentions them before its last line, only when there are some', () => {
+    const d = defeatedSave();
+    expect(aftermathLines(d)).toEqual([...ENDING_TEXT.bmo]);
+    expect(addAuthored(d, 'bmo', 'luis')).toBe(true);
+    const lines = aftermathLines(d);
+    expect(lines.slice(0, ENDING_TEXT.bmo.length - 1)).toEqual(ENDING_TEXT.bmo.slice(0, -1));
+    expect(lines).toEqual(expect.arrayContaining([...ENDING_TEXT.bmoHypotheses]));
+    expect(lines[lines.length - 1]).toBe(ENDING_TEXT.bmo[ENDING_TEXT.bmo.length - 1]);
+  });
+
+  it('they stay after the ending, and more can be drawn in the post-game', () => {
+    const d = defeatedSave();
+    addAuthored(d, 'bmo', 'luis');
+    completeAftermath(d);
+    markMessageViewed(d);
+    expect(endingStage(d)).toBe('postgame');
+    expect(projectTitle(d)).toBe('Rede de Afetos');
+    expect(authoredConnections(d).map((c) => c.id)).toEqual(['bmo__luis']);
+    expect(addAuthored(d, 'bmo', 'up_club')).toBe(true);
+    expect(authoredConnections(d)).toHaveLength(2);
+  });
+
+  it('none of them is needed to reach the ending', () => {
+    const d = defeatedSave();
+    completeAftermath(d);
+    markMessageViewed(d);
+    expect(endingStage(d)).toBe('postgame');
+    expect(d.affectionNetwork.connections).toEqual([]);
   });
 });

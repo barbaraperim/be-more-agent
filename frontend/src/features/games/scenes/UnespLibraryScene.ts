@@ -64,7 +64,7 @@ import type { AmbientLoop } from '../worldmap/audio';
 import type { Actor } from './ExplorationScene';
 import { sceneInUse } from '../core/sceneStatus';
 import { HomeScene, TILE } from './HomeScene';
-import { ENDING_TEXT, completeAftermath, endingStage } from '../ending/ending';
+import { ENDING_TEXT, aftermathLines, completeAftermath, endingStage } from '../ending/ending';
 import { BABI_NAME } from '../babi/content';
 import { Character } from '../entities/Character';
 import { CALLBACKS, GOETHE_BOOK_ID } from '../expression/content';
@@ -193,7 +193,7 @@ export class UnespLibraryScene extends HomeScene {
     babi.stopAndFace('left');
     await this.wait(2600);
     await this.say(BABI_NAME, [...ENDING_TEXT.babi]);
-    await this.bmoSay(ENDING_TEXT.bmo);
+    await this.bmoSay(aftermathLines(this.save.data));
     this.save.update((d) => void completeAftermath(d), {
       priority: 'important',
       reason: 'ending_aftermath',
@@ -578,7 +578,7 @@ export class UnespLibraryScene extends HomeScene {
       await this.modalView((b) => this.tomeView.press(b));
       this.tomeView.close();
     } else if (choice === 'open' && ready) {
-      // Chapter IV, after the mural: the book opens and the shelf behind the archive with it.
+      // Chapter VI, after the mural: the book opens and the shelf behind the archive with it.
       await this.say(MYSTERIOUS_BOOK.title, [...DUNGEON_PATH_TEXT.book.opens]);
       let opened = false;
       this.save.update(
@@ -608,7 +608,7 @@ export class UnespLibraryScene extends HomeScene {
     }
   }
 
-  /** Chapter V: the first strange thing found here (the shelf or the book). BMO notices. */
+  /** Chapter VI: the first strange thing found here (the shelf or the book). BMO notices. */
   private async strangeFound(): Promise<void> {
     let found = false;
     this.save.update(

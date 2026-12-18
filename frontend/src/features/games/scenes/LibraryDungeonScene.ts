@@ -94,6 +94,35 @@ import { isLichDefeated, type LichInput, type LichOutcome } from '../lich/encoun
 import { HomeScene, TILE } from './HomeScene';
 import { CALLBACKS } from '../expression/content';
 import { endingStage } from '../ending/ending';
+import {
+  MEANING,
+  MEANING_OBJECTS,
+  MEANING_RECORDS,
+  MEANING_TEXT,
+  answerStage,
+  currentStage,
+  hintOffered,
+  isMeaningSolved,
+  linkObject,
+  linksComplete,
+  linksSaved,
+  markSeen,
+  objectById,
+  readLastPage,
+  readableStages,
+  recordById,
+  recordOf,
+  runesLit,
+  saveLinks,
+  stageById,
+  stageIndex,
+  type AlternativeId,
+  type AnswerResult,
+  type Links,
+  type MeaningStage,
+  type StageId,
+} from '../unesp/meaning';
+import { LinksView, MeaningRoom, QuestionView } from '../unesp/meaningView';
 
 const TINT_DEPTH = 100;
 const LIGHT_DEPTH = 110;
@@ -189,6 +218,14 @@ export class LibraryDungeonScene extends HomeScene {
   private plateMistakes = 0;
   /** The fallen books in front of the disciplines' shelf (until shelved). */
   private fallenBooks: Phaser.GameObjects.Graphics | null = null;
+  /** O Significado Perdido: the room's art, its two screens, and what lives only in this
+   * visit (wrong tries per stage, links made so far, BMO's look at the objects). */
+  private meaningRoom: MeaningRoom | null = null;
+  private questionView: QuestionView | null = null;
+  private linksView: LinksView | null = null;
+  private meaningMistakes: Partial<Record<StageId, number>> = {};
+  private meaningLinks: Links = {};
+  private meaningObjectsSeen = false;
 
   private readonly handlers: Record<string, (i: Interaction) => Promise<void>> = {
     dungeon_stairs: () => this.stairs(),
@@ -211,6 +248,10 @@ export class LibraryDungeonScene extends HomeScene {
     dungeon_creaky_shelf: () => this.creakyShelf(),
     dungeon_moon_plate: (i) => this.moonPlate(Number(i.variant)),
     dungeon_disciplines: () => this.disciplinesShelf(),
+    [MEANING.interactions.pedestal]: () => this.meaningPedestal(),
+    [MEANING.interactions.shelf]: (i) => this.meaningShelf(i.variant ?? ''),
+    [MEANING.interactions.object]: (i) => this.meaningObject(i.variant ?? ''),
+    [MEANING.interactions.records]: () => this.meaningRecords(),
   };
 
   constructor() {
@@ -267,6 +308,11 @@ export class LibraryDungeonScene extends HomeScene {
     this.heroTile = '';
     this.plateMistakes = 0;
     this.fallenBooks = null;
+    this.meaningMistakes = {};
+    this.meaningLinks = {};
+    this.meaningObjectsSeen = false;
+    this.questionView = new QuestionView(this);
+    this.linksView = new LinksView(this);
     this.createLighting();
     this.createGates();
     this.createAmbient();
@@ -275,6 +321,7 @@ export class LibraryDungeonScene extends HomeScene {
     this.createLeafSword();
     this.createEscapeRoom();
     this.createSecrets();
+    this.createMeaning();
 
     for (const [key, volume] of [
       [DUNGEON_AUDIO.drone.key, DUNGEON_VOLUMES.drone],
@@ -386,16 +433,18 @@ export class LibraryDungeonScene extends HomeScene {
       for (const tile of doorTiles(door, TILE)) {
         const [tx, ty] = tile.split(',').map(Number) as [number, number];
         this.blockedTiles.add(tile);
-        bars.push(
-          this.add
-            .image(
-              tx * TILE + TILE / 2,
-              ty * TILE + TILE / 2,
-              UNESP_SHEETS.gate.key,
-              door.vertical ? 1 : 0,
-            )
-            .setDepth(GATE_DEPTH),
-        );
+        // The gallery's passage is a stone seal (MeaningRoom draws it), not bars.
+        if (door.id !== MEANING.doorId)
+          bars.push(
+            this.add
+              .image(
+                tx * TILE + TILE / 2,
+                ty * TILE + TILE / 2,
+                UNESP_SHEETS.gate.key,
+                door.vertical ? 1 : 0,
+              )
+              .setDepth(GATE_DEPTH),
+          );
         const block = this.add.zone(tx * TILE + TILE / 2, ty * TILE + TILE / 2, TILE, TILE);
         this.physics.add.existing(block, true);
         this.physics.add.collider(this.hero, block);
@@ -524,6 +573,10 @@ export class LibraryDungeonScene extends HomeScene {
         if (key) await this.say(DUNGEON_TEXT.gate.title, DUNGEON_PATH_TEXT.gateOpens(keyName(key)));
       }
       return;
+    }
+    if (door.id === MEANING.doorId) {
+      const t = MEANING_TEXT.seal;
+      return this.say(t.title, [...(this.hero.y < door.y ? t.north : t.south)]);
     }
     const text =
       door.requires.kind === 'key'
@@ -1280,6 +1333,327 @@ export class LibraryDungeonScene extends HomeScene {
     }
     await this.say(t.title, t.open);
     await this.solveSecret(SECRETS.chest);
+  }
+
+  // --- O Significado Perdido (unesp/meaning.ts) ---------------------------------------------
+
+  /** The rune circle, the seal and the book, drawn as saved. */
+  private createMeaning(): void {
+    const pedestal = this.world.interactions.find((i) => i.id === MEANING.interactions.pedestal);
+    const door = this.doors.find((d) => d.id === MEANING.doorId);
+    this.meaningRoom = null;
+    if (!pedestal || pedestal.shape.kind !== 'rect' || !door) return;
+    const p = pedestal.shape;
+    this.meaningRoom = new MeaningRoom(
+      this,
+      {
+        circle: { x: door.x + door.width / 2, y: door.y + door.height + 2 * TILE },
+        seal: { x: door.x, y: door.y, width: door.width, height: door.height },
+        book: { x: p.x + p.width / 2, y: p.y - 9 },
+        floorDepth: this.characterDepth - 1,
+        sealDepth: GATE_DEPTH,
+        glowDepth: LIGHT_DEPTH + 1,
+        light: { key: UNESP_LIGHT.key, size: UNESP_LIGHT.size },
+      },
+      this.settings.data.reducedMotion,
+    );
+    this.meaningRoom.create(runesLit(this.save.data), isMeaningSolved(this.save.data));
+  }
+
+  /** The pedestal: the inscription, the interpretations, the texts, the hint, the last page. */
+  private async meaningPedestal(): Promise<void> {
+    const t = MEANING_TEXT.pedestal;
+    let first = false;
+    this.save.update(
+      (d) => {
+        first = markSeen(d);
+      },
+      { reason: 'meaning_seen' },
+    );
+    if (first) {
+      await this.say(t.title, [...t.look]);
+      await this.bmoSay(t.bmoFirst);
+      const stage = currentStage(this.save.data);
+      if (stage) await this.say(t.title, t.where[stage.id]);
+    }
+    for (;;) {
+      if (isMeaningSolved(this.save.data)) {
+        const choice = await this.choose(
+          [
+            { id: 'page', label: t.menu.lastPage },
+            { id: 'reread', label: t.menu.reread },
+            { id: 'leave', label: t.menu.leave },
+          ],
+          { title: t.title },
+        );
+        if (choice === 'page') await this.meaningLastPage();
+        else if (choice === 'reread') await this.meaningReread();
+        else return;
+        continue;
+      }
+      const stage = currentStage(this.save.data);
+      if (!stage) return;
+      const choice = await this.choose(
+        [
+          { id: 'inscription', label: t.menu.inscription },
+          { id: 'answer', label: t.menu.answer },
+          { id: 'reread', label: t.menu.reread },
+          ...(hintOffered(this.meaningMistakes[stage.id] ?? 0)
+            ? [{ id: 'hint', label: t.menu.hint }]
+            : []),
+          { id: 'leave', label: t.menu.leave },
+        ],
+        { title: t.title },
+      );
+      if (choice === 'inscription') await this.meaningInscription(stage);
+      else if (choice === 'answer') {
+        if (stage.id === 'objetos' && !linksSaved(this.save.data))
+          await this.say(t.title, [...t.linksFirst, t.where.objetos]);
+        else await this.meaningAnswer(stage);
+      } else if (choice === 'reread') await this.meaningReread();
+      else if (choice === 'hint') await this.say(MEANING_TEXT.hintTitle, [...stage.hint]);
+      else return;
+    }
+  }
+
+  /** The current inscription (stage 3's question is BMO's, once the objects are linked). */
+  private async meaningInscription(stage: MeaningStage): Promise<void> {
+    const t = MEANING_TEXT.pedestal;
+    if (stage.id === 'objetos') {
+      if (!linksSaved(this.save.data)) return this.say(t.title, [...t.linksFirst, t.where.objetos]);
+      return this.bmoSay(stage.question);
+    }
+    const n = stageIndex(stage.id) + 1;
+    await this.say(MEANING_TEXT.question.stage(n, stage.title), [
+      ...stage.question,
+      t.where[stage.id],
+    ]);
+  }
+
+  /** The four interpretations; BMO answers; the right one lights a rune (the third, the seal). */
+  private async meaningAnswer(stage: MeaningStage): Promise<void> {
+    const view = this.questionView;
+    if (!view) return;
+    view.open(stage);
+    let pick: AlternativeId | null = null;
+    try {
+      for (;;) {
+        const r = view.press(await this.waitForButton(['up', 'down', 'a', 'b', 'start']));
+        if (r.kind === 'cancel') break;
+        if (r.kind === 'pick') {
+          pick = r.id;
+          break;
+        }
+      }
+    } finally {
+      view.close();
+    }
+    if (!pick) return;
+    const chosen = pick;
+    let result: AnswerResult = { outcome: 'locked', reaction: [], completed: false };
+    this.save.update(
+      (d) => {
+        result = answerStage(d, stage.id, chosen);
+      },
+      { reason: 'meaning_answer', priority: 'important' },
+    );
+    if (result.outcome === 'wrong') {
+      const mistakes = (this.meaningMistakes[stage.id] ?? 0) + 1;
+      this.meaningMistakes[stage.id] = mistakes;
+      this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.1);
+      await this.bmoSay(result.reaction);
+      if (mistakes === MEANING.hintAfter) await this.bmoSay([MEANING_TEXT.hintReady]);
+      return;
+    }
+    if (result.outcome !== 'right') return;
+    await this.bmoSay(result.reaction);
+    const d = this.save.data;
+    this.gameAudio.playEffect(DUNGEON_AUDIO.page.key, 0.5);
+    this.meaningRoom?.lightRune(stageIndex(stage.id));
+    this.meaningRoom?.drawBook(runesLit(d).filter(Boolean).length, isMeaningSolved(d));
+    await this.say(MEANING_TEXT.pedestal.title, [...stage.effect]);
+    if (result.completed) return this.meaningResolution();
+    const next = currentStage(d);
+    if (next) await this.say(MEANING_TEXT.pedestal.title, MEANING_TEXT.pedestal.where[next.id]);
+  }
+
+  /** The three runes join into a little network, and the seal slides away. */
+  private async meaningResolution(): Promise<void> {
+    const t = MEANING_TEXT;
+    await this.meaningRoom?.connect();
+    await this.say(t.seal.title, t.resolution[0]);
+    await this.meaningRoom?.openSeal();
+    if (this.gates.has(MEANING.doorId)) this.openGate(MEANING.doorId);
+    await this.say(t.seal.title, t.resolution[1]);
+    await this.bmoSay(t.afterSolved);
+  }
+
+  /** The book's last page: the old librarian's record (kept in BMO → Itens the first time). */
+  private async meaningLastPage(): Promise<void> {
+    const t = MEANING_TEXT.lastPage;
+    let first = false;
+    this.save.update(
+      (d) => {
+        first = readLastPage(d);
+      },
+      { reason: 'meaning_last_page', priority: 'important' },
+    );
+    this.gameAudio.playEffect(DUNGEON_AUDIO.page.key, 0.4);
+    await this.say(t.title, [...t.text]);
+    if (!first) return;
+    await this.bmoSay(t.bmo);
+    await this.say('', t.got);
+  }
+
+  /** Every text reached so far, to read again (nothing to memorise). */
+  private async meaningReread(): Promise<void> {
+    const t = MEANING_TEXT.reread;
+    for (;;) {
+      const stages = readableStages(this.save.data);
+      const pick = await this.choose(
+        [
+          ...stages.map((s) => ({
+            id: s.id,
+            label: s.id === 'objetos' ? t.objects : t.stage(s.title),
+          })),
+          { id: 'back', label: t.back },
+        ],
+        { title: t.title },
+      );
+      const stage = stageById(pick ?? '');
+      if (!stage) return;
+      if (stage.id === 'objetos') await this.meaningReadObjects();
+      else await this.meaningReadBooks(stage, t.title);
+    }
+  }
+
+  /** The three books of a stage, one at a time. */
+  private async meaningReadBooks(stage: MeaningStage, title: string): Promise<void> {
+    let cursor = 0;
+    for (;;) {
+      const pick = await this.choose(
+        [
+          ...stage.evidence.map((e) => ({ id: e.id, label: e.title })),
+          { id: 'back', label: MEANING_TEXT.shelf.back },
+        ],
+        { title, cursor },
+      );
+      const book = stage.evidence.find((e) => e.id === pick);
+      if (!book) return;
+      cursor = stage.evidence.indexOf(book);
+      this.gameAudio.playEffect(DUNGEON_AUDIO.page.key, 0.25);
+      await this.say(book.title, book.text);
+    }
+  }
+
+  /** The objects (with their physical description) and the loose records. */
+  private async meaningReadObjects(): Promise<void> {
+    let cursor = 0;
+    const items = [
+      ...MEANING_OBJECTS.map((o) => ({ id: o.id, label: o.name })),
+      ...MEANING_RECORDS.map((r) => ({ id: r.id, label: r.label })),
+    ];
+    for (;;) {
+      const pick = await this.choose([...items, { id: 'back', label: MEANING_TEXT.shelf.back }], {
+        title: MEANING_TEXT.reread.objects,
+        cursor,
+      });
+      const object = objectById(pick ?? '');
+      const record = recordById(pick ?? '');
+      if (!object && !record) return;
+      cursor = items.findIndex((i) => i.id === pick);
+      if (object) await this.say(object.name, object.physical);
+      else if (record) await this.say(record.label, record.text);
+    }
+  }
+
+  /** A shelf of thin books (casa on the left, promessa on the right): readable at any time. */
+  private async meaningShelf(variant: string): Promise<void> {
+    const stage = stageById(variant);
+    const t = MEANING_TEXT.shelf;
+    if (!stage) return this.say(t.title, DUNGEON_TEXT.inscription.text);
+    await this.say(t.title, t.text[variant] ?? '');
+    await this.meaningReadBooks(stage, t.title);
+  }
+
+  /** An object on its plinth: early, only its description; in stage 3, the links screen. */
+  private async meaningObject(variant: string): Promise<void> {
+    const object = objectById(variant);
+    if (!object) return;
+    const t = MEANING_TEXT.objects;
+    const d = this.save.data;
+    if (linksSaved(d)) {
+      const record = recordOf(object.id);
+      await this.say(object.name, [object.physical, ...(record ? [record.text] : [])]);
+      if (!isMeaningSolved(d)) await this.bmoSay([t.question]);
+      return;
+    }
+    if (currentStage(d)?.id !== 'objetos') {
+      await this.say(object.name, [object.physical, t.early]);
+      return;
+    }
+    await this.meaningLinksScreen();
+  }
+
+  /** The loose records on the floor. */
+  private async meaningRecords(): Promise<void> {
+    const t = MEANING_TEXT.objects;
+    const d = this.save.data;
+    if (linksSaved(d)) return this.meaningReadObjects();
+    if (currentStage(d)?.id !== 'objetos') return this.say(t.records, t.recordsEarly);
+    await this.meaningLinksScreen();
+  }
+
+  /** Stage 3: link each object to its record; then BMO asks the question. */
+  private async meaningLinksScreen(): Promise<void> {
+    const view = this.linksView;
+    const stage = stageById('objetos');
+    if (!view || !stage) return;
+    const t = MEANING_TEXT;
+    if (!this.meaningObjectsSeen) {
+      this.meaningObjectsSeen = true;
+      await this.bmoSay(t.objects.intro);
+    }
+    view.open(this.meaningLinks);
+    let done = false;
+    try {
+      for (;;) {
+        const r = view.press(
+          await this.waitForButton(['up', 'down', 'left', 'right', 'a', 'b', 'start']),
+        );
+        if (r.kind === 'close') return;
+        if (r.kind === 'taken') {
+          await this.bmoSay([t.links.taken]);
+          continue;
+        }
+        if (r.kind !== 'link') continue;
+        const { links, outcome } = linkObject(this.meaningLinks, r.object, r.record);
+        if (outcome !== 'linked') {
+          this.gameAudio.playEffect(DUNGEON_AUDIO.rumble.key, 0.08);
+          await this.bmoSay(
+            outcome === 'taken' ? [t.links.taken] : (recordById(r.record)?.mismatch ?? []),
+          );
+          view.setLinks(this.meaningLinks);
+          continue;
+        }
+        this.meaningLinks = links;
+        view.setLinks(links);
+        this.gameAudio.playEffect(DUNGEON_AUDIO.page.key, 0.35);
+        if (!linksComplete(links)) continue;
+        this.save.update((d) => void saveLinks(d, links), {
+          reason: 'meaning_links',
+          priority: 'important',
+        });
+        await this.say(t.links.title, [...t.links.done]);
+        done = true;
+        break;
+      }
+    } finally {
+      view.close();
+    }
+    if (!done) return;
+    await this.bmoSay(stage.question);
+    await this.meaningAnswer(stage);
   }
 
   private openGate(id: string): void {

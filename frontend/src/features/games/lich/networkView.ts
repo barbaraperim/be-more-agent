@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { NODE_COLORS, drawNode } from '../cartography/CartographyView';
+import { LINE_HYPOTHESIS, NODE_COLORS, drawNode } from '../cartography/CartographyView';
 import type { NodeCategory } from '../cartography/content';
 import { UI_DEPTH, bitmapText } from '../overworld/ui';
 import {
@@ -84,6 +84,8 @@ export class NetworkRevealView {
     private readonly nodes: readonly RevealNode[],
     private readonly links: readonly [number, number][],
     oldTitle: string,
+    /** Which of `links` Luís drew himself (Hipóteses Cartográficas): drawn in their colour. */
+    private readonly authored: ReadonlySet<number> = new Set(),
   ) {
     this.geo = nodes.map((n) => sheetPosition(n.at, SHEET_BOX));
     this.organic = organicLayout(this.geo, links, SHEET_BOX);
@@ -188,12 +190,14 @@ export class NetworkRevealView {
         g.lineBetween(SHEET_BOX.x, y, SHEET_BOX.x + SHEET_BOX.w, y);
       }
     }
-    g.lineStyle(this.warm ? 2 : 1, this.warm ? LINE_WARM : LINE, this.warm ? 0.9 : 0.8);
     for (let i = 0; i < this.shownLinks; i++) {
       const link = this.links[i];
       const a = link && this.positions[link[0]];
       const b = link && this.positions[link[1]];
-      if (a && b) g.lineBetween(a.x, a.y, b.x, b.y);
+      if (!a || !b) continue;
+      const color = this.authored.has(i) ? LINE_HYPOTHESIS : this.warm ? LINE_WARM : LINE;
+      g.lineStyle(this.warm ? 2 : 1, color, this.warm ? 0.9 : 0.8);
+      g.lineBetween(a.x, a.y, b.x, b.y);
     }
     this.nodes.forEach((n, i) => {
       const p = this.positions[i];
@@ -268,9 +272,11 @@ export class ArenaNetworkView {
           b.x,
           b.y,
         );
-        g.lineStyle(1, LINE_WARM, 1).lineBetween(a.x, a.y, b.x, b.y);
+        g.lineStyle(1, l.authored ? LINE_HYPOTHESIS : LINE_WARM, 1).lineBetween(a.x, a.y, b.x, b.y);
       } else {
-        g.lineStyle(1, DIM, 0.7).lineBetween(a.x, a.y, b.x, b.y);
+        // Dimmed by the Lich: Luís's own lines fade too, still in their colour.
+        if (l.authored) g.lineStyle(1, LINE_HYPOTHESIS, 0.35).lineBetween(a.x, a.y, b.x, b.y);
+        else g.lineStyle(1, DIM, 0.7).lineBetween(a.x, a.y, b.x, b.y);
       }
     }
     for (const n of s.nodes) {

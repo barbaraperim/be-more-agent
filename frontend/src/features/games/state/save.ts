@@ -53,6 +53,7 @@ export const ACHIEVEMENT_IDS = [
   'chef_de_lima',
   'pe_de_valsa',
   'arquivista_proibido',
+  'interprete_proibido',
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENT_IDS)[number];
 
