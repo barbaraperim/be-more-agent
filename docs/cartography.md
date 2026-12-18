@@ -198,6 +198,14 @@ drawing the wrong kind of map, `cartografia_interdependencia`), "Théâtre des V
 "Biblioteca da UNESP" (places). BMO, the theatre and the chef's recipe start with no discovered
 connection on purpose.
 
+**Hipótese V: Onde fica o significado** (optional, from the dungeon). Solving O Significado
+Perdido ([unesp-library.md](unesp-library.md)) completes the event `significado_perdido`: the
+record "O livro sem a última página" (an object, linked to the Biblioteca da UNESP as "Uma
+descoberta") and, in its turn, this moment. BMO: "BMO gostaria de testar uma hipótese. Talvez o
+significado não esteja escondido dentro das coisas. Talvez apareça quando elas se encontram."; it
+highlights the book, the library, a picture, a song, BMO and a place (first discovered of each,
+at most five), and Luís draws one connection, any. Unlike the riddle, no pair is right.
+
 **To add a moment:** append a `HypothesisDefinition` to `HYPOTHESES` (stable `id`, `label`,
 `title`, `question`, `availableWhen`, `intro`, `slots`, `maxConnections`, `outro`). **A
 reading:** add an `Interpretation` (`a`, `b`: node ids, either order; `lines`). Lines must not

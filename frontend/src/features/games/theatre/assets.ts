@@ -28,7 +28,7 @@ export const THEATRE_CAST_IDS: readonly CharacterId[] = [
 ];
 
 /** 16×16 icons: the evidence (content.ts `icon`), the ticket (8), the Carta (9), the library
- * dungeon's books, keys and leaf sword (10–16). Every map loads this small sheet, for BMO's
+ * dungeon's books, keys and leaf sword (10–16), the old librarian's record (17). Every map loads this small sheet, for BMO's
  * "Itens". */
 export const ITEM_ICONS = {
   key: 'theatre-icons',
@@ -47,6 +47,7 @@ export const ICON_FRAMES: Readonly<Record<string, number>> = {
   chave_arquivo: 14,
   chave_camara: 15,
   espadinha_folha: 16,
+  registro_bibliotecario: 17,
 };
 
 export const THEATRE_SHEETS = {

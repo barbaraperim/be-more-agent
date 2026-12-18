@@ -617,6 +617,8 @@ export type GameplayEvent =
       activityId: string;
     }
   | { type: 'companion.dialogueHook'; companionId: string; hookId: string }
+  // Expressive moments (expression/): which option, never a score. null: silence.
+  | { type: 'expression.chosen'; momentId: string; optionId: string | null }
   | { type: 'cat.interacted'; catId: string; action: string }
   | { type: 'cat.behaviorObserved'; catId: string; behavior: string }
   | { type: 'catedex.catRegistered'; catId: string }

@@ -126,6 +126,29 @@ export const HYPOTHESES: readonly HypothesisDefinition[] = [
       'Talvez seja melhor continuar desenhando.',
     ],
   },
+  {
+    // O Significado Perdido (unesp/meaning.ts): optional, after the riddle in the dungeon.
+    id: 'onde_fica_o_significado',
+    label: 'Hipótese V',
+    title: 'Onde fica o significado',
+    question: 'O que aparece quando duas coisas se encontram?',
+    availableWhen: { kind: 'event', id: 'significado_perdido' },
+    intro: [
+      'BMO gostaria de testar uma hipótese.',
+      'Talvez o significado não esteja escondido dentro das coisas.',
+      'Talvez apareça quando elas se encontram.',
+    ],
+    slots: [
+      ['significado_perdido'],
+      ['biblioteca', 'unesp'],
+      IMAGES,
+      MUSIC,
+      ['bmo'],
+      [...HOMES, 'villa_borghese', 'peruano'],
+    ],
+    maxConnections: 1,
+    outro: [],
+  },
 ];
 
 export interface Interpretation {
@@ -138,6 +161,15 @@ export interface Interpretation {
 
 /** BMO's reading of a pair, first match wins. The owner's lines (the brief, 2026-12-17). */
 export const INTERPRETATIONS: readonly Interpretation[] = [
+  // Hipótese V (game): the old librarian's book with a picture or a song.
+  {
+    a: ['significado_perdido'],
+    b: [...IMAGES, ...MUSIC],
+    lines: [
+      'Uma imagem continua sendo uma imagem. Uma música continua sendo uma música.',
+      'Mas BMO já não tem certeza de que é só isso.',
+    ],
+  },
   // Hipótese I
   {
     a: RECORDS,

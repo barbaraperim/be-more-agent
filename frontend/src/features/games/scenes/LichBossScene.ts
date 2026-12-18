@@ -9,6 +9,7 @@ import type { OutfitId } from '../characters/types';
 import { UI_FONT } from '../overworld/config';
 import { ChoiceMenu, DialogueBox, UI_DEPTH, type ChoiceItem } from '../overworld/ui';
 import type { SaveStore } from '../state/save';
+import { MEANING_TEXT, isMeaningSolved } from '../unesp/meaning';
 import type { SettingsStore } from '../state/settings';
 import { GameAudio, type AmbientLoop } from '../worldmap/audio';
 import { createFight, stepFight, type FightEvent, type FightState } from '../lich/combat';
@@ -520,6 +521,11 @@ export class LichBossScene extends Phaser.Scene {
     await this.say(LICH_NAME, CHAMBER_TEXT.lichReduces);
     this.anomalySignature();
     await this.say(BMO_NAME, chamberRecognition(this.store.data));
+    // O Significado Perdido, if Luís solved it: a short echo, never the solution. The Lich's
+    // reductions were just said (CHAMBER_TEXT.lichReduces), so only BMO answers here.
+    if (isMeaningSolved(this.store.data)) {
+      await this.say(BMO_NAME, MEANING_TEXT.lich.bmo);
+    }
     const total = corruption.challenges.length;
     for (const [i, challenge] of corruption.challenges.entries()) {
       card.show(challenge.title, MEMORY_TEXT.progress(corruption.restored.length, total));

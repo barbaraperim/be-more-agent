@@ -134,6 +134,12 @@ being erased: its title, its
 name with letters missing (`Vi#la`), a cat's black silhouette or a record's notes, and
 "Memórias restauradas: n/total". Luís restores them one by one.
 
+**An echo of the library** (only if O Significado Perdido was solved, see
+[unesp-library.md](unesp-library.md)): right after BMO recognizes the interference (section
+7; the Lich's reductions are said once, there), BMO adds "BMO já investigou essa hipótese. Ela
+não explica todos os registros. Guerreiro, você lembra do livro?". It prepares the idea, it does
+not explain the fight.
+
 **The corruption is never saved.** It lives in the scene (`CorruptionState`) for this visit.
 Nothing is removed from the save; leaving resumes at the start of Phase II with everything
 intact (the test checks the save is unchanged).
@@ -486,5 +492,5 @@ new trigger, ask `dueAnomaly` where it happens and call `presentAnomaly` before 
 
 `?debug=1`, then set the save to the chapter and remove the `anomalia_*` entries from
 `narrative.completed` to see one again. The Cartografia ones need no hypothesis waiting
-(complete the `hipotese_*` events). Nothing in O Significado Perdido exists yet, so the book
-stands alone (brief §11).
+(complete the `hipotese_*` events). With O Significado Perdido solved, the book's first reading
+adds BMO's contradiction (brief §11); without it, the book stands alone.

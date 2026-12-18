@@ -366,6 +366,17 @@ export const BOOKS: readonly BookDefinition[] = [
     catalogued: true,
   },
   {
+    // (game) Fiction. Reading it can recall Luís's question about Goethe and wine
+    // (expression/content.ts CALLBACKS.goethe_vinho).
+    id: 'goethe_roma',
+    title: 'Goethe em Roma: um Guia Não Autorizado',
+    text: 'Estátuas, ruínas, jardins e muitas opiniões sobre a luz italiana. Nenhuma sobre vinho de tenda.',
+    cover: 'imortalidade',
+    section: 'literatura',
+    clue: null,
+    catalogued: true,
+  },
+  {
     id: 'imortalidade',
     title: 'A Imortalidade e Outros Pequenos Problemas',
     text: 'A primeira página foi arrancada. A última também. O meio está cheio de anotações em verde.',
@@ -431,7 +442,7 @@ export const SHELVES: Readonly<Record<string, ShelfDefinition>> = {
   literatura: {
     title: 'Literatura',
     look: 'Romances, poesia e um exemplar muito gasto de um livro que todo mundo diz que leu.',
-    books: ['imortalidade'],
+    books: ['imortalidade', 'goethe_roma'],
     jokes: ['Um poema foi sublinhado com tanta força que furou a página.'],
   },
   devolvidos: {
@@ -682,6 +693,7 @@ export const DUNGEON_ROOM_NAMES: Readonly<Record<string, string>> = {
   arquivo_proibido: 'Arquivo proibido',
   camara: 'Câmara do Lich',
   tesouro: 'Sala do tesouro',
+  significado: 'Galeria dos significados',
 };
 
 export const DUNGEON_TEXT = {

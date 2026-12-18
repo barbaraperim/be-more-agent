@@ -6,6 +6,7 @@ import { RECIPES } from '../peru/recipes';
 import type { AchievementId, SaveData } from '../state/save';
 import { endingsSeen } from '../theatre/model';
 import { safeState } from '../unesp/escape';
+import { isMeaningSolved } from '../unesp/meaning';
 
 /**
  * The titles earned from the save's state rather than at one moment in a scene: each rule reads
@@ -33,6 +34,7 @@ export const TITLE_RULES: Readonly<
       Object.values(t.best).some((b) => b?.className === 'estrela'),
     ),
   arquivista_proibido: (d) => safeState(d) === 'open',
+  interprete_proibido: (d) => isMeaningSolved(d),
 };
 
 /** Titles whose rule holds but that are not in the save yet, in `TITLE_RULES` order. */

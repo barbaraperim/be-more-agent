@@ -97,6 +97,11 @@ export const TITLES: Readonly<Record<AchievementId, TitleDefinition>> = {
     description: 'Abriu o cofre do arquivo proibido.',
     bmo: 'Segredos antigos não resistem a Luís.',
   },
+  interprete_proibido: {
+    name: 'Intérprete dos Conhecimentos Proibidos',
+    description: 'Descobriu que compreender uma coisa exige mais do que saber descrevê-la.',
+    bmo: 'BMO procurou "intérprete" no dicionário. A palavra estava lá. O significado, nem tanto.',
+  },
 };
 
 export interface TitleTrack {
@@ -174,6 +179,11 @@ export const TITLE_TRACKS: readonly TitleTrack[] = [
     id: 'cofre',
     tiers: ['arquivista_proibido'],
     hints: ['Um cofre trancado no fundo do arquivo.'],
+  },
+  {
+    id: 'significado',
+    tiers: ['interprete_proibido'],
+    hints: ['Na biblioteca proibida, um livro espera sua última página.'],
   },
 ];
 

@@ -88,6 +88,21 @@ export const BMO_ICONS = {
     '.OCO..GO....',
     '.OO.........',
   ],
+  // Two speech bubbles: "Conversar" with BMO.
+  talk: [
+    '............',
+    '.OOOOOOO....',
+    '.OWWWWWO....',
+    '.OWKWKWO....',
+    '.OWWWWWO....',
+    '.OOWOOOOOOO.',
+    '..OO.ObbbbO.',
+    '.....ObKbKO.',
+    '.....ObbbbO.',
+    '.....OOObOO.',
+    '.......OO...',
+    '............',
+  ],
   // A medal on a blue and red ribbon: Luís's titles.
   titles: [
     '.BBR....RBB.',

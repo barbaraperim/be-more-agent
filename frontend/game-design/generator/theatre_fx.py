@@ -49,6 +49,8 @@ ICONS = [
     "chave_arquivo",
     "chave_camara",
     "espadinha_folha",
+    # O Significado Perdido (unesp/meaning.ts): the old librarian's record
+    "registro_bibliotecario",
 ]
 
 _BOOKS = {
@@ -196,6 +198,19 @@ def _icon(kind: str) -> Canvas:
         cv.px(4, 9, bone_d)
         cv.px(1, 4, bone_d)
         cv.px(7, 4, bone_d)
+    elif kind == "registro_bibliotecario":
+        # A loose page, a corner folded, a few lines of ink and three green runes joined.
+        cv.rect(3, 1, 10, 14, o)
+        cv.rect(4, 2, 8, 12, P["paper"])
+        cv.px(11, 2, o)
+        cv.px(10, 2, P["paper_d"])
+        cv.px(11, 3, P["paper_d"])
+        for y in (4, 6, 8):
+            cv.hline(5, y, 5, P["paper_d"])
+        g = rgb("3f8a4a")
+        cv.line(6, 12, 8, 10, g)
+        cv.line(8, 10, 10, 12, g)
+        cv.hline(6, 12, 5, g)
     elif kind == "espadinha_folha":
         colours = {"G": rgb("3f7a2a"), "g": rgb("9bd34a"), "L": rgb("5f9a2c"), "b": rgb("7a5a2a")}
         for y, row in enumerate(_LEAF_SWORD):

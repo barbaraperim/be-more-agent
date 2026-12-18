@@ -39,6 +39,8 @@ export interface DialogueHook {
   pick?: 'all' | 'one';
   once?: boolean;
   cooldownMs?: number;
+  /** An expressive moment (expression/content.ts MOMENTS) played after the lines. */
+  moment?: string;
 }
 
 export interface DialogueContext {
@@ -59,6 +61,15 @@ export const DIALOGUE_HOOKS: readonly DialogueHook[] = [
     // The date invitation, the first time they talk in the Villa (owner's lines).
     lines: ['Date em Roma, nadave?', { speaker: 'Luís', text: 'Tudo a ver!!!' }],
     once: true,
+  },
+  {
+    // Next to the Goethe statue, once: Babi's question and Luís's answer (expression/content.ts).
+    id: 'villa_goethe_statue',
+    companion: 'babi',
+    when: { location: 'villa_borghese', near: 'goethe_statue' },
+    lines: [],
+    once: true,
+    moment: 'villa_goethe',
   },
   {
     // Every other time in the Villa: one of these (owner's lines, docs/dialogue-to-write.md §1.2).

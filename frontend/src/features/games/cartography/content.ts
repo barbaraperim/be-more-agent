@@ -698,6 +698,20 @@ export const NODES: readonly NodeDefinition[] = [
     unlock: { kind: 'location', id: 'unesp_library' },
     at: { x: 455, y: 240 },
   },
+  // O Significado Perdido (unesp/meaning.ts): optional, from the dungeon's gallery.
+  {
+    id: 'significado_perdido',
+    category: 'objeto',
+    title: 'O livro sem a última página',
+    description:
+      'Um livro num pedestal da biblioteca proibida. A última página só se escreveu depois.',
+    bmo: [
+      'Uma chave, uma fotografia e um disco continuavam iguais.',
+      'O que mudou não estava dentro deles.',
+    ],
+    unlock: { kind: 'event', id: 'significado_perdido' },
+    at: { x: 456, y: 272 },
+  },
 ];
 
 // --- connections ---------------------------------------------------------------------------
@@ -794,4 +808,6 @@ export const CONNECTIONS: readonly ConnectionDefinition[] = [
   c('amigos_uba', 'uba', 'lugar'),
   c('amigos_uba', 'babi', 'companhia'),
   c('biblioteca', 'unesp', 'lugar'),
+  // O Significado Perdido (unesp/meaning.ts)
+  c('significado_perdido', 'biblioteca', 'descoberta'),
 ];

@@ -248,3 +248,41 @@ Escritas por mim em volta das suas histórias, todas em `cartography/stories.ts`
 - Você no brinde: "Saúde, Lui!".
 - Você depois dos 67%: "Sabia.".
 - A narração do incidente: "(O Guerreiro Luís precisou de um momento com um arbusto.)".
+
+---
+
+## 4. Escolhas do Luís (agência expressiva)
+
+Momentos em que o jogador escolhe como o Luís responde (veja [expression.md](expression.md)).
+Tudo foi escrito por mim, em `frontend/src/features/games/expression/content.ts`, exceto a troca
+**[real]** "Eu tive poucos dates na vida." / "Nós podemos ter muitos dates!". Reescreva o que
+não soar como você.
+
+### 4.1 Suas reações em "Puxar assunto"
+
+Quando: o Luís puxa assunto com você (teoria, psicologia absurda, opinião, algo estranho, "o que
+a gente faz agora?", assuntos na Villa). Hoje as respostas brincam com a sua voz conhecida
+("quarenta sessões", "marquinhas de amor", "excelente atividade"), mas não são falas suas.
+
+Sua versão:
+
+-
+
+### 4.2 Conversa no sofá do Golden Park
+
+Quando: os dois sentados no sofá, "Conversar". Opções: "Sobre esse disco.", "Sobre o Sirius.",
+"Sobre psicanálise." e "(Ficar em silêncio)". É aqui que podem entrar os temas da bíblia
+(psicanálise, fofoca, professores), com falas genéricas, sem nomes reais.
+
+Sua versão:
+
+-
+
+### 4.3 Amigos reais
+
+A Annie e outros amigos não ganharam reações novas: o que eles responderiam ao Luís deve vir de
+você (ou deles).
+
+Sua versão:
+
+-

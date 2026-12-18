@@ -91,6 +91,10 @@ ROOMS: dict[str, tuple[str, tuple[int, int, int, int]]] = {
     "arquivo_proibido": ("Arquivo proibido", (8, 27, 28, 5)),
     "camara": ("Câmara do Lich", (14, 35, 16, 4)),
     "tesouro": ("Sala do tesouro", (33, 35, 7, 4)),
+    # O Significado Perdido (unesp/meaning.ts): a narrow gallery in the rock between the
+    # labyrinth and the puzzle chamber, reached from the archive. Its sealed passage opens
+    # north onto the crossing once the riddle is solved (a way back to the entrance).
+    "significado": ("Galeria dos significados", (20, 12, 4, 12)),
 }
 CORRIDORS = [
     (21, 8, 2, 2),  # entrance -> crossing
@@ -101,6 +105,8 @@ CORRIDORS = [
     (33, 24, 2, 3),  # puzzle chamber -> archive
     (21, 32, 2, 3),  # archive -> chamber
     (30, 36, 3, 2),  # chamber -> treasure room
+    (21, 11, 2, 1),  # crossing -> gallery (the sealed passage)
+    (21, 24, 2, 3),  # gallery -> archive
 ]
 GATES = {
     # door id -> (x, y, w, h, requires, room behind it)
@@ -108,6 +114,8 @@ GATES = {
     "gate_enigmas": (33, 25, 2, 1, "puzzle:simbolos", "arquivo_proibido"),
     "gate_camara": (21, 33, 2, 1, "key:chave_camara", "camara"),
     "gate_tesouro": (31, 36, 1, 2, "flag:dungeon.bossDefeated", "tesouro"),
+    # Drawn by the scene as a stone seal, not bars (LibraryDungeonScene, unesp/meaning.ts).
+    "gate_significado": (21, 11, 2, 1, "puzzle:significado_perdido", "significado"),
 }
 STAIRS = (21, 2)  # 2 tiles: the way back up to the archive
 PORTAL = (38, 37)  # the future exit portal in the treasure room
@@ -129,6 +137,7 @@ def make_plan() -> list[str]:
     fill("c", 21, 30, 2, 2)
     fill("c", 21, 32, 2, 3)
     fill("c", 16, 36, 12, 1)
+    fill("c", 21, 16, 2, 13)  # the gallery's runner, down to the archive's
     fill("p", STAIRS[0], STAIRS[1], 2, 1)
     return ["".join(row) for row in grid]
 
@@ -323,6 +332,40 @@ def pedestal(lit: bool) -> Sprite:
     return Sprite(cv, above=1, layer="Furniture")
 
 
+def meaning_lectern() -> Sprite:
+    """The gallery's stone pedestal for the old librarian's book (the book itself, open, is
+    drawn by the scene: it changes as the riddle is solved)."""
+    cv = Canvas(T, 2 * T)
+    shadow(cv, 3, 28, 10, 4)
+    outlined_rect(cv, 4, 15, 8, 13, P["stone_l"], shade(P["stone_l"], 1.2))
+    outlined_rect(cv, 1, 10, 14, 6, P["stone"], P["stone_l"])
+    cv.hline(5, 21, 6, P["moss_l"])
+    return Sprite(cv, above=1, layer="Furniture")
+
+
+def object_plinth(kind: str) -> Sprite:
+    """A small plinth with one of the riddle's objects on it: a key, a photograph, a record."""
+    cv = Canvas(T, 2 * T)
+    shadow(cv, 4, 28, 8, 4)
+    outlined_rect(cv, 4, 17, 8, 11, P["stone_l"], shade(P["stone_l"], 1.2))
+    outlined_rect(cv, 3, 14, 10, 4, P["stone"], P["stone_l"])
+    if kind == "chave":
+        cv.ellipse(4, 8, 4, 4, P["gold"])
+        cv.px(5, 9, P["stone_d"])
+        cv.hline(8, 10, 5, P["gold"])
+        cv.vline(11, 11, 2, P["gold"])
+    elif kind == "fotografia":
+        cv.rect(4, 6, 8, 8, OUT)
+        cv.rect(5, 7, 6, 6, P["paper"])
+        cv.rect(6, 8, 4, 3, rgb("8a9aa8"))
+        cv.rect(6, 10, 4, 2, rgb("6a7a5a"))
+    else:  # disco
+        cv.ellipse(3, 6, 10, 9, OUT)
+        cv.ellipse(4, 7, 8, 7, rgb("2a2a2e"))
+        cv.ellipse(7, 9, 3, 3, rgb("a23b3b"))
+    return Sprite(cv, above=1, layer="Furniture")
+
+
 def floor_switch() -> Canvas:
     """A pressure plate set into the floor (Decorations, walkable)."""
     cv = Canvas(T, T)
@@ -500,12 +543,18 @@ class DungeonMap(Interior):
 # --- content ------------------------------------------------------------------------------
 # The labyrinth's shelf walls: (x, y, width) — each 2 tall, the bottom row is solid.
 MAZE = [(3, 14, 5), (11, 14, 6), (1, 18, 4), (7, 18, 6), (15, 18, 4), (3, 21, 5), (12, 21, 5)]
-BRAZIERS = [(18, 3), (25, 3), (2, 12), (17, 12), (26, 12), (41, 12), (8, 27), (35, 27), (14, 35), (29, 35)]
+BRAZIERS = [(18, 3), (25, 3), (2, 12), (17, 12), (26, 12), (41, 12), (8, 27), (35, 27), (14, 35), (29, 35), (23, 12)]
 PEDESTALS = [(27, 13), (31, 13), (36, 13), (40, 13)]
 # The moon plates (unesp/secrets.ts): west, middle, east, in a row on the open floor; their
 # `order` is the moon's (1 crescente, 2 cheia, 3 minguante), so the row is not the answer.
 SWITCHES = [(28, 17), (33, 17), (39, 17)]
 SWITCH_ORDER = [2, 3, 1]
+# O Significado Perdido (unesp/meaning.ts): the pedestal by the sealed passage, two shelves of
+# short stories, three plinths (key, photograph, record) and the loose records on the floor.
+MEANING_LECTERN = (20, 12)
+MEANING_SHELVES = {"casa": (20, 15), "promessa": (23, 15)}
+MEANING_PLINTHS = {"chave": (20, 18), "fotografia": (23, 18), "disco": (20, 20)}
+MEANING_RECORDS = (23, 21)
 
 # id, variant, name, (x, y, w, h), fallback dialogue
 INTERACTIONS: list[tuple[str, str, str, tuple[int, int, int, int], str]] = [
@@ -527,6 +576,10 @@ INTERACTIONS: list[tuple[str, str, str, tuple[int, int, int, int], str]] = [
     ("dungeon_throne", "", "Trono de livros", (21, 37, 2, 1), "Um trono vazio feito de livros."),
     ("dungeon_chest", "", "Baú", (35, 36, 2, 1), "Um baú trancado."),
     ("dungeon_portal", "", "Círculo de runas", (PORTAL[0], PORTAL[1], 1, 1), "Um círculo de runas apagado."),
+    ("meaning_pedestal", "", "Pedestal com um livro", (MEANING_LECTERN[0], MEANING_LECTERN[1] + 1, 1, 1), "Um livro aberto sobre um pedestal."),
+    *[("meaning_shelf", k, "Estante", (x, y + 1, 1, 1), "Uma estante com três livros finos.") for k, (x, y) in MEANING_SHELVES.items()],
+    *[("meaning_object", k, "Pedestal pequeno", (x, y + 1, 1, 1), "Um objeto sobre um pedestal pequeno.") for k, (x, y) in MEANING_PLINTHS.items()],
+    ("meaning_records", "", "Papéis soltos", (MEANING_RECORDS[0], MEANING_RECORDS[1], 1, 1), "Papéis soltos no chão."),
     *[(f"dungeon_gate", gid, "Portão", (x, y, w, h), "Um portão de ferro trancado.") for gid, (x, y, w, h, _r, _room) in GATES.items()],
 ]
 
@@ -551,6 +604,7 @@ AMBIENT = [
     ("floating_book", 26.0, 36.5, "camara"),
     ("dust", 21.5, 5.0, "entrada"),
     ("dust", 22.0, 29.5, "arquivo_proibido"),
+    ("dust", 21.5, 19.0, "significado"),
 ]
 ENEMY_SPAWNS = [
     # id, enemyType, x, y, room
@@ -578,6 +632,14 @@ def build_interior() -> tuple[DungeonMap, TileMap]:
     for x, y in SWITCHES:
         it.cells["Decorations"][(x, y)] = it.ts.gid(floor_switch())
     it.place(book_slots(), 32, 20)
+
+    # the gallery of meanings
+    it.place(meaning_lectern(), *MEANING_LECTERN)
+    for k, (kind, (x, y)) in enumerate(MEANING_SHELVES.items()):
+        it.place(ancient_shelf(1, 30 + k), x, y)
+    for kind, (x, y) in MEANING_PLINTHS.items():
+        it.place(object_plinth(kind), x, y)
+    it.place(manuscripts(), *MEANING_RECORDS)
 
     # inscriptions on the wall faces just above a room
     it.place(inscription(2), 19, 1)

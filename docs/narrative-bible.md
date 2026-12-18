@@ -98,6 +98,10 @@ Lich mural at As 40s, exists in the game.
 
 The player decides how he explores. The story never requires him to perform a feeling.
 
+He is a protagonist the player interprets, not a blank slate: small expressive choices (how he
+answers, what he brings up, when he stays quiet) are spread through the campaign without
+changing what happened. See [expression.md](expression.md).
+
 ### Princesa Babi
 
 Not a princess to be rescued. An autonomous character who investigates how creatures
@@ -379,7 +383,7 @@ quest.
 | The sorvete de flocos and "as pintinhas do rosto dela"  | Scene exists     | Ice cream cart near the UBA                |
 | "Quão bêbado você está?" / "67%"                        | Implemented      | UBA Taverna, after a drink                 |
 | Luís's carbonara with lots of bacon                     | Implemented      | Shared meal at home (carbonara recipe)     |
-| Luís: "I've had few dates in my life"                   | Designed (§9.3)  | Restaurante Peruano, the date table        |
+| Luís: "I've had few dates in my life"                   | Implemented      | Restaurante Peruano, the date table        |
 | "Preciso me mexer, vou dar uma volta" / "Vai lá, Lui"   | Implemented      | UBA Taverna, companion menu                |
 | Babi pulls the hairs on Luís's leg on the sofa          | Designed (§9.5)  | Luís's sofa, during Babi's visit           |
 | World Cup game, first kiss, "eu ia te chamar agora"     | Designed (§9.6)  | Chapter I hook; Golden Park memory         |
@@ -454,6 +458,9 @@ dates!"** [real, owner's wording]. It sits right before the memory "Visão de um
 Luís", which is the same moment seen through her eyes.
 
 Quietly, this line echoes the ending's invitation. Do not point at it.
+
+**Status:** implemented as an option of the expressive moment `peru_mesa` (the "Conversar" after
+the date conversation), next to three others; see [expression.md](expression.md).
 
 ### 9.4 "Vai lá, Lui" at the UBA [real]
 

@@ -408,6 +408,12 @@ export const ANOMALY_TEXT = {
       'BMO leu duas frases diferentes no mesmo lugar.',
       'BMO vai registrar as duas.',
     ],
+    /** Only when O Significado Perdido was solved (unesp/meaning.ts): no new test, a remark. */
+    meaningContradiction: [
+      'O livro afirma que basta conhecer as partes.',
+      'Mas as partes não foram suficientes para resolver aquele enigma.',
+      'BMO encontrou uma contradição.',
+    ],
     /** Reading it again later: the page, quietly. */
     reread: ['BMO já leu este livro.', 'BMO continua não concordando com a última linha.'],
   },

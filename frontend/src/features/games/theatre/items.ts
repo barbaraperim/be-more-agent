@@ -2,6 +2,7 @@ import { IMPOSTOR_REWARDS } from '../impostor/quest';
 import { DUNGEON_PATH_TEXT } from '../unesp/content';
 import { ESCAPE, ESCAPE_TEXT, MARKED_BOOKS, SYMBOL_NAMES } from '../unesp/escape';
 import { LEAF_SWORD, LEAF_SWORD_TEXT } from '../unesp/leafSword';
+import { MEANING, MEANING_TEXT } from '../unesp/meaning';
 import { ICON_FRAMES } from './assets';
 import { TICKET } from './content';
 
@@ -77,6 +78,14 @@ export const ITEM_CATALOG: readonly ItemEntry[] = [
     description:
       'Uma chave com uma caveira de chifres, guardada no cofre de ferro. Abre o portão da câmara.',
     icon: ICON_FRAMES.chave_camara ?? 15,
+  },
+  {
+    // O Significado Perdido (unesp/meaning.ts): read again from BMO's "Itens".
+    id: MEANING.recordItem,
+    name: MEANING_TEXT.item.name,
+    category: MEANING_TEXT.item.category,
+    description: MEANING_TEXT.item.description,
+    icon: ICON_FRAMES.registro_bibliotecario ?? 17,
   },
 ];
 
