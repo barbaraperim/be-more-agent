@@ -1020,13 +1020,16 @@ export class BabiApartmentScene extends HomeScene {
           ...(seated && preparedMeals(this.save.data).length
             ? [{ id: 'share', label: SHARED_MEAL.invite }]
             : []),
+          // What to talk about, or nothing (expression/content.ts sofa_conversa).
+          ...(seated ? [{ id: 'talk', label: 'Conversar' }] : []),
           { id: 'music', label: 'Toca-discos' },
           { id: 'up', label: 'Levantar' },
         ],
         { title: 'Sofá' },
       );
       if (choice === 'up') break;
-      if (choice === 'music') await this.recordPlayer();
+      if (choice === 'talk') await this.expressive('sofa_conversa');
+      else if (choice === 'music') await this.recordPlayer();
       else if (choice === 'share') await share();
     }
     if (babi && babiBack) {

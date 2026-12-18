@@ -67,6 +67,8 @@ import { HomeScene, TILE } from './HomeScene';
 import { ENDING_TEXT, aftermathLines, completeAftermath, endingStage } from '../ending/ending';
 import { BABI_NAME } from '../babi/content';
 import { Character } from '../entities/Character';
+import { CALLBACKS, GOETHE_BOOK_ID } from '../expression/content';
+import { isMomentSeen } from '../expression/model';
 
 const TINT_DEPTH = 100;
 const LIGHT_DEPTH = 110;
@@ -101,7 +103,7 @@ export class UnespLibraryScene extends HomeScene {
     library_return_counter: () => this.returnCounter(),
     library_rules: () => this.say(RULES.title, [...RULES.text]),
     library_noticeboard: () => this.say(NOTICEBOARD.title, [...NOTICEBOARD.text]),
-    library_archive_shelf: () => this.say(ARCHIVE.shelf.title, [...ARCHIVE.shelf.text]),
+    library_archive_shelf: () => this.archiveShelf(),
     library_archive_door: () => this.archiveDoor(),
     unesp_secret_shelf: () => this.secretShelf(),
     unesp_mysterious_book: () => this.mysteriousBook(),
@@ -418,6 +420,16 @@ export class UnespLibraryScene extends HomeScene {
     this.bookView.open(book);
     await this.modalView((b) => this.bookView.press(b));
     this.bookView.close();
+    // Goethe and the wine, if Luís wondered about it at the Villa (expression/content.ts).
+    if (book.id === GOETHE_BOOK_ID) await this.playCallback(CALLBACKS.goethe_vinho);
+  }
+
+  /** The old shelf by the archive; the first time, BMO's warning and Luís's answer. */
+  private async archiveShelf(): Promise<void> {
+    await this.say(ARCHIVE.shelf.title, [...ARCHIVE.shelf.text]);
+    if (!isMomentSeen(this.save.data, 'biblioteca_proibidos')) {
+      await this.expressive('biblioteca_proibidos');
+    }
   }
 
   private async computer(): Promise<void> {

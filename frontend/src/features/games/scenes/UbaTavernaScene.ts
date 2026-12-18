@@ -129,6 +129,8 @@ export class UbaTavernaScene extends HomeScene {
   /** Only while Luís wears a vampire outfit (uba/content.ts LESTAT). */
   private lestat: Npc | null = null;
   private lestatTalks = 0;
+  /** The students' table conversation was joined this visit (expression/content.ts uba_mesa). */
+  private tableDebated = false;
   private roofZones: Rect[] = [];
   private roof?: Phaser.GameObjects.Components.Alpha;
   private roofShown = 1;
@@ -237,6 +239,7 @@ export class UbaTavernaScene extends HomeScene {
     this.annie = null;
     this.lestat = null;
     this.lestatTalks = 0;
+    this.tableDebated = false;
     this.glows = [];
     this.ambient = [];
     this.music = null;
@@ -982,6 +985,10 @@ export class UbaTavernaScene extends HomeScene {
         if (together) {
           await this.say(BABI_NAME, cycleLine(BABI_TALK, this.babiTalks++));
           this.memoryHook('babi_conversation');
+        } else if (neighbours[0] && !this.tableDebated) {
+          // The first table conversation of the visit: Luís joins in his own way.
+          this.tableDebated = true;
+          await this.expressive('uba_mesa');
         } else if (neighbours[0]) {
           const p = neighbours[this.lineIndex % neighbours.length] ?? neighbours[0];
           await this.say(PATRON_NAMES[p.role], cycleLine(PATRON_LINES[p.role], p.talks++));
