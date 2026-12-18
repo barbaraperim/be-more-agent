@@ -188,6 +188,7 @@ export const PROLOGUE = {
   /** After the first look at the Cartografia. */
   afterCartography: [
     'Viu? É ali que BMO guarda os rastros.',
+    'Tudo deve ter uma classificação.',
     'BMO acha que, juntando bastante, vai entender o que é a coisa.',
     'E lá fora deve ter muito mais.',
   ],

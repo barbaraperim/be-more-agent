@@ -210,6 +210,13 @@ over. If the game closed between solving and the page, the page is still there o
 visit. The moons are drawn as seen from Brazil (crescente lit on the left), engraved dark on
 the plate and green when it is down.
 
+**The book of stone** (statue, arquivo proibido): the headless scholar also holds an open
+stone book ("Ler o livro de pedra"). Its page reduces music, images, memories and encounters to
+their parts; the first reading in Chapter VI is the last of the Anomalias Cartográficas before
+the chamber ([lich.md](lich.md) §7): BMO recognizes the method as its own early one, and the
+pedestal's "O significado de uma coisa também depende daquilo com que ela se relaciona." loses
+its relational words for a moment. Later readings show the page quietly.
+
 **To change it:** every line is in `SECRETS_TEXT`, the books in `SHELF_BOOKS` and
 `FALLEN_BOOKS`, the plates' positions and orders in `interior_dungeon.py` (`SWITCHES`,
 `SWITCH_ORDER`; then run `build_unesp_library.py`).

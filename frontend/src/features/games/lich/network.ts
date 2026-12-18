@@ -85,16 +85,31 @@ export const NETWORK_TEXT = {
   reveal: ['Não é um mapa.', 'É uma rede.', 'A Rede de Afetos!'],
   lichImmune: ['Ligações...', 'Fios frágeis. Eu corto todos.'],
   /** Only when some of the lines on the floor are Luís's own (Hipóteses Cartográficas). */
-  lichHypotheses: [
-    'Não existe nada entre essas coisas.',
-    'Apenas aquilo que você imaginou existir.',
+  lichHypotheses: ['Essas ligações não pertencem às coisas.'],
+  bmoHypotheses: ['BMO sabe.', 'Algumas foram desenhadas pelo guerreiro.'],
+  lichInventions: ['Então são invenções.'],
+  bmoNotInexistent: ['BMO não compreende por que isso as tornaria inexistentes.'],
+  /** Luís's answer (optional, changes nothing: same nodes, same calm, same ending). */
+  luisTitle: 'Luís',
+  luisAnswers: [
+    {
+      id: 'esquecendo',
+      label: 'Você está esquecendo alguma coisa.',
+      reply: ['BMO concorda. E BMO tem uma memória excelente.'],
+    },
+    {
+      id: 'hipotese_bmo',
+      label: 'Eu prefiro a hipótese de BMO.',
+      reply: ['BMO ficou com a tela quentinha.'],
+    },
+    {
+      id: 'autorizacao',
+      label: 'Nem tudo precisa da sua autorização para existir.',
+      reply: ['Hipótese registrada. Em letras grandes.'],
+    },
+    { id: 'redesenhar', label: 'Vamos redesenhar isso, BMO.', reply: ['Vamos!'] },
   ],
-  bmoHypotheses: [
-    'Guerreiro...',
-    'BMO reconhece essas ligações.',
-    'Nós desenhamos algumas delas juntos.',
-    'Você lembra como fazer?',
-  ],
+  bmoRemember: ['Guerreiro...', 'Nós desenhamos algumas delas juntos.', 'Você lembra como fazer?'],
   bmoPlan: [
     'A espada não alcança mais o Lich!',
     'Mas olha: pontos de luz pela câmara!',

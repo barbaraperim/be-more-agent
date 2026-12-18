@@ -131,6 +131,24 @@ import {
 } from '../companions/activities';
 import { hookLines, markHookSaid, pickHook, type DialogueContext } from '../companions/dialogue';
 import { catById, type CatId } from '../cats/definitions';
+import { ANOMALY_IDS, ANOMALY_TEXT, LINK_TARGETS, RECIPE_TARGETS } from '../anomalies/content';
+import type { AnomalyDefinition } from '../anomalies/content';
+import {
+  descriptionVariant,
+  dueAnomaly,
+  markPresented,
+  patternTargets,
+  recordCardLines,
+  visibleTarget,
+  type AnomalyContext,
+} from '../anomalies/model';
+import {
+  RecordCard,
+  breakText,
+  fragments,
+  loadAnomalySound,
+  playAnomalySound,
+} from '../anomalies/fx';
 import { CatedexView, pawTrail } from '../catedex/CatedexView';
 import { CATEDEX_TEXT, markCatNotified, markProfileViewed, registerCat } from '../catedex/model';
 import {
@@ -1575,6 +1593,28 @@ export abstract class ExplorationScene extends Phaser.Scene {
     const viewer = new MemoryViewer(this, this.gameAudio);
     const cleanup = () => viewer.destroy();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    // Anomalias Cartográficas, Chapter III: the caption is reduced to its elements for a
+    // moment (the memory itself is never changed).
+    const anomaly = dueAnomaly(
+      this.save.data,
+      { kind: 'memory_viewed', memory: id },
+      this.anomalyContext(),
+    );
+    const variant = anomaly ? descriptionVariant(this.save.data, id) : null;
+    if (anomaly && variant) {
+      this.presentAnomaly(anomaly);
+      options = {
+        ...options,
+        anomaly: {
+          reduced: variant.reduced,
+          holdMs: anomaly.durationMs,
+          intensity: anomaly.intensity,
+          reducedMotion: this.settings.data.reducedMotion,
+          onBroken: () =>
+            playAnomalySound((k, v) => this.gameAudio.playEffect(k, v), anomaly.intensity),
+        },
+      };
+    }
     await viewer.open(id, options);
     for (;;) {
       const button = await this.waitForButton(['a', 'b', 'start', 'select', 'left', 'right']);
@@ -1591,6 +1631,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
         },
         { reason: 'memory_viewed' },
       );
+    }
+    if (anomaly && variant && isActive(this.save.data)) {
+      const t = ANOMALY_TEXT.photo;
+      await this.bmoSay([t.first, variant.elements, ...t.after]);
+      await this.scriptChoice(t.choices, BMO, `anomalia_${ANOMALY_IDS.photo}`);
     }
   }
 
@@ -2399,6 +2444,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     );
     this.emitEvent({ type: 'event_completed', id: STORY.firstPhenomenon });
     this.announceCartography();
+    await this.recordAnomaly(catId);
     await this.bmoSay(PROLOGUE.afterFirstPhenomenon);
     this.toast.show(CARTOGRAPHY_TEXT.mission, MAIN_QUEST.objectives.ver_cartografia);
     return true;
@@ -2469,6 +2515,109 @@ export abstract class ExplorationScene extends Phaser.Scene {
     );
     this.emitEvent({ type: 'event_completed', id: STORY.babiVisited });
     this.toast.show(CARTOGRAPHY_TEXT.objectiveDone, MAIN_QUEST.objectives.visitar_babi);
+  }
+
+  // --- Anomalias Cartográficas (anomalies/, docs/lich.md §7) -------------------------------
+
+  /** For `dueAnomaly`: now, and whether a minigame is running on top (this scene paused). */
+  protected anomalyContext(): AnomalyContext {
+    return { nowMs: Date.now(), minigame: this.scene.isPaused() };
+  }
+
+  /** Nothing is open or playing here (no dialogue, menu or scripted moment). */
+  protected get quietMoment(): boolean {
+    return this.busy === 0 && this.modal.length === 0 && !this.leaving;
+  }
+
+  /**
+   * Saves that it was shown, before it plays: it never plays twice, even if the game closes in
+   * the middle (it is optional, and missing one is part of the design). The sound is loaded
+   * here, so it is ready by the time the gap comes.
+   */
+  protected presentAnomaly(a: AnomalyDefinition): void {
+    loadAnomalySound(this);
+    this.save.update((d) => void markPresented(d, a.id), { reason: 'anomaly_presented' });
+  }
+
+  protected anomalySound(intensity: number): void {
+    playAnomalySound((k, v) => this.gameAudio.playEffect(k, v), intensity);
+  }
+
+  /**
+   * Prologue: BMO's record of the first phenomenon. Its last line, the relation, goes missing
+   * for a moment and BMO writes it again. Easy to miss, on purpose.
+   */
+  private async recordAnomaly(catId?: string): Promise<void> {
+    const a = dueAnomaly(this.save.data, { kind: 'record_registered' }, this.anomalyContext());
+    if (!a) return;
+    this.presentAnomaly(a);
+    const t = ANOMALY_TEXT.record;
+    const reduced = this.settings.data.reducedMotion;
+    // Below the "Novo fenômeno registrado!" and Catedex notifications, which teach things.
+    const card = new RecordCard(this, reduced, UI_DEPTH + 20, 46);
+    const cleanup = () => card.hideNow();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    const lines = recordCardLines(catId ? (catById(catId)?.name ?? null) : null);
+    await card.show(t.title, lines);
+    await this.bmoSay([t.first[0] ?? '']);
+    const relation = card.line(lines.length - 1);
+    if (relation) {
+      const restore = await breakText(this, relation, '', { reduced });
+      this.anomalySound(a.intensity);
+      fragments(this, relation.x + relation.width / 2, relation.y + 5, {
+        intensity: a.intensity,
+        reduced,
+        spread: 30,
+      });
+      await this.bmoSay(t.first.slice(1));
+      await restore();
+    }
+    await this.bmoSay(t.again);
+    await card.hide();
+    this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+  }
+
+  /**
+   * On the Cartografia: a line loses its middle for a moment (Chapters I–II, IV), or the lines
+   * that did blink together while BMO compares them (Chapter V). Nothing is removed.
+   */
+  private async cartographyAnomaly(view: CartographyView): Promise<void> {
+    const d = this.save.data;
+    const a = dueAnomaly(d, { kind: 'cartography_opened' }, this.anomalyContext());
+    if (!a) return;
+    const t = ANOMALY_TEXT;
+    const gap = (pairs: readonly (readonly [string, string])[], dashed = false) => {
+      this.anomalySound(a.intensity);
+      return view.interfere(pairs, { ms: a.durationMs, intensity: a.intensity, dashed });
+    };
+    if (a.id === ANOMALY_IDS.link) {
+      const pair = visibleTarget(d, LINK_TARGETS);
+      if (!pair) return;
+      this.presentAnomaly(a);
+      await this.wait(500);
+      await this.overSheet(() => this.bmoSay(t.link.slice(0, 2)));
+      await gap([pair]);
+      await this.overSheet(() => this.bmoSay(t.link.slice(2)));
+    } else if (a.id === ANOMALY_IDS.recipe) {
+      const pair = visibleTarget(d, RECIPE_TARGETS);
+      if (!pair) return;
+      this.presentAnomaly(a);
+      await this.wait(500);
+      await gap([pair]);
+      await this.overSheet(() => this.bmoSay(t.recipe));
+    } else if (a.id === ANOMALY_IDS.pattern) {
+      const pairs = patternTargets(d);
+      if (!pairs.length) return;
+      this.presentAnomaly(a);
+      await this.wait(500);
+      await this.overSheet(() => this.bmoSay(t.pattern.lines.slice(0, 1)));
+      await gap(pairs, true);
+      await this.overSheet(() => this.bmoSay(t.pattern.lines.slice(1)));
+      await this.overSheet(async () => {
+        await this.bmoSay([t.pattern.question]);
+        await this.scriptChoice(t.pattern.choices, BMO, `anomalia_${ANOMALY_IDS.pattern}`);
+      });
+    }
   }
 
   /** A queued BMO observation: a small notification, never a dialogue. */
@@ -2570,6 +2719,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
     /** The hypothesis being played on the sheet, and how many lines it got this time. */
     let session: { h: HypothesisDefinition; made: number } | null = null;
     session = await this.offerHypothesis(view);
+    // Something strange on the sheet, only when no hypothesis is waiting (that comes first).
+    if (!session && !pendingHypothesis(this.save.data)) await this.cartographyAnomaly(view);
     const buttons = ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select'] as const;
     for (;;) {
       const result = view.press(await this.waitForButton(buttons));

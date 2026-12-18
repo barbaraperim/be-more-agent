@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { erodeText, fragments } from '../anomalies/fx';
 import type { ButtonName } from '../../../protocol/events';
 import { loadImage } from '../apartment/media';
 import { PALETTE } from '../overworld/config';
@@ -34,6 +35,17 @@ const PHOTO_ALT = 'Fotografia pessoal de uma memória';
 export interface MemoryViewerOptions {
   /** First discovery: shows "Nova memória descoberta!" above the photo. */
   announce?: boolean;
+  /**
+   * Anomalias Cartográficas (anomalies/): once the caption shows, it is reduced to `reduced`
+   * for `holdMs`, then restored. Only the text on screen; the memory itself never changes.
+   */
+  anomaly?: {
+    reduced: string;
+    holdMs: number;
+    intensity: number;
+    reducedMotion: boolean;
+    onBroken?: () => void;
+  };
 }
 
 /**
@@ -142,6 +154,20 @@ export class MemoryViewer {
     this.updateCounter();
     if (options.announce) this.announce(memory.title);
     await this.wait(1700);
+    const anomaly = options.anomaly;
+    if (anomaly && !this.closed) {
+      fragments(this.scene, cx, 216, {
+        intensity: anomaly.intensity,
+        reduced: anomaly.reducedMotion,
+        spread: 60,
+        depth: DEPTH + 3,
+      });
+      await erodeText(this.scene, pov, anomaly.reduced, {
+        holdMs: anomaly.holdMs,
+        reduced: anomaly.reducedMotion,
+        onBroken: anomaly.onBroken,
+      });
+    }
   }
 
   /** Handles a button. Returns false when the viewer should close (A or B). */

@@ -118,7 +118,7 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
     ],
     anyOrder: true,
     outro: [
-      'BMO revisou os registros.',
+      'BMO revisou os registros. Ou quase todos.',
       'Um disco não era só música.',
       'Uma dança não era só passos.',
       'BMO tentou guardar cada coisa numa pasta.',
@@ -207,6 +207,7 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
       'BMO revisou o encontro.',
       'Um jantar não era só comida.',
       'Era uma receita, uma mesa e duas cadeiras.',
+      'Os ingredientes continuam iguais. A experiência parece diferente.',
       'BMO guardou a receita.',
       'BMO acha que ela ainda vai ser útil.',
     ],
@@ -245,6 +246,7 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
       'BMO revisou a partida.',
       'Todos mentiram um pouco. Todos riram muito.',
       'Desconfiar junto também é uma forma de estar junto.',
+      'BMO encontrou uma conexão que não estava procurando.',
       'BMO anotou isso. Ainda não sabe onde colocar.',
     ],
     milestones: [CHAPTER_MILESTONES.impostor],
@@ -258,6 +260,8 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
       'BMO detectou uma leitura estranha.',
       'Vem da UNESP. Não aparece em mapa nenhum.',
       'Mas está lá. BMO tem certeza. Quase.',
+      'BMO ainda não compreende completamente.',
+      'Mas BMO gostaria de continuar investigando.',
       'Missão: descobrir o que está acontecendo por lá.',
     ],
     // In order (beta-test feedback): the library's green light first, then the mural that

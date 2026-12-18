@@ -7,7 +7,8 @@ of the Projeto Cartografia into the Rede de Afetos, and the ending. The story is
 **Status:** Milestones 1–5 are implemented: combat (Phase I), memory corruption (Phase II),
 the Rede de Afetos (Phase III), Babi and the final strike (Phase IV), and the ending (the
 aftermath, the final message, the post-game and its replay). Polish (Milestone 6) is done,
-except for a test on the Raspberry Pi itself (section 5).
+except for a test on the Raspberry Pi itself (section 5). The Lich's presence before the
+dungeon, the Anomalias Cartográficas, is in section 7.
 
 ## 1. Architecture assessment
 
@@ -43,7 +44,10 @@ except for a test on the Raspberry Pi itself (section 5).
   [unesp-library.md](unesp-library.md), "The way to the throne".
 - **Foreshadowing inside the dungeon:** inscriptions about forgetting and endings, a book with
   its paragraphs erased, an album whose photos lost their faces, sheet music with the notes
-  scraped off (`DUNGEON_PATH_TEXT` in `unesp/content.ts`).
+  scraped off (`DUNGEON_PATH_TEXT` in `unesp/content.ts`), and the headless statue's book of
+  stone (section 7).
+- **Foreshadowing before the dungeon:** the Anomalias Cartográficas, one small moment per chapter
+  (section 7).
 - **Babi in the dungeon:** the companion system follows her into maps; the boss scene does not
   show her yet (Milestone 4).
 
@@ -124,7 +128,9 @@ safe point.
 ### 2.1 Phase II: O Apagamento das Memórias
 
 The room darkens (only the room: Luís and the Lich stay lit), BMO sees the Projeto Cartografia
-losing its connections, and a card on the left shows the memory being erased: its title, its
+losing its connections, the Lich reduces everything to its parts and BMO recognizes the
+interference it met all along the campaign (section 7), and a card on the left shows the memory
+being erased: its title, its
 name with letters missing (`Vi#la`), a cat's black silhouette or a record's notes, and
 "Memórias restauradas: n/total". Luís restores them one by one.
 
@@ -199,10 +205,14 @@ bar drops, "Por que a luz não se apaga?".
   reveal they are drawn in their pink; on the floor, nodes joined by one of his lines are
   preferred right after the restored memories (`selectNetworkNodes`), so his hypotheses come
   back as lines to restore (pink when lit, faded pink when the Lich dims an end). With at least
-  one on the floor, after "Fios frágeis": Lich, "Não existe nada entre essas coisas." /
-  "Apenas aquilo que você imaginou existir."; BMO, "Guerreiro... BMO reconhece essas ligações.
-  Nós desenhamos algumas delas juntos. Você lembra como fazer?". The number of his lines
-  changes nothing else: same six nodes, same calm, no damage. A save with none plays as before.
+  one on the floor, after "Fios frágeis": Lich, "Essas ligações não pertencem às coisas."; BMO,
+  "BMO sabe. Algumas foram desenhadas pelo guerreiro."; Lich, "Então são invenções."; BMO, "BMO
+  não compreende por que isso as tornaria inexistentes." Then Luís may answer him (section 7):
+  "Você está esquecendo alguma coisa." / "Eu prefiro a hipótese de BMO." / "Nem tudo precisa da
+  sua autorização para existir." / "Vamos redesenhar isso, BMO.", each with one short line from
+  BMO, and BMO: "Guerreiro... Nós desenhamos algumas delas juntos. Você lembra como fazer?". The
+  answer is not saved and changes nothing; nor does the number of his lines: same six nodes,
+  same calm, no damage. A save with none plays as before.
 - **Not saved:** the network, its lights and the dimming. Only the checkpoint after it. The
   milestone `rede_de_afetos` (the permanent new name of the Projeto Cartografia) is saved by the
   ending (Milestone 5), not here.
@@ -346,15 +356,16 @@ phase).
 The music and effects are original. `frontend/game-design/generator/lich_sounds.py` makes them
 (no samples, nothing downloaded) and writes them to `public/assets/games/audio/lich/`:
 
-| File                                       | What it is                                                      | Where                        |
-| ------------------------------------------ | --------------------------------------------------------------- | ---------------------------- |
-| `battle`                                   | E minor, 132 bpm, bass, pad and drums                           | Phases I and IV              |
-| `memories`                                 | A minor music box, 66 bpm                                       | Phase II                     |
-| `network`                                  | D major, 84 bpm, warm pad and bells                             | Phase III                    |
-| `swing`, `hit`, `deflect`, `hurt`, `dodge` | the sword, a hit on the Lich, a blocked hit, Luís hurt, a dodge | the fight                    |
-| `window`                                   | his guard opens                                                 | after every attack           |
-| `restore`                                  | a memory or a node comes back                                   | Phases II and III, the light |
-| `strike`                                   | the last strike                                                 | Phase IV                     |
+| File                                       | What it is                                                      | Where                                   |
+| ------------------------------------------ | --------------------------------------------------------------- | --------------------------------------- |
+| `battle`                                   | E minor, 132 bpm, bass, pad and drums                           | Phases I and IV                         |
+| `memories`                                 | A minor music box, 66 bpm                                       | Phase II                                |
+| `network`                                  | D major, 84 bpm, warm pad and bells                             | Phase III                               |
+| `swing`, `hit`, `deflect`, `hurt`, `dodge` | the sword, a hit on the Lich, a blocked hit, Luís hurt, a dodge | the fight                               |
+| `window`                                   | his guard opens                                                 | after every attack                      |
+| `restore`                                  | a memory or a node comes back                                   | Phases II and III, the light            |
+| `strike`                                   | the last strike                                                 | Phase IV                                |
+| `anomaly`                                  | a soft digital skip (the Anomalias Cartográficas, section 7)    | early chapters (quiet), Phase II (full) |
 
 The loops have no fade at their ends, so they repeat without a gap. To change one, edit the
 script and run `python3 frontend/game-design/generator/lich_sounds.py`.
@@ -382,3 +393,98 @@ Measured in Chrome with the CPU slowed 6× (DevTools throttling, close to a Rasp
 Answered on 2026-12-01: the final question, the message (a draft, the owner will revise it) and
 the decision on a voice recording (none) are recorded in
 [narrative-ending.md](narrative-ending.md).
+
+## 7. Anomalias Cartográficas (the Lich before the Lich)
+
+Small, rare, easily missed moments in the chapters before the dungeon where something
+**between** two things goes missing for an instant: a relation on a record, the middle of a line
+on the Cartografia, a fraction of a second of a song, the meaning in a photo's caption. Nobody
+names the Lich; BMO calls them bugs, then exceptions, then a pattern. In the chamber the player
+recognizes the same look and sound, and BMO recognizes the same way of reading the world: its
+own first method, which it changed and he never did.
+
+Code in `frontend/src/features/games/anomalies/`:
+
+| File                | What                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `content.ts`        | Every manifestation as data (id, chapter window, trigger, kind, targets, intensity, lines) and the chamber's lines |
+| `model.ts`          | Pure rules: `dueAnomaly` (what may happen here, now), presentation state, targets, recall                          |
+| `signature.ts`      | The pure half of the look: the Lich's green, the blink (`flickerOn`), letters to `#`                               |
+| `fx.ts`             | The drawn half: fragments, the record card, the sound on demand                                                    |
+| `anomalies.test.ts` | Windows, once-only, spacing, saves, integrity, minigames, reduced motion, the chamber                              |
+
+### The manifestations
+
+| Id          | Chapter (game) | Window                                                   | Trigger                                                                       | What happens                                                                                                                                       | In the chamber                 |
+| ----------- | -------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `registro`  | Prólogo        | project active → `prologo`                               | the first phenomenon is registered                                            | BMO's record card ("REGISTRO: FENÔMENO 001"); its last line, "Relação: companhia", erodes to `#` and comes back                                    | "Os registros incompletos."    |
+| `ligacao`   | I–II           | `visita_golden_park` → `capitulo_3`                      | opening the Cartografia (no hypothesis waiting)                               | the line Babi–Luís (or another first line with Babi) loses its middle for 1.1 s, blinking; the nodes stay                                          | "Os registros incompletos."    |
+| `nota`      | II             | `visita_golden_park` → `capitulo_encontro`               | a record playing at Babi's record player for 8 s+, nothing else open          | the sound pauses for 0.42 s (the vinyl keeps turning, the notes vanish), then BMO analyses the file: it is complete                                | "A música."                    |
+| `descricao` | III            | `capitulo_2` → `capitulo_impostor`                       | looking at "Pianta generale", or at "Aos pés de Goethe" after the Villa night | the caption becomes "Uma placa. Caminhos, nomes e cores." / "Duas pessoas, árvores e uma estátua." for 2.2 s; then Luís may answer BMO (4 choices) | "A fotografia."                |
+| `receita`   | IV             | `capitulo_3` + `shared_meal_first` → `passagem_secreta`  | opening the Cartografia                                                       | the line between the dinner and the recipe (or Babi, or Luís) goes missing for 1.5 s; BMO lists the ingredients                                    | "Os registros incompletos."    |
+| `padrao`    | V              | `capitulo_impostor` → `passagem_secreta`, 2+ seen before | opening the Cartografia                                                       | the lines that went missing before blink together as green dashes; BMO compares; Luís picks a hypothesis (4)                                       | (it is the recognition itself) |
+| `livro`     | VI             | `capitulo_impostor` → `lich_resolvido`                   | the headless statue in the Arquivo proibido, "Ler o livro de pedra"           | the stone book's reductive page; BMO knows the method; the pedestal's relational words erode for 2 s, then return                                  | "O livro de pedra."            |
+
+The chamber (section 2.1), after "Tudo vira poeira.": the Lich, "Uma fotografia é apenas uma
+imagem. / Uma música é apenas som. / Um lugar é apenas matéria organizada. / Nada existe entre
+essas coisas.", the signature in full (the sound, fragments over the whole room), then BMO, "...
+BMO reconhece essa interferência.", the recall lines of what this save really showed, in a fixed
+order, and "Nenhuma dessas coisas estava realmente desaparecendo. / Eram as conexões." (A save
+that showed none: "Nada está desaparecendo de verdade. / São as conexões entre as coisas.") At
+the end of Phase II: "Conexões inventadas. Retire-as e encontrará a verdade." / "BMO também
+pensava assim." / "Então você compreende." / "BMO compreendia menos. BMO encontrou novas
+informações. BMO modificou sua hipótese." / "A verdade não se modifica." / "Talvez esse seja o
+problema." Phase III, with Luís's own lines: section 2.2.
+
+The ending (section 2.4): BMO's aftermath lines now close its arc (it looked for a complete
+explanation, then a centre, then a more important connection; it found none, but many other
+things) and end with "BMO gostaria de continuar o projeto. Mesmo sem saber onde ele termina."
+The message and the question are unchanged.
+
+### The rules
+
+- **Presentation only.** The real state (memories, recipes, records, Catedex, connections, the
+  player's hypotheses) is only read. A gap paints over a line for a moment; a caption is changed
+  on screen and restored; the sound is paused and resumed. The only write is
+  `narrative.completed['anomalia_<id>']` (an existing field: no schema change, no migration),
+  saved **before** it plays, so it never plays twice, even if the game closes in the middle.
+  Choices go to `narrative.decisions` (`anomalia_descricao`, `anomalia_padrao`) and change
+  nothing.
+- **Windows.** Each one only happens inside its chapter window (one chapter of slack at most),
+  so an advanced or old save never gets the earlier ones, and never several at once.
+- **Spacing.** Two never come within 8 minutes of each other (`SPACING_MS`), except the
+  prologue's (it is part of a scene) and the book (Luís chose to read it).
+- **Quiet moments only.** Never during a minigame (the scene is paused; the record pauses with
+  it), a dialogue, a menu or a hypothesis. On the Cartografia, a waiting hypothesis always comes
+  first; the anomaly waits for the next opening.
+- **Missable on purpose.** Nothing counts them, nothing rewards them, nothing depends on them:
+  chapters, hypotheses, titles and the ending ignore them (a test checks).
+- **Not threatening.** No Lich, no silhouettes, no scary sounds, no message to the player, no
+  real error screens: BMO jokes ("Talvez BMO precise atualizar seus drivers.").
+
+### The signature (the same at every size)
+
+- Letters turning into `#` in the Lich's flame green (`0x7dff6a`), the way Phase II erases
+  names (`corrupt` in `lich/memories.ts`).
+- A line blinking off one beat in three, 180 ms each: the beat of a node he dims in Phase III
+  (`flickerOn`, now shared by `lich/networkView.ts`).
+- A few green and dark fragments (3 early, 18 in the chamber).
+- `audio/lich/anomaly.wav` (from `lich_sounds.py`): a soft digital skip, played quietly early
+  (volume grows with `intensity`) and in full in the chamber. The record's anomaly has no sound:
+  its signature is the silence.
+- Reduced motion: no blinking, no drifting, no letter-by-letter erosion: texts swap at once,
+  gaps stay steady for their duration, fragments only fade.
+
+### How to add one
+
+Append an `AnomalyDefinition` to `ANOMALIES` (stable `id`, `after`/`before` window, `trigger`,
+`kind`, `intensity`, `durationMs`, `spaced`, `recall`), its lines to `ANOMALY_TEXT`, and, for a
+new trigger, ask `dueAnomaly` where it happens and call `presentAnomaly` before playing it. Keep
+`intensity` growing along the campaign (a test checks).
+
+### Testing it
+
+`?debug=1`, then set the save to the chapter and remove the `anomalia_*` entries from
+`narrative.completed` to see one again. The Cartografia ones need no hypothesis waiting
+(complete the `hipotese_*` events). Nothing in O Significado Perdido exists yet, so the book
+stands alone (brief §11).
