@@ -48,6 +48,9 @@ import {
   type PickOption,
 } from '../lich/memories';
 import { MemoryCardView } from '../lich/memoryView';
+import { ANOMALY_SOUND, fragments } from '../anomalies/fx';
+import { CHAMBER_TEXT } from '../anomalies/content';
+import { chamberRecognition } from '../anomalies/model';
 import {
   NETWORK_TEXT,
   calmTuning,
@@ -107,6 +110,8 @@ const SFX = {
   window: { key: 'lich-window', url: `${LICH_AUDIO}/window.wav` },
   restore: { key: 'lich-restore', url: `${LICH_AUDIO}/restore.wav` },
   strike: { key: 'lich-strike', url: `${LICH_AUDIO}/strike.wav` },
+  /** The Anomalias Cartográficas' signature (anomalies/fx.ts), here in full. */
+  anomaly: ANOMALY_SOUND,
 } as const;
 
 /**
@@ -511,9 +516,14 @@ export class LichBossScene extends Phaser.Scene {
     await card.darken();
     await this.say(BMO_NAME, MEMORY_TEXT.intro.bmo);
     await this.say(LICH_NAME, MEMORY_TEXT.intro.lich);
-    // O Significado Perdido, if Luís solved it: a short echo, never the solution.
+    // His way of reading the world, and the signature of everything that went missing before
+    // (anomalies/): BMO recognizes it, naming only what this save really showed.
+    await this.say(LICH_NAME, CHAMBER_TEXT.lichReduces);
+    this.anomalySignature();
+    await this.say(BMO_NAME, chamberRecognition(this.store.data));
+    // O Significado Perdido, if Luís solved it: a short echo, never the solution. The Lich's
+    // reductions were just said (CHAMBER_TEXT.lichReduces), so only BMO answers here.
     if (isMeaningSolved(this.store.data)) {
-      await this.say(LICH_NAME, MEANING_TEXT.lich.lich);
       await this.say(BMO_NAME, MEANING_TEXT.lich.bmo);
     }
     const total = corruption.challenges.length;
@@ -533,7 +543,26 @@ export class LichBossScene extends Phaser.Scene {
     this.stopMusic(1200);
     await this.say(LICH_NAME, MEMORY_TEXT.end.lich);
     await this.say(BMO_NAME, MEMORY_TEXT.end.bmo);
+    // BMO once read the world the way he does; it changed its hypothesis, he never will.
+    await this.say(LICH_NAME, CHAMBER_TEXT.lichInvented);
+    await this.say(BMO_NAME, CHAMBER_TEXT.bmoUsedTo);
+    await this.say(LICH_NAME, CHAMBER_TEXT.lichThenYou);
+    await this.say(BMO_NAME, CHAMBER_TEXT.bmoLess);
+    await this.say(LICH_NAME, CHAMBER_TEXT.lichTruth);
+    await this.say(BMO_NAME, CHAMBER_TEXT.bmoProblem);
     return 'done';
+  }
+
+  /**
+   * The Anomalias Cartográficas' look and sound in full (anomalies/fx.ts): the same small
+   * skip and green fragments of the early chapters, now over the whole chamber.
+   */
+  private anomalySignature(): void {
+    const reduced = this.settings.data.reducedMotion;
+    this.audio.playEffect(SFX.anomaly.key, 0.8);
+    const { width, height } = this.scale;
+    fragments(this, width / 2, height / 2, { intensity: 1, reduced, spread: 160 });
+    fragments(this, width / 2, height / 2 - 20, { intensity: 0.6, reduced, spread: 90 });
   }
 
   /** Nodes whose memories came back in this visit (Phase III lights them up). */
@@ -781,6 +810,17 @@ export class LichBossScene extends Phaser.Scene {
     if (hasAuthoredLinks(net)) {
       await this.say(LICH_NAME, NETWORK_TEXT.lichHypotheses);
       await this.say(BMO_NAME, NETWORK_TEXT.bmoHypotheses);
+      await this.say(LICH_NAME, NETWORK_TEXT.lichInventions);
+      await this.say(BMO_NAME, NETWORK_TEXT.bmoNotInexistent);
+      // Luís may answer him, or not: nothing depends on it (B is the same as the last one).
+      const answers = NETWORK_TEXT.luisAnswers;
+      const pick = await this.choose(
+        answers.map((a) => ({ id: a.id, label: a.label })),
+        NETWORK_TEXT.luisTitle,
+      );
+      const answer = answers.find((a) => a.id === pick) ?? answers[answers.length - 1];
+      if (answer) await this.say(BMO_NAME, answer.reply);
+      await this.say(BMO_NAME, NETWORK_TEXT.bmoRemember);
     }
     await this.say(BMO_NAME, NETWORK_TEXT.bmoPlan);
     this.network = net;

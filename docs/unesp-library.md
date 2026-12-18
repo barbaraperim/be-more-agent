@@ -211,6 +211,13 @@ over. If the game closed between solving and the page, the page is still there o
 visit. The moons are drawn as seen from Brazil (crescente lit on the left), engraved dark on
 the plate and green when it is down.
 
+**The book of stone** (statue, arquivo proibido): the headless scholar also holds an open
+stone book ("Ler o livro de pedra"). Its page reduces music, images, memories and encounters to
+their parts; the first reading in Chapter VI is the last of the Anomalias Cartográficas before
+the chamber ([lich.md](lich.md) §7): BMO recognizes the method as its own early one, and the
+pedestal's "O significado de uma coisa também depende daquilo com que ela se relaciona." loses
+its relational words for a moment. Later readings show the page quietly.
+
 **To change it:** every line is in `SECRETS_TEXT`, the books in `SHELF_BOOKS` and
 `FALLEN_BOOKS`, the plates' positions and orders in `interior_dungeon.py` (`SWITCHES`,
 `SWITCH_ORDER`; then run `build_unesp_library.py`).
@@ -281,10 +288,14 @@ Ler a última página, Reler os relatos, Sair.
   ([cartography.md](cartography.md), "Hipóteses Cartográficas").
 - No XP, attributes or numbers.
 
-**In the Lich's fight** (Phase II, after his first lines, only if the riddle was solved): "Uma
-fotografia é apenas uma imagem. [...] Um corpo é apenas matéria." / BMO: "BMO já investigou essa
-hipótese. Ela não explica todos os registros. Guerreiro, você lembra do livro?" Nothing is saved
-and nothing changes in the fight.
+**In the Lich's fight** (Phase II, only if the riddle was solved): after the Lich reduces
+everything to its parts and BMO recognizes the interference ([lich.md](lich.md) §7), BMO: "BMO já
+investigou essa hipótese. Ela não explica todos os registros. Guerreiro, você lembra do livro?"
+Nothing is saved and nothing changes in the fight.
+
+**With the book of stone:** reading it after solving the riddle, BMO notices the contradiction:
+"O livro afirma que basta conhecer as partes. / Mas as partes não foram suficientes para resolver
+aquele enigma. / BMO encontrou uma contradição."
 
 **Saved** (existing fields, no migration): `dungeon.puzzlesSolved` gets `significado_casa`,
 `significado_promessa`, `significado_objetos` and `significado_perdido` (the whole riddle, the
