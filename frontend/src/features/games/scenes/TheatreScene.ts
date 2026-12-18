@@ -75,6 +75,8 @@ import type { ButtonName } from '../cooking/types';
 import { getProperty } from '../core/tiled';
 import type { Actor } from './ExplorationScene';
 import { HomeScene, TILE } from './HomeScene';
+import { LESTAT_TALK, MOMENTS } from '../expression/content';
+import { allTagged, type MomentOption } from '../expression/model';
 
 type CastId = 'claudia' | 'madeleine' | 'santiago' | 'armand' | 'lestat';
 const CAST_IDS: readonly CastId[] = ['claudia', 'madeleine', 'santiago', 'armand', 'lestat'];
@@ -475,14 +477,32 @@ export class TheatreScene extends HomeScene {
     patron.hold(this.hero);
     const talks = TALKS[id];
     let n = 0;
+    const raw = this.save.data.theatre.attempt?.talks[id] ?? 0;
     this.save.update((d) => void (n = nextTalk(d, id, talks.length)), { reason: 'theatre_talk' });
-    await this.play(talks[n] ?? []);
+    if (id === 'lestat' && raw === LESTAT_TALK.talkIndex) await this.lestatConversation();
+    else await this.play(talks[n] ?? []);
     const gift = TALK_GIVES[id];
     if (gift && n === 0 && !hasEvidence(this.save.data, gift)) await this.collect(gift);
     patron.release();
     const home = this.tiled.objects(THEATRE_LAYERS.npcs).find((o) => o.name === id);
     const facing = home ? getProperty(home, 'facing') : undefined;
     if (typeof facing === 'string') patron.sprite.stopAndFace(facing as Direction);
+  }
+
+  /**
+   * The third talk with Lestat in a visit (after the owner's two): how Louis answers is the
+   * player's. Only if both answers of this talk were dramatic, Lestat remarks on it. Nothing
+   * is saved and nothing reaches the trial.
+   */
+  private async lestatConversation(): Promise<void> {
+    const picks: (MomentOption | null)[] = [];
+    for (const id of LESTAT_TALK.moments) {
+      const moment = MOMENTS[id];
+      if (moment) picks.push(await this.expressive(moment));
+    }
+    if (allTagged(picks, LESTAT_TALK.tag)) {
+      await this.say(SPEAKER_NAMES.lestat, [...LESTAT_TALK.callback]);
+    }
   }
 
   // --- exploring -------------------------------------------------------------------------------

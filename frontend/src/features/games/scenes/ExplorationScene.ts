@@ -157,6 +157,30 @@ import {
 } from '../theatre/content';
 import { ITEMS_MENU, knownItems, type ItemEntry } from '../theatre/items';
 import {
+  BABI_CHAT,
+  BABI_TOPICS,
+  BMO_TALK,
+  BMO_TOPICS,
+  MOMENTS,
+  SHOW_TOPIC_ID,
+  showBmoMoment,
+} from '../expression/content';
+import {
+  availableTopics,
+  callbackDue,
+  hasQuestion,
+  markCallback,
+  optionsNow,
+  recordMoment,
+  resolvePick,
+  type Callback,
+  type ExpressionContext,
+  type Line,
+  type Moment,
+  type MomentOption,
+  type Topic,
+} from '../expression/model';
+import {
   LEAF_SWORD,
   LEAF_SWORD_TEXT,
   ensureLeafSwordTexture,
@@ -1143,6 +1167,13 @@ export abstract class ExplorationScene extends Phaser.Scene {
         { id: 'memories', label: MISSIONS_TEXT.memories, icon: 'memories' },
         { id: 'catedex', label: CATEDEX_TEXT.title, icon: 'catedex' },
         { id: 'titles', label: TITLES_TEXT.menu, icon: 'titles' },
+        // Luís talks to BMO; a dot when BMO has a question of its own (never a popup).
+        {
+          id: 'talk',
+          label: BMO_TALK.label,
+          icon: 'talk',
+          news: hasQuestion(this.save.data, BMO_TOPICS, this.expressionContext(), MOMENTS),
+        },
         ...(knownItems(this.save.data.inventory.items).length
           ? [{ id: 'items', label: ITEMS_MENU.label, icon: 'items' as const }]
           : []),
@@ -1192,6 +1223,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
       if (choice === 'titles') {
         await this.titlesMenu();
         continue;
+      }
+      if (choice === 'talk') {
+        // Talking is done outside the menu, in the dialogue box.
+        await this.bmoTalk();
+        return;
       }
       if (choice === 'items') {
         await this.itemsMenu();
@@ -1855,7 +1891,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
       await this.scriptChoice(CARBONARA.luisAfter);
       await this.say(this.companions.definition.name, CARBONARA.babi);
     } else {
-      for (const line of SHARED_MEAL.lines) await this.say(line.speaker, line.text);
+      // How Luís presents it is the player's (expression/content.ts); her answer stays hers.
+      const present = MOMENTS.refeicao_apresentar;
+      if (present) await this.expressive(present);
+      else for (const line of SHARED_MEAL.lines) await this.say(line.speaker, line.text);
       const replies = SHARED_MEAL.babiReplies;
       const reply = replies[Math.floor(Math.random() * replies.length)];
       if (reply) await this.say(this.companions.definition.name, reply);
@@ -2026,12 +2065,20 @@ export abstract class ExplorationScene extends Phaser.Scene {
       : companion.isWaiting
         ? { id: 'resume', label: m.invite }
         : { id: 'dismiss', label: m.dismiss };
-    const items = [{ id: 'talk', label: m.talk }, ...extras, follow, ...together];
+    const items = [
+      { id: 'talk', label: m.talk },
+      { id: 'chat', label: BABI_CHAT.label },
+      ...extras,
+      follow,
+      ...together,
+    ];
     const choice = await this.choose(items, { title: def.name });
     if (choice && extras.some((e) => e.id === choice)) {
       if ((await this.babiMenuExtra(choice)) === 'gone') return;
     } else if (choice === 'talk') {
       await this.babiTalk();
+    } else if (choice === 'chat') {
+      await this.topicMenu(BABI_TOPICS, BABI_CHAT.label, BABI_CHAT.back);
     } else if (choice === 'invite') {
       await this.say(def.name, def.lines.accept);
       this.inviteBabi();
@@ -2131,6 +2178,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
         else await this.say(line.speaker, line.text);
       }
       this.save.update((d) => void markHookSaid(d, def.id, hook), { reason: 'dialogue_hook' });
+      const moment = hook.moment ? MOMENTS[hook.moment] : undefined;
+      if (moment) await this.expressive(moment);
       this.emitEvent({ type: 'companion.dialogueHook', companionId: def.id, hookId: hook.id });
       return;
     }
@@ -2276,6 +2325,112 @@ export abstract class ExplorationScene extends Phaser.Scene {
 
   protected bmoSay(lines: readonly string[]): Promise<void> {
     return lines.length ? this.say(BMO, [...lines]) : Promise.resolve();
+  }
+
+  // --- expressive moments (expression/, docs/expression.md) ---------------------------------
+
+  protected expressionContext(): ExpressionContext {
+    return { scene: this.config.key, location: this.currentLocation };
+  }
+
+  /** Plays lines: plain strings by `speaker`, the others by their own speaker. */
+  protected async sayLines(speaker: string, lines: readonly Line[]): Promise<void> {
+    for (const line of lines) {
+      if (typeof line === 'string') await this.say(speaker, line);
+      else await this.say(line.speaker, line.text);
+    }
+  }
+
+  /**
+   * An expressive moment: the prompt, Luís's options, the specific reaction, and back to the
+   * flow. Returns the chosen option, or null (cancelled, or silence). Records only what
+   * `recordMoment` allows: nothing when an optional talk is cancelled.
+   */
+  protected async expressive(moment: Moment | string): Promise<MomentOption | null> {
+    const m = typeof moment === 'string' ? MOMENTS[moment] : moment;
+    if (!m) return null;
+    const options = optionsNow(this.save.data, m, this.expressionContext());
+    if (!options.length) return null;
+    // The last line of the prompt stays on screen, whole, while Luís chooses.
+    const last = m.prompt.at(-1);
+    await this.sayLines(m.speaker, m.prompt.slice(0, -1));
+    if (last !== undefined) {
+      this.dialogue.open(typeof last === 'string' ? m.speaker : last.speaker, [
+        typeof last === 'string' ? last : last.text,
+      ]);
+      this.dialogue.advance();
+    }
+    const pick = await this.choose(
+      options.map((o) => ({ id: o.id, label: o.label })),
+      m.title ? { title: m.title } : {},
+    );
+    if (last !== undefined) this.dialogue.close();
+    const resolution = resolvePick(m, pick);
+    if (resolution.kind === 'cancel') return null;
+    this.save.update((d) => void recordMoment(d, m, resolution), { reason: 'expression' });
+    this.emitEvent({
+      type: 'expression.chosen',
+      momentId: m.id,
+      optionId: resolution.kind === 'option' ? resolution.option.id : null,
+    });
+    await this.sayLines(m.speaker, resolution.lines);
+    return resolution.kind === 'option' ? resolution.option : null;
+  }
+
+  /** A planned callback, once, when its earlier choice was made. Returns true if it played. */
+  protected async playCallback(cb: Callback): Promise<boolean> {
+    if (!callbackDue(this.save.data, cb)) return false;
+    this.save.update((d) => void markCallback(d, cb), { reason: 'expression_callback' });
+    await this.sayLines(cb.speaker, cb.lines);
+    return true;
+  }
+
+  /**
+   * Conversations Luís starts himself (BMO's "Conversar", Babi's "Puxar assunto"). B or
+   * "Deixa pra lá" leave without anything said or recorded.
+   */
+  protected async topicMenu(
+    topics: readonly Topic[],
+    title: string,
+    back: string,
+    extra: (topic: Topic) => boolean = () => true,
+  ): Promise<void> {
+    const here = availableTopics(this.save.data, topics, this.expressionContext(), MOMENTS).filter(
+      extra,
+    );
+    const pick = await this.choose(
+      [...here.map((t) => ({ id: t.id, label: t.label })), { id: 'back', label: back }],
+      { title },
+    );
+    const topic = here.find((t) => t.id === pick);
+    if (!topic) return;
+    await this.playTopic(topic);
+  }
+
+  protected async playTopic(topic: Topic): Promise<void> {
+    if (topic.id === SHOW_TOPIC_ID && !topic.moment) {
+      await this.showToBmo();
+      return;
+    }
+    if (topic.moment) {
+      await this.expressive(topic.moment);
+      return;
+    }
+    if (topic.lines) await this.sayLines(topic.speaker ?? '', topic.lines);
+  }
+
+  /** "Conversar" in BMO's menu: BMO's questions and Luís's own topics. */
+  private async bmoTalk(): Promise<void> {
+    const items = knownItems(this.save.data.inventory.items);
+    await this.topicMenu(BMO_TOPICS, BMO_TALK.title, BMO_TALK.back, (t) =>
+      t.id === SHOW_TOPIC_ID ? items.length > 0 : true,
+    );
+  }
+
+  /** "Mostrar uma coisa ao BMO": one option per item Luís has. */
+  private async showToBmo(): Promise<void> {
+    const items = knownItems(this.save.data.inventory.items);
+    if (items.length) await this.expressive(showBmoMoment(items));
   }
 
   /** Luís answers; the reply (if any) comes from `replier`. Returns the chosen id. */

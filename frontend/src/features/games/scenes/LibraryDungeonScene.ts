@@ -92,6 +92,7 @@ import { sceneInUse } from '../core/sceneStatus';
 import { LICH_SCENE, LICH_TEXT } from '../lich/content';
 import { isLichDefeated, type LichInput, type LichOutcome } from '../lich/encounter';
 import { HomeScene, TILE } from './HomeScene';
+import { CALLBACKS } from '../expression/content';
 import { endingStage } from '../ending/ending';
 
 const TINT_DEPTH = 100;
@@ -539,7 +540,12 @@ export class LibraryDungeonScene extends HomeScene {
     const lines = DUNGEON_PATH_TEXT.inscriptions[variant];
     if (!lines) return this.describe('inscription');
     const title = DUNGEON_TEXT.inscription.title;
-    if (variant !== 'arquivo') return this.say(title, [...lines]);
+    if (variant !== 'arquivo') {
+      await this.say(title, [...lines]);
+      // The riddle: BMO remembers what Luís said his main skill was (expression/content.ts).
+      if (variant === 'enigmas') await this.playCallback(CALLBACKS.decisoes_questionaveis);
+      return;
+    }
     // The archive's inscription hides a second one (the creaky shelf's hint).
     const t = SECRETS_TEXT.inscription;
     if (isSecretSolved(this.save.data, SECRETS.inscription)) {

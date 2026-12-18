@@ -625,6 +625,7 @@ export class PeruvianRestaurantScene extends HomeScene {
     if (share && babiBack) await this.shareMealHere();
 
     let dateTalked = false; // the date conversation, once per sitting
+    let dateChat = false; // then, once, what Luís says (expression/content.ts peru_mesa)
     for (;;) {
       const button = await this.waitForButton(['a', 'b', 'start'], 'A: opções  B: levantar');
       if (button !== 'a') break;
@@ -650,6 +651,9 @@ export class PeruvianRestaurantScene extends HomeScene {
         if (together && !dateTalked) {
           dateTalked = true;
           for (const line of DATE_TABLE.talk) await this.say(line.speaker, line.text);
+        } else if (together && !dateChat) {
+          // B leaves it for later (nothing recorded); the next "Conversar" offers it again.
+          dateChat = (await this.expressive('peru_mesa')) !== null;
         } else if (together) {
           await this.say(BABI_NAME, cycleLine(BABI_LINES.talk, this.babiTalks++));
         } else await this.say('Luís', DATE_TABLE.noBabi);
@@ -798,6 +802,8 @@ export class PeruvianRestaurantScene extends HomeScene {
       // The first meeting is the cooking introduction itself: its own greeting and the lost
       // pages are said once (they used to be said twice, beta-test feedback).
       await this.say(PERU_NAMES.chef, [...CHEF_COOKING.intro]);
+      // How Luís answers the chef is the player's (expression/content.ts).
+      await this.expressive('peru_chef');
       await this.openKitchenDoor();
       await this.say(PERU_NAMES.chef, CHEF_LINES.kitchenOpen);
       await this.teachFirstRecipe();
