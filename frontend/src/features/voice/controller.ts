@@ -12,13 +12,25 @@ import {
   type TTSName,
   type TextToSpeechProvider,
 } from './tts';
+import { wakeChime } from './wakeword/chime';
+import {
+  WakeModelMissing,
+  WakeWordListener,
+  loadWakeModels,
+  type WakeListenerOptions,
+} from './wakeword/listener';
+import { WakeWordPipeline } from './wakeword/pipeline';
 
 /**
  * BMO's ears and voice on the screen (milestone 2).
  *
- * Push-to-talk only: the microphone opens when A is held (or tapped, see below) with no
+ * Push-to-talk: the microphone opens when A is held (or tapped, see below) with no
  * game open, and closes when it is released, when the user stops talking, or after the
  * time limit. While it is open the screen shows a red microphone indicator.
+ *
+ * Wake word (milestone 5, opt-in): with BMO's face idle on the screen, the microphone feeds
+ * only the local "Hey BMO" models (nothing is recorded or sent; a small indicator shows it).
+ * Hearing it plays a chime and starts a hands-free recording, as a tap on A would.
  *
  * Transcription happens either in the browser (Web Speech; Chrome sends the audio to
  * Google) or on the backend (the recording is uploaded once as WAV; never streamed).
@@ -63,6 +75,14 @@ export const DEFAULT_SPEECH_CONFIG: SpeechConfig = {
 };
 
 export type MicPhase = 'off' | 'opening' | 'recording' | 'sending';
+/** The wake word listener: `unavailable` (no models) and `error` wait for a change. */
+export type WakePhase = 'off' | 'loading' | 'listening' | 'unavailable' | 'error';
+
+/** What the controller needs from a wake word listener (replaceable in tests). */
+export interface WakeListenerLike {
+  start(options: WakeListenerOptions): Promise<void>;
+  stop(): void;
+}
 
 export interface VoiceStatus {
   mic: MicPhase;
@@ -79,6 +99,11 @@ export interface VoiceStatus {
   log: SpeechPlaybackEvent[];
   /** Latest measured latencies on this screen (ms; null: not measured yet). */
   metrics: VoiceMetrics;
+  wake: WakePhase;
+  /** Which wake word model is loaded ("Hey BMO", or the stand-in). */
+  wakeLabel: string | null;
+  /** Why the wake word is unavailable (dashboard). */
+  wakeError: string | null;
 }
 
 export interface VoiceMetrics {
@@ -129,6 +154,10 @@ export interface VoiceDeps {
   random?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
+  /** Loads the wake word models (once) and makes a listener. */
+  wakeListener?: () => Promise<{ label: string; listener: WakeListenerLike }>;
+  /** The "bi-bip" after the wake word. */
+  chime?: () => Promise<void>;
 }
 
 export class VoiceController {
@@ -153,6 +182,16 @@ export class VoiceController {
   private spokeAt: number | null = null;
   private firstChunkAt: number | null = null;
   private decidedFor: string | null = null;
+  // Wake word: whether the screen allows it now, the listener, a generation counter that
+  // invalidates starts in flight, and a failure that waits for something to change.
+  private wakeAllowed = false;
+  private wake: WakeListenerLike | null = null;
+  private wakeGen = 0;
+  private wakeBlocked = false;
+  private wakeDevice: string | null = null;
+  private waking = false;
+  private syncing = false;
+  private lastWakeScore = 0;
 
   constructor(private readonly deps: VoiceDeps) {
     this.tts = {
@@ -173,6 +212,9 @@ export class VoiceController {
       talking: false,
       log: [],
       metrics: { sttMs: null, ttsMs: null, e2eMs: null },
+      wake: 'off',
+      wakeLabel: null,
+      wakeError: null,
     };
     this.queue = new SpeechQueue({
       provider: () => this.ttsProvider(),
@@ -198,6 +240,8 @@ export class VoiceController {
         const status = event.name.slice('speech.'.length) as
           'started' | 'completed' | 'cancelled' | 'failed';
         deps.speechEvent(event.requestId, status);
+        // The queue is empty only now (onActive(false) comes first): maybe listen again.
+        this.syncWake();
       },
     });
   }
@@ -232,11 +276,19 @@ export class VoiceController {
   private patch(p: Partial<VoiceStatus>): void {
     this.status = { ...this.status, ...p };
     for (const l of this.listeners) l();
+    // The microphone or the voice changed: maybe start or stop listening for "Hey BMO".
+    if ('mic' in p || 'talking' in p) this.syncWake();
   }
 
   /** Settings or backend config changed: recompute which providers are in use. */
   refresh(): void {
+    const s = this.deps.settings();
+    // Another microphone chosen, or the wake word turned off and on: try again from scratch.
+    const otherMic = (s.micDeviceId ?? null) !== this.wakeDevice;
+    if (!s.wakeWord || otherMic) this.wakeBlocked = false;
+    if (this.wakeOn && otherMic) this.closeWake();
     this.patch({ sttMode: this.sttMode(), tts: this.ttsProvider().name });
+    this.syncWake();
   }
 
   // --- providers -----------------------------------------------------------------------
@@ -357,6 +409,137 @@ export class VoiceController {
       focus.release();
       this.patch({ talking: false });
     }
+  }
+
+  // --- wake word -----------------------------------------------------------------------
+
+  /**
+   * Whether the screen allows listening for "Hey BMO" now: BMO's face, idle, no game, no
+   * alarm (the setting must be on too). Called by useVoice whenever that changes.
+   */
+  wakeWord(allowed: boolean): void {
+    if (allowed === this.wakeAllowed) return;
+    this.wakeAllowed = allowed;
+    this.syncWake();
+  }
+
+  /** The latest wake word score (0..1; dashboard meter). */
+  wakeScore(): number {
+    return this.status.wake === 'listening' ? this.lastWakeScore : 0;
+  }
+
+  private get wakeOn(): boolean {
+    return this.status.wake === 'loading' || this.status.wake === 'listening';
+  }
+
+  private wakeWanted(): boolean {
+    return (
+      this.wakeAllowed &&
+      !this.wakeBlocked &&
+      !this.waking &&
+      this.deps.settings().wakeWord &&
+      this.deps.config().microphoneAvailable &&
+      this.status.mic === 'off' &&
+      // BMO talking (or about to): its own voice must not wake it.
+      !this.status.talking &&
+      !this.filler &&
+      !this.queue.current
+    );
+  }
+
+  private syncWake(): void {
+    if (this.syncing) return;
+    this.syncing = true;
+    try {
+      const want = this.wakeWanted();
+      if (want && !this.wakeOn) void this.openWake();
+      else if (!want && this.wakeOn) this.closeWake();
+      else if (!want && !this.deps.settings().wakeWord && this.status.wake !== 'off') {
+        this.patch({ wake: 'off', wakeError: null });
+      }
+    } finally {
+      this.syncing = false;
+    }
+  }
+
+  private async openWake(): Promise<void> {
+    const gen = ++this.wakeGen;
+    this.wakeDevice = this.deps.settings().micDeviceId ?? null;
+    this.lastWakeScore = 0;
+    this.patch({ wake: 'loading', wakeError: null });
+    let loaded: Awaited<ReturnType<NonNullable<VoiceDeps['wakeListener']>>>;
+    try {
+      loaded = await (this.deps.wakeListener ?? defaultWakeListener)();
+    } catch (err) {
+      // Missing files or a model/runtime problem: not the microphone's fault.
+      this.wakeFailed(
+        gen,
+        err instanceof WakeModelMissing ? err : new WakeModelMissing(String(err)),
+      );
+      return;
+    }
+    const { label, listener } = loaded;
+    try {
+      if (gen !== this.wakeGen) return;
+      this.wake = listener;
+      await listener.start({
+        deviceId: this.wakeDevice,
+        threshold: () => this.deps.settings().wakeThreshold,
+        onScore: (score) => {
+          this.lastWakeScore = score;
+        },
+        onWake: () => void this.heard(gen),
+        onError: (err) => this.wakeFailed(gen, err),
+      });
+      if (gen !== this.wakeGen) {
+        listener.stop(); // closed while the microphone was opening
+        return;
+      }
+      this.patch({ wake: 'listening', wakeLabel: label });
+    } catch (err) {
+      this.wakeFailed(gen, err);
+    }
+  }
+
+  private closeWake(): void {
+    this.wakeGen += 1;
+    this.wake?.stop();
+    this.lastWakeScore = 0;
+    this.patch({ wake: 'off' });
+  }
+
+  private wakeFailed(gen: number, err: unknown): void {
+    if (gen !== this.wakeGen) return;
+    this.wakeGen += 1;
+    this.wake?.stop();
+    this.wakeBlocked = true; // until the setting, the microphone or the screen changes
+    if (err instanceof WakeModelMissing) {
+      const missing = err.message.includes('not found');
+      this.patch({
+        wake: 'unavailable',
+        wakeError: missing ? 'modelos não encontrados' : `modelos não carregaram: ${err.message}`,
+      });
+      return;
+    }
+    const line = lineFor(err);
+    this.patch({ wake: 'error', wakeError: line });
+    this.deps.say(line);
+  }
+
+  /** "Hey BMO!": chime, then listen hands-free (as a tap on A). */
+  private async heard(gen: number): Promise<void> {
+    if (gen !== this.wakeGen) return;
+    this.waking = true;
+    this.closeWake();
+    try {
+      await (this.deps.chime ?? wakeChime)();
+    } catch {
+      // no sound: listen anyway
+    } finally {
+      this.waking = false;
+    }
+    if (this.wakeAllowed && !this.listening) await this.start(false);
+    else this.syncWake();
   }
 
   // --- listening -----------------------------------------------------------------------
@@ -487,6 +670,8 @@ export class VoiceController {
   }
 
   dispose(): void {
+    this.wakeAllowed = false;
+    if (this.wakeOn) this.closeWake();
     this.cancel();
     this.stopThinkingSound();
     this.queue.cancel();
@@ -518,4 +703,18 @@ function lineFor(err: unknown): string {
   }
   const mic = err instanceof MicError ? err : micErrorFrom(err);
   return MIC_ERROR_LINES[mic.reason];
+}
+
+let sharedWake: Promise<{ label: string; listener: WakeListenerLike }> | null = null;
+
+/** One listener per page: the models load once, the microphone opens on each start. */
+function defaultWakeListener(): Promise<{ label: string; listener: WakeListenerLike }> {
+  sharedWake ??= loadWakeModels().then(({ models, label }) => ({
+    label,
+    listener: new WakeWordListener(new WakeWordPipeline(models)),
+  }));
+  sharedWake.catch(() => {
+    sharedWake = null;
+  });
+  return sharedWake;
 }

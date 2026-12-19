@@ -120,5 +120,17 @@ export function useVoice(
     });
   }, [controller, enabled, gameOpen, alarmRinging]);
 
+  // "Hey BMO" only on the idle face: not in a game, not while an alarm rings, not during a
+  // conversation (BMO's own voice must not wake it), not asleep (push-to-talk only).
+  const assistantState = state.assistant.state;
+  const wakeAllowed =
+    enabled &&
+    !gameOpen &&
+    !alarmRinging &&
+    (assistantState === 'idle' || assistantState === 'offline');
+  useEffect(() => {
+    controller.wakeWord(wakeAllowed);
+  }, [controller, wakeAllowed]);
+
   return useVoiceStatus();
 }
