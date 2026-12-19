@@ -131,6 +131,24 @@ import {
 } from '../companions/activities';
 import { hookLines, markHookSaid, pickHook, type DialogueContext } from '../companions/dialogue';
 import { catById, type CatId } from '../cats/definitions';
+import { ANOMALY_IDS, ANOMALY_TEXT, LINK_TARGETS, RECIPE_TARGETS } from '../anomalies/content';
+import type { AnomalyDefinition } from '../anomalies/content';
+import {
+  descriptionVariant,
+  dueAnomaly,
+  markPresented,
+  patternTargets,
+  recordCardLines,
+  visibleTarget,
+  type AnomalyContext,
+} from '../anomalies/model';
+import {
+  RecordCard,
+  breakText,
+  fragments,
+  loadAnomalySound,
+  playAnomalySound,
+} from '../anomalies/fx';
 import { CatedexView, pawTrail } from '../catedex/CatedexView';
 import { CATEDEX_TEXT, markCatNotified, markProfileViewed, registerCat } from '../catedex/model';
 import {
@@ -171,6 +189,30 @@ import {
 } from '../theatre/content';
 import { ITEMS_MENU, knownItems, type ItemEntry } from '../theatre/items';
 import { MEANING, MEANING_TEXT } from '../unesp/meaning';
+import {
+  BABI_CHAT,
+  BABI_TOPICS,
+  BMO_TALK,
+  BMO_TOPICS,
+  MOMENTS,
+  SHOW_TOPIC_ID,
+  showBmoMoment,
+} from '../expression/content';
+import {
+  availableTopics,
+  callbackDue,
+  hasQuestion,
+  markCallback,
+  optionsNow,
+  recordMoment,
+  resolvePick,
+  type Callback,
+  type ExpressionContext,
+  type Line,
+  type Moment,
+  type MomentOption,
+  type Topic,
+} from '../expression/model';
 import {
   LEAF_SWORD,
   LEAF_SWORD_TEXT,
@@ -1164,6 +1206,13 @@ export abstract class ExplorationScene extends Phaser.Scene {
         { id: 'memories', label: MISSIONS_TEXT.memories, icon: 'memories' },
         { id: 'catedex', label: CATEDEX_TEXT.title, icon: 'catedex' },
         { id: 'titles', label: TITLES_TEXT.menu, icon: 'titles' },
+        // Luís talks to BMO; a dot when BMO has a question of its own (never a popup).
+        {
+          id: 'talk',
+          label: BMO_TALK.label,
+          icon: 'talk',
+          news: hasQuestion(this.save.data, BMO_TOPICS, this.expressionContext(), MOMENTS),
+        },
         ...(knownItems(this.save.data.inventory.items).length
           ? [{ id: 'items', label: ITEMS_MENU.label, icon: 'items' as const }]
           : []),
@@ -1213,6 +1262,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
       if (choice === 'titles') {
         await this.titlesMenu();
         continue;
+      }
+      if (choice === 'talk') {
+        // Talking is done outside the menu, in the dialogue box.
+        await this.bmoTalk();
+        return;
       }
       if (choice === 'items') {
         await this.itemsMenu();
@@ -1578,6 +1632,28 @@ export abstract class ExplorationScene extends Phaser.Scene {
     const viewer = new MemoryViewer(this, this.gameAudio);
     const cleanup = () => viewer.destroy();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    // Anomalias Cartográficas, Chapter III: the caption is reduced to its elements for a
+    // moment (the memory itself is never changed).
+    const anomaly = dueAnomaly(
+      this.save.data,
+      { kind: 'memory_viewed', memory: id },
+      this.anomalyContext(),
+    );
+    const variant = anomaly ? descriptionVariant(this.save.data, id) : null;
+    if (anomaly && variant) {
+      this.presentAnomaly(anomaly);
+      options = {
+        ...options,
+        anomaly: {
+          reduced: variant.reduced,
+          holdMs: anomaly.durationMs,
+          intensity: anomaly.intensity,
+          reducedMotion: this.settings.data.reducedMotion,
+          onBroken: () =>
+            playAnomalySound((k, v) => this.gameAudio.playEffect(k, v), anomaly.intensity),
+        },
+      };
+    }
     await viewer.open(id, options);
     for (;;) {
       const button = await this.waitForButton(['a', 'b', 'start', 'select', 'left', 'right']);
@@ -1594,6 +1670,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
         },
         { reason: 'memory_viewed' },
       );
+    }
+    if (anomaly && variant && isActive(this.save.data)) {
+      const t = ANOMALY_TEXT.photo;
+      await this.bmoSay([t.first, variant.elements, ...t.after]);
+      await this.scriptChoice(t.choices, BMO, `anomalia_${ANOMALY_IDS.photo}`);
     }
   }
 
@@ -1878,7 +1959,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
       await this.scriptChoice(CARBONARA.luisAfter);
       await this.say(this.companions.definition.name, CARBONARA.babi);
     } else {
-      for (const line of SHARED_MEAL.lines) await this.say(line.speaker, line.text);
+      // How Luís presents it is the player's (expression/content.ts); her answer stays hers.
+      const present = MOMENTS.refeicao_apresentar;
+      if (present) await this.expressive(present);
+      else for (const line of SHARED_MEAL.lines) await this.say(line.speaker, line.text);
       const replies = SHARED_MEAL.babiReplies;
       const reply = replies[Math.floor(Math.random() * replies.length)];
       if (reply) await this.say(this.companions.definition.name, reply);
@@ -2049,12 +2133,20 @@ export abstract class ExplorationScene extends Phaser.Scene {
       : companion.isWaiting
         ? { id: 'resume', label: m.invite }
         : { id: 'dismiss', label: m.dismiss };
-    const items = [{ id: 'talk', label: m.talk }, ...extras, follow, ...together];
+    const items = [
+      { id: 'talk', label: m.talk },
+      { id: 'chat', label: BABI_CHAT.label },
+      ...extras,
+      follow,
+      ...together,
+    ];
     const choice = await this.choose(items, { title: def.name });
     if (choice && extras.some((e) => e.id === choice)) {
       if ((await this.babiMenuExtra(choice)) === 'gone') return;
     } else if (choice === 'talk') {
       await this.babiTalk();
+    } else if (choice === 'chat') {
+      await this.topicMenu(BABI_TOPICS, BABI_CHAT.label, BABI_CHAT.back);
     } else if (choice === 'invite') {
       await this.say(def.name, def.lines.accept);
       this.inviteBabi();
@@ -2154,6 +2246,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
         else await this.say(line.speaker, line.text);
       }
       this.save.update((d) => void markHookSaid(d, def.id, hook), { reason: 'dialogue_hook' });
+      const moment = hook.moment ? MOMENTS[hook.moment] : undefined;
+      if (moment) await this.expressive(moment);
       this.emitEvent({ type: 'companion.dialogueHook', companionId: def.id, hookId: hook.id });
       return;
     }
@@ -2301,6 +2395,112 @@ export abstract class ExplorationScene extends Phaser.Scene {
     return lines.length ? this.say(BMO, [...lines]) : Promise.resolve();
   }
 
+  // --- expressive moments (expression/, docs/expression.md) ---------------------------------
+
+  protected expressionContext(): ExpressionContext {
+    return { scene: this.config.key, location: this.currentLocation };
+  }
+
+  /** Plays lines: plain strings by `speaker`, the others by their own speaker. */
+  protected async sayLines(speaker: string, lines: readonly Line[]): Promise<void> {
+    for (const line of lines) {
+      if (typeof line === 'string') await this.say(speaker, line);
+      else await this.say(line.speaker, line.text);
+    }
+  }
+
+  /**
+   * An expressive moment: the prompt, Luís's options, the specific reaction, and back to the
+   * flow. Returns the chosen option, or null (cancelled, or silence). Records only what
+   * `recordMoment` allows: nothing when an optional talk is cancelled.
+   */
+  protected async expressive(moment: Moment | string): Promise<MomentOption | null> {
+    const m = typeof moment === 'string' ? MOMENTS[moment] : moment;
+    if (!m) return null;
+    const options = optionsNow(this.save.data, m, this.expressionContext());
+    if (!options.length) return null;
+    // The last line of the prompt stays on screen, whole, while Luís chooses.
+    const last = m.prompt.at(-1);
+    await this.sayLines(m.speaker, m.prompt.slice(0, -1));
+    if (last !== undefined) {
+      this.dialogue.open(typeof last === 'string' ? m.speaker : last.speaker, [
+        typeof last === 'string' ? last : last.text,
+      ]);
+      this.dialogue.advance();
+    }
+    const pick = await this.choose(
+      options.map((o) => ({ id: o.id, label: o.label })),
+      m.title ? { title: m.title } : {},
+    );
+    if (last !== undefined) this.dialogue.close();
+    const resolution = resolvePick(m, pick);
+    if (resolution.kind === 'cancel') return null;
+    this.save.update((d) => void recordMoment(d, m, resolution), { reason: 'expression' });
+    this.emitEvent({
+      type: 'expression.chosen',
+      momentId: m.id,
+      optionId: resolution.kind === 'option' ? resolution.option.id : null,
+    });
+    await this.sayLines(m.speaker, resolution.lines);
+    return resolution.kind === 'option' ? resolution.option : null;
+  }
+
+  /** A planned callback, once, when its earlier choice was made. Returns true if it played. */
+  protected async playCallback(cb: Callback): Promise<boolean> {
+    if (!callbackDue(this.save.data, cb)) return false;
+    this.save.update((d) => void markCallback(d, cb), { reason: 'expression_callback' });
+    await this.sayLines(cb.speaker, cb.lines);
+    return true;
+  }
+
+  /**
+   * Conversations Luís starts himself (BMO's "Conversar", Babi's "Puxar assunto"). B or
+   * "Deixa pra lá" leave without anything said or recorded.
+   */
+  protected async topicMenu(
+    topics: readonly Topic[],
+    title: string,
+    back: string,
+    extra: (topic: Topic) => boolean = () => true,
+  ): Promise<void> {
+    const here = availableTopics(this.save.data, topics, this.expressionContext(), MOMENTS).filter(
+      extra,
+    );
+    const pick = await this.choose(
+      [...here.map((t) => ({ id: t.id, label: t.label })), { id: 'back', label: back }],
+      { title },
+    );
+    const topic = here.find((t) => t.id === pick);
+    if (!topic) return;
+    await this.playTopic(topic);
+  }
+
+  protected async playTopic(topic: Topic): Promise<void> {
+    if (topic.id === SHOW_TOPIC_ID && !topic.moment) {
+      await this.showToBmo();
+      return;
+    }
+    if (topic.moment) {
+      await this.expressive(topic.moment);
+      return;
+    }
+    if (topic.lines) await this.sayLines(topic.speaker ?? '', topic.lines);
+  }
+
+  /** "Conversar" in BMO's menu: BMO's questions and Luís's own topics. */
+  private async bmoTalk(): Promise<void> {
+    const items = knownItems(this.save.data.inventory.items);
+    await this.topicMenu(BMO_TOPICS, BMO_TALK.title, BMO_TALK.back, (t) =>
+      t.id === SHOW_TOPIC_ID ? items.length > 0 : true,
+    );
+  }
+
+  /** "Mostrar uma coisa ao BMO": one option per item Luís has. */
+  private async showToBmo(): Promise<void> {
+    const items = knownItems(this.save.data.inventory.items);
+    if (items.length) await this.expressive(showBmoMoment(items));
+  }
+
   /** Luís answers; the reply (if any) comes from `replier`. Returns the chosen id. */
   protected async scriptChoice(
     choices: readonly ScriptChoice[],
@@ -2402,6 +2602,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     );
     this.emitEvent({ type: 'event_completed', id: STORY.firstPhenomenon });
     this.announceCartography();
+    await this.recordAnomaly(catId);
     await this.bmoSay(PROLOGUE.afterFirstPhenomenon);
     this.toast.show(CARTOGRAPHY_TEXT.mission, MAIN_QUEST.objectives.ver_cartografia);
     return true;
@@ -2472,6 +2673,109 @@ export abstract class ExplorationScene extends Phaser.Scene {
     );
     this.emitEvent({ type: 'event_completed', id: STORY.babiVisited });
     this.toast.show(CARTOGRAPHY_TEXT.objectiveDone, MAIN_QUEST.objectives.visitar_babi);
+  }
+
+  // --- Anomalias Cartográficas (anomalies/, docs/lich.md §7) -------------------------------
+
+  /** For `dueAnomaly`: now, and whether a minigame is running on top (this scene paused). */
+  protected anomalyContext(): AnomalyContext {
+    return { nowMs: Date.now(), minigame: this.scene.isPaused() };
+  }
+
+  /** Nothing is open or playing here (no dialogue, menu or scripted moment). */
+  protected get quietMoment(): boolean {
+    return this.busy === 0 && this.modal.length === 0 && !this.leaving;
+  }
+
+  /**
+   * Saves that it was shown, before it plays: it never plays twice, even if the game closes in
+   * the middle (it is optional, and missing one is part of the design). The sound is loaded
+   * here, so it is ready by the time the gap comes.
+   */
+  protected presentAnomaly(a: AnomalyDefinition): void {
+    loadAnomalySound(this);
+    this.save.update((d) => void markPresented(d, a.id), { reason: 'anomaly_presented' });
+  }
+
+  protected anomalySound(intensity: number): void {
+    playAnomalySound((k, v) => this.gameAudio.playEffect(k, v), intensity);
+  }
+
+  /**
+   * Prologue: BMO's record of the first phenomenon. Its last line, the relation, goes missing
+   * for a moment and BMO writes it again. Easy to miss, on purpose.
+   */
+  private async recordAnomaly(catId?: string): Promise<void> {
+    const a = dueAnomaly(this.save.data, { kind: 'record_registered' }, this.anomalyContext());
+    if (!a) return;
+    this.presentAnomaly(a);
+    const t = ANOMALY_TEXT.record;
+    const reduced = this.settings.data.reducedMotion;
+    // Below the "Novo fenômeno registrado!" and Catedex notifications, which teach things.
+    const card = new RecordCard(this, reduced, UI_DEPTH + 20, 46);
+    const cleanup = () => card.hideNow();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    const lines = recordCardLines(catId ? (catById(catId)?.name ?? null) : null);
+    await card.show(t.title, lines);
+    await this.bmoSay([t.first[0] ?? '']);
+    const relation = card.line(lines.length - 1);
+    if (relation) {
+      const restore = await breakText(this, relation, '', { reduced });
+      this.anomalySound(a.intensity);
+      fragments(this, relation.x + relation.width / 2, relation.y + 5, {
+        intensity: a.intensity,
+        reduced,
+        spread: 30,
+      });
+      await this.bmoSay(t.first.slice(1));
+      await restore();
+    }
+    await this.bmoSay(t.again);
+    await card.hide();
+    this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+  }
+
+  /**
+   * On the Cartografia: a line loses its middle for a moment (Chapters I–II, IV), or the lines
+   * that did blink together while BMO compares them (Chapter V). Nothing is removed.
+   */
+  private async cartographyAnomaly(view: CartographyView): Promise<void> {
+    const d = this.save.data;
+    const a = dueAnomaly(d, { kind: 'cartography_opened' }, this.anomalyContext());
+    if (!a) return;
+    const t = ANOMALY_TEXT;
+    const gap = (pairs: readonly (readonly [string, string])[], dashed = false) => {
+      this.anomalySound(a.intensity);
+      return view.interfere(pairs, { ms: a.durationMs, intensity: a.intensity, dashed });
+    };
+    if (a.id === ANOMALY_IDS.link) {
+      const pair = visibleTarget(d, LINK_TARGETS);
+      if (!pair) return;
+      this.presentAnomaly(a);
+      await this.wait(500);
+      await this.overSheet(() => this.bmoSay(t.link.slice(0, 2)));
+      await gap([pair]);
+      await this.overSheet(() => this.bmoSay(t.link.slice(2)));
+    } else if (a.id === ANOMALY_IDS.recipe) {
+      const pair = visibleTarget(d, RECIPE_TARGETS);
+      if (!pair) return;
+      this.presentAnomaly(a);
+      await this.wait(500);
+      await gap([pair]);
+      await this.overSheet(() => this.bmoSay(t.recipe));
+    } else if (a.id === ANOMALY_IDS.pattern) {
+      const pairs = patternTargets(d);
+      if (!pairs.length) return;
+      this.presentAnomaly(a);
+      await this.wait(500);
+      await this.overSheet(() => this.bmoSay(t.pattern.lines.slice(0, 1)));
+      await gap(pairs, true);
+      await this.overSheet(() => this.bmoSay(t.pattern.lines.slice(1)));
+      await this.overSheet(async () => {
+        await this.bmoSay([t.pattern.question]);
+        await this.scriptChoice(t.pattern.choices, BMO, `anomalia_${ANOMALY_IDS.pattern}`);
+      });
+    }
   }
 
   /** A queued BMO observation: a small notification, never a dialogue. */
@@ -2573,6 +2877,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
     /** The hypothesis being played on the sheet, and how many lines it got this time. */
     let session: { h: HypothesisDefinition; made: number } | null = null;
     session = await this.offerHypothesis(view);
+    // Something strange on the sheet, only when no hypothesis is waiting (that comes first).
+    if (!session && !pendingHypothesis(this.save.data)) await this.cartographyAnomaly(view);
     const buttons = ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select'] as const;
     for (;;) {
       const result = view.press(await this.waitForButton(buttons));

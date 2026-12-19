@@ -19,7 +19,9 @@ Code lives in `frontend/src/features/games/cartography/`:
 | `cartography.test.ts`  | Content checks (ids, layout spacing, font glyphs, no spoiler) and the model                                                       |
 
 Story beats run from `scenes/ExplorationScene.ts` (section "story: Projeto Cartografia") and
-`scenes/LuisApartmentScene.ts` (waking up, the first phenomenon, observations).
+`scenes/LuisApartmentScene.ts` (waking up, the first phenomenon, observations). The small
+"bugs" in BMO's records along the way (the prologue's record card, gaps on the sheet) are the
+Anomalias Cartográficas, in `anomalies/` ([lich.md](lich.md) §7).
 
 ## How it works
 
@@ -177,6 +179,11 @@ draw over a discovered connection: his line adds to it, never replaces it.
 - **On the sheet** his lines are solid and pink in every stage, and count in the footer's
   connections.
 - **Never required.** No chapter, objective, title or ending condition depends on them.
+
+**Anomalias Cartográficas** ([lich.md](lich.md) §7): opening the sheet with no hypothesis
+waiting can, rarely and once each, show a line losing its middle for a moment
+(`CartographyView.interfere`: painted over and restored, the save untouched). A waiting
+hypothesis always comes first.
 
 **In the Lich's chamber** ([lich.md](lich.md) §2.2): his lines join the network in their pink,
 are preferred on the arena floor (lines to restore, waking both ends), fade when the Lich dims

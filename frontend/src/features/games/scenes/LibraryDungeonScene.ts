@@ -92,7 +92,12 @@ import { sceneInUse } from '../core/sceneStatus';
 import { LICH_SCENE, LICH_TEXT } from '../lich/content';
 import { isLichDefeated, type LichInput, type LichOutcome } from '../lich/encounter';
 import { HomeScene, TILE } from './HomeScene';
+import { CALLBACKS } from '../expression/content';
 import { endingStage } from '../ending/ending';
+import { ANOMALY_TEXT, BOOK_OBJECT } from '../anomalies/content';
+import { dueAnomaly } from '../anomalies/model';
+import { RecordCard, breakText, fragments } from '../anomalies/fx';
+import { CHAPTER_TEXT } from '../cartography/chapters';
 import {
   MEANING,
   MEANING_OBJECTS,
@@ -231,7 +236,7 @@ export class LibraryDungeonScene extends HomeScene {
     dungeon_gate: (i) => this.gate(i.variant ?? ''),
     dungeon_inscription: (i) => this.inscription(i.variant ?? ''),
     dungeon_giant_book: (i) => this.clue(`giantBook_${i.variant ?? ''}`, 'giantBook'),
-    dungeon_statue: () => this.describe('statue'),
+    dungeon_statue: () => this.statue(),
     dungeon_manuscripts: () => this.clue('manuscripts', 'manuscripts'),
     dungeon_pickup: (i) => this.pickUp(i.variant ?? ''),
     dungeon_cookbook: () => this.describe('cookbook'),
@@ -592,7 +597,12 @@ export class LibraryDungeonScene extends HomeScene {
     const lines = DUNGEON_PATH_TEXT.inscriptions[variant];
     if (!lines) return this.describe('inscription');
     const title = DUNGEON_TEXT.inscription.title;
-    if (variant !== 'arquivo') return this.say(title, [...lines]);
+    if (variant !== 'arquivo') {
+      await this.say(title, [...lines]);
+      // The riddle: BMO remembers what Luís said his main skill was (expression/content.ts).
+      if (variant === 'enigmas') await this.playCallback(CALLBACKS.decisoes_questionaveis);
+      return;
+    }
     // The archive's inscription hides a second one (the creaky shelf's hint).
     const t = SECRETS_TEXT.inscription;
     if (isSecretSolved(this.save.data, SECRETS.inscription)) {
@@ -609,6 +619,69 @@ export class LibraryDungeonScene extends HomeScene {
     if (choice !== 'closer') return;
     this.save.update((d) => void solveSecret(d, SECRETS.inscription), { reason: 'dungeon_puzzle' });
     await this.say(title, [...t.reveal]);
+  }
+
+  /**
+   * The headless scholar holds a book of stone: a way of reading the world that BMO knows too
+   * well (anomalies/, Chapter VI). The first reading is the Anomalias Cartográficas' clearest
+   * one before the chamber: after it, the pedestal's sentence loses its relational words for a
+   * moment. Later readings show the page quietly.
+   */
+  private async statue(): Promise<void> {
+    const t = ANOMALY_TEXT.book;
+    await this.say(DUNGEON_TEXT.statue.title, [DUNGEON_TEXT.statue.text, t.notice]);
+    const choice = await this.choose(
+      [
+        { id: 'read', label: t.read },
+        { id: 'leave', label: t.leave },
+      ],
+      { title: DUNGEON_TEXT.statue.title },
+    );
+    if (choice !== 'read') return;
+    const a = dueAnomaly(
+      this.save.data,
+      { kind: 'dungeon_object', object: BOOK_OBJECT },
+      this.anomalyContext(),
+    );
+    if (a) this.presentAnomaly(a);
+    const reduced = this.settings.data.reducedMotion;
+    const card = new RecordCard(this, reduced);
+    const cleanup = () => card.hideNow();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    try {
+      await card.show(t.title, t.page);
+      await this.waitForButton(['a', 'b'], CHAPTER_TEXT.cardHint);
+      await card.hide();
+      if (!a) {
+        await this.bmoSay(t.reread);
+        return;
+      }
+      await this.bmoSay(t.bmo);
+      await this.wait(600);
+      await this.bmoSay(t.bmoAfter);
+      // O Significado Perdido already showed that the parts were not enough (brief §11).
+      if (isMeaningSolved(this.save.data)) await this.bmoSay(t.meaningContradiction);
+      // The second inscription: its relational words go missing for a moment.
+      await card.show(t.pedestalTitle, t.pedestal);
+      await this.wait(900);
+      const lines = t.pedestal.map((_, i) => card.line(i));
+      const restores = await Promise.all(
+        lines.map((line, i) =>
+          line ? breakText(this, line, t.pedestalReduced[i] ?? '', { reduced }) : null,
+        ),
+      );
+      this.anomalySound(a.intensity);
+      const c = card.center;
+      fragments(this, c.x, c.y, { intensity: a.intensity, reduced, spread: 90 });
+      await this.wait(a.durationMs);
+      await Promise.all(restores.map((r) => r?.()));
+      await this.wait(400);
+      await this.bmoSay(t.bmoPedestal);
+      await card.hide();
+    } finally {
+      card.hideNow();
+      this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    }
   }
 
   private async clue(id: string, fallback: 'giantBook' | 'manuscripts'): Promise<void> {

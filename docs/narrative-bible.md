@@ -79,6 +79,16 @@ More lines in this voice (use as observations, see §5):
 
 BMO never turns into a wise narrator. Even at the end it is still collecting data.
 
+Its arc goes through four stages, marked by a few lines spread through the chapters (never all
+of its dialogue): **classification** ("Tudo deve ter uma classificação.", prologue),
+**inconsistency** ("BMO revisou os registros. Ou quase todos.", end of II), **relational
+curiosity** ("Os ingredientes continuam iguais. A experiência parece diferente.", end of IV;
+"BMO encontrou uma conexão que não estava procurando.", end of V) and **accepting it is
+incomplete** ("BMO ainda não compreende completamente. Mas BMO gostaria de continuar
+investigando.", start of VI). The ending keeps it open: "BMO gostaria de continuar o projeto.
+Mesmo sem saber onde ele termina." It never claims a universal explanation of affection: that
+would be the Lich's posture in another form.
+
 ### Guerreiro Luís Argeu: the player
 
 An adventurer in a world where Bauru and Rome share a map and RPG logic applies to everyday
@@ -87,6 +97,10 @@ life. Outfits are part of his personality: **Guerreiro Aventureiro** (Finn-inspi
 Lich mural at As 40s, exists in the game.
 
 The player decides how he explores. The story never requires him to perform a feeling.
+
+He is a protagonist the player interprets, not a blank slate: small expressive choices (how he
+answers, what he brings up, when he stays quiet) are spread through the campaign without
+changing what happened. See [expression.md](expression.md).
 
 ### Princesa Babi
 
@@ -127,6 +141,16 @@ without making the Lich less scary.
 
 The Lich **never** stands for a real person, a rival or another relationship. Its conflict is
 existential and fantastical.
+
+**Before he appears**, his way of reading the world already leaks into BMO's records: the
+**Anomalias Cartográficas** ([lich.md](lich.md) §7). One small, missable moment per chapter
+where something between two things goes missing (a relation on a record, a line on the sheet,
+a fraction of a song, the meaning in a photo's caption) and comes back. BMO starts with "Talvez
+BMO precise atualizar seus drivers." and, after the Impostor, sees a pattern; in the library a
+book of stone states the Lich's method and BMO recognizes its own early one. In the chamber,
+the same green, blink and sound, and BMO names what it saw: "Nenhuma dessas coisas estava
+realmente desaparecendo. Eram as conexões." They only touch the presentation, never real
+photos, memories or saves.
 
 Environmental idea: the Lich denies connections, but it exists because of one: Luís drew
 it. The mural can be a Cartografia node ("Uma criação") linking Luís, As 40s and the Lich.
@@ -359,7 +383,7 @@ quest.
 | The sorvete de flocos and "as pintinhas do rosto dela"  | Scene exists     | Ice cream cart near the UBA                |
 | "Quão bêbado você está?" / "67%"                        | Implemented      | UBA Taverna, after a drink                 |
 | Luís's carbonara with lots of bacon                     | Implemented      | Shared meal at home (carbonara recipe)     |
-| Luís: "I've had few dates in my life"                   | Designed (§9.3)  | Restaurante Peruano, the date table        |
+| Luís: "I've had few dates in my life"                   | Implemented      | Restaurante Peruano, the date table        |
 | "Preciso me mexer, vou dar uma volta" / "Vai lá, Lui"   | Implemented      | UBA Taverna, companion menu                |
 | Babi pulls the hairs on Luís's leg on the sofa          | Designed (§9.5)  | Luís's sofa, during Babi's visit           |
 | World Cup game, first kiss, "eu ia te chamar agora"     | Designed (§9.6)  | Chapter I hook; Golden Park memory         |
@@ -434,6 +458,9 @@ dates!"** [real, owner's wording]. It sits right before the memory "Visão de um
 Luís", which is the same moment seen through her eyes.
 
 Quietly, this line echoes the ending's invitation. Do not point at it.
+
+**Status:** implemented as an option of the expressive moment `peru_mesa` (the "Conversar" after
+the date conversation), next to three others; see [expression.md](expression.md).
 
 ### 9.4 "Vai lá, Lui" at the UBA [real]
 

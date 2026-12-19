@@ -67,6 +67,9 @@ import { CARTOGRAPHY_TEXT } from '../cartography/content';
 import { completeEvent, completeObjective, completeQuest, startQuest } from '../state/actions';
 import { shapeBounds, type Direction, type Interaction, type Point } from '../overworld/world';
 import type { AmbientLoop } from '../worldmap/audio';
+import { ANOMALY_TEXT } from '../anomalies/content';
+import { dueAnomaly } from '../anomalies/model';
+import { fragments } from '../anomalies/fx';
 import type { Actor, BabiActivityHandler } from './ExplorationScene';
 import { HomeScene, TILE } from './HomeScene';
 
@@ -753,6 +756,7 @@ export class BabiApartmentScene extends HomeScene {
     // No (authorised) recording: the original vinyl crackle, not music.
     if (silent && this.record === rec)
       this.crackle = this.gameAudio.loop(BABI_AUDIO.crackle.key, 0.5);
+    this.watchForMissingNote(rec);
     await this.say(
       'Toca-discos',
       silent
@@ -791,6 +795,62 @@ export class BabiApartmentScene extends HomeScene {
     const v = this.vinyl;
     if (!v) return;
     this.stopNotes = this.fx.notes(() => ({ x: v.x, y: v.y - 6 }), 520);
+  }
+
+  /**
+   * Anomalias Cartográficas, Chapter II (anomalies/): a while into a record, when nothing else
+   * is happening, the sound goes missing for a fraction of a second. The record keeps
+   * spinning; the file, the beatmaps and the rhythm game are never touched (a minigame pauses
+   * the record, and then this never fires). Gives up when the record stops.
+   */
+  private watchForMissingNote(rec: RecordDefinition): void {
+    const firstCheckMs = 8000;
+    const everyMs = 3000;
+    const tries = 12;
+    let left = tries;
+    const check = () => {
+      if (!this.scene.isActive() || this.record !== rec || this.playerState !== 'playing') return;
+      const a = this.quietMoment
+        ? dueAnomaly(this.save.data, { kind: 'record_playing' }, this.anomalyContext())
+        : null;
+      if (a) {
+        this.presentAnomaly(a);
+        this.run(() => this.missingNote(rec, a.durationMs, a.intensity));
+        return;
+      }
+      if (--left > 0) this.time.delayedCall(everyMs, check);
+    };
+    this.time.delayedCall(firstCheckMs, check);
+  }
+
+  private async missingNote(rec: RecordDefinition, ms: number, intensity: number): Promise<void> {
+    if (this.record !== rec || this.playerState !== 'playing') return;
+    // A short silence: the sound pauses and resumes where it was; the vinyl keeps turning.
+    this.stopNotes?.();
+    this.stopNotes = undefined;
+    this.audio.pause();
+    this.recordSound?.pause();
+    this.crackle?.pause();
+    const v = this.vinyl;
+    if (v) {
+      const cam = this.cameras.main;
+      fragments(this, (v.x - cam.scrollX) * cam.zoom, (v.y - 8 - cam.scrollY) * cam.zoom, {
+        intensity,
+        reduced: this.settings.data.reducedMotion,
+        spread: 16,
+      });
+    }
+    await this.wait(ms);
+    if (this.record === rec && this.playerState === 'playing') {
+      this.audio.resume();
+      this.recordSound?.resume();
+      this.crackle?.resume();
+      this.startNotes();
+    }
+    await this.wait(900);
+    await this.bmoSay(ANOMALY_TEXT.note.lines);
+    await this.wait(700);
+    await this.bmoSay(ANOMALY_TEXT.note.after);
   }
 
   private pauseRecord(): void {
@@ -1020,13 +1080,16 @@ export class BabiApartmentScene extends HomeScene {
           ...(seated && preparedMeals(this.save.data).length
             ? [{ id: 'share', label: SHARED_MEAL.invite }]
             : []),
+          // What to talk about, or nothing (expression/content.ts sofa_conversa).
+          ...(seated ? [{ id: 'talk', label: 'Conversar' }] : []),
           { id: 'music', label: 'Toca-discos' },
           { id: 'up', label: 'Levantar' },
         ],
         { title: 'Sofá' },
       );
       if (choice === 'up') break;
-      if (choice === 'music') await this.recordPlayer();
+      if (choice === 'talk') await this.expressive('sofa_conversa');
+      else if (choice === 'music') await this.recordPlayer();
       else if (choice === 'share') await share();
     }
     if (babi && babiBack) {
