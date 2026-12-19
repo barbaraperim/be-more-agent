@@ -100,9 +100,26 @@ import {
   STARTING_LOCATION,
   allLocations,
   discoverySoundIds,
+  getLocation,
   locationOfScene,
   type LocationDefinition,
 } from '../worldmap/locations';
+import { TRANSIT_EVENT_IDS, TRANSIT_TEXT } from '../transit/content';
+import {
+  introDue,
+  newParts,
+  newStations,
+  stationForLocation,
+  unlockTransit,
+} from '../transit/model';
+import { planJourney, recordJourney } from '../transit/journey';
+import { TransitApp } from '../transit/ui/TransitApp';
+import type { TransitHost } from '../transit/ui/kit';
+import {
+  TRANSIT_JOURNEY_SCENE,
+  type JourneyInput,
+  type JourneyOutcome,
+} from './TransitJourneyScene';
 import {
   checkTravel,
   discoveryAt,
@@ -1229,6 +1246,17 @@ export abstract class ExplorationScene extends Phaser.Scene {
               },
             ]
           : []),
+        // BMO Transit, once BMO introduced it (a dot for new parts or stations).
+        ...(this.save.data.transit.unlocked
+          ? [
+              {
+                id: 'transit',
+                label: TRANSIT_TEXT.menuLabel,
+                icon: 'transit' as const,
+                news: newParts(this.save.data).length > 0 || newStations(this.save.data).length > 0,
+              },
+            ]
+          : []),
         { id: 'memories', label: MISSIONS_TEXT.memories, icon: 'memories' },
         { id: 'catedex', label: CATEDEX_TEXT.title, icon: 'catedex' },
         { id: 'titles', label: TITLES_TEXT.menu, icon: 'titles' },
@@ -1279,6 +1307,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
       }
       if (choice === 'memories') {
         await this.memoriesMenu();
+        continue;
+      }
+      if (choice === 'transit') {
+        // Boarding leaves the menu (the journey starts); closing the app returns to it.
+        if (await this.openTransit()) return;
         continue;
       }
       if (choice === 'catedex') {
@@ -2475,6 +2508,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
     }
     const step = nextChapterStep(d);
     if (step) return () => this.chapterStep(step);
+    // BMO Transit's introduction: in town or at home, once enough places are stations.
+    if (introDue(d) && (this.config.fogOfWar || this.config.key === 'luis_apartment_interior')) {
+      return () => this.transitIntro();
+    }
     return this.arrivalHint();
   }
 
@@ -2489,6 +2526,115 @@ export abstract class ExplorationScene extends Phaser.Scene {
     return async () => {
       await this.discoveryAt(SPOTS.arrival);
     };
+  }
+
+  // --- BMO Transit (transit/, docs/transit.md) ---------------------------------------------------
+
+  /** "TRENS!": BMO introduces the railway and installs the app in its menu. */
+  private async transitIntro(): Promise<void> {
+    await this.wait(400);
+    await this.bmoSay(TRANSIT_TEXT.intro);
+    await this.bmoSay([TRANSIT_TEXT.introQuestion]);
+    const pick = await this.choose([...TRANSIT_TEXT.introChoices], {
+      title: TRANSIT_TEXT.introQuestion,
+    });
+    await this.bmoSay(TRANSIT_TEXT.introAfter[pick ?? 'talvez'] ?? []);
+    this.save.update(
+      (d) => {
+        unlockTransit(d);
+        completeEvent(d, TRANSIT_EVENT_IDS.intro);
+      },
+      { priority: 'important', reason: 'transit_unlocked' },
+    );
+    this.toast.show(TRANSIT_TEXT.unlockedToast, TRANSIT_TEXT.menuLabel);
+    await this.bmoSay(TRANSIT_TEXT.introEnd);
+  }
+
+  /** What the BMO Transit app needs from the game. */
+  private transitHost(): TransitHost {
+    return {
+      data: () => this.save.data,
+      update: (change, reason, important) =>
+        this.save.update(change, { priority: important ? 'important' : 'normal', reason }),
+      here: () => stationForLocation(this.currentLocationId()),
+      canArrive: (id) => {
+        const location = getLocation(id);
+        return location !== undefined && this.canTravel(location).ok;
+      },
+      playSound: (key, volume) => this.gameAudio.playEffect(key, volume),
+      reducedMotion: () => this.settings.data.reducedMotion,
+    };
+  }
+
+  /** Opens the app. Resolves true when Luís boarded a train (the journey already ran). */
+  protected async openTransit(): Promise<boolean> {
+    const app = new TransitApp(this, this.transitHost());
+    const handler: ModalHandler = (button) => app.press(button);
+    this.modal.push(handler);
+    let result: Awaited<ReturnType<TransitApp['run']>>;
+    try {
+      result = await app.run();
+    } finally {
+      this.popModal(handler);
+    }
+    if (result.kind !== 'board') return false;
+    await this.rideTransit(result.from, result.to);
+    return true;
+  }
+
+  /**
+   * A journey: the carriage scene on top of this (paused) map, then the arrival at the
+   * destination's arrival point, like fast travel (same rules, a following companion comes
+   * along and sits across from Luís). Statistics are recorded once, skipped or not.
+   */
+  private async rideTransit(from: string, to: string): Promise<void> {
+    const location = getLocation(to);
+    const companion = this.companions.companion;
+    const babiWithLuis = Boolean(companion && !companion.isWaiting && this.babi);
+    const plan = planJourney(this.save.data, from, to, {
+      now: new Date(),
+      rng: Math.random,
+      babiWithLuis,
+    });
+    if (!plan || !location?.arrival || !this.canTravel(location).ok) return;
+    const { width, height } = this.scale;
+    const veil = this.add
+      .rectangle(0, 0, width, height, 0x000000, 1)
+      .setOrigin(0)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH + 60)
+      .setAlpha(0);
+    await new Promise<void>((resolve) =>
+      this.tweens.add({ targets: veil, alpha: 1, duration: 300, onComplete: () => resolve() }),
+    );
+    const accessories = this.hero.accessories
+      .filter((a) => this.hero.isAccessoryVisible(a.id))
+      .map((a) => a.id);
+    const style = this.save.data.babiStyle;
+    const result = await this.startMinigame<JourneyInput, JourneyOutcome>(TRANSIT_JOURNEY_SCENE, {
+      plan,
+      outfit: this.hero.outfit.id,
+      accessories,
+      babiStyle: {
+        outfit: style.outfit as JourneyInput['babiStyle']['outfit'],
+        crown: style.crown,
+      },
+      babiWithLuis,
+    });
+    if (result.status === 'error') {
+      veil.destroy();
+      return;
+    }
+    this.save.update(
+      (d) => {
+        recordJourney(d, plan);
+        d.position = null; // the destination saves the new position on arrival
+      },
+      { priority: 'important', reason: 'transit_journey' },
+    );
+    this.emitEvent({ type: 'transit.journey', from, to, km: plan.km });
+    if (companion && !companion.isWaiting) companion.sprite.setAlpha(0);
+    this.goToScene(location.arrival.scene, location.arrival.spawn, { arrival: 'fade' });
   }
 
   /** "A Princesa Babi deixou uma mensagem para você." Then BMO's face. */

@@ -1,0 +1,535 @@
+import { describe, expect, it } from 'vitest';
+import { activate } from '../cartography/model';
+import { emptySave, parseSave, SaveStore, type SaveData } from '../state/save';
+import { completeEvent } from '../state/actions';
+import { anomalyEvent } from '../anomalies/content';
+import {
+  CARS,
+  DECORATIONS,
+  EFFECTS,
+  HORNS,
+  MAX_LINES,
+  PALETTES,
+  STATIONS,
+  TRAIN_MODELS,
+  TRANSIT_EVENTS,
+} from './content';
+import {
+  allParts,
+  assignTrain,
+  availableStations,
+  cars,
+  createLine,
+  createTrain,
+  defaultSpec,
+  deleteLine,
+  deleteTrain,
+  duplicateTrain,
+  interiorOf,
+  introDue,
+  lineOfTrain,
+  markPartsAnnounced,
+  markStationsSeen,
+  newParts,
+  newStations,
+  nextLineNumber,
+  operatingLines,
+  railwayAnomalyDue,
+  stationForLocation,
+  unlockHint,
+  unlockTransit,
+  updateLine,
+  validateLine,
+  type LineDraft,
+} from './model';
+import {
+  buildTrack,
+  findRoute,
+  octiPath,
+  offsetPath,
+  pointAt,
+  reachableFrom,
+  schedule,
+  sharedOffsets,
+  stationInDirection,
+  trainAt,
+  transferStations,
+} from './network';
+import { eligibleEvents, planJourney, recordJourney, type Rng } from './journey';
+import { emptyTransit, parseTransit } from './save';
+
+const now = new Date('2026-12-19T15:00:00');
+const at = '2026-12-19T12:00:00.000Z';
+const store = (initial: SaveData = emptySave()) => new SaveStore(null, 'test', () => now, initial);
+const reload = (d: SaveData) => parseSave(JSON.parse(JSON.stringify(d)));
+const fixed = (...values: number[]): Rng => {
+  let i = 0;
+  return () => values[i++ % values.length]!;
+};
+
+function withPlaces(...ids: string[]): SaveData {
+  const d = emptySave();
+  ids.forEach((id, i) => (d.exploration.locations[id] = { at, order: i + 1, revealed: true }));
+  return d;
+}
+
+const ALL_PUBLIC = [
+  'luis_apartment',
+  'babi_apartment',
+  'villa_borghese',
+  'peruvian_restaurant',
+  'bar_uba',
+  'unesp',
+  'unesp_library',
+];
+
+const draft = (stations: string[], extra: Partial<LineDraft> = {}): LineDraft => ({
+  name: 'Linha Teste',
+  color: 'vermelho',
+  stations,
+  route: 'shuttle',
+  trainId: null,
+  ...extra,
+});
+
+describe('save section', () => {
+  it('older saves get an empty BMO Transit (no migration)', () => {
+    const old = JSON.parse(JSON.stringify(emptySave())) as Record<string, unknown>;
+    delete old.transit;
+    const d = parseSave(old);
+    expect(d.transit).toEqual(emptyTransit());
+  });
+
+  it('round-trips lines, trains and statistics through a reload', () => {
+    const d = withPlaces(...ALL_PUBLIC);
+    unlockTransit(d);
+    const t = createTrain(d, defaultSpec('metro', 'Cometa'))!;
+    const l = createLine(d, draft(['luis_apartment', 'bar_uba', 'unesp'], { trainId: t }))!;
+    const back = reload(d);
+    expect(back.transit.unlocked).toBe(true);
+    expect(back.transit.trains[0]!.name).toBe('Cometa');
+    expect(back.transit.lines[0]).toMatchObject({ id: l, trainId: t, number: 1, active: true });
+  });
+
+  it('repairs broken data: dangling trains, repeated numbers, a train on two lines', () => {
+    const parsed = parseTransit({
+      unlocked: true,
+      trains: [{ id: 't1', name: 'A', model: 'nope', cars: ['passenger', 'nope'] }],
+      lines: [
+        { id: 'l1', number: 1, name: 'X', color: 'azul', stations: ['a_b', 'c_d'], trainId: 't1' },
+        { id: 'l2', number: 1, name: 'Y', color: '???', stations: ['a_b', 'c_d'], trainId: 't1' },
+        {
+          id: 'l3',
+          number: 3,
+          name: 'Z',
+          color: 'azul',
+          stations: ['a_b'],
+          trainId: 'ghost',
+          route: 'loop',
+        },
+      ],
+      eventsSeen: { chuva: 2, 'NOT AN ID': 1 },
+    });
+    expect(parsed.trains[0]!.model).toBe('classic');
+    expect(parsed.trains[0]!.cars).toEqual(['passenger']);
+    expect(parsed.lines.map((l) => l.number)).toEqual([1, 2, 3]);
+    expect(parsed.lines.map((l) => l.trainId)).toEqual(['t1', null, null]);
+    expect(parsed.lines[1]!.color).toBe('vermelho');
+    expect(parsed.lines[2]!.route).toBe('shuttle');
+    expect(parsed.eventsSeen).toEqual({ chuva: 2 });
+  });
+
+  it('survives a SaveStore update (the store re-parses every change)', () => {
+    const s = store(withPlaces(...ALL_PUBLIC));
+    s.update((d) => {
+      unlockTransit(d);
+      createLine(d, draft(['luis_apartment', 'babi_apartment']));
+    });
+    expect(s.data.transit.lines).toHaveLength(1);
+  });
+});
+
+describe('stations', () => {
+  it('only discovered fast-travel places become stations; the dungeon never does', () => {
+    const d = withPlaces('luis_apartment', 'unesp', 'unesp_library_dungeon');
+    expect(availableStations(d).map((s) => s.id)).toEqual(['luis_apartment', 'unesp']);
+    expect(STATIONS.some((s) => s.id === 'unesp_library_dungeon')).toBe(false);
+  });
+
+  it('the secret theatre appears only once found', () => {
+    expect(
+      availableStations(withPlaces(...ALL_PUBLIC)).some((s) => s.id === 'theatre_vampires'),
+    ).toBe(false);
+    const d = withPlaces(...ALL_PUBLIC, 'theatre_vampires');
+    expect(availableStations(d).some((s) => s.id === 'theatre_vampires')).toBe(true);
+  });
+
+  it('every station is a real place, with a unique cell on the grid', () => {
+    const cells = new Set(STATIONS.map((s) => `${s.x},${s.y}`));
+    expect(cells.size).toBe(STATIONS.length);
+    expect(stationForLocation('unesp_library_dungeon')).toBe('unesp');
+    expect(stationForLocation('bar_uba')).toBe('bar_uba');
+    expect(stationForLocation(null)).toBe(null);
+  });
+
+  it('new stations are flagged until shown', () => {
+    const d = withPlaces('luis_apartment', 'bar_uba');
+    unlockTransit(d);
+    expect(newStations(d)).toEqual([]);
+    d.exploration.locations.unesp = { at, order: 3, revealed: true };
+    expect(newStations(d)).toEqual(['unesp']);
+    expect(markStationsSeen(d)).toBe(true);
+    expect(newStations(d)).toEqual([]);
+  });
+});
+
+describe('unlocking', () => {
+  it('BMO introduces it once the Cartografia exists and four stations are known', () => {
+    const d = withPlaces('luis_apartment', 'babi_apartment', 'bar_uba');
+    expect(introDue(d)).toBe(false);
+    activate(d);
+    expect(introDue(d)).toBe(false);
+    d.exploration.locations.unesp = { at, order: 4, revealed: true };
+    expect(introDue(d)).toBe(true);
+    unlockTransit(d);
+    expect(introDue(d)).toBe(false);
+  });
+});
+
+describe('lines', () => {
+  const base = () => {
+    const d = withPlaces(...ALL_PUBLIC);
+    unlockTransit(d);
+    return d;
+  };
+
+  it('validates the route', () => {
+    const d = base();
+    expect(validateLine(d, draft(['luis_apartment']))).toBe('too_few');
+    expect(validateLine(d, draft(['luis_apartment', 'luis_apartment']))).toBe('repeated');
+    expect(validateLine(d, draft(['luis_apartment', 'theatre_vampires']))).toBe('unknown_station');
+    expect(validateLine(d, draft(['luis_apartment', 'unesp'], { route: 'loop' }))).toBe(
+      'loop_too_small',
+    );
+    expect(validateLine(d, draft(['luis_apartment', 'unesp', 'bar_uba'], { route: 'loop' }))).toBe(
+      null,
+    );
+  });
+
+  it('creates, edits, deactivates and removes lines; numbers are reused', () => {
+    const d = base();
+    const a = createLine(d, draft(['luis_apartment', 'bar_uba']))!;
+    const b = createLine(d, draft(['bar_uba', 'unesp']))!;
+    expect(d.transit.lines.map((l) => l.number)).toEqual([1, 2]);
+    expect(updateLine(d, a, { name: 'Linha do Afeto', color: 'rosa' })).toBe(true);
+    expect(updateLine(d, a, { stations: ['luis_apartment'] })).toBe(false); // refused, unchanged
+    expect(d.transit.lines[0]!.stations).toEqual(['luis_apartment', 'bar_uba']);
+    expect(
+      updateLine(d, a, {
+        stations: ['bar_uba', 'luis_apartment', 'babi_apartment'],
+        route: 'loop_both',
+      }),
+    ).toBe(true);
+    expect(updateLine(d, b, { active: false })).toBe(true);
+    expect(operatingLines(d).map((l) => l.id)).toEqual([a]);
+    expect(deleteLine(d, a)).toBe(true);
+    expect(nextLineNumber(d)).toBe(1);
+  });
+
+  it('never more than the limit', () => {
+    const d = base();
+    for (let i = 0; i < MAX_LINES + 2; i++) createLine(d, draft(['luis_apartment', 'bar_uba']));
+    expect(d.transit.lines).toHaveLength(MAX_LINES);
+  });
+
+  it('a line whose place disappears keeps its data but runs on what is left', () => {
+    const d = base();
+    createLine(d, draft(['luis_apartment', 'bar_uba', 'unesp']));
+    delete d.exploration.locations.unesp;
+    expect(operatingLines(d)[0]!.stations).toEqual(['luis_apartment', 'bar_uba']);
+    expect(d.transit.lines[0]!.stations).toHaveLength(3);
+  });
+});
+
+describe('trains', () => {
+  it('builds, duplicates, assigns (one line per train) and deletes', () => {
+    const d = withPlaces(...ALL_PUBLIC);
+    unlockTransit(d);
+    const t = createTrain(d, { ...defaultSpec('bullet'), name: '  Cometa   Azul  ' })!;
+    expect(d.transit.trains[0]!.name).toBe('Cometa Azul');
+    const copy = duplicateTrain(d, t)!;
+    expect(d.transit.trains.find((x) => x.id === copy)!.trips).toBe(0);
+    const l1 = createLine(d, draft(['luis_apartment', 'bar_uba'], { trainId: t }))!;
+    const l2 = createLine(d, draft(['bar_uba', 'unesp']))!;
+    assignTrain(d, l2, t);
+    expect(lineOfTrain(d, t)!.id).toBe(l2);
+    expect(d.transit.lines.find((l) => l.id === l1)!.trainId).toBe(null);
+    deleteTrain(d, t);
+    expect(d.transit.lines.every((l) => l.trainId === null)).toBe(true);
+  });
+
+  it('a special carriage becomes the journey interior', () => {
+    expect(interiorOf(defaultSpec('classic'))).toBe('wood');
+    expect(interiorOf({ ...defaultSpec('metro'), cars: ['metro_car', 'library'] })).toBe('library');
+  });
+
+  it('unknown parts are dropped', () => {
+    const d = emptySave();
+    const id = createTrain(d, {
+      ...defaultSpec(),
+      cars: ['passenger', 'x', 'cats'],
+      horn: 'nope',
+    })!;
+    const t = d.transit.trains.find((x) => x.id === id)!;
+    expect(t.cars).toEqual(['passenger', 'cats']);
+    expect(t.horn).toBe('piui');
+  });
+});
+
+describe('collectibles', () => {
+  it('ids are unique per kind and every reward of an event exists', () => {
+    for (const list of [TRAIN_MODELS, CARS, PALETTES, DECORATIONS, EFFECTS, HORNS]) {
+      const ids = list.map((x) => x.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+    for (const e of TRANSIT_EVENTS.filter((x) => x.reward)) {
+      const found = allParts().find((p) => p.id === e.reward && p.unlock.kind === 'found');
+      expect(found, e.id).toBeDefined();
+    }
+  });
+
+  it('unlock from ordinary progress and are announced once', () => {
+    const d = withPlaces('luis_apartment', 'bar_uba');
+    unlockTransit(d);
+    expect(cars(d).some((c) => c.id === 'library')).toBe(false);
+    d.exploration.locations.unesp_library = { at, order: 3, revealed: true };
+    expect(cars(d).some((c) => c.id === 'library')).toBe(true);
+    const fresh = newParts(d);
+    expect(fresh.some((p) => p.id === 'library')).toBe(true);
+    markPartsAnnounced(d, fresh);
+    expect(newParts(d)).toEqual([]);
+  });
+
+  it('hints never name a secret place', () => {
+    const d = emptySave();
+    expect(unlockHint(d, { kind: 'location', id: 'theatre_vampires' })).not.toContain('Théâtre');
+    expect(unlockHint(d, { kind: 'trips', n: 3 })).toContain('3 viagens');
+  });
+});
+
+describe('routing', () => {
+  const lines = [
+    { id: 'a', stations: ['s1', 's2', 's3'], route: 'shuttle' as const },
+    { id: 'b', stations: ['s3', 's4', 's5'], route: 'shuttle' as const },
+    { id: 'c', stations: ['s5', 's6'], route: 'shuttle' as const },
+  ];
+
+  it('finds a route with transfers and lists its legs', () => {
+    const r = findRoute(lines, 's1', 's6')!;
+    expect(r.legs.map((l) => l.lineId)).toEqual(['a', 'b', 'c']);
+    expect(r.legs[1]!.stations).toEqual(['s3', 's4', 's5']);
+    expect(r.transfers).toBe(2);
+    expect(r.stops).toBe(5);
+  });
+
+  it('prefers fewer transfers over fewer stops', () => {
+    const r = findRoute(
+      [
+        ...lines,
+        {
+          id: 'long',
+          stations: ['s1', 'x1', 'x2', 'x3', 'x4', 'x5', 's6'],
+          route: 'shuttle' as const,
+        },
+      ],
+      's1',
+      's6',
+    )!;
+    expect(r.legs.map((l) => l.lineId)).toEqual(['long']);
+  });
+
+  it('rides both ways, except a one-way loop', () => {
+    expect(findRoute(lines, 's3', 's1')!.stops).toBe(2);
+    const loop = [{ id: 'o', stations: ['a', 'b', 'c', 'd'], route: 'loop' as const }];
+    expect(findRoute(loop, 'b', 'a')!.legs[0]!.stations).toEqual(['b', 'c', 'd', 'a']);
+    const both = [{ id: 'o', stations: ['a', 'b', 'c', 'd'], route: 'loop_both' as const }];
+    expect(findRoute(both, 'b', 'a')!.legs[0]!.stations).toEqual(['b', 'a']);
+    expect(findRoute(both, 'a', 'd')!.legs[0]!.stations).toEqual(['a', 'd']);
+  });
+
+  it('no route when disconnected, or to the same station', () => {
+    expect(findRoute(lines, 's1', 'nowhere')).toBe(null);
+    expect(findRoute(lines, 's1', 's1')).toBe(null);
+    expect(findRoute([], 's1', 's2')).toBe(null);
+    expect([...reachableFrom(lines.slice(0, 1), 's1')].sort()).toEqual(['s2', 's3']);
+  });
+
+  it('marks transfer stations', () => {
+    expect([...transferStations(lines)].sort()).toEqual(['s3', 's5']);
+  });
+});
+
+describe('geometry and simulation', () => {
+  it('metro paths use straight and 45° pieces only', () => {
+    const path = octiPath({ x: 0, y: 0 }, { x: 5, y: 2 });
+    expect(path).toEqual([
+      { x: 0, y: 0 },
+      { x: 3, y: 0 },
+      { x: 5, y: 2 },
+    ]);
+    expect(octiPath({ x: 0, y: 0 }, { x: 3, y: 3 })).toHaveLength(2);
+  });
+
+  it('shared stretches get distinct offsets, in a stable direction', () => {
+    const offs = sharedOffsets(
+      [
+        { id: 'a', stations: ['p', 'q'], route: 'shuttle' },
+        { id: 'b', stations: ['q', 'p'], route: 'shuttle' },
+      ],
+      4,
+    );
+    expect(offs.get('a|p|q')).toBe(-2);
+    expect(offs.get('b|p|q')).toBe(2);
+    const off = offsetPath(
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ],
+      2,
+    );
+    expect(off[0]!.y).toBeCloseTo(2);
+  });
+
+  it('a shuttle train pauses at stations and comes back', () => {
+    const track = buildTrack([
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+    ]);
+    const moves = schedule(track, 'shuttle', 0.1, 500);
+    expect(moves).toHaveLength(2);
+    expect(trainAt(track, moves, 100, 500)).toMatchObject({ x: 0, stopped: true });
+    expect(trainAt(track, moves, 1000, 500).x).toBeCloseTo(50);
+    expect(trainAt(track, moves, 1600, 500)).toMatchObject({ x: 100, stopped: true });
+    expect(trainAt(track, moves, 1500 + 1000, 500).x).toBeCloseTo(50);
+    expect(pointAt(track, 9999).x).toBe(100);
+  });
+
+  it('a loop keeps going in one direction', () => {
+    const track = buildTrack([
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ],
+      [
+        { x: 10, y: 0 },
+        { x: 10, y: 10 },
+      ],
+      [
+        { x: 10, y: 10 },
+        { x: 0, y: 0 },
+      ],
+    ]);
+    expect(track.stops).toHaveLength(4);
+    expect(schedule(track, 'loop', 1, 0)).toHaveLength(3);
+    expect(schedule(track, 'loop_both', 1, 0)).toHaveLength(6);
+  });
+
+  it('the D-pad reaches every station', () => {
+    const pts = STATIONS.map((s) => ({ id: s.id, x: s.x, y: s.y }));
+    for (const from of pts) {
+      const reached = new Set<string>([from.id]);
+      const queue = [from.id];
+      while (queue.length) {
+        const id = queue.shift()!;
+        for (const dir of ['up', 'down', 'left', 'right'] as const) {
+          const n = stationInDirection(pts, id, dir);
+          if (n && !reached.has(n.id)) {
+            reached.add(n.id);
+            queue.push(n.id);
+          }
+        }
+      }
+      expect(reached.size, from.id).toBe(pts.length);
+    }
+  });
+});
+
+describe('journeys', () => {
+  const network = () => {
+    const d = withPlaces(...ALL_PUBLIC);
+    activate(d);
+    unlockTransit(d);
+    const t = createTrain(d, {
+      ...defaultSpec('classic', 'Piuí'),
+      cars: ['passenger', 'restaurant'],
+    })!;
+    createLine(d, draft(['luis_apartment', 'bar_uba', 'babi_apartment'], { trainId: t }));
+    createLine(d, draft(['babi_apartment', 'villa_borghese']));
+    return { d, t };
+  };
+
+  it('plans legs, transfers, duration, scenery and the interior', () => {
+    const { d } = network();
+    const plan = planJourney(d, 'luis_apartment', 'villa_borghese', { now, rng: fixed(0.99) })!;
+    expect(plan.legs).toHaveLength(2);
+    expect(plan.legs[1]!.trainId).toBe(null); // reserve train
+    expect(plan.stops.map((s) => s.station)).toEqual([
+      'bar_uba',
+      'babi_apartment',
+      'villa_borghese',
+    ]);
+    expect(plan.stops[1]!.transferTo).toBe(1);
+    expect(plan.scenery).toBe('europe');
+    expect(plan.interior).toBe('restaurant');
+    expect(plan.event).toBe(null);
+    expect(plan.night).toBe(false);
+    expect(plan.light).toBe('day');
+    expect(plan.durationMs).toBeGreaterThanOrEqual(5000);
+    expect(plan.durationMs).toBeLessThanOrEqual(13000);
+  });
+
+  it('no plan without a connection (or over an inactive line)', () => {
+    const { d } = network();
+    expect(planJourney(d, 'luis_apartment', 'unesp', { now, rng: fixed(0.9) })).toBe(null);
+    updateLine(d, d.transit.lines[1]!.id, { active: false });
+    expect(planJourney(d, 'luis_apartment', 'villa_borghese', { now, rng: fixed(0.9) })).toBe(null);
+  });
+
+  it('recording updates statistics once and keeps a found collectible', () => {
+    const { d, t } = network();
+    const plan = planJourney(d, 'luis_apartment', 'babi_apartment', { now, rng: fixed(0.99) })!;
+    plan.event = TRANSIT_EVENTS.find((e) => e.id === 'passageiro_misterioso')!;
+    recordJourney(d, plan);
+    const train = d.transit.trains.find((x) => x.id === t)!;
+    expect(d.transit.trips).toBe(1);
+    expect(train.trips).toBe(1);
+    expect(train.distance).toBeGreaterThan(0);
+    expect(d.transit.found).toContain('sparkles');
+    expect(
+      eligibleEvents(d, { babiWithLuis: false }).some((e) => e.id === 'passageiro_misterioso'),
+    ).toBe(false);
+  });
+
+  it('Babi is a passenger only after the story, and never while she is with Luís', () => {
+    const { d } = network();
+    expect(eligibleEvents(d, { babiWithLuis: false }).some((e) => e.id === 'babi_passageira')).toBe(
+      false,
+    );
+  });
+});
+
+describe('railway anomaly', () => {
+  it('only during the Anomalias Cartográficas, with a line, once', () => {
+    const d = withPlaces(...ALL_PUBLIC);
+    activate(d);
+    unlockTransit(d);
+    createLine(d, draft(['luis_apartment', 'bar_uba']));
+    expect(railwayAnomalyDue(d, now.getTime())).toBe(false);
+    completeEvent(d, anomalyEvent('descricao'), '2026-12-01T00:00:00.000Z');
+    expect(railwayAnomalyDue(d, now.getTime())).toBe(true);
+    d.transit.anomalySeen = true;
+    expect(railwayAnomalyDue(d, now.getTime())).toBe(false);
+  });
+});

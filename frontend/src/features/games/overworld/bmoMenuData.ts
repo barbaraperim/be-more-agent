@@ -88,6 +88,21 @@ export const BMO_ICONS = {
     '.OCO..GO....',
     '.OO.........',
   ],
+  // The front of a little train: BMO Transit.
+  transit: [
+    '............',
+    '..OOOOOOOO..',
+    '.OBBBBBBBBO.',
+    '.ObbbOObbbO.',
+    '.ObbbOObbbO.',
+    '.OBBBBBBBBO.',
+    '.OBYBBBBYBO.',
+    '.OBBBBBBBBO.',
+    '..OOOOOOOO..',
+    '...O....O...',
+    '..OO....OO..',
+    'OOOOOOOOOOOO',
+  ],
   // Two speech bubbles: "Conversar" with BMO.
   talk: [
     '............',

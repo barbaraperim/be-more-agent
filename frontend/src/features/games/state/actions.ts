@@ -624,6 +624,8 @@ export type GameplayEvent =
   | { type: 'catedex.catRegistered'; catId: string }
   | { type: 'catedex.knowledgeUnlocked'; catId: string; knowledgeId: string }
   | { type: 'catedex.profileViewed'; catId: string }
+  // BMO Transit (transit/): a journey arrived (or was skipped: it still counts).
+  | { type: 'transit.journey'; from: string; to: string; km: number }
   | { type: 'record.discovered' | 'record.collected'; recordId: string }
   | {
       type: 'rhythm.sessionStarted';
