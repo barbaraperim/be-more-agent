@@ -75,7 +75,7 @@ answered moment.
   - "Tenho uma pergunta, BMO." (Luís asks: dreams, favourite cat, what is inside BMO, the map)
   - "Mostrar uma coisa ao BMO" (one option per item in BMO's "Itens"; a reaction per item,
     `SHOW_BMO.reactions`, and a fallback)
-  - "Nada. Só ficar um pouco." (BMO: "BMO não registrou nada. Foi de propósito.")
+  - "Nada, só ficar junto um pouco." (BMO: "BMO também gosta de ficar junto." / "..." / "BMO não registrou nada. Foi de propósito.")
 - **Babi's menu → "Puxar assunto"** (after "Conversar", in every scene where she is):
   "Tenho uma teoria.", "Me explica algo absurdo de psicologia.", "Preciso da sua opinião.",
   "Encontrei algo estranho.", "O que a gente faz agora?" (only at either apartment), "Puxar
