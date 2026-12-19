@@ -204,9 +204,9 @@ export const BMO_TOPICS: readonly Topic[] = [
   { id: SHOW_TOPIC_ID, label: 'Mostrar uma coisa ao BMO' },
   {
     id: 'ficar',
-    label: 'Nada. Só ficar um pouco.',
+    label: 'Nada, só ficar junto um pouco.',
     speaker: BMO,
-    lines: ['BMO também gosta de ficar.', '...', 'BMO não registrou nada. Foi de propósito.'],
+    lines: ['BMO também gosta de ficar junto.', '...', 'BMO não registrou nada. Foi de propósito.'],
   },
 ];
 
@@ -558,7 +558,7 @@ const SCENE_MOMENTS: readonly Moment[] = [
       {
         id: 'psicanalise',
         label: 'Sobre psicanálise.',
-        reply: ['Você vai se arrepender de ter perguntado.', 'Senta que lá vem Lacan.'],
+        reply: ['Você vai se arrepender de ter perguntado.', 'Senta que lá vem Skinner.'],
       },
       {
         id: 'silencio',
