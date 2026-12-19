@@ -43,7 +43,8 @@ Two steps: Lestat gives the ticket at the UBA, then Luís walks to the theatre, 
   - **Without the ticket**, the door says "As portas estão trancadas." and the poster "Esta
     noite: Entrevista com Luís, o Vampiro. Somente com ingresso." (`THEATRE_DOOR`).
   - **With the ticket**: **Entrar com o ingresso / Agora não**. This is also how Luís sees the
-    show again.
+    show again. After a show, the poster first shows a small change that fits the last ending,
+    once per ending ([discoveries.md](discoveries.md), `cartaz_<ending>`).
   - Walking onto the square discovers it on the Mapa de Aventuras as a **secret place**
     (`theatre_vampires` in `worldmap/locations.ts`, its own miniature): hidden until then, not
     counted in "x/6", and a fast-travel destination afterwards (arrival in front of the door).
@@ -119,6 +120,12 @@ visit (`Trial.present` throws on anything else). The right piece gives **CONTRAD
 counts as support. Every choice is recorded (`theatre.lastRun.decisions`). No score is ever
 shown.
 
+**The Carta da Desconfiança.** With the Carta (won at O Impostor do UBA) in the inventory,
+round 2 (Armand) gains **Reconhecer uma estratégia de blefe**: BMO recognizes the impostor's
+strategy, Lestat objects, BMO reads the case file. It is free, asked once, never a contradiction
+and never decides an ending; Lestat brings it up in round 5, and it is remembered at the end of
+the show. See [discoveries.md](discoveries.md#cadeia-a-conhecimentos-suspeitos-implemented).
+
 **Round 5: who is Luís?** Lestat comes close. Options: accept the role, keep defending,
 show the portrait, show the torn page (the last two only if found). After the page,
 **Abandonar o palco** appears. Leaving before showing the portrait only makes him hesitate,
@@ -152,7 +159,9 @@ the first story beat is "... / Que rolê estranho." and the reward cards. The ne
 Babi, once ever, is "Onde você estava?" (`BABI_AFTER`, `theatre.babiTold`).
 
 After the show, Lestat is still at the UBA. He also sits at the Impostor table for a vampire
-Luís (see [impostor.md](impostor.md)).
+Luís (see [impostor.md](impostor.md)). Both remember the show: once, Lestat has a word about how it ended
+(or about the Carta's question) at the table, and under the lights if the Carta's question was
+asked ([discoveries.md](discoveries.md)).
 
 ## The ticket and the rewards
 

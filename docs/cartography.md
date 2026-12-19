@@ -191,6 +191,14 @@ drawing the wrong kind of map, `cartografia_interdependencia`), "Théâtre des V
 "Biblioteca da UNESP" (places). BMO, the theatre and the chef's recipe start with no discovered
 connection on purpose.
 
+**Records from the cross-system discoveries** ([discoveries.md](discoveries.md), Milestone 5):
+"Goethe de papel", "O esconderijo do Sirius", "Uma estratégia de blefe" and "Uma música
+reconhecida", each unlocked by a discovery event and with **no** discovered connection on
+purpose: what they mean is Luís's to draw. BMO has game-written readings for them (after the
+owner's, marked for review). A fifth, contextual moment, **"O homem de pedra"** ("Uma
+hipótese"), follows the four, available after Hipótese I and the Goethe discovery
+(`availableWhen` takes `{ kind: 'all', of }` too).
+
 **To add a moment:** append a `HypothesisDefinition` to `HYPOTHESES` (stable `id`, `label`,
 `title`, `question`, `availableWhen`, `intro`, `slots`, `maxConnections`, `outro`). **A
 reading:** add an `Interpretation` (`a`, `b`: node ids, either order; `lines`). Lines must not

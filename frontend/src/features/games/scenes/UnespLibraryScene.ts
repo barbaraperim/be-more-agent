@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { RECORD_SHOW, SPOTS } from '../discoveries/content';
 import {
   createCharacterAnimations,
   preloadCharacters,
@@ -359,6 +360,11 @@ export class UnespLibraryScene extends HomeScene {
     } else {
       await this.say(RECEPTION.title, RECEPTION.bell);
     }
+    // A word on how Luís looks today (docs/discoveries.md).
+    await this.discoveryAt(SPOTS.libraryLibrarian, {
+      names: { npc: LIBRARY_NAMES.librarian },
+      npc: 'librarian',
+    });
     const m = LIBRARIAN_LINES.menu;
     const hint = libraryHint(this.save.data);
     const choice = await this.choose(
@@ -368,6 +374,7 @@ export class UnespLibraryScene extends HomeScene {
         hint
           ? { id: 'strange', label: LIBRARIAN_LINES.askStrange }
           : { id: 'archive', label: m.archive },
+        { id: 'record', label: RECORD_SHOW.option },
         { id: 'leave', label: m.leave },
       ],
       { title: LIBRARY_NAMES.librarian },
@@ -377,6 +384,7 @@ export class UnespLibraryScene extends HomeScene {
       await this.say(LIBRARY_NAMES.librarian, typeof lines === 'string' ? lines : [...lines]);
       return;
     }
+    if (choice === 'record') return this.showRecord('librarian', LIBRARY_NAMES.librarian);
     if (choice === 'talk')
       await this.say(LIBRARY_NAMES.librarian, this.nextLine('librarian', LIBRARIAN_LINES.talk));
     else if (choice === 'rules') await this.say(LIBRARY_NAMES.librarian, LIBRARIAN_LINES.rules);

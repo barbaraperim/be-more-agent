@@ -11,7 +11,16 @@
 export const THEATRE_SCENE = 'theatre_vampires';
 
 export type Speaker =
-  'luis' | 'lestat' | 'claudia' | 'madeleine' | 'santiago' | 'armand' | 'babi' | 'narrator';
+  | 'luis'
+  | 'lestat'
+  | 'claudia'
+  | 'madeleine'
+  | 'santiago'
+  | 'armand'
+  | 'babi'
+  | 'narrator'
+  /** BMO, from Luís's pocket (the Carta's question, docs/discoveries.md). */
+  | 'bmo';
 
 /** Stage cues the scene plays between lines (sounds, lights, gestures). */
 export type Cue =
@@ -34,6 +43,7 @@ const santiago = (text: string): Beat => ({ who: 'santiago', text });
 const armand = (text: string): Beat => ({ who: 'armand', text });
 const babi = (text: string): Beat => ({ who: 'babi', text });
 const narrate = (text: string): Beat => ({ who: 'narrator', text });
+const bmo = (text: string): Beat => ({ who: 'bmo', text });
 const cue = (c: Cue, text?: string): Beat => (text ? { cue: c, text } : { cue: c });
 
 /** Luís is shown as "Louis" inside the theatre (and "Luís" again at the very end of Final III). */
@@ -47,6 +57,7 @@ export const SPEAKER_NAMES: Readonly<Record<Exclude<Speaker, 'luis'>, string>> =
   armand: 'Armand',
   babi: 'Princesa Babi',
   narrator: 'Théâtre des Vampires',
+  bmo: 'BMO',
 };
 
 export const MISSION_TITLE = {
@@ -504,6 +515,24 @@ export const TRIAL_UI = {
   /** The burst over the stage when a contradiction is found. */
   contradiction: 'CONTRADIÇÃO!',
   hint: 'Cima/baixo: escolher   A: apresentar   B: voltar',
+} as const;
+
+/**
+ * After the Carta da Desconfiança's question (the option and its lines are in
+ * discoveries/content.ts): what BMO makes of the case file, and Lestat remembering it in round
+ * 5. It never counts as a contradiction. (game)
+ */
+export const BLUFF = {
+  /** The production list is in the case file: a nudge towards it. */
+  withList: [bmo('Mas quem só observa não costuma assinar documentos.'), cue('murmur')],
+  withoutList: [
+    bmo('Um padrão não é uma prova. BMO precisaria de um papel com o nome dele.'),
+    cue('murmur'),
+  ],
+  identity: [
+    lestat('Você leu Armand como quem lê uma mesa de cartas, Louis.'),
+    lestat('Agora leia a si mesmo.'),
+  ],
 } as const;
 
 /** Round 5: Lestat and Luís's identity. */

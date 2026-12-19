@@ -35,6 +35,11 @@ Luís and Babi always play. The other three chairs are drawn again at the start 
 | Dressed as a vampire | Lestat, one student and one friend                          |
 | Otherwise            | Two students and one friend, or one student and two friends |
 
+After the theatre show, Lestat's first line of a sitting may remember it (the ending, the
+Carta's question in the trial, the Louis outfit): `ImpostorInput.lestatEntrance`, chosen by the
+UBA from [discoveries.md](discoveries.md). A one-time one is saved with the first match
+committed. Guests, words and balance do not change.
+
 So every match has at least one student and one friend. Seats go Luís (bottom), guest 1 (left),
 Babi (top left), guest 2 (top right), guest 3 (right). The first round opens with "Na mesa
 hoje: …" and, when he is there, a line from Lestat.
@@ -55,7 +60,8 @@ The first match won grants, once only:
 
 - the item **Carta da Desconfiança** (`carta_desconfianca`, in `inventory.items`): "Concede +3
   de percepção e -2 de ingenuidade. Não protege contra homens bonitos." It is a description
-  only; the game has no attributes.
+  only; the game has no attributes. In the theatre's trial it opens one extra question
+  ([discoveries.md](discoveries.md)), and it is never used up.
 - the title **Guerreiro de Moral Duvidosa** (`guerreiro_moral_duvidosa`, see [titles.md](titles.md)).
 
 Each match is committed **once, at its end** (`impostor/quest.ts`, `commitMatch`). Leaving in

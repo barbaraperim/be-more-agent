@@ -22,7 +22,11 @@ import {
   THEATRE_MAP,
   THEATRE_SHEETS,
 } from '../theatre/assets';
+import { DISCOVERIES, SPOTS } from '../discoveries/content';
+import { pickAt, type DiscoveryDefinition } from '../discoveries/model';
+import { recordShowDiscoveries } from '../discoveries/theatre';
 import {
+  BLUFF,
   END_CARD,
   ENDINGS,
   EVIDENCE,
@@ -51,6 +55,7 @@ import {
 } from '../theatre/content';
 import {
   Trial,
+  BLUFF_ROUND,
   collectEvidence,
   endingFor,
   ensureAttempt,
@@ -404,7 +409,7 @@ export class TheatreScene extends HomeScene {
   }
 
   private castOf(who: Speaker): Patron<CastId> | null {
-    return who === 'luis' || who === 'babi' || who === 'narrator'
+    return who === 'luis' || who === 'babi' || who === 'narrator' || who === 'bmo'
       ? null
       : (this.cast.get(who) ?? null);
   }
@@ -544,6 +549,7 @@ export class TheatreScene extends HomeScene {
     const attempt = this.save.data.theatre.attempt;
     if (attempt?.mirror) {
       await this.play(MIRROR.again);
+      await this.mirrorDiscovery();
       return;
     }
     this.hero.stopAndFace('up');
@@ -560,6 +566,14 @@ export class TheatreScene extends HomeScene {
     await this.waitForButton(['a', 'b'] as ButtonName[]);
     this.tweens.add({ targets: card, alpha: 0, duration: 400, onComplete: () => card.destroy() });
     await this.wait(400);
+    await this.mirrorDiscovery();
+  }
+
+  /** A book read at the UNESP library changes what Luís sees here (docs/discoveries.md). */
+  private async mirrorDiscovery(): Promise<void> {
+    await this.discoveryAt(SPOTS.theatreMirror, {
+      names: { luis: this.heroName, bmo: SPEAKER_NAMES.bmo },
+    });
   }
 
   /** Finds a piece of evidence: the card, the text, Luís's comment, the theatre darkens. */
@@ -682,9 +696,12 @@ export class TheatreScene extends HomeScene {
     await this.play(round.testimony);
     let cursor = 0;
     for (;;) {
+      // An extra question another system opened (the Carta da Desconfiança), once per trial.
+      const extra = round.id === BLUFF_ROUND && !trial.bluffRecognized ? this.bluffOption() : null;
       const items = [
         { id: 'present', label: TRIAL_UI.present },
         { id: 'question', label: TRIAL_UI.question },
+        ...(extra ? [{ id: 'bluff', label: extra.label ?? extra.id }] : []),
         { id: 'again', label: TRIAL_UI.testimony },
         { id: 'silent', label: TRIAL_UI.silent },
       ];
@@ -696,6 +713,14 @@ export class TheatreScene extends HomeScene {
       if (pick === 'question') {
         trial.press(round);
         await this.play(round.press);
+        continue;
+      }
+      if (pick === 'bluff' && extra) {
+        trial.recognizeBluff(round);
+        await this.play(extra.lines.map((l) => ({ who: l.who as Speaker, text: l.text })));
+        await this.play(trial.caseFile.includes(round.answer) ? BLUFF.withList : BLUFF.withoutList);
+        // The option leaves the menu: the cursor stays on a real one.
+        cursor = 0;
         continue;
       }
       if (pick === 'again' || pick === null) {
@@ -723,6 +748,14 @@ export class TheatreScene extends HomeScene {
     }
   }
 
+  /** The Carta da Desconfiança's question in round 2, when Luís carries the Carta. */
+  private bluffOption(): DiscoveryDefinition | null {
+    return pickAt(DISCOVERIES, this.save.data, SPOTS.theatreArmand, {
+      scene: THEATRE_SCENE,
+      outfit: 'louis',
+    });
+  }
+
   /** Round 5: Lestat comes closer. Who is Luís? */
   private async identity(trial: Trial): Promise<void> {
     const lestat = this.member('lestat');
@@ -732,6 +765,7 @@ export class TheatreScene extends HomeScene {
     this.spotOn('lestat');
     this.setMusic(0.15);
     await this.play(IDENTITY.opening);
+    if (trial.bluffRecognized) await this.play(BLUFF.identity);
     for (;;) {
       const options = trial.identityOptions();
       const pick = (await this.choose(
@@ -1221,7 +1255,9 @@ export class TheatreScene extends HomeScene {
     let to: TheatreReturn | null = null;
     this.save.update(
       (d) => {
-        to = finishShow(d, record, new Date().toISOString()).returnTo;
+        const at = new Date().toISOString();
+        to = finishShow(d, record, at).returnTo;
+        recordShowDiscoveries(d, record, at);
       },
       { priority: 'important', reason: 'theatre_ending' },
     );

@@ -53,18 +53,18 @@ daylight from the windows.
 
 ### Interactions
 
-| `interactionId`                 | Behaviour                                                                                                                      |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `library_bookshelf` (variant)   | Ler um livro / Olhar / Sair. Opens the cover and blurb of one of the six fictional books. No real text is reproduced.          |
-| `library_computer`              | Consultar catálogo / Pesquisar livro / Sair (fixed, fictional searches)                                                        |
-| `library_study_table` (variant) | Uses the seat system: Sentar, then A opens Ler / Descansar / Conversar / Levantar; B stands up                                 |
-| `library_reception`             | The librarian: "Silêncio, guerreiro. Aqui até os monstros precisam falar baixo."                                               |
-| `library_return_counter`        | A return stamp                                                                                                                 |
-| `unesp_secret_shelf`            | "Há algo estranho atrás desta estante..." The shelf opens only when the flag `library.dungeonUnlocked` is set                  |
-| `unesp_mysterious_book`         | Dark cover, green symbol, no author: "Este livro não parece constar no catálogo da biblioteca."                                |
-| Others                          | rules, notice board, windows, display case, lockers, fountain, archive sign, shelves, boxes and files: short descriptions only |
+| `interactionId`                 | Behaviour                                                                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `library_bookshelf` (variant)   | Ler um livro / Olhar / Sair. Opens the cover and blurb of one of the seven fictional books. No real text is reproduced.                                 |
+| `library_computer`              | Consultar catálogo / Pesquisar livro / Sair (fixed, fictional searches)                                                                                 |
+| `library_study_table` (variant) | Uses the seat system: Sentar, then A opens Ler / Descansar / Conversar / Levantar; B stands up                                                          |
+| `library_reception`             | The librarian: "Silêncio, guerreiro. Aqui até os monstros precisam falar baixo." Her menu also has Mostrar um disco ([discoveries.md](discoveries.md)). |
+| `library_return_counter`        | A return stamp                                                                                                                                          |
+| `unesp_secret_shelf`            | "Há algo estranho atrás desta estante..." The shelf opens only when the flag `library.dungeonUnlocked` is set                                           |
+| `unesp_mysterious_book`         | Dark cover, green symbol, no author: "Este livro não parece constar no catálogo da biblioteca."                                                         |
+| Others                          | rules, notice board, windows, display case, lockers, fountain, archive sign, shelves, boxes and files: short descriptions only                          |
 
-**The six books:**
+**The seven books:**
 
 - Manual de Sobrevivência ao TCC
 - Introdução à Filosofia dos Vampiros
@@ -72,6 +72,7 @@ daylight from the windows.
 - Tratado sobre Guerreiros e Princesas
 - Como Entender Gatos — Volume I de 97
 - A Imortalidade e Outros Pequenos Problemas
+- Goethe na Itália: um guia ilustrado (Artes; Goethe's statue in the Villa Borghese remembers it, [discoveries.md](discoveries.md))
 
 All titles and blurbs are fictional and written for the game.
 
@@ -110,6 +111,9 @@ entrada ─┬─ labirinto (exploração) ─┐
 | `arquivo_proibido` | Broken statue, manuscripts, an old cookbook missing a page, inscription                   | `gate_camara` → câmara (`key:chave_camara`)            |
 | `camara`           | Empty throne of books, torn banner with the horned skull (the mural's motif), rune circle | `gate_tesouro` → tesouro (`flag:dungeon.bossDefeated`) |
 | `tesouro`          | Chest                                                                                     | —                                                      |
+
+After the Lich, the entrance inscription, the statue and the banner keep their text and add a
+line from BMO, once each ([discoveries.md](discoveries.md)).
 
 ### What is implemented (Phase 3: foundations)
 

@@ -1,3 +1,5 @@
+import type { OutfitId } from '../characters/types';
+import { allHold, type Condition } from '../discoveries/conditions';
 import type { SaveData } from '../state/save';
 import { setNpcFlag } from '../state/actions';
 
@@ -25,6 +27,11 @@ export interface DialogueConditions {
   catPresent?: string;
   recipeLearned?: string;
   milestone?: string;
+  /**
+   * Any other system's state, with the shared conditions (discoveries/conditions.ts): a title,
+   * an item, a record, a theatre ending... (docs/discoveries.md).
+   */
+  requires?: readonly Condition[];
 }
 
 /** A plain string is the companion's line; `{ speaker, text }` is someone else's (e.g. Luís). */
@@ -39,6 +46,11 @@ export interface DialogueHook {
   pick?: 'all' | 'one';
   once?: boolean;
   cooldownMs?: number;
+  /**
+   * After the lines, Luís answers (a menu); then `then`. Cancelling the menu ends the talk and
+   * the hook is not marked as said (it comes back).
+   */
+  reply?: { options: readonly string[]; then: readonly HookLine[] };
 }
 
 export interface DialogueContext {
@@ -51,6 +63,13 @@ export interface DialogueContext {
   catsPresent: readonly string[];
 }
 
+/** Luís's own answer to "E aí, como foi?", by the ending of that show. (game) */
+const THEATRE_ANSWER = {
+  tragedia: 'Acho que agora me chamo Louis.',
+  rebeliao: 'Ajudei duas vampiras a fugir pela saída de emergência.',
+  meu_nome: 'Lembrei que meu nome é Luís.',
+} as const;
+
 export const DIALOGUE_HOOKS: readonly DialogueHook[] = [
   {
     id: 'villa_borghese_together',
@@ -58,6 +77,69 @@ export const DIALOGUE_HOOKS: readonly DialogueHook[] = [
     when: { location: 'villa_borghese', firstVisitTogether: true },
     // The date invitation, the first time they talk in the Villa (owner's lines).
     lines: ['Date em Roma, nadave?', { speaker: 'Luís', text: 'Tudo a ver!!!' }],
+    once: true,
+  },
+  // --- Discoveries (docs/discoveries.md): Babi notices, once, a few things Luís did. Her lines
+  // are the owner's (the discoveries brief); Luís's answers fit what really happened.
+  ...(['tragedia', 'rebeliao', 'meu_nome'] as const).map((ending): DialogueHook => ({
+    // After a later show (the first one has "Onde você estava?"), once per ending.
+    id: `teatro_como_foi_${ending}`,
+    companion: 'babi',
+    when: { requires: [{ theatreLast: ending }, { theatreShows: 2 }] },
+    lines: ['E aí, como foi?'],
+    reply: {
+      options: [
+        'Fui julgado por vampiros.',
+        THEATRE_ANSWER[ending],
+        'Não quero falar sobre o sistema judiciário francês.',
+      ],
+      then: ['Eu deixo você sozinho por alguns minutos...'],
+    },
+    once: true,
+  })),
+  {
+    // A record found outside the starting collection: the one from the UBA's sound system.
+    id: 'disco_noites_uba',
+    companion: 'babi',
+    when: { requires: [{ record: 'noites_na_uba' }] },
+    lines: ['Você encontrou esse disco?', 'Depois coloca para tocar lá em casa.'],
+    once: true,
+  },
+  {
+    id: 'conhecimentos_proibidos',
+    companion: 'babi',
+    when: {
+      requires: [
+        {
+          any: [
+            { bookRead: 'filosofia_vampiros' },
+            { bookRead: 'imortalidade' },
+            { title: 'arquivista_proibido' },
+          ],
+        },
+      ],
+    },
+    lines: [
+      'Você está começando a acumular conhecimentos proibidos.',
+      'Estou orgulhosa e moderadamente preocupada.',
+    ],
+    once: true,
+  },
+  {
+    // A book about them (the Tratado sobre Guerreiros e Princesas). The owner's lines; Luís
+    // answers.
+    id: 'embasamento_teorico',
+    companion: 'babi',
+    when: { requires: [{ bookRead: 'guerreiros_princesas' }] },
+    lines: ['Você leu isso?', 'Ótimo. Agora podemos discordar com embasamento teórico.'],
+    reply: {
+      options: [
+        'Concordo com a sua discordância.',
+        'Prefiro discutir depois de uma cerveja.',
+        'Não entendi nada, mas achei interessante.',
+      ],
+      then: [],
+    },
     once: true,
   },
   {
@@ -102,7 +184,8 @@ export const DIALOGUE_HOOKS: readonly DialogueHook[] = [
     // Luís in the vampire outfit (owner's lines).
     id: 'vampire_outfit',
     companion: 'babi',
-    when: { outfit: 'russian' },
+    // Any vampire outfit: the Russian vampire, and Louis de Pointe du Lac after the theatre.
+    when: { requires: [{ trait: 'vampire' }] },
     pick: 'one',
     cooldownMs: 90000,
     lines: [
@@ -158,6 +241,11 @@ function matches(d: Readonly<SaveData>, w: DialogueConditions, c: DialogueContex
   if (w.catPresent && !c.catsPresent.includes(w.catPresent)) return false;
   if (w.recipeLearned && !d.restaurant.recipes[w.recipeLearned]?.learned) return false;
   if (w.milestone && !d.narrative.milestones.includes(w.milestone)) return false;
+  if (
+    w.requires &&
+    !allHold(d, w.requires, { scene: c.scene, outfit: c.outfit as OutfitId | null })
+  )
+    return false;
   return true;
 }
 

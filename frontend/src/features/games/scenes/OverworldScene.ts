@@ -1,3 +1,4 @@
+import { SPOTS } from '../discoveries/content';
 import { DEFAULT_NPCS, NPC_LAYER, parseNpcObjects, placeAnchoredNpcs } from '../characters/npcs';
 import { DUNGEON_PATH_TEXT } from '../unesp/content';
 import { linkMural } from '../unesp/dungeon';
@@ -57,6 +58,12 @@ export class OverworldScene extends ExplorationScene {
   }
 
   protected override async interact(interaction: Interaction): Promise<void> {
+    await this.interactHere(interaction);
+    // Goethe in paper, then in stone (docs/discoveries.md, Cadeia E).
+    if (interaction.id === GOETHE_NIGHT.interactionId) await this.discoveryAt(SPOTS.goethe);
+  }
+
+  private async interactHere(interaction: Interaction): Promise<void> {
     if (interaction.id === ICE_CREAM.cartInteraction) return this.iceCream(this.nearestVendor());
     if (interaction.id === WINE_STAND.interactionId) return this.wineStand();
     if (interaction.id === GOETHE_NIGHT.interactionId) {
@@ -468,6 +475,8 @@ export class OverworldScene extends ExplorationScene {
       await this.say(THEATRE_DOOR.name, [...THEATRE_DOOR.locked]);
       return;
     }
+    // The poster remembers how the last show ended (docs/discoveries.md; the ticket stays).
+    await this.discoveryAt(SPOTS.theatreDoor, { names: { place: 'Cartaz' } });
     const pick = await this.choose(
       [
         { id: 'enter', label: THEATRE_DOOR.options.enter },

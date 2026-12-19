@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { SPOTS } from '../discoveries/content';
 import type { Interaction } from '../overworld/world';
 import {
   DUNGEON_AUDIO,
@@ -449,9 +450,13 @@ export class LibraryDungeonScene extends HomeScene {
 
   // --- interactions ---------------------------------------------------------------------------
 
-  private describe(key: Exclude<keyof typeof DUNGEON_TEXT, 'stairs'>): Promise<void> {
+  private async describe(key: Exclude<keyof typeof DUNGEON_TEXT, 'stairs'>): Promise<void> {
     const entry = DUNGEON_TEXT[key];
-    return this.say(entry.title, entry.text);
+    await this.say(entry.title, entry.text);
+    // After the Lich, some objects read differently (docs/discoveries.md).
+    if (key === 'statue' || key === 'banner') {
+      await this.discoveryAt(SPOTS.dungeonObject, { npc: key });
+    }
   }
 
   /** The throne of books: the way into the Câmara do Vazio (docs/lich.md). */
@@ -539,6 +544,11 @@ export class LibraryDungeonScene extends HomeScene {
     const lines = DUNGEON_PATH_TEXT.inscriptions[variant];
     if (!lines) return this.describe('inscription');
     const title = DUNGEON_TEXT.inscription.title;
+    if (variant === 'entrada') {
+      await this.say(title, [...lines]);
+      await this.discoveryAt(SPOTS.dungeonObject, { npc: 'inscricao_entrada' });
+      return;
+    }
     if (variant !== 'arquivo') return this.say(title, [...lines]);
     // The archive's inscription hides a second one (the creaky shelf's hint).
     const t = SECRETS_TEXT.inscription;

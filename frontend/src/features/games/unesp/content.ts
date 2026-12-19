@@ -149,6 +149,7 @@ export const COVER_FRAMES = [
   'gatos',
   'imortalidade',
   'catalogo',
+  'goethe',
 ] as const;
 export type CoverId = (typeof COVER_FRAMES)[number];
 
@@ -321,6 +322,17 @@ export interface BookDefinition {
 
 export const BOOKS: readonly BookDefinition[] = [
   {
+    // Discoveries (docs/discoveries.md, Cadeia E): read here, Goethe's statue in the Villa
+    // Borghese has more to say. Original text, never a passage from his books. (game)
+    id: 'goethe_italia',
+    title: 'Goethe na Itália: um guia ilustrado',
+    text: 'Um poeta alemão atravessa os Alpes, chega a Roma e passa meses desenhando ruínas e reclamando do calor. Na última página, alguém anotou a lápis: "hoje ele mora numa estátua na Villa Borghese".',
+    cover: 'goethe',
+    section: 'artes',
+    clue: null,
+    catalogued: true,
+  },
+  {
     id: 'manual_tcc',
     title: 'Manual de Sobrevivência ao TCC',
     text: 'Capítulo 1: aceite. Capítulo 2: a formatação ABNT também é um monstro.',
@@ -407,7 +419,7 @@ export const SHELVES: Readonly<Record<string, ShelfDefinition>> = {
   artes: {
     title: 'Artes',
     look: 'Livros enormes de pintura, design e um só sobre cadeiras.',
-    books: [],
+    books: ['goethe_italia'],
     jokes: ['Alguém desenhou um bigode em todos os retratos de um catálogo de museu.'],
   },
   computacao: {

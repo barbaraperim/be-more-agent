@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { SPOTS } from '../discoveries/content';
 import {
   APARTMENT_MAP,
   APARTMENT_MAP_ID,
@@ -1035,16 +1036,20 @@ export class LuisApartmentScene extends HomeScene {
 
   private async balcony(): Promise<void> {
     const when = timeOfDay(new Date());
+    // Tocheco's corner, once the Catedex knows he rests here (docs/discoveries.md).
+    const corner = this.discoveryOption(SPOTS.luisBalcony);
     const choice = await this.choose(
       [
         { id: 'sky', label: 'Observar o céu' },
         { id: 'cats', label: 'Chamar os gatos' },
+        ...(corner ? [{ id: 'corner', label: corner.label ?? corner.id }] : []),
         { id: 'smoke', label: SMOKE_TEXT.menu },
         { id: 'leave', label: 'Sair' },
       ],
       { title: 'Sacada' },
     );
     if (choice === 'smoke') return this.smoke();
+    if (choice === 'corner') return this.tochecoCorner();
     if (choice === 'sky') {
       this.hero.stopAndFace('up');
       const p = { x: this.hero.x, y: this.hero.y - 40 };
@@ -1077,6 +1082,21 @@ export class LuisApartmentScene extends HomeScene {
       });
       await this.say('Luís', 'Psss psss psss! Tocheco! Virgílio!');
     }
+  }
+
+  /** "Sentar no cantinho do Tocheco": Luís sits, Tocheco (if he is home) comes and rests. */
+  private async tochecoCorner(): Promise<void> {
+    const seat = seatFor(this.seats, 'luis_balcony', 'luis');
+    if (seat) this.hero.setPosition(seat.x, seat.y);
+    this.hero.stopAndFace('up');
+    const tocheco = this.cats.find((c) => c.id === 'tocheco');
+    const spot = spotsNear(this.catSpots, 'balcony')[0];
+    if (tocheco && spot) {
+      tocheco.goTo(spot, 'rest', 12000, () =>
+        this.fx.hearts(tocheco.sprite.x, tocheco.sprite.y - 12, 2),
+      );
+    }
+    await this.discoveryAt(SPOTS.luisBalcony, { names: { place: 'Sacada' } });
   }
 
   /** "Fumar um cigarro": the first time, the memory `beijo_tabaco` (its photo) opens. */

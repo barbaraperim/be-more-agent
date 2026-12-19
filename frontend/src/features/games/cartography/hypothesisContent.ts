@@ -126,6 +126,37 @@ export const HYPOTHESES: readonly HypothesisDefinition[] = [
       'Talvez seja melhor continuar desenhando.',
     ],
   },
+  // A contextual one (docs/discoveries.md, Cadeia E): after Goethe was recognized in stone
+  // from the library's book. Only after the first moment, so it never opens free drawing
+  // first. (game)
+  {
+    id: 'o_homem_de_pedra',
+    label: 'Uma hipótese',
+    title: 'O homem de pedra',
+    question: 'Onde mais esse homem aparece?',
+    availableWhen: {
+      kind: 'all',
+      of: [
+        { kind: 'event', id: 'hipotese_coisas_que_nao_combinam' },
+        { kind: 'event', id: 'descoberta_goethe_de_papel' },
+      ],
+    },
+    intro: [
+      'BMO encontrou o mesmo homem em dois lugares.',
+      'Um deles é de pedra. O outro é de papel.',
+      'BMO não sabe qual dos dois é o original.',
+      'Você consegue ligar uma coisa à outra?',
+    ],
+    slots: [
+      ['goethe_de_papel'],
+      ['mem_goethe'],
+      ['villa_borghese'],
+      ['biblioteca', 'unesp'],
+      ['vinho_tenda', 'mem_villa_map'],
+    ],
+    maxConnections: 1,
+    outro: [],
+  },
 ];
 
 export interface Interpretation {
@@ -251,6 +282,67 @@ export const INTERPRETATIONS: readonly Interpretation[] = [
     lines: [
       'BMO começou este projeto para estudar o mundo.',
       'BMO não tinha considerado que também fazia parte dele.',
+    ],
+  },
+  // The records the cross-system discoveries leave (docs/discoveries.md). (game, for the
+  // owner to review; hers above come first.)
+  {
+    a: ['goethe_de_papel'],
+    b: ['mem_goethe', 'villa_borghese'],
+    lines: [
+      'Um homem de pedra numa praça.',
+      'O mesmo homem, em papel, numa estante.',
+      'BMO acha que algumas pessoas viajam em mais de um formato.',
+    ],
+  },
+  {
+    a: ['goethe_de_papel'],
+    b: ['biblioteca', 'unesp'],
+    lines: ['Um livro sobre uma viagem.', 'BMO leu a viagem inteira sem sair da biblioteca.'],
+  },
+  {
+    a: ['esconderijo_sirius'],
+    b: ['sirius'],
+    lines: ['O suspeito e as evidências.', 'BMO decidiu não abrir um processo.'],
+  },
+  {
+    a: ['esconderijo_sirius'],
+    b: ['golden_park'],
+    lines: [
+      'BMO achava que conhecia este apartamento.',
+      'Ele tinha um andar a mais: o de baixo da estante.',
+    ],
+  },
+  {
+    a: ['blefe_tribunal'],
+    b: ['theatre'],
+    lines: [
+      'Um tribunal onde todos estão atuando.',
+      'BMO não sabe se isso torna o julgamento mais justo ou menos.',
+    ],
+  },
+  {
+    a: ['blefe_tribunal'],
+    b: ['amigos_uba', 'uba'],
+    lines: ['O que se aprende numa mesa de bar não fica na mesa de bar.'],
+  },
+  {
+    a: ['musica_reconhecida'],
+    b: RECORDS,
+    lines: ['O disco é o mesmo.', 'Mas agora BMO sabe quem mais guarda essa música.'],
+  },
+  {
+    a: ['musica_reconhecida'],
+    b: ['amigos_uba', 'uba', 'theatre', 'biblioteca'],
+    lines: ['Uma música pode servir de apresentação.', 'BMO vai testar com a próxima pessoa.'],
+  },
+  // Cadeia B: the secret carbonara reached the chef.
+  {
+    a: ['carbonara'],
+    b: ['peruano'],
+    lines: [
+      'Uma receita italiana chegou a uma cozinha peruana.',
+      'BMO não sabe se ela pediu licença.',
     ],
   },
 ];

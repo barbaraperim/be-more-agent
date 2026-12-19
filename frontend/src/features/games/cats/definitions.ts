@@ -136,6 +136,14 @@ function trait(id: string, text: string, unlock: KnowledgeUnlock): KnowledgeEntr
   return { id, category: 'personality', text, unlock };
 }
 
+/**
+ * Something Luís lived with the cat in the game (a cross-system discovery unlocks it): what
+ * happened, never a claim about the real cat.
+ */
+function lived(id: string, text: string): KnowledgeEntry {
+  return { id, category: 'behavior', text, unlock: { kind: 'scripted' } };
+}
+
 function appearanceEntry(cat: CatId, text: string): KnowledgeEntry {
   return { id: `${cat}_appearance`, category: 'appearance', text, unlock: { kind: 'register' } };
 }
@@ -165,6 +173,8 @@ export const CATS: Readonly<Record<CatId, CatDefinition>> = {
       restingAt('sirius', 'bookshelf', 'Visto descansando perto da estante.'),
       restingAt('sirius', 'record_player', 'Visto descansando perto do toca-discos.'),
       restingAt('sirius', 'private_balcony', 'Visto descansando na sacada.'),
+      // What Luís lived with him (docs/discoveries.md, Cadeia D): a game event, not a trait.
+      lived('sirius_hideout', 'Luís achou o esconderijo dele embaixo da estante.'),
     ],
     photo: { url: 'personal/cats/sirius.jpg', alt: 'Foto do Sirius' },
   },
@@ -192,6 +202,7 @@ export const CATS: Readonly<Record<CatId, CatDefinition>> = {
       restingAt('tocheco', 'bed', 'Visto descansando na cama.'),
       restingAt('tocheco', 'balcony', 'Visto descansando na sacada.'),
       restingAt('tocheco', 'bathroom', 'Visto descansando no tapetinho do banheiro.'),
+      lived('tocheco_quiet_spot', 'Dividiu com Luís o cantinho da sacada.'),
     ],
     photo: { url: 'personal/cats/tocheco.jpg', alt: 'Foto do Tocheco' },
   },
@@ -215,6 +226,7 @@ export const CATS: Readonly<Record<CatId, CatDefinition>> = {
       restingAt('virgilio', 'bed', 'Visto descansando na cama.'),
       restingAt('virgilio', 'balcony', 'Visto descansando na sacada.'),
       restingAt('virgilio', 'bathroom', 'Visto descansando no tapetinho do banheiro.'),
+      lived('virgilio_stays', 'Ficou quietinho com Luís, sem fugir.'),
     ],
     photo: { url: 'personal/cats/virgilio.jpg', alt: 'Foto do Virgílio' },
   },

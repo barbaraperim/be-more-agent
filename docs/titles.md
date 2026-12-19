@@ -65,8 +65,13 @@ With no title yet, BMO says the cats and the sink are waiting.
   box guardian becomes the guardian of both boxes on its own.
 - `'none'`: taken off. It stays off, even when new titles are earned.
 
-The worn title shows on the title screen ("Título: ..."). Lestat, at the UBA, has a word for it
-after his greeting (`LESTAT.aboutTitle` in `uba/content.ts`).
+The worn title shows on the title screen ("Título: ..."). Some people recognize it (no bonus,
+only a line; [discoveries.md](discoveries.md#milestone-2-the-world-recognizes-luís-implemented)):
+
+- Lestat, at his first talk of a visit once Luís has the ticket, has a word for it, once per
+  title (`LESTAT.aboutTitle` in `uba/content.ts`);
+- UBA patrons know the Impostor's titles (once per visit);
+- the Peruvian chef greets the Chef de Lima as his rival (30 minutes apart).
 
 ## Adding a title
 

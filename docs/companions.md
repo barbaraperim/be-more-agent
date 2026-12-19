@@ -14,7 +14,7 @@ Code lives in `frontend/src/features/games/`:
 | `companions/CompanionController.ts` | The sprite that follows (pathfinding + stuck recovery, waits, sits, emotes)                                |
 | `companions/CompanionManager.ts`    | Per scene: spawns her (following / waiting / independent), menus → state, scene transitions                |
 | `companions/activities.ts`          | Shared activities ("Fazer algo juntos") as data                                                            |
-| `companions/dialogue.ts`            | Contextual dialogue hooks (conditions, cooldowns, once-only flags)                                         |
+| `companions/dialogue.ts`            | Contextual dialogue hooks (conditions, shared `requires`, a `reply` from Luís, cooldowns, once-only flags) |
 | `cats/definitions.ts`               | `CATS`: number, habitat, appearance, knowledge entries, photo                                              |
 | `cats/profiles.ts`                  | Behaviour profiles (weights) and `decideCatBehavior`                                                       |
 | `catedex/model.ts`                  | Pure Catedex progression and views                                                                         |
@@ -127,6 +127,8 @@ Add a `KnowledgeEntry` to the cat's `knowledge`:
   - `interaction` (`pet`, `play` or `treat`);
   - `resting_at` with a `near`: seen resting at a CatSpot with that `near`;
   - `scripted`: your own code calls `unlockKnowledge(d, catId, id)` inside `save.update`, then `noteCatKnowledge`.
+    A cross-system discovery can do it for you (`catedex` in its definition,
+    [discoveries.md](discoveries.md)): Sirius's hideout, Virgílio staying, Tocheco's corner.
 - `text: null` means "not written yet". Until there is text, the profile shows the placeholder
   ("Observe mais este felino durante suas aventuras.").
   The text of an entry Luís hasn't unlocked is never shown.
