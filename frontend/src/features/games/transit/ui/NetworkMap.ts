@@ -1,7 +1,7 @@
 import { at } from '../network';
 import type Phaser from 'phaser';
 import { eroded } from '../../anomalies/model';
-import { GRID } from '../content';
+import { CITY } from '../content';
 import {
   availableStations,
   lineColorHex,
@@ -112,13 +112,19 @@ export class NetworkMap {
   /** Station centre in screen pixels. */
   pos(id: string): Pt {
     const s = stationById(id);
-    const pad = 22;
-    const cx = s ? s.x : 0;
-    const cy = s ? s.y : 0;
-    return {
-      x: Math.round(this.rect.x + pad + (cx * (this.rect.w - pad * 2)) / (GRID.cols - 1)),
-      y: Math.round(this.rect.y + 14 + (cy * (this.rect.h - 34)) / (GRID.rows - 1)),
-    };
+    return this.project(s ? s.x : 0, s ? s.y : 0);
+  }
+
+  /** Overworld tiles to screen pixels: the whole town, squashed, centred in the rect. */
+  project(tx: number, ty: number): Pt {
+    const { x, y, w, h } = this.rect;
+    const top = 8;
+    const bottom = 12;
+    const cityH = CITY.height * CITY.squashY;
+    const k = Math.min((w - 16) / CITY.width, (h - top - bottom) / cityH);
+    const ox = x + (w - CITY.width * k) / 2;
+    const oy = y + top + (h - top - bottom - cityH * k) / 2;
+    return { x: Math.round(ox + tx * k), y: Math.round(oy + ty * CITY.squashY * k) };
   }
 
   destroy(): void {
@@ -135,25 +141,10 @@ export class NetworkMap {
     g.clear();
     this.labels.forEach((l) => l.destroy());
     this.labels = [];
-    // the sheet, a faint grid, a river and two parks (decoration only)
+    // the sheet and, faintly, the town itself: streets, the Villa's heart, woods, campus
     g.fillStyle(C.map, 1);
     g.fillRect(x, y, w, h);
-    g.lineStyle(1, C.mapGrid, 1);
-    for (let gx = x + 20; gx < x + w; gx += 20) g.lineBetween(gx, y, gx, y + h);
-    for (let gy = y + 20; gy < y + h; gy += 20) g.lineBetween(x, gy, x + w, gy);
-    g.fillStyle(C.park, 1);
-    const vb = this.pos('villa_borghese');
-    g.fillRoundedRect(vb.x - 26, vb.y - 16, 52, 30, 8);
-    const th = this.pos('theatre_vampires');
-    g.fillRoundedRect(th.x - 18, th.y - 24, 46, 34, 8);
-    g.lineStyle(9, C.river, 1);
-    const rx = x + w * 0.42;
-    g.beginPath();
-    g.moveTo(rx - 10, y);
-    g.lineTo(rx - 10, y + h * 0.3);
-    g.lineTo(rx + 12, y + h * 0.55);
-    g.lineTo(rx + 12, y + h);
-    g.strokePath();
+    this.drawCity(g);
 
     const stations = availableStations(d);
     const open = new Set(stations.map((s) => s.id));
@@ -270,7 +261,7 @@ export class NetworkMap {
       let name = s.label;
       if (anomaly && anomaly.station === s.id) name = eroded(name, anomaly.t);
       const tw = textWidth(this.ctx.scene, name);
-      const below = s.y < GRID.rows - 2;
+      const below = p.y < this.rect.y + this.rect.h - 24;
       const ly = below ? p.y + r + 3 : p.y - r - 15;
       const lx = Math.round(
         Math.min(Math.max(p.x - tw / 2, this.rect.x + 2), this.rect.x + this.rect.w - tw - 2),
@@ -285,6 +276,41 @@ export class NetworkMap {
     this.root.bringToTop(this.top);
     this.drawTop();
     this.drawTrains();
+  }
+
+  /** The town under the lines (content.ts `CITY`), in pale map colours. */
+  private drawCity(g: Phaser.GameObjects.Graphics): void {
+    const p = (tx: number, ty: number) => this.project(tx, ty);
+    const rect = (r: readonly [number, number, number, number], color: number) => {
+      const a = p(r[0], r[1]);
+      const b = p(r[0] + r[2], r[1] + r[3]);
+      g.fillStyle(color, 1);
+      g.fillRoundedRect(a.x, a.y, b.x - a.x, b.y - a.y, 4);
+    };
+    rect(CITY.woods, C.woods);
+    rect(CITY.campus, C.campus);
+    rect(CITY.field, C.park);
+    g.fillStyle(C.park, 1);
+    g.beginPath();
+    CITY.park.forEach(([tx, ty], i) => {
+      const q = p(tx, ty);
+      if (i === 0) g.moveTo(q.x, q.y);
+      else g.lineTo(q.x, q.y);
+    });
+    g.closePath();
+    g.fillPath();
+    for (const [cx, cy, rx, ry] of CITY.water) {
+      const c = p(cx, cy);
+      const e = p(cx + rx, cy + ry);
+      g.fillStyle(C.river, 1);
+      g.fillEllipse(c.x, c.y, Math.max(3, (e.x - c.x) * 2), Math.max(3, (e.y - c.y) * 2));
+    }
+    g.lineStyle(3, C.road, 1);
+    for (const [x1, y1, x2, y2] of CITY.roads) {
+      const a = p(x1, y1);
+      const b = p(x2, y2);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+    }
   }
 
   /** The cursor ring (redrawn on its own so it can pulse). */

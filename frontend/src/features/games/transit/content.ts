@@ -22,7 +22,8 @@ export type StationIcon = 'home' | 'heart' | 'tree' | 'pot' | 'mug' | 'cap' | 'b
  * schematic map. A station appears once its place is discovered and is a fast-travel
  * destination (so secret places stay hidden until found, and the dungeon never appears).
  *
- * `x`, `y` are schematic grid cells (0..GRID.cols-1, 0..GRID.rows-1), not geography.
+ * `x`, `y` are where the place really is on the overworld, in tiles (its landmark building),
+ * so Minha Rede looks like the Mapa de Aventuras. The map draws them through `CITY` (below).
  */
 export interface StationDefinition {
   id: string;
@@ -35,18 +36,121 @@ export interface StationDefinition {
   scenery: SceneryId;
 }
 
-/** The schematic map's grid (cells); the screen maps it to pixels. */
-export const GRID = { cols: 19, rows: 9 } as const;
-
 export const STATIONS: readonly StationDefinition[] = [
-  { id: 'luis_apartment', label: 'Up Club', icon: 'home', x: 3, y: 2, scenery: 'city' },
-  { id: 'babi_apartment', label: 'Golden Park', icon: 'heart', x: 9, y: 1, scenery: 'city' },
-  { id: 'villa_borghese', label: 'V. Borghese', icon: 'tree', x: 15, y: 2, scenery: 'europe' },
-  { id: 'peruvian_restaurant', label: 'Peruano', icon: 'pot', x: 5, y: 6, scenery: 'fields' },
-  { id: 'bar_uba', label: 'UBA', icon: 'mug', x: 10, y: 4, scenery: 'city' },
-  { id: 'unesp', label: 'UNESP', icon: 'cap', x: 13, y: 7, scenery: 'campus' },
-  { id: 'unesp_library', label: 'Biblioteca', icon: 'book', x: 17, y: 6, scenery: 'campus' },
-  { id: 'theatre_vampires', label: 'Théâtre', icon: 'mask', x: 1, y: 7, scenery: 'gothic' },
+  { id: 'luis_apartment', label: 'Up Club', icon: 'home', x: 20, y: 52, scenery: 'city' },
+  { id: 'babi_apartment', label: 'Golden Park', icon: 'heart', x: 131, y: 92, scenery: 'city' },
+  { id: 'villa_borghese', label: 'V. Borghese', icon: 'tree', x: 90, y: 86, scenery: 'europe' },
+  { id: 'peruvian_restaurant', label: 'Peruano', icon: 'pot', x: 17, y: 16, scenery: 'fields' },
+  { id: 'bar_uba', label: 'UBA', icon: 'mug', x: 78, y: 174, scenery: 'city' },
+  { id: 'unesp', label: 'UNESP', icon: 'cap', x: 96, y: 210, scenery: 'campus' },
+  { id: 'unesp_library', label: 'Biblioteca', icon: 'book', x: 129, y: 221, scenery: 'campus' },
+  { id: 'theatre_vampires', label: 'Théâtre', icon: 'mask', x: 30, y: 230, scenery: 'gothic' },
+];
+
+/**
+ * The town under Minha Rede, in overworld tiles (read off the Mapa de Aventuras' minimap),
+ * drawn faintly like the streets on a real metro map. `squashY` flattens the tall town so it
+ * fits BMO's wide screen; the map keeps the same proportions in every view.
+ */
+export const CITY = {
+  width: 160,
+  height: 256,
+  squashY: 0.5,
+  /** Avenues and streets: [x1, y1, x2, y2]. */
+  roads: [
+    [0, 36, 160, 36],
+    [0, 92, 42, 92],
+    [116, 130, 160, 130],
+    [0, 164, 160, 164],
+    [0, 200, 160, 200],
+    [93, 228, 156, 228],
+    [42, 36, 42, 200],
+    [116, 36, 116, 197],
+    [92, 200, 92, 227],
+  ],
+  /** Villa Borghese, the heart-shaped park: [x, y] points. */
+  park: [
+    [46, 50],
+    [52, 40],
+    [64, 37],
+    [74, 41],
+    [78, 48],
+    [83, 41],
+    [94, 37],
+    [106, 40],
+    [113, 50],
+    [112, 75],
+    [104, 100],
+    [92, 125],
+    [78, 150],
+    [64, 125],
+    [52, 100],
+    [45, 75],
+  ],
+  /** The bosque (where the theatre hides), the campus and its football field: [x, y, w, h]. */
+  woods: [2, 203, 72, 51],
+  campus: [95, 203, 63, 51],
+  field: [120, 232, 30, 18],
+  /** The Villa's lake and Golden Park's pool: [cx, cy, rx, ry]. */
+  water: [
+    [64, 82, 9, 6],
+    [143, 105, 4, 4],
+  ],
+} as const;
+
+/**
+ * The metro entrances in the town (one per station, once BMO Transit exists and the place is
+ * discovered): `tile` is the top-left of a 3×2 block (sign post + stairs), with a free row in
+ * front where Luís stands; `spawn` is the scene's spawn that becomes the checkpoint when he
+ * comes up the stairs. Picked on grass or patios next to each arrival, never on a path.
+ */
+export interface StationEntrance {
+  station: string;
+  scene: string;
+  tile: { x: number; y: number };
+  spawn: string;
+}
+
+export const STATION_ENTRANCES: readonly StationEntrance[] = [
+  {
+    station: 'luis_apartment',
+    scene: 'overworld',
+    tile: { x: 16, y: 59 },
+    spawn: 'luis_apartment',
+  },
+  {
+    station: 'babi_apartment',
+    scene: 'overworld',
+    tile: { x: 126, y: 95 },
+    spawn: 'babi_apartment',
+  },
+  {
+    station: 'villa_borghese',
+    scene: 'overworld',
+    tile: { x: 74, y: 156 },
+    spawn: 'villa_borghese_gate',
+  },
+  {
+    station: 'peruvian_restaurant',
+    scene: 'overworld',
+    tile: { x: 13, y: 18 },
+    spawn: 'peruvian_restaurant',
+  },
+  { station: 'bar_uba', scene: 'overworld', tile: { x: 75, y: 175 }, spawn: 'bar_uba' },
+  { station: 'unesp', scene: 'overworld', tile: { x: 95, y: 210 }, spawn: 'unesp' },
+  // Across the street from the library (its side of the road has no room).
+  {
+    station: 'unesp_library',
+    scene: 'overworld',
+    tile: { x: 126, y: 233 },
+    spawn: 'unesp_library',
+  },
+  {
+    station: 'theatre_vampires',
+    scene: 'overworld',
+    tile: { x: 26, y: 233 },
+    spawn: 'theatre_vampires',
+  },
 ];
 
 // --- lines ------------------------------------------------------------------------------------
@@ -118,8 +222,8 @@ export const MAX_STATIONS_PER_LINE = 12;
 export const MAX_CARS = 5;
 export const MAX_NAME = 18;
 
-/** Kilometres per schematic grid cell (journey stats only; invented on purpose). */
-export const KM_PER_CELL = 0.9;
+/** Kilometres per overworld tile along the drawn lines (journey stats only; invented). */
+export const KM_PER_TILE = 0.06;
 
 // --- trains -----------------------------------------------------------------------------------
 

@@ -31,8 +31,11 @@ there are new stations or new parts.
 ◀ ▶ on the D-pad switch tabs (on list screens). B leaves the app (or goes back one step). The bottom
 line always shows the controls for the current screen.
 
-- **Minha Rede**: the schematic map (octilinear lines, lines that share a stretch drawn side
-  by side, transfer stations bigger, new stations with a red dot). The sidebar: _Observar
+- **Minha Rede**: the metro map over a pale drawing of the town (streets, the Villa's heart,
+  the lake, the bosque, the campus: `CITY` in `content.ts`). Each station sits where its place
+  really is on the overworld (`STATIONS` x/y are overworld tiles; the town is squashed
+  vertically by `CITY.squashY` to fit the wide screen). Octilinear lines, lines that share a
+  stretch drawn side by side, transfer stations bigger, new stations with a red dot. The sidebar: _Observar
   rede_ (full-screen map; ◀ ▶ highlights each line), _+ Nova linha_ and the lines.
   - New line: colour → name (on-screen keyboard, with _Sugerir_) → stations → route → train →
     preview (_Inaugurar_ / _Voltar ao percurso_ / _Descartar_).
@@ -52,6 +55,24 @@ line always shows the controls for the current screen.
   Duplicar, Excluir.
 - **Embarcar**: where Luís is, the destinations (reachable first), the route (legs, transfers)
   and the train. A boards. Fast travel by the map is untouched; this is another way.
+
+## Metro entrances
+
+Once BMO Transit exists, every discovered station has a metro entrance in the town: a sign
+post with the BMO Transit roundel and a stairway going down behind a railing
+(`STATION_ENTRANCES` in `content.ts`, art in `transit/entranceArt.ts`). A in front of it opens
+the app straight on **Embarcar** with that station as "Você está em". Arriving by train, Luís
+comes up the stairs of the destination's entrance (`SceneEntry.station`), facing the street;
+the entrance's `spawn` becomes the checkpoint.
+
+- Each entrance takes a 3×2 block (post + stairs), made solid by putting collision tiles at
+  runtime (`ExplorationScene.syncStationEntrances`), with a free row in front. They appear on
+  arrival and as soon as BMO Transit is unlocked or a place is discovered, never before (the
+  secret theatre's stays hidden until found).
+- The spots were picked next to each arrival, on grass or patios, never on a path. The
+  library's is across the street (its side has no room). `entrances.test.ts` checks every spot
+  against the real map: no wall, building, tree or decoration, no spawn covered.
+- Moving one: change its `tile` and run the tests.
 
 ## Rules
 
@@ -128,5 +149,7 @@ would make it nicer (the drawing functions are the spec for size and layout):
   campus, Europe, gothic, tunnel; each with day/sunset/night variants (or a tint).
 - **Luís and Babi seated** facing sideways at 3x (today the `sit` pose of the map sprites).
 - **Event props**: the cat on the bench, the mysterious passenger, the forgotten note.
+- **The metro entrance** (`entranceArt.ts`, 48×48: the post with the roundel and the stairway
+  with its railing and name board).
 - **Map icons** for stations (today a coloured ring with a white centre) and the BMO menu's
   `transit` icon (12×12 in `overworld/bmoMenuData.ts`).

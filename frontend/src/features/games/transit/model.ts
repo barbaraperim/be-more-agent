@@ -21,6 +21,7 @@ import {
   PAINTS,
   PALETTES,
   STATIONS,
+  STATION_ENTRANCES,
   TRAIN_MODELS,
   type CarDefinition,
   type ModelId,
@@ -28,6 +29,7 @@ import {
   type RouteKind,
   type StationDefinition,
   type TrainModelDefinition,
+  type StationEntrance,
 } from './content';
 import { cleanName, type LineSave, type TrainColors, type TrainSave } from './save';
 
@@ -60,6 +62,16 @@ export function availableStations(d: Readonly<SaveData>): StationDefinition[] {
     const loc = getLocation(s.id);
     return Boolean(loc?.fastTravel && loc.arrival && d.exploration.locations[s.id]);
   });
+}
+
+/** The metro entrances to draw in a scene: BMO Transit exists and the place is a station. */
+export function entrancesIn(d: Readonly<SaveData>, scene: string): StationEntrance[] {
+  if (!d.transit.unlocked) return [];
+  return STATION_ENTRANCES.filter((e) => e.scene === scene && isStationAvailable(d, e.station));
+}
+
+export function entranceOf(station: string): StationEntrance | null {
+  return STATION_ENTRANCES.find((e) => e.station === station) ?? null;
 }
 
 export function isStationAvailable(d: Readonly<SaveData>, id: string): boolean {

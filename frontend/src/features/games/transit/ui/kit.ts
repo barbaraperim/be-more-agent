@@ -33,6 +33,9 @@ export const C = {
   mapGrid: 0xe9e2d2,
   river: 0xcfe3ec,
   park: 0xdfe8cf,
+  woods: 0xd3e0c2,
+  campus: 0xece5d3,
+  road: 0xe2d9c6,
   disabled: 0xb3aa9c,
 } as const;
 
