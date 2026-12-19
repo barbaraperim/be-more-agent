@@ -1,0 +1,132 @@
+# BMO Transit
+
+BMO's railway app, an extension of the **Projeto Cartografia**. Luís builds his own metro
+network between the places he has really been to, designs trains in a workshop, and rides
+them. It is contemplative: there is no money, no demand, no passengers to serve and no way to
+lose. It is optional for the campaign and stays after the ending.
+
+BMO offers it once (the intro dialogue, `TRANSIT_TEXT.intro`) when four or more stations
+exist (`INTRO_MIN_STATIONS`), on the overworld or in Luís's apartment, after the chapter's own
+story beat. After "Sim", it lives in BMO's menu (SELECT) as **Transit**, with a news dot when
+there are new stations or new parts.
+
+| What                                | Where (`frontend/src/features/games/`)                                           |
+| ----------------------------------- | -------------------------------------------------------------------------------- |
+| Content (data only)                 | `transit/content.ts`: stations, colours, models, parts, events, all text         |
+| Save section                        | `transit/save.ts` (`TransitSave`, `emptyTransit`, `parseTransit`)                |
+| Rules (pure)                        | `transit/model.ts`: unlocks, lines, trains, collectibles, anomaly                |
+| Graph, map geometry, simulation     | `transit/network.ts`                                                             |
+| Journey planning                    | `transit/journey.ts` (`planJourney`, `recordJourney`)                            |
+| Train sprites (modular, procedural) | `transit/trainArt.ts`                                                            |
+| Carriage interiors and scenery      | `transit/journeyArt.ts`                                                          |
+| The app (four tabs)                 | `transit/ui/TransitApp.ts`, `networkTab`, `workshopTab`, `fleetTab`, `boardTab`  |
+| UI kit, widgets, map                | `transit/ui/kit.ts`, `widgets.ts`, `NetworkMap.ts`, `trainStage.ts`              |
+| The journey scene                   | `scenes/TransitJourneyScene.ts` (minigame key `transit_journey`)                 |
+| Hooks in the map                    | `scenes/ExplorationScene.ts` (`transitIntro`, `openTransit`, `rideTransit`)      |
+| Sounds                              | `game-design/generator/transit_sounds.py` → `public/assets/games/audio/transit/` |
+| Tests                               | `transit/transit.test.ts`                                                        |
+
+## The four tabs
+
+◀ ▶ on the D-pad switch tabs (on list screens). B leaves the app (or goes back one step). The bottom
+line always shows the controls for the current screen.
+
+- **Minha Rede**: the schematic map (octilinear lines, lines that share a stretch drawn side
+  by side, transfer stations bigger, new stations with a red dot). The sidebar: _Observar
+  rede_ (full-screen map; ◀ ▶ highlights each line), _+ Nova linha_ and the lines.
+  - New line: colour → name (on-screen keyboard, with _Sugerir_) → stations → route → train →
+    preview (_Inaugurar_ / _Voltar ao percurso_ / _Descartar_).
+  - Choosing stations: the D-pad jumps to the nearest station in that direction, A adds it (or
+    opens _Concluir / Fechar circuito / Abrir circuito / Desfazer / Remover / Continuar_), B
+    undoes, START finishes.
+  - A line's menu: edit the path, reorder stations, rename, colour, route type (_Ida e volta_,
+    _Circular_, _Circular dupla_), train, pause/resume, delete (with confirmation). Nothing
+    costs anything.
+  - Trains glide along every active line, stop at each station and turn back or loop.
+- **Oficina**: _+ Novo trem_ (model first), _Coleção de peças_ (everything, locked parts as
+  `???` with a hint that never names a secret place), and the trains. The editor rows: name,
+  model, three paints, number of cars, each car's type, decoration, effect, horn, Salvar /
+  Descartar. ◀ ▶ cycle the unlocked options; the preview updates live.
+- **Minha Frota**: each train's card (model, cars, line, km, trips) and a remark from BMO.
+  Menu: Editar, Associar a uma linha, Observar (it passes by at sunset), Tocar buzina,
+  Duplicar, Excluir.
+- **Embarcar**: where Luís is, the destinations (reachable first), the route (legs, transfers)
+  and the train. A boards. Fast travel by the map is untouched; this is another way.
+
+## Rules
+
+- **Stations** are the discovered places with a scene (`STATIONS`, one per location id, no
+  duplicates). A secret place appears only once discovered.
+- **Lines**: up to 12 (`MAX_LINES`), 2 to 12 stations (3 for a circuit), no station twice (a circuit closes by
+  the route type, not by repeating the first station). A train serves one line at a time; a
+  line without a train runs a "Trem reserva".
+- **Routing** (`findRoute`): Dijkstra over (station, line); a stop costs 1, a transfer 100, so
+  the fewest transfers win. One-way circuits are respected. Paused lines are not used. No path:
+  BMO's friendly message (`TRANSIT_TEXT.noPath`).
+- **Boarding** follows the fast-travel rules (`canTravel` / `checkTravel`): not during a
+  dialogue or another transition, and never into or out of the theatre while it is busy.
+- **The journey** (5–13 s, B or START skips): Luís by the window in an interior that matches the
+  train (classic wood, metro, bullet, library car, restaurant car, gothic, music, cats, BMO...),
+  parallax scenery from the station (city, fields, forest, campus, Europe, gothic, tunnels), the
+  device's clock for day/sunset/night, rain sometimes, chimes and announcements at each stop
+  and transfer, a progress bar with the stations. Babi sits across when she is with him.
+  Arrival is a normal fast-travel arrival (fade) at the station's place.
+- **Events** (`TRANSIT_EVENTS`): about 4 journeys in 10 have one, never blocking (subtitles
+  only). Some happen once; two leave a collectible (`sparkles`, the BMO sticker).
+- **The railway anomaly** (optional): after the anomalies have started and while the Lich is
+  around, once in a while (`SPACING_MS`), opening Minha Rede shows a stretch of a line greyed
+  and dashed, a station name eroding, and BMO a bit confused. It lasts until the tab is left.
+  It never changes the save beyond `anomalySeen`. It is never named.
+
+## Collectibles
+
+All in `content.ts`, each with a `PartUnlock`:
+
+| Kind       | Unlock                                                          |
+| ---------- | --------------------------------------------------------------- |
+| `start`    | From the beginning                                              |
+| `location` | A place discovered (`NodeUnlock`, like the Cartografia's nodes) |
+| `memory`   | A memory found                                                  |
+| `trips`    | N journeys taken                                                |
+| `lines`    | N lines built                                                   |
+| `cats`     | N cats in the Catedex                                           |
+| `found`    | Left by a journey event (`reward`)                              |
+
+To add a part, add an entry to `CARS`, `PALETTES`/`PAINTS`, `DECORATIONS`, `EFFECTS`, `HORNS`
+or `TRAIN_MODELS`. A new car style or decoration look also needs its drawing in
+`trainArt.ts`; a new interior needs a palette in `journeyArt.ts` (`INTERIORS`). New parts are
+announced once ("Nova peça na Oficina") when the app opens.
+
+## Save
+
+`SaveData.transit` (see [save-system.md](save-system.md)). Only the player's creations and
+progress: lines, trains, parts found and announced, stations seen, events seen, totals. Which
+parts are unlocked and which stations exist are **derived** (from locations, memories, cats,
+trips). Old saves load with an empty section. `parseTransit` repairs dangling train ids,
+duplicate line numbers and a train on two lines.
+
+## Sounds
+
+`python3 frontend/game-design/generator/transit_sounds.py` writes eight original, synthesised
+WAVs (no samples): `horn_piui`, `horn_metro`, `horn_bmo`, `horn_miau`, `chime`, `rails`
+(loop), `depart`, `brake`. Replace any file with your own (same name).
+
+## Placeholder art to produce later
+
+Everything is drawn with Graphics today, so the feature works with no new images. Sprites that
+would make it nicer (the drawing functions are the spec for size and layout):
+
+- **Trains** (`trainArt.ts`, side view, 16 px tall at 1x, modular): a locomotive per model
+  (classic steam with chimney, metro, high speed, BMO's face locomotive), car bodies per type
+  (passenger, metro, bullet, panoramic, library, restaurant, gothic, music, cats), recoloured
+  by three paints (primary, secondary, detail) — ideally as greyscale layers to tint.
+- **Decorations**: stripe, stars, hearts, cats, notes, leaves, BMO's face sticker (overlays).
+- **Effects**: smoke puffs, sparkles, bubbles (small particle frames).
+- **Interiors** (`journeyArt.ts`, 400×240 with the window at 116,28 168×92): one per interior
+  (classic, metro, bullet, panoramic, library, restaurant, gothic, music, cats, BMO).
+- **Scenery** (`drawLayer`, 336 px wide loops, three layers far/mid/near): city, fields, forest,
+  campus, Europe, gothic, tunnel; each with day/sunset/night variants (or a tint).
+- **Luís and Babi seated** facing sideways at 3x (today the `sit` pose of the map sprites).
+- **Event props**: the cat on the bench, the mysterious passenger, the forgotten note.
+- **Map icons** for stations (today a coloured ring with a white centre) and the BMO menu's
+  `transit` icon (12×12 in `overworld/bmoMenuData.ts`).

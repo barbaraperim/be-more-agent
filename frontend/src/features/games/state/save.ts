@@ -2,6 +2,7 @@ import type { AccessoryId, OutfitId } from '../characters/types';
 import type { Direction } from '../overworld/world';
 import type { RhythmBest, RhythmClass, RhythmDifficulty } from '../rhythm/types';
 import { emptyTheatre, parseTheatre, type TheatreSave } from '../theatre/model';
+import { emptyTransit, parseTransit, type TransitSave } from '../transit/save';
 import { CURRENT_SCHEMA_VERSION, migrateSave } from './migrations';
 
 /**
@@ -313,6 +314,8 @@ export interface SaveData {
   rhythm: RhythmSave;
   /** "Entrevista com Luís, o Vampiro" (theatre/model.ts): endings, this visit, rewards. */
   theatre: TheatreSave;
+  /** BMO Transit (transit/save.ts): lines, trains, journeys, collectibles found. */
+  transit: TransitSave;
 }
 
 /**
@@ -478,6 +481,7 @@ export function emptySave(now: Date = new Date()): SaveData {
     catedex: { cats: {} },
     rhythm: emptyRhythm(),
     theatre: emptyTheatre(),
+    transit: emptyTransit(),
   };
 }
 
@@ -935,6 +939,7 @@ export function parseSave(raw: unknown): SaveData {
     catedex: parseCatedex(obj(r.catedex)),
     rhythm: parseRhythm(obj(r.rhythm)),
     theatre: parseTheatre(r.theatre),
+    transit: parseTransit(r.transit),
   };
 }
 

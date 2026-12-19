@@ -18,7 +18,8 @@ personal memories. Everything works offline and with BMO's physical buttons.
 
 A little BMO in the top-right corner is always visible while exploring. SELECT, or a tap / click
 on it, opens BMO's menu: **Missões** (see below), **Mapa de Aventuras**, the **Projeto Cartografia** (once it exists),
-**Memórias**, the **Catedex** and the **Títulos** (see [titles.md](titles.md)). These are only here, not in the pause menu.
+**Memórias**, the **Catedex**, the **Títulos** (see [titles.md](titles.md)) and **BMO Transit**
+(once BMO has offered it, see [transit.md](transit.md)). These are only here, not in the pause menu.
 
 The menu is drawn as BMO himself (`overworld/bmoMenu.ts`): a teal console whose screen shows
 one pixel icon per item (12 × 12 grids in `overworld/bmoMenuData.ts`, drawn at 2x, no image
