@@ -5,7 +5,7 @@ import type { VoiceStatus } from './controller';
  * Shows the live level, the words recognized so far, and how to stop.
  */
 export function MicIndicator({ voice }: { voice: VoiceStatus }) {
-  if (voice.mic === 'off') return null;
+  if (voice.mic === 'off') return <WakeIndicator voice={voice} />;
   const level = Math.min(1, voice.level * 8);
   const hint =
     voice.mic === 'sending'
@@ -24,6 +24,20 @@ export function MicIndicator({ voice }: { voice: VoiceStatus }) {
       )}
       <span className="mic-hint">{hint}</span>
       {voice.interim && <span className="mic-interim">“{voice.interim}”</span>}
+    </div>
+  );
+}
+
+/**
+ * The microphone is open for the wake word only (privacy: visible, but quieter than the
+ * red "Ouvindo"; nothing is recorded or sent).
+ */
+function WakeIndicator({ voice }: { voice: VoiceStatus }) {
+  if (voice.wake !== 'listening') return null;
+  return (
+    <div className="wake" role="status" title="O microfone só procura “Hey BMO”, aqui mesmo">
+      <span className="wake-dot" aria-hidden="true" />
+      <span>{voice.wakeLabel?.startsWith('Hey BMO') ? '“Hey BMO”' : 'esperando a palavra'}</span>
     </div>
   );
 }

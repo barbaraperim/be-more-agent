@@ -16,6 +16,9 @@ export default defineConfig({
       '/ws': { target: backend.replace(/^http/, 'ws'), ws: true },
     },
   },
+  // onnxruntime-web (the wake word) finds its .wasm next to its own module: pre-bundling
+  // would move the module and the dev server would answer index.html for the .wasm.
+  optimizeDeps: { exclude: ['onnxruntime-web'] },
   build: {
     // Chromium on Raspberry Pi OS is recent; no need to transpile for old browsers.
     target: 'es2022',

@@ -1,10 +1,13 @@
-.PHONY: install dev dev-mock test-gemini backend frontend test lint format build start map interior babi-interior uba-taverna peru-restaurant unesp-library worldmap cooking
+.PHONY: install dev dev-mock test-gemini backend frontend test lint format build start map interior babi-interior uba-taverna peru-restaurant unesp-library worldmap cooking wakeword
 
 PY := backend/.venv/bin/python
 
 install: ## Create the backend venv and install all dependencies
 	cd backend && python3 -m venv .venv && .venv/bin/pip install -e ".[dev,gemini]"
 	cd frontend && npm install
+
+wakeword: ## Download the "Hey BMO" wake word models (openWakeWord; Hey Jarvis stand-in until hey_bimo.onnx exists)
+	./scripts/fetch-wakeword-models.sh
 
 dev: ## Run backend + frontend with live reload (http://localhost:5173)
 	./scripts/dev.sh

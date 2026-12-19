@@ -11,7 +11,10 @@ import {
   VoiceController,
   type SpeechConfig,
   type VoiceDeps,
+  type WakeListenerLike,
 } from './controller';
+import { WakeModelMissing, type WakeListenerOptions } from './wakeword/listener';
+import { CHUNK, Resampler, WakeWordPipeline, type WakeModels } from './wakeword/pipeline';
 import { forSpeech } from './pronounce';
 import { MIC_ERROR_LINES, MicError, type RecorderOptions } from './recorder';
 import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from './settings';
@@ -756,5 +759,191 @@ describe('hybrid routing: local voice and latency', () => {
     await vi.waitFor(() => expect(h.speech).toContain('r1:completed'));
     expect(h.c.get().metrics.e2eMs).toBe(900);
     expect(h.c.get().metrics.ttsMs).toBe(0);
+  });
+});
+
+class FakeWake implements WakeListenerLike {
+  options: WakeListenerOptions | null = null;
+  starts = 0;
+  stops = 0;
+  fail: unknown = null;
+  async start(options: WakeListenerOptions) {
+    this.starts += 1;
+    if (this.fail) throw this.fail;
+    this.options = options;
+  }
+  stop() {
+    this.stops += 1;
+    this.options = null;
+  }
+  get active() {
+    return this.options !== null;
+  }
+}
+
+function makeWake(settings: Partial<VoiceSettings> = { wakeWord: true }, wake = new FakeWake()) {
+  const chimes: number[] = [];
+  const h = makeController({
+    settings,
+    deps: {
+      wakeListener: async () => ({ label: 'Hey BMO', listener: wake }),
+      chime: async () => {
+        chimes.push(1);
+      },
+    },
+  });
+  return { ...h, wake, chimes };
+}
+
+describe('wake word (controller)', () => {
+  it('is off unless turned on in the settings', async () => {
+    const h = makeWake({ wakeWord: false });
+    h.c.wakeWord(true);
+    await settle();
+    expect(h.wake.starts).toBe(0);
+    expect(h.c.get().wake).toBe('off');
+  });
+
+  it('listens on the idle face; "Hey BMO" chimes and starts a hands-free recording', async () => {
+    const h = makeWake();
+    h.c.wakeWord(true);
+    await settle();
+    expect(h.c.get()).toMatchObject({ wake: 'listening', wakeLabel: 'Hey BMO' });
+    expect(h.wake.options?.threshold()).toBe(0.5);
+    h.wake.options?.onWake(0.9);
+    await settle();
+    expect(h.chimes).toHaveLength(1);
+    expect(h.wake.active).toBe(false); // the wake listener closed before recording
+    expect(h.c.get()).toMatchObject({ mic: 'recording', hold: false, wake: 'off' });
+    expect(h.calls).toEqual(['ptt:start']);
+    // The recording ends: back to waiting for the wake word.
+    h.recorder.options.onAutoStop?.('end');
+    await settle();
+    expect(h.calls).toEqual(['ptt:start', 'ptt:end', 'audio:44']);
+    expect(h.c.get().wake).toBe('listening');
+    expect(h.wake.starts).toBe(2);
+  });
+
+  it('stops when the screen no longer allows it (game, alarm, conversation)', async () => {
+    const h = makeWake();
+    h.c.wakeWord(true);
+    await settle();
+    h.c.wakeWord(false);
+    expect(h.wake.active).toBe(false);
+    expect(h.c.get().wake).toBe('off');
+  });
+
+  it('never listens while BMO talks (its own voice)', async () => {
+    const h = makeWake();
+    h.c.wakeWord(true);
+    await settle();
+    h.c.speech({ requestId: 'r1', text: 'Oi! Tudo bem?', done: true });
+    await settle();
+    expect(h.c.get().talking).toBe(true);
+    expect(h.wake.active).toBe(false);
+    await new Promise((r) => setTimeout(r, 80)); // the mock voice: 1 ms per character
+    await settle();
+    expect(h.c.get().talking).toBe(false);
+    expect(h.wake.active).toBe(true);
+  });
+
+  it('push-to-talk takes over the microphone', async () => {
+    const h = makeWake();
+    h.c.wakeWord(true);
+    await settle();
+    await h.c.press();
+    expect(h.wake.active).toBe(false);
+    expect(h.c.get().mic).toBe('recording');
+  });
+
+  it('missing models: unavailable, quietly, and not retried in a loop', async () => {
+    const h = makeController({
+      settings: { wakeWord: true },
+      deps: {
+        wakeListener: async () => {
+          throw new WakeModelMissing('no models');
+        },
+      },
+    });
+    h.c.wakeWord(true);
+    await settle();
+    expect(h.c.get().wake).toBe('unavailable');
+    expect(h.lines).toEqual([]);
+    h.c.wakeWord(false);
+    h.c.wakeWord(true);
+    await settle();
+    expect(h.c.get().wake).toBe('unavailable');
+  });
+
+  it('microphone denied: BMO says so once', async () => {
+    const wake = new FakeWake();
+    wake.fail = new MicError('denied', 'nope');
+    const h = makeWake({ wakeWord: true }, wake);
+    h.c.wakeWord(true);
+    await settle();
+    h.c.wakeWord(false);
+    h.c.wakeWord(true);
+    await settle();
+    expect(h.c.get().wake).toBe('error');
+    expect(h.lines).toEqual([MIC_ERROR_LINES.denied]);
+    expect(wake.starts).toBe(1);
+  });
+});
+
+describe('wake word pipeline', () => {
+  /** Fake models: ~1 mel frame per 10 ms, embeddings tagged with a counter, score = last tag. */
+  function fakeModels(featureFrames = 16) {
+    let n = 0;
+    const seen: number[] = [];
+    const models: WakeModels = {
+      featureFrames,
+      mel: async (samples) =>
+        new Float32Array(Math.max(0, Math.floor(samples.length / 160) - 3) * 32).fill(-20),
+      embed: async (windows, count) => {
+        expect(windows.length).toBe(count * 76 * 32);
+        return new Float32Array(count * 96).fill(++n);
+      },
+      classify: async (features) => {
+        seen.push(features.length);
+        return (features.at(-1) ?? 0) / 1000;
+      },
+    };
+    return { models, seen };
+  }
+
+  it('scores one 80 ms chunk at a time, across uneven pieces, after a warm-up', async () => {
+    const { models, seen } = fakeModels();
+    const p = new WakeWordPipeline(models, () => 0.5);
+    const scores: number[] = [];
+    for (let i = 0; i < 10; i++) scores.push(...(await p.push(new Float32Array(1000))));
+    expect(scores).toHaveLength(Math.floor(10_000 / CHUNK)); // 7
+    expect(scores.slice(0, 5)).toEqual([0, 0, 0, 0, 0]);
+    expect(scores[5]).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set([16 * 96]));
+  });
+
+  it('resets between listening sessions', async () => {
+    const { models } = fakeModels();
+    const p = new WakeWordPipeline(models, () => 0.5);
+    await p.push(new Float32Array(CHUNK * 7));
+    p.reset();
+    expect(await p.push(new Float32Array(CHUNK))).toEqual([0]); // warm-up again
+  });
+
+  it('resamples 48 kHz and 44.1 kHz streams to 16 kHz without gaps', () => {
+    const r = new Resampler(48_000);
+    let out = 0;
+    for (let i = 0; i < 100; i++) out += r.push(new Float32Array(128).fill(0.25)).length;
+    expect(Math.abs(out - (100 * 128) / 3)).toBeLessThanOrEqual(1);
+    const r2 = new Resampler(44_100);
+    let out2 = 0;
+    let last: Float32Array = new Float32Array(0);
+    for (let i = 0; i < 100; i++) {
+      last = r2.push(new Float32Array(128).fill(0.5));
+      out2 += last.length;
+    }
+    expect(Math.abs(out2 - (100 * 128 * 16_000) / 44_100)).toBeLessThanOrEqual(2);
+    expect(last[0]).toBeCloseTo(0.5);
+    expect(() => new Resampler(8_000)).toThrow();
   });
 });

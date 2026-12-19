@@ -32,6 +32,9 @@ recordings/
 frontend/public/personal/music/
 frontend/public/personal/**/*.anterior.*
 
+# Wake word models (scripts/fetch-wakeword-models.sh; hey_bimo.onnx is trained separately)
+frontend/public/models/wakeword/
+
 # Tiled session/editor state
 *.tiled-session
 
