@@ -649,8 +649,8 @@ export class BabiApartmentScene extends HomeScene {
   }
 
   /**
-   * The Coleção de Discos: listen to a record, or dance to it. With Babi around she dances
-   * along, and that is the shared "Dançando na sala" (a chapter objective counts it).
+   * The Coleção de Discos: listen to a record, or dance to it, alone or, with Babi around,
+   * "Dançar com a Babi": that is the shared "Dançando na sala" (a chapter objective counts it).
    */
   private async recordCollection(): Promise<void> {
     const result = await this.startRhythm({
@@ -659,6 +659,14 @@ export class BabiApartmentScene extends HomeScene {
       recordId: this.record?.id,
       withBabi: true,
     });
+    // "Ouvir com a Babi no sofá": that record on the platter, then the sofa together (the
+    // shared "Ouvir música juntos", one of the ways to complete Chapter II's objective).
+    const toListen = result.value?.listenWithBabi;
+    const listen = activityById('listen_music');
+    if (toListen && listen && this.babi) {
+      await this.loadRecord(recordById(toListen) ?? null);
+      await this.runBabiActivity(listen);
+    }
     const activity = activityById('dance_together_golden_park');
     if (result.value?.danced && activity && this.babi) {
       const companionId = this.companions.definition.id;

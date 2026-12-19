@@ -574,7 +574,7 @@ describe('Milestone 3: records, recipes and books', () => {
     expect(show(d, 'lestat', 'cabaret')?.id).toBe('disco_lestat_cabaret');
     completeDiscovery(d, 'disco_lestat_cabaret', at);
     expect(show(d, 'lestat', 'cabaret')?.id).toBe('disco_lestat');
-    expect(show(d, 'lestat', 'domingo')?.id).toBe('disco_lestat');
+    expect(show(d, 'lestat', 'lover_you_shouldve_come_over')?.id).toBe('disco_lestat');
     // Showing it uses nothing up.
     expect(showableRecords(d).map((r) => r.id)).toContain('cabaret');
   });

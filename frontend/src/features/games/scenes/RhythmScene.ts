@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { RhythmEffects } from '../state/settings';
 import { createCharacterAnimations, preloadCharacters } from '../characters/assets';
 import { CHARACTERS } from '../characters/registry';
 import type { CharacterId } from '../characters/types';
@@ -150,6 +151,11 @@ async function probeJson(url: string): Promise<unknown> {
 export class RhythmScene extends Phaser.Scene {
   private launchData!: MinigameLaunch<RhythmInput>;
   private input0!: RhythmInput;
+  /**
+   * Babi dances along in the songs played now. From the venue (`input.withBabi`), except in the
+   * Coleção de Discos, where it is the record's choice: "Dançar" or "Dançar com a Babi".
+   */
+  private withBabi = false;
   private bridge!: GameBridge;
   private store!: SaveStore;
   private settings!: SettingsStore;
@@ -164,6 +170,12 @@ export class RhythmScene extends Phaser.Scene {
   private loadedJson = new Set<string>();
   private screen: Phaser.GameObjects.GameObject[] = [];
   private dancers: Dancer[] = [];
+  /** Luís and Babi on the stage (rebuilt when the Coleção switches who dances). */
+  private couple: Dancer[] = [];
+  private stageFx: {
+    effects: () => RhythmEffects;
+    cheer: (x: number, y: number) => void;
+  } | null = null;
   private perf: RhythmPerformance | null = null;
   private clock: SongClock | null = null;
   private preview: SongClock | null = null;
@@ -213,6 +225,7 @@ export class RhythmScene extends Phaser.Scene {
     this.modal = [];
     this.screen = [];
     this.dancers = [];
+    this.couple = [];
     this.perf = null;
     this.clock = null;
     this.preview = null;
@@ -255,6 +268,7 @@ export class RhythmScene extends Phaser.Scene {
     }
     this.venue = venue;
     this.input0 = this.launchData.input;
+    this.withBabi = this.input0.withBabi;
     this.difficulty = this.input0.difficulty ?? 'tranquilo';
     this.cameras.main.setBackgroundColor(RHYTHM_COLORS.background);
     this.artKeys = createRhythmArt(this);
@@ -798,7 +812,7 @@ export class RhythmScene extends Phaser.Scene {
       venueId: this.venue.id,
       clock: this.clock,
       inputOffsetMs: this.settings.data.rhythmOffsetMs,
-      withBabi: this.input0.withBabi,
+      withBabi: this.withBabi,
       challengeId: challenge?.id ?? null,
     });
     this.outcome.trackId = track.id;
@@ -1379,15 +1393,29 @@ export class RhythmScene extends Phaser.Scene {
         if (t && (!t.audio.personal || knownAudio(t.audio.url)))
           items.push({ id: `listen:${id}`, label: `Ouvir: ${t.title}` });
       }
-      if (st.collected && st.rhythmPlayable && this.venue.source === 'collection')
-        items.push({ id: 'dance', label: 'Dançar' });
+      // On the record player itself, next to the sofa: only at home, with her there.
+      if (st.collected && this.input0.withBabi && this.venue.source === 'collection')
+        items.push({ id: 'sofa', label: RHYTHM_TEXT.actions.listenWithBabi });
+      if (st.collected && st.rhythmPlayable && this.venue.source === 'collection') {
+        items.push({ id: 'dance', label: RHYTHM_TEXT.actions.dance });
+        // Only when she is here with Luís (the venue says so).
+        if (this.input0.withBabi)
+          items.push({ id: 'dance_babi', label: RHYTHM_TEXT.actions.danceWithBabi });
+      }
       items.push({ id: 'back', label: RHYTHM_TEXT.actions.back });
       const choice = await this.choose(items, rec.title);
+      if (choice === 'sofa') {
+        this.outcome.listenWithBabi = rec.id;
+        this.clearScreen();
+        return;
+      }
       if (choice?.startsWith('listen:')) {
         const t = trackById(choice.slice(7));
         this.clearScreen();
         if (t) await this.listen(t);
-      } else if (choice === 'dance') {
+      } else if (choice === 'dance' || choice === 'dance_babi') {
+        this.withBabi = choice === 'dance_babi';
+        this.placeCouple();
         this.clearScreen();
         const first = rec.tracks.find(
           (id) => trackById(id)?.origin === 'original' || this.beatmapAvailable.get(id),
@@ -1734,9 +1762,27 @@ export class RhythmScene extends Phaser.Scene {
         this.dancers.push(new Dancer(this, p, { role: 'audience' }, effects, cheer));
       });
     }
-    // Luís (and Babi) in the middle, at 2x.
-    const withBabi =
+    this.stageFx = { effects, cheer };
+    this.placeCouple();
+  }
+
+  /**
+   * Luís in the middle, at 2x; Babi beside him when she dances along. When she is here but
+   * Luís dances alone ("Dançar" in the Coleção), she watches from the side and cheers.
+   */
+  private placeCouple(): void {
+    const fx = this.stageFx;
+    if (!fx) return;
+    const { effects, cheer } = fx;
+    for (const d of this.couple) {
+      d.destroy();
+      d.sprite.destroy();
+    }
+    this.dancers = this.dancers.filter((d) => !this.couple.includes(d));
+    this.couple = [];
+    const babiHere =
       this.input0.withBabi && this.textures.exists(CHARACTERS.babi.outfits[0]?.sheet.key ?? '');
+    const withBabi = babiHere && this.withBabi;
     const lx = withBabi ? 178 : 200;
     const luis = new Character(this, lx, 112, 'luis', {
       outfit: this.input0.outfit,
@@ -1747,16 +1793,18 @@ export class RhythmScene extends Phaser.Scene {
       luis.setAccessoryVisible(a.id, this.input0.accessories.includes(a.id));
     (luis.body as Phaser.Physics.Arcade.Body).enable = false;
     const vampire = Boolean((luis.outfit as { traits?: { vampire?: boolean } }).traits?.vampire);
-    this.dancers.push(new Dancer(this, luis, { role: 'player', vampire }, effects, cheer));
-    if (withBabi) {
-      const babi = new Character(this, 222, 112, 'babi', {
+    this.couple.push(new Dancer(this, luis, { role: 'player', vampire }, effects, cheer));
+    if (babiHere) {
+      const babi = new Character(this, withBabi ? 222 : 300, withBabi ? 112 : 106, 'babi', {
         outfit: this.input0.babiOutfit,
-        facing: 'down',
+        facing: withBabi ? 'down' : 'left',
       });
-      babi.setScale(2).setDepth(DANCER_DEPTH + 2);
+      babi.setScale(2).setDepth(DANCER_DEPTH + (withBabi ? 2 : 1));
       (babi.body as Phaser.Physics.Arcade.Body).enable = false;
-      this.dancers.push(new Dancer(this, babi, { role: 'partner' }, effects, cheer));
+      const role = withBabi ? 'partner' : 'audience';
+      this.couple.push(new Dancer(this, babi, { role }, effects, cheer));
     }
+    this.dancers.push(...this.couple);
   }
 
   // --- helpers ---------------------------------------------------------------------------------------

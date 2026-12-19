@@ -32,17 +32,6 @@ function personalMaps(id: string): Partial<Record<RhythmDifficulty, string>> {
 
 export const TRACKS: readonly RhythmTrackDefinition[] = [
   {
-    id: 'passinho_de_sala',
-    title: 'Passinho de Sala',
-    artist: 'Trilha original',
-    durationMs: 67800,
-    bpm: 100,
-    audio: { key: 'rhythm-passinho_de_sala', url: `${AUDIO}/passinho_de_sala.ogg` },
-    beatmaps: maps('passinho_de_sala', ALL),
-    preview: { startMs: 24000, durationMs: 12000 },
-    origin: 'original',
-  },
-  {
     id: 'noite_na_uba',
     title: 'Noite no UBA',
     artist: 'Trilha original',

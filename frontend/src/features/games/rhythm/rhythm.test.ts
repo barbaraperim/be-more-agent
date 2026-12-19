@@ -660,14 +660,11 @@ describe('record collection', () => {
     const d = emptySave();
     refreshRecords(d);
     expect(collectedRecords(d).map((r) => r.id)).toEqual([
-      'passinho_de_sala',
       'cabaret',
       'lover_you_shouldve_come_over',
       'youll_be_back',
       'lithium',
       'science_fiction_double_feature',
-      'domingo',
-      'chuva',
     ]);
     expect(pendingAnnouncements(d)).toEqual([]); // starting records are not "discovered"
     expect(recordById('cabaret')?.cover).toEqual({
