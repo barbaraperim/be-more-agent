@@ -44,7 +44,7 @@ export function micErrorFrom(err: unknown): MicError {
 }
 
 // Copies microphone frames to the main thread. Inline, so no extra file must be served.
-const WORKLET = `
+export const TAP_WORKLET = `
 class Tap extends AudioWorkletProcessor {
   process(inputs) {
     const ch = inputs[0] && inputs[0][0];
@@ -54,6 +54,19 @@ class Tap extends AudioWorkletProcessor {
 }
 registerProcessor('bmo-tap', Tap);
 `;
+
+/** The microphone as BMO opens it (mono; the browser's echo cancellation and cleanup). */
+export function micConstraints(deviceId?: string | null): MediaStreamConstraints {
+  return {
+    audio: {
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+  };
+}
 
 export interface RecorderOptions {
   deviceId?: string | null;
@@ -86,17 +99,9 @@ export class MicRecorder {
       throw new MicError('unsupported', 'getUserMedia/AudioWorklet unavailable');
     }
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          ...(options.deviceId ? { deviceId: { exact: options.deviceId } } : {}),
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      this.stream = await navigator.mediaDevices.getUserMedia(micConstraints(options.deviceId));
       this.ctx = new AudioContext();
-      const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
+      const url = URL.createObjectURL(new Blob([TAP_WORKLET], { type: 'text/javascript' }));
       try {
         await this.ctx.audioWorklet.addModule(url);
       } finally {

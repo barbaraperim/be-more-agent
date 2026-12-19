@@ -93,6 +93,27 @@ body,
   font-size: clamp(11px, 3.4cqh, 18px);
   line-height: 1.2;
 }
+/* Listening for the wake word only: discreet, same corner as the red microphone. */
+.wake {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.15em 0.6em;
+  border-radius: 1em;
+  background: rgb(255 255 255 / 55%);
+  color: var(--ink);
+  font-size: clamp(9px, 2.8cqh, 14px);
+  line-height: 1.2;
+}
+.wake-dot {
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: #2a8f5a;
+}
 .mic-dot {
   width: 0.75em;
   height: 0.75em;
