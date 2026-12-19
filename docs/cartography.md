@@ -206,6 +206,14 @@ significado não esteja escondido dentro das coisas. Talvez apareça quando elas
 highlights the book, the library, a picture, a song, BMO and a place (first discovered of each,
 at most five), and Luís draws one connection, any. Unlike the riddle, no pair is right.
 
+**Records from the cross-system discoveries** ([discoveries.md](discoveries.md), Milestone 5):
+"Goethe de papel", "O esconderijo do Sirius", "Uma estratégia de blefe" and "Uma música
+reconhecida", each unlocked by a discovery event and with **no** discovered connection on
+purpose: what they mean is Luís's to draw. BMO has game-written readings for them (after the
+owner's, marked for review). A fifth, contextual moment, **"O homem de pedra"** ("Uma
+hipótese"), follows the main ones, available after Hipótese I and the Goethe discovery
+(`availableWhen` takes `{ kind: 'all', of }` too).
+
 **To add a moment:** append a `HypothesisDefinition` to `HYPOTHESES` (stable `id`, `label`,
 `title`, `question`, `availableWhen`, `intro`, `slots`, `maxConnections`, `outro`). **A
 reading:** add an `Interpretation` (`a`, `b`: node ids, either order; `lines`). Lines must not

@@ -81,13 +81,15 @@ const first = HYPOTHESES[0]!;
 const fourth = hypothesisById('uma_rede_sem_centro')!;
 
 describe('hypotheses content', () => {
-  it('has five moments, with stable ids, the save accepts their events and keys', () => {
+  it('has five moments (then the contextual ones), stable ids, events and keys the save accepts', () => {
     expect(HYPOTHESES.map((h) => h.id)).toEqual([
       'coisas_que_nao_combinam',
       'uma_coisa_dentro_de_outra',
       'o_que_acontece_entre_as_coisas',
       'uma_rede_sem_centro',
       'onde_fica_o_significado',
+      // docs/discoveries.md, Cadeia E
+      'o_homem_de_pedra',
     ]);
     for (const h of HYPOTHESES) {
       expect(`hipotese_${h.id}`).toMatch(/^[a-z0-9_]{1,64}$/);

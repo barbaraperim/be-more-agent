@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { SPOTS } from '../discoveries/content';
 import { parseNpcSpots, type NpcSpot } from '../babi/model';
 import {
   createCharacterAnimations,
@@ -540,6 +541,8 @@ export class PeruvianRestaurantScene extends HomeScene {
   // --- the date table and its memory ------------------------------------------------------------
 
   private async dateTable(): Promise<void> {
+    // On a later visit, BMO notices it is the same table (docs/discoveries.md).
+    await this.discoveryAt(SPOTS.peruDateTable);
     const choice = await this.choose(
       [
         { id: 'sit', label: 'Sentar' },
@@ -809,6 +812,8 @@ export class PeruvianRestaurantScene extends HomeScene {
       await this.teachFirstRecipe();
       return;
     }
+    // A word on how Luís looks today (a title, an outfit; docs/discoveries.md).
+    await this.discoveryAt(SPOTS.peruChef, { names: { npc: PERU_NAMES.chef } });
     const introDone = cookingIntroDone(this.save.data);
     const toReturn = pagesToReturn(restaurant.recipes);
     const meals = preparedMeals(this.save.data);
@@ -828,6 +833,8 @@ export class PeruvianRestaurantScene extends HomeScene {
       { title: PERU_NAMES.chef },
     );
     if (choice === 'talk') {
+      // Something he heard about Luís's cooking comes first (docs/discoveries.md).
+      if (await this.discoveryAt(SPOTS.peruChefTalk, { names: { npc: PERU_NAMES.chef } })) return;
       await this.say(PERU_NAMES.chef, this.chefSmallTalk());
     } else if (choice === 'intro') {
       await this.cookingIntro();

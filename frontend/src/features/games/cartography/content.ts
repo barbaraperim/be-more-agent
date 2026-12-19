@@ -284,6 +284,25 @@ export const OBSERVATIONS: readonly ObservationDefinition[] = [
 
 // --- nodes ---------------------------------------------------------------------------------
 
+/**
+ * The one-time reactions to a record shown to someone (discoveries/content.ts, `show_record`,
+ * `once`): any of them puts "Uma música reconhecida" on the sheet. Kept here as ids (no import
+ * of the discoveries' content); a test checks the list matches.
+ */
+export const RECOGNIZED_RECORD_EVENTS = [
+  'descoberta_disco_lestat_cabaret_musico',
+  'descoberta_disco_lestat_cabaret',
+  'descoberta_disco_lestat_hamilton',
+  'descoberta_disco_lestat_rocky',
+  'descoberta_disco_lestat_lithium',
+  'descoberta_disco_musico_cabaret',
+  'descoberta_disco_musico_lover',
+  'descoberta_disco_musico_uba',
+  'descoberta_disco_artista_cabaret',
+  'descoberta_disco_fa_rocky',
+  'descoberta_disco_bibliotecaria_lithium',
+] as const;
+
 /** When a node is discovered: derived from existing progress, never stored twice. */
 export type NodeUnlock =
   | { kind: 'active' }
@@ -301,7 +320,8 @@ export type NodeUnlock =
   | { kind: 'mural' }
   /** A quest (a chapter) was started, or is already done. */
   | { kind: 'quest'; id: string }
-  | { kind: 'any'; of: readonly NodeUnlock[] };
+  | { kind: 'any'; of: readonly NodeUnlock[] }
+  | { kind: 'all'; of: readonly NodeUnlock[] };
 
 /** What A opens from a node's page, besides its text. */
 export type NodeLink = { kind: 'memory'; id: MemoryId } | { kind: 'cat'; id: string };
@@ -711,6 +731,51 @@ export const NODES: readonly NodeDefinition[] = [
     ],
     unlock: { kind: 'event', id: 'significado_perdido' },
     at: { x: 456, y: 272 },
+  },
+  // Records the cross-system discoveries leave (docs/discoveries.md, Milestone 5). They are
+  // what happened; no connection comes with them: any line to them is Luís's own hypothesis.
+  {
+    id: 'goethe_de_papel',
+    category: 'objeto',
+    title: 'Goethe de papel',
+    description:
+      'Um guia ilustrado na Biblioteca da UNESP. O homem de pedra também mora num livro.',
+    bmo: ['BMO conferiu: é o mesmo homem.', 'Em papel, ele cabe numa estante.'],
+    unlock: { kind: 'event', id: 'descoberta_goethe_de_papel' },
+    at: { x: 245, y: 25 },
+  },
+  {
+    id: 'esconderijo_sirius',
+    category: 'objeto',
+    title: 'O esconderijo do Sirius',
+    description:
+      'Embaixo da estante do Golden Park: um ratinho de brinquedo, um elástico de cabelo e uma tampinha.',
+    bmo: ['Caso encerrado.', 'O suspeito continua em liberdade.'],
+    unlock: { kind: 'event', id: 'descoberta_sirius_esconderijo' },
+    at: { x: 435, y: 45 },
+    link: { kind: 'cat', id: 'sirius' },
+  },
+  {
+    id: 'blefe_tribunal',
+    category: 'experiencia',
+    title: 'Uma estratégia de blefe',
+    description:
+      'No julgamento do Théâtre des Vampires, Luís reconheceu um padrão da mesa do Impostor.',
+    bmo: ['Uma mesa de bar e um tribunal.', 'BMO ainda procura diferenças suficientes.'],
+    unlock: { kind: 'event', id: 'descoberta_teatro_blefe' },
+    at: { x: 82, y: 278 },
+  },
+  {
+    id: 'musica_reconhecida',
+    category: 'musica',
+    title: 'Uma música reconhecida',
+    description: 'Luís mostrou um disco, e alguém conhecia a música.',
+    bmo: ['A música já era do Luís.', 'Agora também é de quem a reconheceu.'],
+    unlock: {
+      kind: 'any',
+      of: RECOGNIZED_RECORD_EVENTS.map((id) => ({ kind: 'event', id }) as const),
+    },
+    at: { x: 215, y: 225 },
   },
 ];
 

@@ -1,5 +1,6 @@
 import { markMemoryNotified } from '../state/actions';
 import Phaser from 'phaser';
+import { SPOTS } from '../discoveries/content';
 import { APARTMENT_SHEETS, CAT_LINES, MEMORIES } from '../apartment/content';
 import { catMemoryFor } from '../state/memories';
 import { Fx } from '../apartment/fx';
@@ -312,6 +313,8 @@ export abstract class HomeScene extends ExplorationScene {
       near: cat.restingAt?.near ?? null,
       state: cat.state as string,
     };
+    // The same, for the cross-system discoveries (the cat is `npc`).
+    const catSpot = { npc: cat.id, near: where.near ?? undefined, names: { npc: name } };
     const memoryFor = (action: 'play' | 'pet' | 'observe') =>
       catMemoryFor(cat.id, action, where, (id) => this.save.isMemoryDiscovered(id));
     if ((choice === 'pet' || choice === 'play') && shy) {
@@ -321,6 +324,8 @@ export abstract class HomeScene extends ExplorationScene {
       await this.petCat(cat);
       this.learnFromCat(cat.id, (d) => recordInteraction(d, cat.id, 'pet'));
       if (memory) await this.rememberMoment(memory);
+      // Something lived with this cat (docs/discoveries.md: Virgílio stays), else maybe a scratch.
+      else if (await this.discoveryAt(SPOTS.catPet, catSpot)) return;
       else if (scratches(profile, Math.random())) await this.scratchLuis(cat, profile);
     } else if (choice === 'flip') {
       await this.flipCat(cat, profile);
@@ -342,6 +347,8 @@ export abstract class HomeScene extends ExplorationScene {
       this.learnFromCat(cat.id, (d) =>
         observeBehavior(d, cat.id, state, cat.restingAt?.near ?? null),
       );
+      // BMO notices something (docs/discoveries.md: Sirius and the bookshelf, a vampire...).
+      await this.discoveryAt(SPOTS.catObserve, catSpot);
       // Just moved away from a cat he can't stand: Luís notices why.
       const t = profile.temperament;
       if (t?.avoidTrait && this.time.now - (this.avoidedAt.get(cat) ?? -Infinity) < 10000) {

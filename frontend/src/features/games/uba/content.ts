@@ -408,7 +408,8 @@ export const ANNIE = {
  * vampire Luís (an outfit with `traits.vampire`) is "Louis" to him: he invites him to the
  * Théâtre des Vampires (theatre/content.ts INVITATION, docs/theatre.md); later talks in the
  * same visit start with one of his `lines`. Any other look: he mistook Luís for someone. The
- * `greeting` and `aboutTitle` are kept for the owner (unused since the invitation). His look is his own (uba_cast.py); the lines are original, never
+ * `greeting` is kept for the owner (unused since the invitation); `aboutTitle` is said once per
+ * title, at his first talk of a visit once Luís has the ticket (discoveries/content.ts). His look is his own (uba_cast.py); the lines are original, never
  * quotes. `tile` is snapped to the nearest walkable tile.
  */
 export const LESTAT = {
@@ -434,6 +435,10 @@ export const LESTAT = {
     dish_warrior: 'Um guerreiro que lava a louça. Que coisa mais... mortal. Gostei.',
     litter_box_guardian: 'Guardião da caixa de areia. Os gatos são os verdadeiros aristocratas.',
     litter_boxes_guardian: 'Guardião de duas caixas de areia? Até eu tenho limites, querido.',
+    mestre_mentira_honesta: 'Mestre da Mentira Honesta. Um paradoxo. Eu adoro paradoxos.',
+    cacador_de_lich: 'Caçador de Lich? Mortos-vivos deveriam ter medo de você. Eu, não.',
+    meu_nome_e_luis: 'Meu Nome é Luís. Um título que soa quase como uma ofensa pessoal.',
+    critico_de_teatro: 'Crítico de Teatro? Então escreva sobre mim. Com muitos adjetivos.',
   } as Readonly<Partial<Record<AchievementId, string>>>,
 } as const;
 
@@ -510,6 +515,13 @@ export const OUTFIT_REACTIONS: Readonly<
     vampire_fan: 'Finalmente alguém vestido adequadamente para a eternidade.',
     philosopher: 'Você é um vampiro ou só faz humanas?',
     psychologist: 'Você é um vampiro ou só faz humanas?',
+  },
+  // Louis de Pointe du Lac (after the theatre; docs/discoveries.md).
+  louis: {
+    philosopher: 'Você veio beber ou protagonizar uma tragédia?',
+    psychologist: 'Você veio beber ou protagonizar uma tragédia?',
+    vampire_fan: 'Esse casaco... você é do Théâtre? Me adota.',
+    bartender: 'Para o senhor, algo tinto e melancólico?',
   },
   finn: {
     bartender: 'Um aventureiro! Você aceita missões ou veio só pela cerveja?',

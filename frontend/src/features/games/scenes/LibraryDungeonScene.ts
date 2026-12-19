@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { SPOTS } from '../discoveries/content';
 import type { Interaction } from '../overworld/world';
 import {
   DUNGEON_AUDIO,
@@ -503,9 +504,13 @@ export class LibraryDungeonScene extends HomeScene {
 
   // --- interactions ---------------------------------------------------------------------------
 
-  private describe(key: Exclude<keyof typeof DUNGEON_TEXT, 'stairs'>): Promise<void> {
+  private async describe(key: Exclude<keyof typeof DUNGEON_TEXT, 'stairs'>): Promise<void> {
     const entry = DUNGEON_TEXT[key];
-    return this.say(entry.title, entry.text);
+    await this.say(entry.title, entry.text);
+    // After the Lich, some objects read differently (docs/discoveries.md).
+    if (key === 'statue' || key === 'banner') {
+      await this.discoveryAt(SPOTS.dungeonObject, { npc: key });
+    }
   }
 
   /** The throne of books: the way into the Câmara do Vazio (docs/lich.md). */
@@ -601,6 +606,10 @@ export class LibraryDungeonScene extends HomeScene {
       await this.say(title, [...lines]);
       // The riddle: BMO remembers what Luís said his main skill was (expression/content.ts).
       if (variant === 'enigmas') await this.playCallback(CALLBACKS.decisoes_questionaveis);
+      // After the Lich, the entrance reads differently (docs/discoveries.md).
+      if (variant === 'entrada') {
+        await this.discoveryAt(SPOTS.dungeonObject, { npc: 'inscricao_entrada' });
+      }
       return;
     }
     // The archive's inscription hides a second one (the creaky shelf's hint).

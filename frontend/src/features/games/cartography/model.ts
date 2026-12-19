@@ -65,6 +65,8 @@ export function unlocked(d: Readonly<SaveData>, u: NodeUnlock): boolean {
     }
     case 'any':
       return u.of.some((x) => unlocked(d, x));
+    case 'all':
+      return u.of.every((x) => unlocked(d, x));
   }
 }
 

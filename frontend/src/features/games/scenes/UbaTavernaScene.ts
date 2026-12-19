@@ -90,6 +90,17 @@ import type { AmbientLoop } from '../worldmap/audio';
 import type { Actor, BabiActivityHandler } from './ExplorationScene';
 import { INVITATION, THEATRE_SCENE, type Beat } from '../theatre/content';
 import { hasSeenShow, hasTicket } from '../theatre/model';
+import {
+  DISCOVERIES,
+  RECORD_LISTENERS,
+  RECORD_SHOW,
+  SPOTS,
+  UBA_MEAL,
+} from '../discoveries/content';
+import { canServeTable, serveTable } from '../discoveries/meals';
+import { preparedMeals } from '../cooking/service';
+import { itemName } from '../peru/recipes';
+import { pickAt } from '../discoveries/model';
 import { HomeScene, TILE } from './HomeScene';
 
 /** O Impostor do UBA's table (Tiled `uba_seating` variant) and its fifth chair. */
@@ -489,10 +500,25 @@ export class UbaTavernaScene extends HomeScene {
       return;
     }
     const dev0 = dev ? this.launch.impostor : null;
+    const vampire = lestatIsHere(this.hero.outfit);
+    // Lestat may remember something Luís did elsewhere (the theatre, the Carta, the outfit).
+    const entrance = vampire
+      ? pickAt(
+          DISCOVERIES,
+          d,
+          SPOTS.impostorLestat,
+          { scene: this.scene.key, outfit: this.hero.outfit.id },
+          this.reactions,
+          this.time.now,
+        )
+      : null;
     const input: ImpostorInput = {
       outfit: this.hero.outfit.id,
       // A vampire Luís brings Lestat to the table (he is only at the UBA for a vampire).
-      vampire: lestatIsHere(this.hero.outfit),
+      vampire,
+      lestatEntrance: entrance
+        ? { id: entrance.id, once: entrance.repeat === 'once', lines: entrance.lines }
+        : undefined,
       guests: parseGuests(dev0?.guests ?? null) ?? undefined,
       babiOutfit: this.babi?.sprite.outfit.id,
       firstTime: !isEventDone(d, IMPOSTOR_EVENTS.played),
@@ -502,7 +528,9 @@ export class UbaTavernaScene extends HomeScene {
     };
     // The tavern's music keeps playing under the cards (it is still the UBA).
     this.babi?.hold();
-    await this.startMinigame<ImpostorInput, ImpostorOutcome>(IMPOSTOR_SCENE, input);
+    const result = await this.startMinigame<ImpostorInput, ImpostorOutcome>(IMPOSTOR_SCENE, input);
+    // One-time entrances are saved by the table with the match; the others are this visit's.
+    if (entrance && result.value?.entranceSaid) this.reactions.note(entrance.id, this.time.now);
     this.babi?.release(60000);
   }
 
@@ -972,15 +1000,21 @@ export class UbaTavernaScene extends HomeScene {
     for (;;) {
       const button = await this.waitForButton(['a', 'b', 'start'], 'A: opções  B: levantar');
       if (button !== 'a') break;
+      const serve = canServeTable(this.save.data, neighbours.length);
       const choice = await this.choose(
         [
           { id: 'talk', label: 'Conversar' },
           { id: 'order', label: 'Pedir uma bebida' },
+          ...(serve ? [{ id: 'serve', label: UBA_MEAL.option }] : []),
           { id: 'up', label: 'Levantar' },
         ],
         { title: SEATING.title },
       );
       if (choice === 'up') break;
+      if (choice === 'serve') {
+        await this.serveTheTable(neighbours, (frame, dx) => putOnTable(frame, dx));
+        continue;
+      }
       if (choice === 'talk') {
         if (together) {
           await this.say(BABI_NAME, cycleLine(BABI_TALK, this.babiTalks++));
@@ -1013,6 +1047,42 @@ export class UbaTavernaScene extends HomeScene {
       babi.release();
     }
     await this.standUp(this.hero, back, backFacing);
+  }
+
+  /**
+   * A prepared meal for the students at this table (docs/discoveries.md): BMO's diagnosis,
+   * the dish in the middle, a word from each. The meal is used up only once it is chosen.
+   */
+  private async serveTheTable(
+    guests: readonly Patron[],
+    putOnTable: (frame: UbaFxFrame, dx: number) => void,
+  ): Promise<void> {
+    const meals = preparedMeals(this.save.data);
+    const pick = await this.choose(
+      [
+        ...meals.map(([id, n]) => ({ id, label: `${itemName(id)} (${n})` })),
+        { id: 'back', label: UBA_MEAL.back },
+      ],
+      { title: UBA_MEAL.title },
+    );
+    if (!pick || pick === 'back') return;
+    let served = false;
+    this.save.update(
+      (d) => {
+        served = serveTable(d, pick);
+      },
+      { priority: 'important', reason: 'serve_table' },
+    );
+    if (!served) return;
+    await this.say('BMO', [...UBA_MEAL.bmo]);
+    this.gameAudio.playEffect(UBA_AUDIO.serve.key, 0.4);
+    putOnTable('portion', 0);
+    await this.say(SEATING.title, UBA_MEAL.served(itemName(pick)));
+    for (const g of guests.slice(0, 3)) {
+      this.fx.hearts(g.sprite.x, g.sprite.y - 18, 1);
+      await this.say(PATRON_NAMES[g.role], UBA_MEAL.reactions[g.role] ?? UBA_MEAL.empty);
+    }
+    await this.say('BMO', UBA_MEAL.after);
   }
 
   /** "Cerveja com a Babi" (side quest, the owner's lines): the first drink at a table with her. */
@@ -1087,12 +1157,19 @@ export class UbaTavernaScene extends HomeScene {
     const talk = this.lestatTalks++;
     if (talk > 0) {
       await this.say(LESTAT.name, cycleLine(LESTAT.lines, talk - 1));
+      // Later talks, once he gave the ticket: Luís may show him a record (docs/discoveries.md).
+      if (hasTicket(this.save.data)) {
+        await this.offerRecord('lestat', LESTAT.name);
+        return done();
+      }
     } else {
       this.fx.float('sparkle', lestat.sprite.x + 8, lestat.sprite.y - 12, { rise: 6 });
     }
     const d = this.save.data;
     if (hasTicket(d)) {
       if (talk === 0) await play(hasSeenShow(d) ? INVITATION.back : INVITATION.waiting);
+      // Something he remembers: the trial, a title Luís wears (discoveries/content.ts).
+      if (talk === 0) await this.discoveryAt(SPOTS.ubaLestat);
       return done();
     }
     if (talk === 0) await play(d.theatre.refused ? INVITATION.again : INVITATION.opening);
@@ -1126,17 +1203,41 @@ export class UbaTavernaScene extends HomeScene {
     }
   }
 
+  /** "Mostrar um disco" or goodbye, after a talk. */
+  private async offerRecord(npc: string, name: string): Promise<void> {
+    const pick = await this.choose(
+      [
+        { id: 'record', label: RECORD_SHOW.option },
+        { id: 'bye', label: 'Até mais' },
+      ],
+      { title: name },
+    );
+    if (pick === 'record') await this.showRecord(npc, name);
+  }
+
   private async talkToPatron(patron: Patron): Promise<void> {
     patron.hold(this.hero.feet);
     const name = PATRON_NAMES[patron.role];
-    const reaction = this.reacted.has(patron)
-      ? null
-      : outfitReaction(this.hero.outfit.id, patron.role);
+    const first = !this.reacted.has(patron);
     this.reacted.add(patron);
     if (patron.role === 'artist') {
       this.fx.float('sparkle', patron.sprite.x + 10, patron.sprite.y - 10, { rise: 6 });
     }
+    // The first talk of a visit: what they heard about Luís (a title, the theatre), else his
+    // outfit, else their usual lines (docs/discoveries.md).
+    if (
+      first &&
+      (await this.discoveryAt(SPOTS.ubaPatron, { names: { npc: name }, npc: patron.role }))
+    ) {
+      patron.release();
+      return;
+    }
+    const reaction = first ? outfitReaction(this.hero.outfit.id, patron.role) : null;
     await this.say(name, reaction ?? cycleLine(PATRON_LINES[patron.role], patron.talks++));
+    // The ones who care about music can be shown a record.
+    if ((RECORD_LISTENERS as readonly string[]).includes(patron.role)) {
+      await this.offerRecord(patron.role, name);
+    }
     patron.release();
   }
 

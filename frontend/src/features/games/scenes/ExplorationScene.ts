@@ -146,7 +146,23 @@ import {
   completeActivity,
   type ActivityDefinition,
 } from '../companions/activities';
-import { hookLines, markHookSaid, pickHook, type DialogueContext } from '../companions/dialogue';
+import { DISCOVERIES, DISCOVERY_SPEAKERS, RECORD_SHOW, SPOTS } from '../discoveries/content';
+import {
+  ReactionMemory,
+  finishDiscovery,
+  fillLine,
+  pickAt,
+  type DiscoveryDefinition,
+  type DiscoveryLine,
+} from '../discoveries/model';
+import { showableRecords } from '../discoveries/records';
+import {
+  hookLines,
+  markHookSaid,
+  pickHook,
+  type DialogueContext,
+  type HookLine,
+} from '../companions/dialogue';
 import { catById, type CatId } from '../cats/definitions';
 import { ANOMALY_IDS, ANOMALY_TEXT, LINK_TARGETS, RECIPE_TARGETS } from '../anomalies/content';
 import type { AnomalyDefinition } from '../anomalies/content';
@@ -440,6 +456,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private babiGreetedOnce = false;
   private lastActivity: string | null = null;
   private readonly hookCooldowns = new Map<string, number>();
+  /** Cross-system reactions said in this scene (visits and cooldowns; docs/discoveries.md). */
+  protected readonly reactions = new ReactionMemory();
+  /** When this visit of the place began (`eventBeforeVisit`). */
+  private visitStartedAt = '';
   private baseNav: NavGrid | null = null;
   private saveIndicator: SaveIndicator | null = null;
 
@@ -460,6 +480,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private storyScheduled = false;
   /** The final message was offered on this visit (a pending one plays once per map). */
   private epilogueTried = false;
+  /** The arrival hint was looked for in this visit (docs/discoveries.md). */
+  private arrivalHintTried = false;
 
   constructor(protected readonly config: ExplorationConfig) {
     super(config.key);
@@ -494,6 +516,9 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.session = getSession(this);
     this.settings = getSettings(this);
     this.discovery = new DiscoveryService(this.save);
+    // A new visit: `visit` reactions can come back, revisits see what happened before.
+    this.reactions.leave();
+    this.visitStartedAt = new Date().toISOString();
     this.gameAudio = GameAudio.get(this, this.settings);
     this.launch = readLaunchOptions(window.location.search);
     this.currentLocation = null;
@@ -505,6 +530,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.busy = 0;
     this.leaving = false;
     this.epilogueTried = false;
+    this.arrivalHintTried = false;
     this.actors = [];
     this.babi = null;
     this.babiGreetedOnce = false;
@@ -2253,6 +2279,102 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.emitEvent({ type: 'companion.activityCompleted', companionId, activityId: activity.id });
   }
 
+  /**
+   * A cross-system reaction at a spot (docs/discoveries.md): the best one open now is said,
+   * then remembered (a one-time one in the save, the others in this scene's memory). `names`
+   * turns speaker keys into names (`npc`: the one Luís is talking to); `vars` fills `{disco}`
+   * and the like. Leaving Luís's answer menu records nothing. False when there was none.
+   */
+  protected async discoveryAt(
+    spot: string,
+    opts: {
+      names?: Readonly<Record<string, string>>;
+      npc?: string;
+      record?: string;
+      near?: string;
+      vars?: Readonly<Record<string, string>>;
+    } = {},
+  ): Promise<boolean> {
+    const def = this.discoveryOption(spot, opts);
+    if (!def) return false;
+    const vars = opts.vars ?? {};
+    const sayAll = async (lines: readonly DiscoveryLine[]) => {
+      for (const l of lines) {
+        const who = opts.names?.[l.who] ?? DISCOVERY_SPEAKERS[l.who] ?? l.who;
+        await this.say(who, fillLine(l.text, vars));
+      }
+    };
+    await sayAll(def.lines);
+    if (def.reply) {
+      const answer = await this.choose(
+        def.reply.options.map((o, i) => ({ id: String(i), label: o })),
+        { title: DISCOVERY_SPEAKERS.luis },
+      );
+      if (answer === null) return true;
+      await this.say(DISCOVERY_SPEAKERS.luis ?? 'Luís', def.reply.options[Number(answer)] ?? '');
+      await sayAll(def.reply.then);
+    }
+    this.reactions.note(def.id, this.time.now);
+    if (def.repeat === 'once' || def.catedex) {
+      let known: string[] = [];
+      this.save.update(
+        (d) => {
+          known = finishDiscovery(d, def);
+        },
+        { reason: 'discovery' },
+      );
+      if (def.catedex) this.noteCatKnowledge(def.catedex.cat, known);
+    }
+    return true;
+  }
+
+  /** The definition open at a spot now (for a menu option it adds), or null. */
+  protected discoveryOption(
+    spot: string,
+    opts: { npc?: string; record?: string; near?: string } = {},
+  ): DiscoveryDefinition | null {
+    return pickAt(
+      DISCOVERIES,
+      this.save.data,
+      spot,
+      {
+        scene: this.config.key,
+        outfit: this.hero.outfit.id,
+        npc: opts.npc,
+        record: opts.record,
+        near: opts.near,
+        visitStartedAt: this.visitStartedAt,
+      },
+      this.reactions,
+      this.time.now,
+    );
+  }
+
+  /**
+   * "Mostrar um disco" (docs/discoveries.md): Luís picks a record of his collection and shows
+   * it; the record stays his. `npc` is the listener's key in the definitions, `name` its name.
+   */
+  protected async showRecord(npc: string, name: string): Promise<void> {
+    const records = showableRecords(this.save.data);
+    if (records.length === 0) return;
+    const pick = await this.choose(
+      [
+        ...records.map((r) => ({ id: r.id, label: r.title })),
+        { id: 'back', label: RECORD_SHOW.back },
+      ],
+      { title: RECORD_SHOW.title },
+    );
+    const record = records.find((r) => r.id === pick);
+    if (!record) return;
+    await this.say(DISCOVERY_SPEAKERS.luis ?? 'Luís', RECORD_SHOW.luis(record.title));
+    await this.discoveryAt(SPOTS.showRecord, {
+      names: { npc: name },
+      npc,
+      record: record.id,
+      vars: { disco: record.title },
+    });
+  }
+
   private async babiTalk(): Promise<void> {
     const def = this.companions.definition;
     const context: DialogueContext = {
@@ -2274,9 +2396,22 @@ export abstract class ExplorationScene extends Phaser.Scene {
     }
     if (hook) {
       this.hookCooldowns.set(hook.id, now);
-      for (const line of hookLines(hook, Math.random())) {
-        if (typeof line === 'string') await this.say(def.name, line);
-        else await this.say(line.speaker, line.text);
+      const sayAll = async (lines: readonly HookLine[]) => {
+        for (const line of lines) {
+          if (typeof line === 'string') await this.say(def.name, line);
+          else await this.say(line.speaker, line.text);
+        }
+      };
+      await sayAll(hookLines(hook, Math.random()));
+      if (hook.reply) {
+        const answer = await this.choose(
+          hook.reply.options.map((o, i) => ({ id: String(i), label: o })),
+          { title: 'Luís' },
+        );
+        // Left without answering: not said, it comes back next time.
+        if (answer === null) return;
+        await this.say('Luís', hook.reply.options[Number(answer)] ?? '');
+        await sayAll(hook.reply.then);
       }
       this.save.update((d) => void markHookSaid(d, def.id, hook), { reason: 'dialogue_hook' });
       const moment = hook.moment ? MOMENTS[hook.moment] : undefined;
@@ -2377,7 +2512,20 @@ export abstract class ExplorationScene extends Phaser.Scene {
     if (introDue(d) && (this.config.fogOfWar || this.config.key === 'luis_apartment_interior')) {
       return () => this.transitIntro();
     }
-    return null;
+    return this.arrivalHint();
+  }
+
+  /**
+   * BMO's organic hint for this place (docs/discoveries.md), only at the first quiet moment of
+   * a visit and only when no story scene wants it: optional lines never come before the story.
+   */
+  private arrivalHint(): (() => Promise<void>) | null {
+    if (this.arrivalHintTried) return null;
+    this.arrivalHintTried = true;
+    if (!this.discoveryOption(SPOTS.arrival)) return null;
+    return async () => {
+      await this.discoveryAt(SPOTS.arrival);
+    };
   }
 
   // --- BMO Transit (transit/, docs/transit.md) ---------------------------------------------------

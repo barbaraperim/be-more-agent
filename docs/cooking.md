@@ -258,6 +258,12 @@ reveals where undiscovered pages are. The player then brings the page to the che
   checks it), and each of the six has a "Receita perdida" side quest in Capítulo IV, with a
   vague clue (`clue`, see [worldmap.md](worldmap.md)); Papa a la Huancaína and Pisco Sour, without steps, have no page in the world.
 
+## Meals elsewhere
+
+A prepared meal can also be served to the students at a UBA table ("Servir uma refeição"),
+used up only when served; and the chef remembers the carbonara once Luís cooked it at home.
+See [discoveries.md](discoveries.md).
+
 ## Limitations
 
 - All art is generated placeholder pixel art; it can be replaced frame by frame without code

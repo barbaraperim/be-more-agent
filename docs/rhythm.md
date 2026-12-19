@@ -162,6 +162,13 @@ fix a chart that is early or late for everybody.
 4. The tests that enumerate difficulties (`rhythm.test.ts`) and the save parser (bests are
    keyed by difficulty).
 
+### Showing a record
+
+Records in the collection can be shown to a few people ("Mostrar um disco": Lestat, the UBA
+musician, art student and vampire fan, the librarian). They react, once specially for some
+records, and the record is never used up. See [discoveries.md](discoveries.md). A new record
+needs nothing: every listener has a line for any record.
+
 ### A collectible record
 
 Add a `RecordDefinition` to `RECORDS` (`records.ts`): `id`, `title`, `artist`, `format`

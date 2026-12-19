@@ -63,6 +63,8 @@ COVERS = [
     "gatos",
     "imortalidade",
     "catalogo",
+    # Discoveries (docs/discoveries.md): the Goethe book, on the Artes shelf.
+    "goethe",
 ]
 MURAL_SIZE = (128, 112)
 SIGNATURE = "@aragaios"
@@ -363,6 +365,7 @@ COVER_STYLE = {
     "gatos": (rgb("e0873a"), rgb("2e2a33"), "1/97"),
     "imortalidade": (rgb("2e2a33"), rgb("c9c3e6"), "∞") ,
     "catalogo": (rgb("8a8478"), rgb("f4f2ea"), "?"),
+    "goethe": (rgb("6b4a2e"), rgb("e8d6a8"), "G"),
 }
 
 

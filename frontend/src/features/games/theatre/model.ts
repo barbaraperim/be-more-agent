@@ -268,6 +268,15 @@ export type Presentation = 'correct' | 'wrong' | 'silent';
 /** At least this many of the four contradictions turn the audience (Final II). */
 export const SUPPORT_NEEDED = 3;
 
+/** The round where the Carta da Desconfiança opens a question: Armand only watches. */
+export const BLUFF_ROUND: RoundId = 'armand';
+const BLUFF_DECISION = 'blefe';
+
+/** The trial (as recorded) recognized the bluff. */
+export function recordHasBluff(record: Readonly<TrialRecord>): boolean {
+  return record.decisions.includes(`${BLUFF_ROUND}:${BLUFF_DECISION}`);
+}
+
 export type IdentityOption = 'accept' | 'defend' | 'portrait' | 'page' | 'leave';
 
 /**
@@ -289,6 +298,21 @@ export class Trial {
 
   press(round: TrialRound): void {
     this.decisions.push(`${round.id}:questionar`);
+  }
+
+  /**
+   * The Carta da Desconfiança's question (docs/discoveries.md): reading the witness like an
+   * impostor at the UBA table. Once per trial, only in `BLUFF_ROUND`. It is not a
+   * contradiction and changes no ending: only what is said, and what Lestat remembers.
+   */
+  recognizeBluff(round: TrialRound): boolean {
+    if (round.id !== BLUFF_ROUND || this.bluffRecognized) return false;
+    this.decisions.push(`${round.id}:${BLUFF_DECISION}`);
+    return true;
+  }
+
+  get bluffRecognized(): boolean {
+    return this.decisions.includes(`${BLUFF_ROUND}:${BLUFF_DECISION}`);
   }
 
   present(round: TrialRound, id: EvidenceId | null): Presentation {

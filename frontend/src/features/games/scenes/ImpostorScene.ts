@@ -12,6 +12,7 @@ import {
   PLAYER_NAMES,
   SEAT_LABELS,
 } from '../impostor/dialogues';
+import { completeDiscovery } from '../discoveries/model';
 import { ImpostorMatch } from '../impostor/engine';
 import { PLAYER_CHARACTERS, chooseGuests } from '../impostor/guests';
 import { IMPOSTOR_SCENE, type ImpostorInput, type ImpostorOutcome } from '../impostor/launch';
@@ -46,6 +47,12 @@ type Button = 'up' | 'down' | 'left' | 'right' | 'a' | 'b' | 'start' | 'select';
 type Handler = (button: Button) => void;
 
 const W = 400;
+/** Speakers of Lestat's entrance (impostor/launch.ts `LestatEntrance`). */
+const ENTRANCE_NAMES: Readonly<Record<string, string>> = {
+  lestat: PLAYER_NAMES.lestat,
+  bmo: 'BMO',
+  luis: PLAYER_NAMES.luis,
+};
 const BACK_DEPTH = 0;
 const TOP_ROW_DEPTH = 10;
 const TABLE_DEPTH = 20;
@@ -651,7 +658,14 @@ export class ImpostorScene extends Phaser.Scene {
       if (r === 0) {
         // One guest has something to say too: Lestat never misses an entrance.
         const guest = this.guests.includes('lestat') ? 'lestat' : this.guestRng.pick(this.guests);
-        await this.say(PLAYER_NAMES[guest], lines.pick(guest, 'roundStart'));
+        const entrance = this.input0.lestatEntrance;
+        if (guest === 'lestat' && entrance && !this.outcome.entranceSaid) {
+          // He remembers something Luís did elsewhere (docs/discoveries.md), once a sitting.
+          for (const l of entrance.lines) await this.say(ENTRANCE_NAMES[l.who] ?? l.who, l.text);
+          this.outcome.entranceSaid = true;
+        } else {
+          await this.say(PLAYER_NAMES[guest], lines.pick(guest, 'roundStart'));
+        }
       }
       await this.deal();
       match.showCards();
@@ -983,6 +997,9 @@ export class ImpostorScene extends Phaser.Scene {
     this.store.update(
       (d) => {
         result = commitMatch(d, summary);
+        // Lestat's one-time entrance counts once a match it opened is really over.
+        const entrance = this.input0.lestatEntrance;
+        if (entrance?.once && this.outcome.entranceSaid) completeDiscovery(d, entrance.id);
       },
       { priority: 'important', reason: 'impostor_match' },
     );

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { SPOTS } from '../discoveries/content';
 import { CAT_MEOWS, PERSONAL_MEDIA, timeOfDay } from '../apartment/content';
 import { SHARED_MEAL } from '../cooking/content';
 import { preparedMeals } from '../cooking/service';
@@ -1016,10 +1017,21 @@ export class BabiApartmentScene extends HomeScene {
   private async bookshelf(): Promise<void> {
     let cursor = 0;
     for (;;) {
+      // Something the Catedex led to (docs/discoveries.md, Cadeia D: Sirius's hideout).
+      const found = this.discoveryOption(SPOTS.babiBookshelf);
       const pick = await this.choose(
-        [...BOOKSHELF.map((b) => ({ id: b.id, label: b.label })), { id: 'leave', label: 'Sair' }],
+        [
+          ...BOOKSHELF.map((b) => ({ id: b.id, label: b.label })),
+          ...(found ? [{ id: 'discovery', label: found.label ?? found.id }] : []),
+          { id: 'leave', label: 'Sair' },
+        ],
         { title: 'Estante', cursor },
       );
+      if (pick === 'discovery') {
+        this.hero.stopAndFace('up');
+        await this.discoveryAt(SPOTS.babiBookshelf, { names: { place: 'Estante' } });
+        continue;
+      }
       const item = BOOKSHELF.find((b) => b.id === pick);
       if (!item) return;
       cursor = BOOKSHELF.indexOf(item);
