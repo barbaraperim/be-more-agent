@@ -65,35 +65,6 @@ SILENT_BAR = " ".join(["."] * 16)
 
 # --- the songs ------------------------------------------------------------------------------
 
-def passinho_de_sala() -> Song:
-    a1 = bars("E5 . . . G5 . E5 . D5 . C5 . D5 - - - | E5 . . . C5 . A4 . C5 - - - . . . .")
-    a2 = bars("F5 . . . A5 . F5 . E5 . D5 . C5 - - - | D5 . . . B4 . G4 . B4 - - - D5 . . .")
-    a3 = bars("E5 . . . G5 . E5 . D5 . C5 . D5 - - - | E5 . G5 . A5 . G5 . E5 - - - . . . .")
-    a4 = bars("F5 . E5 . D5 . C5 . D5 . . . G4 . . . | C5 - - - - - - - . . . . . . . .")
-    b1 = bars("A4 . C5 . F5 . C5 . A4 . C5 . F5 . G5 . | G5 - - - F5 . E5 . D5 - - - . . . .")
-    b2 = bars("G4 . B4 . E5 . B4 . G4 . B4 . E5 . F5 . | E5 - - - D5 . C5 . A4 - - - . . . .")
-    b4 = bars("A4 . C5 . F5 . A5 . G5 . F5 . E5 . D5 . | E5 - - - - - - - D5 - - - . . . .")
-    end = bars("C5 - - - - - - - - - - - . . . . | " + SILENT_BAR)
-    A = a1 + a2 + a3 + a4
-    B = b1 + b2 + b1 + b4
-    ra = ["C3", "A2", "F2", "G2"] * 2
-    rb = ["F2", "G2", "E2", "A2"] * 2
-    return Song(
-        "passinho_de_sala",
-        100,
-        "bell",
-        "k.h.s.h.k.h.s.hh",
-        [
-            ("intro", [SILENT_BAR] * 2, ["C3", "G2"]),
-            ("a", A, ra),
-            ("b", B, rb),
-            ("a", A, ra),
-            ("outro", end, ["C3", "C3"]),
-        ],
-        "passinho",
-    )
-
-
 def noite_na_uba() -> Song:
     a1 = bars("A4 . C5 . E5 . . A5 . G5 . E5 . . D5 . | F5 . . D5 . . A4 . D5 - - - . . . .")
     a2 = bars("G4 . B4 . D5 . . G5 . F5 . D5 . . B4 . | C5 - - - E5 . . G5 . . E5 . C5 . . .")
@@ -151,7 +122,7 @@ def forro_do_patio() -> Song:
     )
 
 
-SONGS = [passinho_de_sala, noite_na_uba, forro_do_patio]
+SONGS = [noite_na_uba, forro_do_patio]
 
 
 # --- score → events ---------------------------------------------------------------------------

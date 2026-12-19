@@ -2,7 +2,7 @@ import { endingStage } from '../ending/ending';
 import type { SaveData } from '../state/save';
 import {
   JOURNEY,
-  KM_PER_CELL,
+  KM_PER_TILE,
   TRANSIT_EVENTS,
   type InteriorId,
   type SceneryId,
@@ -146,7 +146,7 @@ export function planJourney(
       trainId: own?.id ?? null,
       train,
       stations: [...leg.stations],
-      km: Math.round(legLength(leg.stations, cellOf) * KM_PER_CELL * 10) / 10,
+      km: Math.round(legLength(leg.stations, cellOf) * KM_PER_TILE * 10) / 10,
     };
   });
   const first = legs[0];

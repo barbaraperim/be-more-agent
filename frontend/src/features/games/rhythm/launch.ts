@@ -39,4 +39,9 @@ export interface RhythmOutcome {
   withBabi: boolean;
   /** Babi danced a whole song with Luís (the shared activity happened). */
   danced: boolean;
+  /**
+   * "Ouvir com a Babi no sofá" in the Coleção: this record goes on the record player and they
+   * sit on the sofa together (the venue does it, after the scene closes).
+   */
+  listenWithBabi?: string;
 }

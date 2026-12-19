@@ -106,12 +106,18 @@ import {
 } from '../worldmap/locations';
 import { TRANSIT_EVENT_IDS, TRANSIT_TEXT } from '../transit/content';
 import {
+  entranceOf,
+  entrancesIn,
   introDue,
   newParts,
   newStations,
   stationForLocation,
+  stationName,
   unlockTransit,
 } from '../transit/model';
+import { ENTRANCE_SIZE, ENTRANCE_TEXTURE, ensureEntranceTexture } from '../transit/entranceArt';
+import type { StationEntrance } from '../transit/content';
+import { TAB } from '../transit/ui/tabs';
 import { planJourney, recordJourney } from '../transit/journey';
 import { TransitApp } from '../transit/ui/TransitApp';
 import type { TransitHost } from '../transit/ui/kit';
@@ -331,6 +337,8 @@ export interface SceneEntry {
   wakeUp?: boolean;
   /** Into the Théâtre des Vampires: the curtain rises (TheatreScene). */
   curtain?: boolean;
+  /** Arrived by BMO Transit: Luís comes up the stairs of this station's metro entrance. */
+  station?: string;
 }
 
 /** A shared activity's handler in a scene ("Fazer algo juntos"). */
@@ -379,6 +387,8 @@ const WORLD_DATA_KEY = 'bmo:worldmap-data';
 const FX_DEPTH = 700;
 /** Within this distance (px) of a place's arrival point, the player counts as being there. */
 const ARRIVAL_RADIUS = 48;
+/** Interaction ids of BMO Transit's metro entrances: this prefix + the station id. */
+const STATION_INTERACTION = 'transit_station:';
 
 /**
  * One SaveStore per game, shared by every map: the session's (booted by GameHost: durable
@@ -461,6 +471,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
   /** When this visit of the place began (`eventBeforeVisit`). */
   private visitStartedAt = '';
   private baseNav: NavGrid | null = null;
+  /** BMO Transit's metro entrances placed on this map (station ids). */
+  private readonly placedEntrances = new Set<string>();
   private saveIndicator: SaveIndicator | null = null;
 
   private banner!: LocationBanner;
@@ -590,6 +602,9 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.discoveryZones = layers.discovery
       ? parseDiscoveryZones(this.tiled.objects(layers.discovery))
       : [];
+    // Metro entrances block their tiles, so they go in before Luís is placed.
+    this.placedEntrances.clear();
+    this.syncStationEntrances();
 
     const requested = this.entry.spawn ?? (firstLaunch ? this.launch.spawn : null);
     const spawn = pickSpawn(this.world.spawns, requested, this.config.defaultSpawn);
@@ -614,6 +629,16 @@ export abstract class ExplorationScene extends Phaser.Scene {
             : null;
         if (fallback) start = { x: fallback.x, y: fallback.y + 4, facing: fallback.facing };
       }
+    }
+    const station = this.entry.station ? entranceOf(this.entry.station) : null;
+    if (station && station.scene === this.config.key && !resumed) {
+      const tile = this.tiled.map.tileWidth;
+      // In front of the stairs, facing the street: he has just come up.
+      start = {
+        x: (station.tile.x + 2) * tile,
+        y: (station.tile.y + 2) * tile + tile - 4,
+        facing: 'down',
+      };
     }
     start = this.safeStart(start);
     // Entering by a spawn point (door, fast travel, new game) makes it the safe checkpoint.
@@ -663,7 +688,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.time.delayedCall(900, () => this.checkTitles());
     offs.push(
       this.save.subscribe(() => {
-        if (this.sys.isActive()) this.time.delayedCall(0, () => this.checkTitles());
+        if (!this.sys.isActive()) return;
+        this.time.delayedCall(0, () => {
+          this.checkTitles();
+          this.syncStationEntrances();
+        });
       }),
     );
 
@@ -2567,13 +2596,16 @@ export abstract class ExplorationScene extends Phaser.Scene {
   }
 
   /** Opens the app. Resolves true when Luís boarded a train (the journey already ran). */
-  protected async openTransit(): Promise<boolean> {
-    const app = new TransitApp(this, this.transitHost());
+  /** The app; from a metro entrance, straight on Embarcar with that station as "here". */
+  protected async openTransit(initialTab?: number, atStation?: string): Promise<boolean> {
+    const host = this.transitHost();
+    if (atStation) host.here = () => atStation;
+    const app = new TransitApp(this, host);
     const handler: ModalHandler = (button) => app.press(button);
     this.modal.push(handler);
     let result: Awaited<ReturnType<TransitApp['run']>>;
     try {
-      result = await app.run();
+      result = await app.run(initialTab);
     } finally {
       this.popModal(handler);
     }
@@ -2634,10 +2666,60 @@ export abstract class ExplorationScene extends Phaser.Scene {
     );
     this.emitEvent({ type: 'transit.journey', from, to, km: plan.km });
     if (companion && !companion.isWaiting) companion.sprite.setAlpha(0);
-    this.goToScene(location.arrival.scene, location.arrival.spawn, { arrival: 'fade' });
+    // Up the stairs of the destination's metro entrance (or the usual arrival point).
+    const exit = entranceOf(to);
+    if (exit && this.sceneExists(exit.scene)) {
+      this.goToScene(exit.scene, exit.spawn, { arrival: 'fade', station: to });
+    } else {
+      this.goToScene(location.arrival.scene, location.arrival.spawn, { arrival: 'fade' });
+    }
   }
 
   /** "A Princesa Babi deixou uma mensagem para você." Then BMO's face. */
+  /**
+   * Draws the metro entrances this map should have (content.ts `STATION_ENTRANCES`) and makes
+   * them solid and talkable. Only adds: called on arrival and after each save change (BMO
+   * Transit unlocked, a place discovered while walking).
+   */
+  private syncStationEntrances(): void {
+    const layer = this.collisionLayer;
+    if (!layer) return;
+    for (const e of entrancesIn(this.save.data, this.config.key)) {
+      if (!this.placedEntrances.has(e.station)) this.placeEntrance(e, layer);
+    }
+  }
+
+  private placeEntrance(e: StationEntrance, layer: TileLayer): void {
+    const solid = layer.findTile((t) => t.index > 0);
+    if (!solid) return;
+    this.placedEntrances.add(e.station);
+    ensureEntranceTexture(this);
+    const tile = this.tiled.map.tileWidth;
+    const x = e.tile.x * tile;
+    const y = e.tile.y * tile;
+    const bottom = y + 2 * tile;
+    this.add
+      .image(x, bottom, ENTRANCE_TEXTURE)
+      .setOrigin(0, 1)
+      .setDisplaySize((ENTRANCE_SIZE.w * tile) / 16, (ENTRANCE_SIZE.h * tile) / 16)
+      .setDepth(this.characterDepth + bottom / 100_000 - 0.000001);
+    for (let ty = e.tile.y; ty < e.tile.y + 2; ty++) {
+      for (let tx = e.tile.x; tx < e.tile.x + 3; tx++) {
+        layer.putTileAt(solid.index, tx, ty)?.setCollision(true, true, true, true);
+      }
+    }
+    layer.calculateFacesWithin(e.tile.x - 1, e.tile.y - 1, 5, 4);
+    this.baseNav = null; // companions re-read the walls
+    this.world.interactions.push({
+      id: `${STATION_INTERACTION}${e.station}`,
+      kind: 'interactable',
+      name: `Estação ${stationName(e.station)}`,
+      pages: [],
+      landmark: false,
+      shape: { kind: 'rect', x, y, width: 3 * tile, height: 2 * tile },
+    });
+  }
+
   protected async epilogue(): Promise<void> {
     await this.bmoSay(ENDING_TEXT.epilogue);
     await this.playFinalMessage(false);
@@ -3446,6 +3528,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
 
   /** Default: doors to existing maps open, everything else shows its Tiled dialogue. */
   protected async interact(interaction: Interaction): Promise<void> {
+    if (interaction.id.startsWith(STATION_INTERACTION)) {
+      await this.openTransit(TAB.board, interaction.id.slice(STATION_INTERACTION.length));
+      return;
+    }
     if (interaction.kind === 'entrance' && this.sceneExists(interaction.targetScene)) {
       this.goToScene(interaction.targetScene, interaction.targetSpawn);
       return;
