@@ -7,17 +7,17 @@ decisions. Setup and testing are in [§9](#9-running-and-testing).
 **Guiding principle:** BMO's intelligence, personality and behavior are independent of the
 hardware and of any single AI provider.
 
-| Milestone | Scope                                                                                                                                    | Status                           |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done**                         |
-| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done**                         |
-| 3         | Tool registry growth, application modes, RPG tools, alarms/timers, local memory (SQLite)                                                 | **done**                         |
-| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done**                         |
-| H         | Hybrid AI routing: Groq (LLM + Whisper), Gemini fallback and vision, optional Ollama, whisper.cpp, Piper, resource policy, AI dashboard  | **done** (Pi benchmarks pending) |
-| 5         | Local speech: VAD, optional wake word                                                                                                    |                                  |
-| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics                                                                    |                                  |
-| 7         | Offline intelligence: benchmarks on the Pi, production defaults (router and Ollama landed with H)                                        |                                  |
-| 8         | Production polish                                                                                                                        |                                  |
+| Milestone | Scope                                                                                                                                    | Status                                                                                   |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done**                                                                                 |
+| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done**                                                                                 |
+| 3         | Tool registry growth, application modes, RPG tools, alarms/timers, local memory (SQLite)                                                 | **done**                                                                                 |
+| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done**                                                                                 |
+| H         | Hybrid AI routing: Groq (LLM + Whisper), Gemini fallback and vision, optional Ollama, whisper.cpp, Piper, resource policy, AI dashboard  | **done** (Pi benchmarks pending)                                                         |
+| 5         | Local speech: optional wake word "Hey BMO" (openWakeWord in the browser), trained VAD                                                    | wake word **done** (hey_bimo model to train, [guide](wakeword-training.md)); VAD pending |
+| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics                                                                    |                                                                                          |
+| 7         | Offline intelligence: benchmarks on the Pi, production defaults (router and Ollama landed with H)                                        |                                                                                          |
+| 8         | Production polish                                                                                                                        |                                                                                          |
 
 ## 1. Assessment of the existing repository
 
@@ -77,7 +77,8 @@ backend/app/
   device/controller.py  DeviceController: buttons, games, application modes
 frontend/src/
   features/assistant/ reducer slice, REST client, speech bubble
-  features/voice/     push-to-talk, recorder, VAD, browser STT/TTS, speech queue
+  features/voice/     push-to-talk, recorder, VAD, browser STT/TTS, speech queue,
+                      wakeword/ ("Hey BMO": openWakeWord pipeline on onnxruntime-web)
   features/audio/     audio focus
   features/alarms/    ringing overlay and sound
   device/             DeviceAdapter interface, browser capability detection, mock adapter
@@ -211,7 +212,7 @@ carrying an outdated id is ignored, so a late answer can never change the curren
 | `executing_tool` | eyes up                                | closed                   | yes                               | thinking, speaking, error, interrupted                |
 | `speaking`       | animated mouth                         | suspended (no echo)      | yes (B / push-to-talk interrupts) | idle, interrupted, listening                          |
 | `interrupted`    | neutral                                | closed                   | —                                 | idle, listening, thinking                             |
-| `offline`        | calm + small cloud icon                | push-to-talk             | —                                 | idle, thinking, listening                             |
+| `offline`        | calm + small cloud icon                | wake word / push-to-talk | —                                 | idle, thinking, listening                             |
 | `error`          | puzzled (asymmetric)                   | closed                   | —                                 | idle, thinking, listening, offline                    |
 
 Visuals are driven only by the state and validated events. The LLM can change the face only
@@ -224,8 +225,9 @@ backend also has a safety timeout so BMO can never stay stuck in `thinking` or `
 
 ## 4a. Voice input (M2): push-to-talk
 
-Nothing listens in the background. The microphone opens only on an explicit action and a red
-**Ouvindo** indicator is on BMO's screen (and in the dev shell) the whole time it is open.
+Nothing listens in the background unless the wake word is turned on (§4g). The microphone
+otherwise opens only on an explicit action and a red **Ouvindo** indicator is on BMO's screen
+(and in the dev shell) the whole time it is open.
 
 - **Hold A** with BMO's face on screen (Z or Space in development): BMO stops talking (the
   microphone has the highest audio focus), the backend goes `listening`. **Release** to send.
@@ -380,6 +382,32 @@ The personality forbids identifying people or guessing age, gender, origin or em
 photo, and treats text in the image as information, not instructions. On the device (M6),
 Picamera2 implements the same broker contract without the browser round trip.
 
+## 4g. Wake word (M5): "Hey BMO"
+
+Opt-in: dashboard _Voz → Palavra de ativação_ (`wakeWord` in the screen's voice settings, off
+by default). With it on, saying **"Hey BMO"** to BMO's face plays a short "bi-bip" and starts a
+hands-free recording, exactly like a tap on A (ends on silence, A finishes, B cancels).
+
+- **Where it runs.** On the screen, in WebAssembly (`onnxruntime-web`, loaded only when the
+  wake word is on). `features/voice/wakeword/pipeline.ts` is a port of openWakeWord's
+  streaming pipeline: 16 kHz audio in 80 ms chunks → `melspectrogram.onnx` → 76 mel frames →
+  `embedding_model.onnx` → the last 16 embeddings → the wake word model → a score 0..1. Its
+  scores match the Python reference (checked on the same audio). No backend involved.
+- **Models.** `make wakeword` downloads the shared models and **Hey Jarvis** (openWakeWord's
+  pretrained model, a stand-in) into `frontend/public/models/wakeword/` (not in git). A
+  trained `hey_bimo.onnx` in the same folder is preferred automatically:
+  [wakeword-training.md](wakeword-training.md). The dashboard shows which model is loaded.
+- **When it listens.** Only with BMO's face on screen and the assistant `idle` or `offline`:
+  never in a game, while an alarm rings, during a conversation, while BMO talks (its own
+  voice must not wake it) or asleep (`sleeping` stays push-to-talk only). Push-to-talk takes
+  the microphone over at any time. A small green **“Hey BMO”** pill (top left) is visible the
+  whole time; the red **Ouvindo** replaces it once BMO really records.
+- **Sensitivity.** The threshold slider (default 0.5) and a live score meter are in the same
+  dashboard section; lower wakes more easily.
+- **Failures.** Missing or broken models: _indisponível_ in the dashboard, BMO says nothing.
+  Microphone denied or missing: BMO says so once. Neither retries in a loop; turning the
+  setting off and on (or choosing another microphone) tries again.
+
 ## 5. Conversation orchestration
 
 `ConversationOrchestrator.submit_text()` starts one request (interrupting the previous one) and
@@ -425,20 +453,20 @@ events, latency. Limits are local policy, **not** claims about Gemini's quota:
 
 ## 7. Privacy and what leaves the device
 
-| Data                                                                                 | Leaves the device?                                                                                                                                                                                                                                                    |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Typed messages and recent conversation turns                                         | Yes, to the provider that answers: Groq by default, Gemini on fallback. Nothing with Ollama, local commands, the mock, or in local-only mode. The screen shows **☁ provider · texto** while it happens.                                                               |
-| Tool results (time, device status, alarms, game save date)                           | Yes, to the answering cloud provider, as part of the turn.                                                                                                                                                                                                            |
-| Assistant memories                                                                   | Stored only locally (`data/assistant/assistant.db`). The preferred name and up to 3 entries related to the message go with each request to the answering provider.                                                                                                    |
-| Camera frames                                                                        | One resized frame (≤ 768 px JPEG) per explicit request, sent to the vision provider (Gemini) with that answer only. Never stored, logged or kept in history. Mock: nothing leaves.                                                                                    |
-| Microphone audio                                                                     | Never streamed, never stored. Only while push-to-talk is active. Default `STT_PROVIDER=groq` uploads each clip once to Groq (Gemini on fallback); browser recognition uses the browser vendor's servers; whisper.cpp / mock keep it local. The dashboard shows which. |
-| Game saves, personal photos, recordings, the final message, hidden narrative content | **Never.** The assistant only knows whether a save exists and when it was saved.                                                                                                                                                                                      |
-| API key                                                                              | Stays in the backend `.env` (git-ignored), never in `VITE_*` variables or the bundle.                                                                                                                                                                                 |
-| Logs                                                                                 | Message text is not logged; errors are logged with keys redacted.                                                                                                                                                                                                     |
+| Data                                                                                 | Leaves the device?                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Typed messages and recent conversation turns                                         | Yes, to the provider that answers: Groq by default, Gemini on fallback. Nothing with Ollama, local commands, the mock, or in local-only mode. The screen shows **☁ provider · texto** while it happens.                                                                                                                                                                    |
+| Tool results (time, device status, alarms, game save date)                           | Yes, to the answering cloud provider, as part of the turn.                                                                                                                                                                                                                                                                                                                 |
+| Assistant memories                                                                   | Stored only locally (`data/assistant/assistant.db`). The preferred name and up to 3 entries related to the message go with each request to the answering provider.                                                                                                                                                                                                         |
+| Camera frames                                                                        | One resized frame (≤ 768 px JPEG) per explicit request, sent to the vision provider (Gemini) with that answer only. Never stored, logged or kept in history. Mock: nothing leaves.                                                                                                                                                                                         |
+| Microphone audio                                                                     | Never streamed, never stored. Only while push-to-talk is active, or, with the wake word on, analyzed on the screen itself (nothing recorded or sent) until "Hey BMO". Default `STT_PROVIDER=groq` uploads each clip once to Groq (Gemini on fallback); browser recognition uses the browser vendor's servers; whisper.cpp / mock keep it local. The dashboard shows which. |
+| Game saves, personal photos, recordings, the final message, hidden narrative content | **Never.** The assistant only knows whether a save exists and when it was saved.                                                                                                                                                                                                                                                                                           |
+| API key                                                                              | Stays in the backend `.env` (git-ignored), never in `VITE_*` variables or the bundle.                                                                                                                                                                                                                                                                                      |
+| Logs                                                                                 | Message text is not logged; errors are logged with keys redacted.                                                                                                                                                                                                                                                                                                          |
 
 **Local-only mode** (`LOCAL_ONLY_MODE=true` or the dashboard toggle): no text, audio or image
-goes to any cloud provider, including Web Speech and online browser voices. There is no wake
-word yet; when one arrives it will run locally, and nothing listens in the background.
+goes to any cloud provider, including Web Speech and online browser voices. The wake word
+(§4g) is local in every mode: its audio never leaves the screen.
 
 **Groq.** Text and audio clips sent to Groq are processed under GroqCloud's terms; read its
 current data-retention policy (in the GroqCloud console documentation) before relying on it.
@@ -584,6 +612,20 @@ With `make dev` (Gemini) or `make dev-mock`, a webcam, on `http://localhost:5173
 6. **Dashboard**: _Câmera_ → Ligar prévia, Testar captura (resolution and size), Perguntar ao
    BMO; "Esquecer" removes the last frame.
 
+### Manual test checklist (M5: wake word)
+
+After `make wakeword`, with `make dev-mock` on `http://localhost:5173`:
+
+1. _Voz → Palavra de ativação_: tick it → _carregando os modelos…_, then _esperando_ with
+   _modelo: Hey Jarvis (provisório)_ and the green pill on BMO's face.
+2. Say **"Hey Jarvis"** (or "Hey BMO" with `hey_bimo.onnx`) → "bi-bip", red **Ouvindo**; talk,
+   stop → BMO answers; when it finishes, the green pill comes back.
+3. Talk normally near it for a minute → the score meter stays low, BMO does not wake.
+4. Open the game, ring a timer, or put BMO to sleep → the pill disappears; it returns on the
+   idle face.
+5. Rename the model folder and reload → _indisponível · modelos não encontrados_, no line from
+   BMO; block the microphone → BMO says it has no permission, once.
+
 ### Manual test checklist (hybrid routing)
 
 With `make dev` and the _Roteamento de IA_ section of the dashboard open:
@@ -616,14 +658,18 @@ latency, memory and temperature) are still pending: the dashboard marks every nu
   and tools stay with the deterministic router.
 - **Groq / Gemini limits** change without notice; the per-provider budgets are local policy
   only. Groq model IDs get deprecated: they are configuration.
-- **Wake word "BMO"**: no pretrained openWakeWord model is known for it; plan a custom model
-  (M5) without blocking push-to-talk.
+- **Wake word "Hey BMO"**: no pretrained model exists; the screen uses Hey Jarvis until a
+  `hey_bimo.onnx` is trained on synthetic English voices ([guide](wakeword-training.md)).
+  How well that model hears Brazilian Portuguese speakers, and its CPU cost on the Pi (a few
+  ms per 80 ms on the development machine), are still to be measured.
 - **Browser speech recognition** is not offline in Chrome; it is a development convenience only.
 - **Battery**: unavailable unless the power supply exposes it; reported as unavailable.
 - **Space key**: A in games and push-to-talk on the face; with a game open the microphone
   never opens.
 - **Echo**: the microphone and BMO's voice never overlap (audio focus), so no echo
-  cancellation beyond the browser's is needed for push-to-talk. Wake word (M5) will need it.
+  cancellation beyond the browser's is needed for push-to-talk. The wake word is paused while
+  BMO talks for the same reason; music and other sounds rely on the browser's echo
+  cancellation and the threshold.
 - **Alarms while the screen is closed**: the backend rings them, but sound comes from the
   screen in Browser Mode. On the device (M6) the speaker is local to the backend.
 - **Time zone / clock**: alarms use `BMO_TIMEZONE`; a Pi without network time may have a wrong

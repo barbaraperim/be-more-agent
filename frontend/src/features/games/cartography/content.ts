@@ -188,6 +188,7 @@ export const PROLOGUE = {
   /** After the first look at the Cartografia. */
   afterCartography: [
     'Viu? É ali que BMO guarda os rastros.',
+    'Tudo deve ter uma classificação.',
     'BMO acha que, juntando bastante, vai entender o que é a coisa.',
     'E lá fora deve ter muito mais.',
   ],
@@ -717,6 +718,20 @@ export const NODES: readonly NodeDefinition[] = [
     unlock: { kind: 'location', id: 'unesp_library' },
     at: { x: 455, y: 240 },
   },
+  // O Significado Perdido (unesp/meaning.ts): optional, from the dungeon's gallery.
+  {
+    id: 'significado_perdido',
+    category: 'objeto',
+    title: 'O livro sem a última página',
+    description:
+      'Um livro num pedestal da biblioteca proibida. A última página só se escreveu depois.',
+    bmo: [
+      'Uma chave, uma fotografia e um disco continuavam iguais.',
+      'O que mudou não estava dentro deles.',
+    ],
+    unlock: { kind: 'event', id: 'significado_perdido' },
+    at: { x: 456, y: 272 },
+  },
   // Records the cross-system discoveries leave (docs/discoveries.md, Milestone 5). They are
   // what happened; no connection comes with them: any line to them is Luís's own hypothesis.
   {
@@ -858,4 +873,6 @@ export const CONNECTIONS: readonly ConnectionDefinition[] = [
   c('amigos_uba', 'uba', 'lugar'),
   c('amigos_uba', 'babi', 'companhia'),
   c('biblioteca', 'unesp', 'lugar'),
+  // O Significado Perdido (unesp/meaning.ts)
+  c('significado_perdido', 'biblioteca', 'descoberta'),
 ];

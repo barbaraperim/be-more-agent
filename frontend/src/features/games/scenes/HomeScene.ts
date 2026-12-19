@@ -35,6 +35,7 @@ import {
   unlockKnowledge,
 } from '../catedex/model';
 import { ExplorationScene, type Actor, type SceneEntry } from './ExplorationScene';
+import { CALLBACKS } from '../expression/content';
 
 /** Between two treats for the same cat (a cooldown: cats never get hungry). */
 const TREAT_COOLDOWN_MS = 120000;
@@ -454,6 +455,8 @@ export abstract class HomeScene extends ExplorationScene {
     if (trait) this.learnFromCat(cat.id, (d) => (unlockKnowledge(d, cat.id, trait) ? [trait] : []));
     const spot = this.farthestRestSpot(this.hero);
     if (spot) cat.goTo(spot, 'play', Phaser.Math.Between(2000, 3500), undefined, 'exploring');
+    // Luís once told BMO that Sirius was innocent (expression/content.ts).
+    if (cat.id === 'sirius') await this.playCallback(CALLBACKS.sirius_flagrante);
   }
 
   /** Cats that can't stand another one move off when it comes close (Tocheco ← Virgílio). */

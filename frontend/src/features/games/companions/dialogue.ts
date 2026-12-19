@@ -51,6 +51,8 @@ export interface DialogueHook {
    * the hook is not marked as said (it comes back).
    */
   reply?: { options: readonly string[]; then: readonly HookLine[] };
+  /** An expressive moment (expression/content.ts MOMENTS) played after the lines. */
+  moment?: string;
 }
 
 export interface DialogueContext {
@@ -141,6 +143,15 @@ export const DIALOGUE_HOOKS: readonly DialogueHook[] = [
       then: [],
     },
     once: true,
+  },
+  {
+    // Next to the Goethe statue, once: Babi's question and Luís's answer (expression/content.ts).
+    id: 'villa_goethe_statue',
+    companion: 'babi',
+    when: { location: 'villa_borghese', near: 'goethe_statue' },
+    lines: [],
+    once: true,
+    moment: 'villa_goethe',
   },
   {
     // Every other time in the Villa: one of these (owner's lines, docs/dialogue-to-write.md §1.2).

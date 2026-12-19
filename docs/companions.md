@@ -35,7 +35,8 @@ December 2026: nothing to say there that was not invented).
 
 ## Her menu
 
-Talking to Babi: **Conversar**, the scene's own options, **Fazer algo juntos** (when there is
+Talking to Babi: **Conversar**, **Puxar assunto** (topics Luís brings up himself, see
+[expression.md](expression.md)), the scene's own options, **Fazer algo juntos** (when there is
 something to do there), and one follow option, the one that fits:
 
 - **Vamos passear? (seguir)** when she is on her own, or waiting where Luís left her;

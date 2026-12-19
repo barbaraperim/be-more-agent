@@ -127,6 +127,8 @@ export function VoicePanel({ open }: { open: boolean }) {
         {probe && <span className="muted">{probe}</span>}
       </div>
 
+      <WakeWordSettings />
+
       <label className="field">
         Saída
         <select
@@ -200,5 +202,72 @@ export function VoicePanel({ open }: { open: boolean }) {
         ))}
       </ol>
     </details>
+  );
+}
+
+const WAKE_PHASES = {
+  off: 'desligada',
+  loading: 'carregando os modelos…',
+  listening: 'esperando',
+  unavailable: 'indisponível',
+  error: 'erro',
+} as const;
+
+/** "Hey BMO" (milestone 5): on/off, sensitivity and a live score meter. */
+function WakeWordSettings() {
+  const voice = useVoiceStatus();
+  const settings = useVoiceSettings();
+  const [score, setScore] = useState(0);
+  const [peak, setPeak] = useState(0);
+
+  useEffect(() => {
+    if (voice.wake !== 'listening') return;
+    setPeak(0);
+    const id = setInterval(() => {
+      const s = voiceController().wakeScore();
+      setScore(s);
+      setPeak((p) => Math.max(p, s));
+    }, 150);
+    return () => clearInterval(id);
+  }, [voice.wake]);
+
+  return (
+    <fieldset className="field">
+      <legend>Palavra de ativação</legend>
+      <label>
+        <input
+          type="checkbox"
+          checked={settings.wakeWord}
+          onChange={(e) => voiceSettings.set({ wakeWord: e.target.checked })}
+        />{' '}
+        Ouvir “Hey BMO” com o rosto na tela
+      </label>
+      <div className="muted">
+        {WAKE_PHASES[voice.wake]}
+        {voice.wakeLabel && voice.wake === 'listening' && <> · modelo: {voice.wakeLabel}</>}
+        {voice.wakeError && <span className="bad"> {voice.wakeError}</span>}
+        {voice.wakeError === 'modelos não encontrados' && <> · rode make wakeword</>}
+      </div>
+      {voice.wake === 'listening' && (
+        <div className="muted">
+          pontuação {score.toFixed(2)} · máx. {peak.toFixed(2)}
+        </div>
+      )}
+      <label>
+        Sensibilidade (limiar {settings.wakeThreshold.toFixed(2)}; menor acorda mais fácil)
+        <input
+          type="range"
+          min={0.1}
+          max={0.9}
+          step={0.05}
+          value={settings.wakeThreshold}
+          onChange={(e) => voiceSettings.set({ wakeThreshold: Number(e.target.value) })}
+        />
+      </label>
+      <div className="muted">
+        Roda aqui na tela (WebAssembly): o áudio não é gravado nem enviado. Desliga em jogos,
+        alarmes, no modo dormir e enquanto o BMO fala.
+      </div>
+    </fieldset>
   );
 }

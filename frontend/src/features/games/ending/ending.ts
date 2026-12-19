@@ -82,10 +82,16 @@ export const ENDING_TEXT = {
   bmo: [
     'Projeto Cartografia concluído!',
     'Ou talvez não.',
-    'BMO passou toda essa aventura tentando descobrir o que é afeto.',
-    'BMO achava que era uma coisa que podia encontrar, guardar e catalogar.',
-    'Mas talvez afeto seja algo que acontece entre as coisas. E entre as pessoas.',
-    'BMO ainda tem muito a aprender!',
+    'BMO começou este projeto para compreender o mundo.',
+    'BMO achava que, com registros suficientes, encontraria uma explicação completa.',
+    'Depois, BMO procurou o centro de todas as conexões.',
+    'Depois, uma conexão mais importante que as outras.',
+    'BMO não encontrou nenhuma dessas coisas.',
+    'Mas encontrou muitas outras.',
+    'Talvez afeto seja algo que acontece entre as coisas. E entre as pessoas.',
+    // The last line (Luís's own lines are mentioned before it): no universal explanation,
+    // the way the Lich would want one; the project stays open (anomalies/, docs/lich.md §7).
+    'BMO gostaria de continuar o projeto. Mesmo sem saber onde ele termina.',
   ],
   /** Before BMO's last line, only when Luís drew connections himself (Hipóteses Cartográficas). */
   bmoHypotheses: [

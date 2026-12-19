@@ -17,6 +17,10 @@ export interface VoiceSettings {
   micDeviceId: string | null;
   /** Sometimes say "Hmmm..." while BMO is thinking about an answer. */
   thinkingSounds: boolean;
+  /** Listen for "Hey BMO" on the face (local models; off by default). */
+  wakeWord: boolean;
+  /** Wake word score (0..1) that counts as "Hey BMO": lower wakes more easily. */
+  wakeThreshold: number;
 }
 
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
@@ -28,6 +32,8 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   volume: 1,
   micDeviceId: null,
   thinkingSounds: true,
+  wakeWord: false,
+  wakeThreshold: 0.5,
 };
 
 const KEY = 'bmo.voice.v1';

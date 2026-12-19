@@ -15,6 +15,9 @@ Original, synthesised from scratch with the same small tools as the other sounds
 - window.wav     "Agora!": his guard is down
 - restore.wav    a memory comes back
 - strike.wav     the last strike: a big, bright chord that rings out
+- anomaly.wav    the Anomalias Cartográficas' signature (docs/lich.md §7): a soft digital
+                 skip, two tiny falling blips with a gap between them. Quiet on purpose: the
+                 early chapters play it very low, the chamber plays it in full.
 
     python3 frontend/game-design/generator/lich_sounds.py
 
@@ -276,6 +279,18 @@ def strike() -> Track:
     return tr
 
 
+def anomaly() -> Track:
+    """Something between two things is missing for an instant: a blip, a hole of silence, a
+    lower blip, and a breath of static. Short and soft, never a scare."""
+    tr = Track(0.45)
+    rng = random.Random("anomaly")
+    tr.add(0.0, square(note("E6"), 0.05, 0.03, 0.25), 0.22)
+    tr.add(0.13, square(note("B5"), 0.06, 0.04, 0.25, bend=-0.4), 0.2)
+    tr.add(0.13, noise(0.12, 0.05, rng, 0.6), 0.08)
+    tr.add(0.24, bell(note("E5"), 0.2, 0.1, ((1, 1.0), (2.76, 0.3))), 0.08)
+    return tr
+
+
 SOUNDS = {
     "battle.wav": (battle, 0.6),
     "memories.wav": (memories, 0.55),
@@ -288,6 +303,7 @@ SOUNDS = {
     "window.wav": (window, 0.65),
     "restore.wav": (restore, 0.6),
     "strike.wav": (strike, 0.8),
+    "anomaly.wav": (anomaly, 0.5),
 }
 
 

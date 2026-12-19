@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { LINE_HYPOTHESIS, NODE_COLORS, drawNode } from '../cartography/CartographyView';
 import type { NodeCategory } from '../cartography/content';
 import { UI_DEPTH, bitmapText } from '../overworld/ui';
+import { flickerOn } from '../anomalies/fx';
 import {
   linkState,
   organicLayout,
@@ -285,8 +286,9 @@ export class ArenaNetworkView {
         g.fillStyle(NODE_COLORS[n.category], 0.25).fillCircle(n.x, n.y, 11);
         drawNode(g, n.x, n.y, n.category, false, 1);
       } else if (n.state === 'dimmed') {
-        // Flickers grey: the Lich's doing. Steady with reduced motion.
-        const on = this.reduced || Math.floor(timeMs / 180) % 3 !== 0;
+        // Flickers grey: the Lich's doing (the same beat as the early anomalies, anomalies/fx.ts).
+        // Steady with reduced motion.
+        const on = flickerOn(timeMs, this.reduced);
         g.fillStyle(0x6fdc8c, 0.18).fillCircle(n.x, n.y, 10);
         if (on) drawNodeGrey(g, n.x, n.y);
       } else {

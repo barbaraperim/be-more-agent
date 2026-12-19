@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { bitmapText, drawPanel, UI_DEPTH } from '../overworld/ui';
 import { PALETTE } from '../overworld/config';
+import { ANOMALY_GREEN, flickerOn, fragments } from '../anomalies/fx';
 import type { SaveData } from '../state/save';
 import {
   CARTOGRAPHY_TEXT,
@@ -391,6 +392,74 @@ export class CartographyView {
   }
 
   // --- drawing ---------------------------------------------------------------------------
+
+  /**
+   * Anomalias Cartográficas (anomalies/): for `ms`, the middle of these lines goes missing,
+   * blinking like a node the Lich dims (steady with reduced motion), with a few green
+   * fragments where it broke. The nodes stay. Presentation only: nothing in the save changes,
+   * and the sheet is drawn again, whole, at the end. `dashed`: the lines blink as dashes.
+   */
+  async interfere(
+    pairs: readonly (readonly [string, string])[],
+    options: { ms: number; intensity: number; dashed?: boolean },
+  ): Promise<void> {
+    const first = pairs[0];
+    if (!first || !this.isOpen) return;
+    if (this.mode.kind === 'graph') {
+      this.focus = first[0];
+      this.render();
+    }
+    const reduced = this.reducedMotion();
+    const segments = pairs.flatMap(([a, b]) => {
+      const na = nodeById(a);
+      const nb = nodeById(b);
+      if (!na || !nb) return [];
+      const p = { x: na.at.x - this.offset.x, y: na.at.y - this.offset.y };
+      const q = { x: nb.at.x - this.offset.x, y: nb.at.y - this.offset.y };
+      return [{ p, q }];
+    });
+    const g = this.add(this.scene.add.graphics());
+    g.setDepth(DEPTH + 1);
+    for (const { p, q } of segments) {
+      const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      if (inside(mid)) {
+        fragments(this.scene, mid.x, mid.y, {
+          intensity: options.intensity,
+          reduced,
+          spread: 14,
+          depth: DEPTH + 2,
+        });
+      }
+    }
+    const start = this.scene.time.now;
+    await new Promise<void>((resolve) => {
+      const tick = () => {
+        if (!g.scene) return resolve(); // closed meanwhile
+        const t = this.scene.time.now - start;
+        g.clear();
+        if (t >= options.ms) return resolve();
+        if (flickerOn(t, reduced)) {
+          for (const { p, q } of segments) {
+            // The middle 40% of the line, painted over with the sheet's own background.
+            const a = { x: p.x + (q.x - p.x) * 0.3, y: p.y + (q.y - p.y) * 0.3 };
+            const b = { x: p.x + (q.x - p.x) * 0.7, y: p.y + (q.y - p.y) * 0.7 };
+            drawLine(g, a, b, BG, false, 4);
+            if (options.dashed) drawLine(g, a, b, ANOMALY_GREEN, true, 1, 0.6);
+            else {
+              g.fillStyle(ANOMALY_GREEN, 0.7);
+              if (inside(a)) g.fillRect(Math.round(a.x) - 1, Math.round(a.y) - 1, 2, 2);
+              if (inside(b)) g.fillRect(Math.round(b.x) - 1, Math.round(b.y) - 1, 2, 2);
+            }
+          }
+        }
+        this.scene.time.delayedCall(30, tick);
+      };
+      tick();
+    });
+    g.destroy();
+    this.objects = this.objects.filter((o) => o !== g);
+    if (this.isOpen) this.render();
+  }
 
   private render(): void {
     this.close();

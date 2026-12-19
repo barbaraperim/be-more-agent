@@ -19,7 +19,9 @@ Code lives in `frontend/src/features/games/cartography/`:
 | `cartography.test.ts`  | Content checks (ids, layout spacing, font glyphs, no spoiler) and the model                                                       |
 
 Story beats run from `scenes/ExplorationScene.ts` (section "story: Projeto Cartografia") and
-`scenes/LuisApartmentScene.ts` (waking up, the first phenomenon, observations).
+`scenes/LuisApartmentScene.ts` (waking up, the first phenomenon, observations). The small
+"bugs" in BMO's records along the way (the prologue's record card, gaps on the sheet) are the
+Anomalias Cartográficas, in `anomalies/` ([lich.md](lich.md) §7).
 
 ## How it works
 
@@ -178,6 +180,11 @@ draw over a discovered connection: his line adds to it, never replaces it.
   connections.
 - **Never required.** No chapter, objective, title or ending condition depends on them.
 
+**Anomalias Cartográficas** ([lich.md](lich.md) §7): opening the sheet with no hypothesis
+waiting can, rarely and once each, show a line losing its middle for a moment
+(`CartographyView.interfere`: painted over and restored, the save untouched). A waiting
+hypothesis always comes first.
+
 **In the Lich's chamber** ([lich.md](lich.md) §2.2): his lines join the network in their pink,
 are preferred on the arena floor (lines to restore, waking both ends), fade when the Lich dims
 an end, and BMO recognizes them ("Nós desenhamos algumas delas juntos."). They give no combat
@@ -191,12 +198,20 @@ drawing the wrong kind of map, `cartografia_interdependencia`), "Théâtre des V
 "Biblioteca da UNESP" (places). BMO, the theatre and the chef's recipe start with no discovered
 connection on purpose.
 
+**Hipótese V: Onde fica o significado** (optional, from the dungeon). Solving O Significado
+Perdido ([unesp-library.md](unesp-library.md)) completes the event `significado_perdido`: the
+record "O livro sem a última página" (an object, linked to the Biblioteca da UNESP as "Uma
+descoberta") and, in its turn, this moment. BMO: "BMO gostaria de testar uma hipótese. Talvez o
+significado não esteja escondido dentro das coisas. Talvez apareça quando elas se encontram."; it
+highlights the book, the library, a picture, a song, BMO and a place (first discovered of each,
+at most five), and Luís draws one connection, any. Unlike the riddle, no pair is right.
+
 **Records from the cross-system discoveries** ([discoveries.md](discoveries.md), Milestone 5):
 "Goethe de papel", "O esconderijo do Sirius", "Uma estratégia de blefe" and "Uma música
 reconhecida", each unlocked by a discovery event and with **no** discovered connection on
 purpose: what they mean is Luís's to draw. BMO has game-written readings for them (after the
 owner's, marked for review). A fifth, contextual moment, **"O homem de pedra"** ("Uma
-hipótese"), follows the four, available after Hipótese I and the Goethe discovery
+hipótese"), follows the main ones, available after Hipótese I and the Goethe discovery
 (`availableWhen` takes `{ kind: 'all', of }` too).
 
 **To add a moment:** append a `HypothesisDefinition` to `HYPOTHESES` (stable `id`, `label`,

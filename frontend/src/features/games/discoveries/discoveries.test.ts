@@ -848,7 +848,9 @@ describe('Milestone 5: the chains on the Cartografia, and organic hints', () => 
     ];
     for (const [a, b] of pairs) expect(isSpecificInterpretation(b, a), `${a}–${b}`).toBe(true);
     // The owner's first reading is untouched.
-    expect(interpretation('um_disco', 'sirius')).toEqual(INTERPRETATIONS[0]?.lines);
+    expect(interpretation('um_disco', 'sirius')).toEqual(
+      INTERPRETATIONS.find((i) => i.a.includes('um_disco') && i.b.includes('sirius'))?.lines,
+    );
     expect(
       NODES.filter((n) => NEW_NODES.includes(n.id)).every((n) => n.link?.kind !== 'memory'),
     ).toBe(true);
