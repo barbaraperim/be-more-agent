@@ -23,7 +23,9 @@ on it, opens BMO's menu: **Missões** (see below), **Mapa de Aventuras**, the **
 
 The menu is drawn as BMO himself (`overworld/bmoMenu.ts`): a teal console whose screen shows
 one pixel icon per item (12 × 12 grids in `overworld/bmoMenuData.ts`, drawn at 2x, no image
-files), with his D-pad and buttons below. The arrows move around the grid, A opens, B or START
+files), with his D-pad and buttons below. Always three columns and two rows on screen; with more
+items the screen scrolls with the cursor (a scroll bar and ▲ ▼ on its right edge). The arrows move
+around the grid (down from the last row wraps to the top), A opens, B or START
 close, and an icon can be tapped or clicked. A red dot on an icon means something new inside. Pressing
 SELECT again in that menu goes straight to the map. BMO glows when a place is discovered and
 shows a bouncing badge while the map has something new (a reveal or a new memory star); the

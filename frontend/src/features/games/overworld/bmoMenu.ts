@@ -8,7 +8,9 @@ import { UI_DEPTH, bitmapText } from './ui';
  * icon per item, and his buttons below. Arrows move, A opens, B or START close; SELECT (handled
  * by the scene) goes straight to the map. Icons can also be tapped / clicked.
  *
- * Icons are 12 × 12 pixel grids (bmoMenuData.ts) drawn into textures, shown at 2x.
+ * Icons are 12 × 12 pixel grids (bmoMenuData.ts) drawn into textures, shown at 2x. Always
+ * three columns; when there are more than two rows, the screen shows two at a time and scrolls
+ * with the cursor (a scroll bar and ▲ ▼ on the screen's edge say there is more).
  */
 
 export type { BmoIconId };
@@ -48,8 +50,10 @@ const COLORS = {
 const CELL_W = 64;
 const CELL_H = 52;
 const ICON_SCALE = 2;
-/** Two rows of icons fit the 240 px screen with BMO's buttons below; three do not. */
-const MAX_ROWS = 2;
+/** Two rows of icons fit the 240 px screen with BMO's buttons below; more rows scroll. */
+const VISIBLE_ROWS = 2;
+/** Room on the screen's right edge for the scroll bar (only when the menu scrolls). */
+const SCROLL_W = 10;
 
 export interface BmoMenuItem {
   id: string;
@@ -85,10 +89,17 @@ function ensureIcons(scene: Phaser.Scene): void {
 export class BmoMenuView {
   private readonly container: Phaser.GameObjects.Container;
   private readonly cursorBox: Phaser.GameObjects.Graphics;
-  private readonly cells: { x: number; y: number }[] = [];
+  private readonly cells: { x: number; row: number; parts: Phaser.GameObjects.GameObject[] }[] = [];
   private cursor = 0;
-  /** Columns: 3, or more so the grid never needs a third row (it would leave the screen). */
-  private readonly cols: number;
+  private readonly cols = COLS;
+  private readonly rows: number;
+  /** First visible row. */
+  private top = 0;
+  private readonly gridY: number;
+  private readonly scrollBar: Phaser.GameObjects.Graphics;
+  private readonly arrowUp: Phaser.GameObjects.BitmapText;
+  private readonly arrowDown: Phaser.GameObjects.BitmapText;
+  private readonly track: { x: number; y: number; h: number };
 
   constructor(
     scene: Phaser.Scene,
@@ -99,10 +110,10 @@ export class BmoMenuView {
   ) {
     ensureIcons(scene);
     const { width } = scene.scale;
-    this.cols = Math.max(COLS, Math.ceil(items.length / MAX_ROWS));
-    const rows = Math.max(1, Math.ceil(items.length / this.cols));
-    const screenW = this.cols * CELL_W + 16;
-    const screenH = rows * CELL_H + 24;
+    this.rows = Math.max(1, Math.ceil(items.length / this.cols));
+    const scrolls = this.rows > VISIBLE_ROWS;
+    const screenW = this.cols * CELL_W + 16 + (scrolls ? SCROLL_W : 0);
+    const screenH = Math.min(this.rows, VISIBLE_ROWS) * CELL_H + 24;
     const bodyW = screenW + 28;
     const bodyX = Math.round((width - bodyW) / 2);
     const bodyY = 8;
@@ -146,13 +157,38 @@ export class BmoMenuView {
     hintText.setX(Math.round(bodyX + (bodyW - hintText.width) / 2));
 
     this.cursorBox = scene.add.graphics();
-    const parts: Phaser.GameObjects.GameObject[] = [g, this.cursorBox, header, hintText];
+    this.gridY = screenY + 18;
+    // The scroll bar: a track on the screen's right edge, ▲ / ▼ when there is more that way.
+    this.track = { x: screenX + screenW - 7, y: this.gridY + 10, h: VISIBLE_ROWS * CELL_H - 24 };
+    this.scrollBar = scene.add.graphics().setVisible(scrolls);
+    this.arrowUp = bitmapText(scene, screenX + screenW - 9, this.gridY - 4, '▲')
+      .setTint(COLORS.text)
+      .setVisible(false);
+    this.arrowDown = bitmapText(
+      scene,
+      screenX + screenW - 9,
+      this.gridY + VISIBLE_ROWS * CELL_H - 14,
+      '▼',
+    )
+      .setTint(COLORS.text)
+      .setVisible(false);
+    const parts: Phaser.GameObjects.GameObject[] = [
+      g,
+      this.cursorBox,
+      header,
+      hintText,
+      this.scrollBar,
+      this.arrowUp,
+      this.arrowDown,
+    ];
     items.forEach((item, i) => {
       const col = i % this.cols;
       const row = Math.floor(i / this.cols);
       const x = screenX + 8 + col * CELL_W;
-      const y = screenY + 18 + row * CELL_H;
-      this.cells.push({ x, y });
+      // Placed at y 0 of its row; layout() moves the visible rows into place.
+      const y = 0;
+      const cellParts: Phaser.GameObjects.GameObject[] = [];
+      this.cells.push({ x, row, parts: cellParts });
       const icon = scene.add
         .image(x + CELL_W / 2, y + 16, iconKey(item.icon))
         .setScale(ICON_SCALE)
@@ -162,18 +198,19 @@ export class BmoMenuView {
         this.refresh();
         onTap(item.id);
       });
-      parts.push(icon);
+      cellParts.push(icon);
       if (item.news) {
         const dot = scene.add.graphics();
         const dx = x + CELL_W / 2 + 12;
         const dy = y + 4;
         dot.fillStyle(COLORS.ink, 1).fillRect(dx - 1, dy - 1, 7, 7);
         dot.fillStyle(COLORS.red, 1).fillRect(dx, dy, 5, 5);
-        parts.push(dot);
+        cellParts.push(dot);
       }
       const label = bitmapText(scene, 0, y + 33, item.label).setTint(COLORS.text);
       label.setX(Math.round(x + (CELL_W - label.width) / 2));
-      parts.push(label);
+      cellParts.push(label);
+      parts.push(scene.add.container(0, 0, cellParts));
     });
 
     this.container = scene.add
@@ -219,12 +256,42 @@ export class BmoMenuView {
     this.container.destroy();
   }
 
+  /** Scrolls so the cursor's row is visible, then shows only the visible rows. */
+  private layout(): void {
+    const row = Math.floor(this.cursor / this.cols);
+    if (row < this.top) this.top = row;
+    if (row >= this.top + VISIBLE_ROWS) this.top = row - VISIBLE_ROWS + 1;
+    this.top = Phaser.Math.Clamp(this.top, 0, Math.max(0, this.rows - VISIBLE_ROWS));
+    for (const cell of this.cells) {
+      const visible = cell.row >= this.top && cell.row < this.top + VISIBLE_ROWS;
+      const box = cell.parts[0]?.parentContainer;
+      box?.setVisible(visible).setY(this.gridY + (cell.row - this.top) * CELL_H);
+      // Hidden icons must not catch taps.
+      for (const part of cell.parts) {
+        if (part instanceof Phaser.GameObjects.Image && part.input) part.input.enabled = visible;
+      }
+    }
+    if (this.rows <= VISIBLE_ROWS) return;
+    const { x, y, h } = this.track;
+    const thumbH = Math.max(8, Math.round((h * VISIBLE_ROWS) / this.rows));
+    const thumbY = y + Math.round(((h - thumbH) * this.top) / (this.rows - VISIBLE_ROWS));
+    this.scrollBar
+      .clear()
+      .fillStyle(COLORS.screenShade, 1)
+      .fillRect(x, y, 3, h)
+      .fillStyle(COLORS.text, 1)
+      .fillRect(x, thumbY, 3, thumbH);
+    this.arrowUp.setVisible(this.top > 0);
+    this.arrowDown.setVisible(this.top + VISIBLE_ROWS < this.rows);
+  }
+
   private refresh(): void {
+    this.layout();
     const cell = this.cells[this.cursor];
     const g = this.cursorBox.clear();
     if (!cell) return;
     const x = cell.x + 2;
-    const y = cell.y - 2;
+    const y = this.gridY + (cell.row - this.top) * CELL_H - 2;
     const w = CELL_W - 4;
     const h = CELL_H - 4;
     g.fillStyle(COLORS.text, 1)
