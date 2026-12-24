@@ -5,7 +5,7 @@ network between the places he has really been to, designs trains in a workshop, 
 them. It is contemplative: there is no money, no demand, no passengers to serve and no way to
 lose. It is optional for the campaign and stays after the ending.
 
-BMO offers it once (the intro dialogue, `TRANSIT_TEXT.intro`) when four or more stations
+BMO offers it once (the intro dialogue, `TRANSIT_TEXT.intro`) when two or more stations
 exist (`INTRO_MIN_STATIONS`), on the overworld or in Luís's apartment, after the chapter's own
 story beat. After "Sim", it lives in BMO's menu (SELECT) as **Transit**, with a news dot when
 there are new stations or new parts.

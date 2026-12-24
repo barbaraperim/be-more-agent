@@ -773,7 +773,7 @@ export const TRANSIT_TEXT = {
   menuLabel: 'Transit',
   tabs: ['Minha Rede', 'Oficina', 'Minha Frota', 'Embarcar'] as const,
   intro: [
-    'BMO registrou vários lugares na Cartografia.',
+    'BMO registrou alguns lugares na Cartografia.',
     'Mas existe uma coisa que BMO ainda não compreende.',
     'Lugares não existem sozinhos. Humanos constroem caminhos entre eles.',
     'BMO pesquisou diferentes métodos de conexão entre pontos geográficos.',
@@ -837,7 +837,7 @@ export const TRANSIT_TEXT = {
 } as const;
 
 /** Stations needed before BMO introduces the system (eligible places discovered). */
-export const INTRO_MIN_STATIONS = 4;
+export const INTRO_MIN_STATIONS = 2;
 /** Saved as `narrative.completed[...]`, like every other story moment. */
 export const TRANSIT_EVENT_IDS = {
   intro: 'bmo_transit_apresentado',
