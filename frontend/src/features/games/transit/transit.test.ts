@@ -55,7 +55,16 @@ import {
   trainAt,
   transferStations,
 } from './network';
-import { eligibleEvents, planJourney, recordJourney, type Rng } from './journey';
+import {
+  arrivalTime,
+  eligibleEvents,
+  planJourney,
+  progressAt,
+  recordJourney,
+  timing,
+  type Rng,
+} from './journey';
+import { JOURNEY as JOURNEY_TIMING, STATIONS as STATION_LIST } from './content';
 import { emptyTransit, parseTransit } from './save';
 
 const now = new Date('2026-12-19T15:00:00');
@@ -531,5 +540,102 @@ describe('railway anomaly', () => {
     expect(railwayAnomalyDue(d, now.getTime())).toBe(true);
     d.transit.anomalySeen = true;
     expect(railwayAnomalyDue(d, now.getTime())).toBe(false);
+  });
+});
+
+describe('metro or trem, and the view from outside', () => {
+  const base = () => {
+    const d = withPlaces(...ALL_PUBLIC);
+    activate(d);
+    unlockTransit(d);
+    return d;
+  };
+
+  it('every line is a metro unless built as a trem, and the kind can change later', () => {
+    const d = base();
+    const metro = createLine(d, draft(['luis_apartment', 'bar_uba']))!;
+    const trem = createLine(d, { ...draft(['babi_apartment', 'villa_borghese']), kind: 'trem' })!;
+    const kinds = () => d.transit.lines.map((l) => l.kind);
+    expect(kinds()).toEqual(['metro', 'trem']);
+    expect(updateLine(d, metro, { kind: 'trem' })).toBe(true);
+    expect(updateLine(d, trem, { kind: 'metro' })).toBe(true);
+    expect(kinds()).toEqual(['trem', 'metro']);
+    expect(reload(d).transit.lines.map((l) => l.kind)).toEqual(['trem', 'metro']);
+  });
+
+  it('older saves load their lines as metro, and the journey view as inside', () => {
+    const t = parseTransit({
+      lines: [{ id: 'l1', number: 1, name: 'A', stations: ['a', 'b'] }],
+      journeyView: 'nonsense',
+    });
+    expect(t.lines[0]?.kind).toBe('metro');
+    expect(t.journeyView).toBe('inside');
+    expect(emptyTransit().journeyView).toBe('inside');
+    expect(parseTransit({ journeyView: 'outside' }).journeyView).toBe('outside');
+    expect(
+      parseTransit({ lines: [{ id: 'l1', stations: ['a', 'b'], kind: 'trem' }] }).lines[0]?.kind,
+    ).toBe('trem');
+  });
+
+  it('each leg carries its kind and its path over the map, from station to station', () => {
+    const d = base();
+    createLine(d, draft(['luis_apartment', 'bar_uba', 'babi_apartment']));
+    createLine(d, { ...draft(['babi_apartment', 'villa_borghese']), kind: 'trem' });
+    const plan = planJourney(d, 'luis_apartment', 'villa_borghese', { now, rng: fixed(0.99) })!;
+    expect(plan.legs.map((l) => l.kind)).toEqual(['metro', 'trem']);
+    const pos = (id: string) => {
+      const s = STATION_LIST.find((x) => x.id === id)!;
+      return { x: s.x, y: s.y };
+    };
+    for (const leg of plan.legs) {
+      expect(leg.path[0]).toEqual(pos(leg.stations[0]!));
+      expect(leg.path[leg.path.length - 1]).toEqual(pos(leg.stations[leg.stations.length - 1]!));
+      // octilinear: every piece is straight or at 45°
+      for (let i = 1; i < leg.path.length; i++) {
+        const dx = Math.abs(leg.path[i]!.x - leg.path[i - 1]!.x);
+        const dy = Math.abs(leg.path[i]!.y - leg.path[i - 1]!.y);
+        expect(dx === 0 || dy === 0 || Math.abs(dx - dy) < 1e-9).toBe(true);
+      }
+    }
+    expect(plan.stretches).toHaveLength(plan.stops.length);
+  });
+
+  it('times each stop by its stretch: longer ones take longer, all within the limits', () => {
+    const d = base();
+    createLine(d, draft(['luis_apartment', 'peruvian_restaurant', 'unesp']));
+    const plan = planJourney(d, 'luis_apartment', 'unesp', { now, rng: fixed(0.99) })!;
+    expect(plan.stopTimes).toHaveLength(2);
+    expect(plan.stopTimes[1]).toBe(plan.durationMs);
+    expect(plan.durationMs).toBeGreaterThanOrEqual(JOURNEY_TIMING.minMs);
+    expect(plan.durationMs).toBeLessThanOrEqual(JOURNEY_TIMING.maxMs);
+    const first = plan.stopTimes[0]!;
+    const second = plan.stopTimes[1]! - first;
+    // Up Club → Peruano is short; Peruano → UNESP crosses the whole town.
+    expect(plan.stretches[1]!).toBeGreaterThan(plan.stretches[0]!);
+    expect(second).toBeGreaterThan(first);
+  });
+
+  it('keeps the clock within its limits by scaling, and never goes backwards', () => {
+    const short = timing([1], 1);
+    expect(short.durationMs).toBe(JOURNEY_TIMING.minMs);
+    const long = timing([400, 400, 400], 3);
+    expect(long.durationMs).toBe(JOURNEY_TIMING.maxMs);
+    expect(long.stopTimes[2]).toBe(JOURNEY_TIMING.maxMs);
+    for (const t of [short, long])
+      t.stopTimes.forEach((v, i) => expect(v).toBeGreaterThanOrEqual(t.stopTimes[i - 1] ?? 0));
+  });
+
+  it('eases out of a station, arrives before the stop time and waits there', () => {
+    const plan = { stopTimes: [4000, 10000] };
+    expect(progressAt(plan, 0)).toMatchObject({ stretch: 0, t: 0 });
+    const arrive = arrivalTime(plan, 0);
+    expect(arrive).toBeLessThan(4000);
+    expect(progressAt(plan, arrive).t).toBeCloseTo(1);
+    expect(progressAt(plan, 3900)).toMatchObject({ stretch: 0, t: 1, speed: 0 });
+    expect(progressAt(plan, 4000).stretch).toBe(1);
+    expect(progressAt(plan, 7000).speed).toBeGreaterThan(0);
+    expect(progressAt(plan, 99999)).toMatchObject({ stretch: 1, t: 1 });
+    // the middle of a stretch moves faster than its start
+    expect(progressAt(plan, 1800).speed).toBeGreaterThan(progressAt(plan, 100).speed);
   });
 });

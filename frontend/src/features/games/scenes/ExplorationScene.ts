@@ -2652,6 +2652,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
         crown: style.crown,
       },
       babiWithLuis,
+      view: this.save.data.transit.journeyView,
     });
     if (result.status === 'error') {
       veil.destroy();
@@ -2660,6 +2661,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.save.update(
       (d) => {
         recordJourney(d, plan);
+        if (result.status === 'completed' && result.value)
+          d.transit.journeyView = result.value.view;
         d.position = null; // the destination saves the new position on arrival
       },
       { priority: 'important', reason: 'transit_journey' },

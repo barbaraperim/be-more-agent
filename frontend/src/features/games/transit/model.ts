@@ -26,6 +26,7 @@ import {
   type CarDefinition,
   type ModelId,
   type PartUnlock,
+  type LineKind,
   type RouteKind,
   type StationDefinition,
   type TrainModelDefinition,
@@ -367,6 +368,8 @@ export interface LineDraft {
   stations: string[];
   route: RouteKind;
   trainId: string | null;
+  /** Metro (default) or elevated trem. */
+  kind?: LineKind;
 }
 
 export type LineError = 'too_few' | 'too_many' | 'repeated' | 'unknown_station' | 'loop_too_small';
@@ -427,6 +430,7 @@ export function createLine(d: SaveData, draft: LineDraft): string | null {
     color: LINE_COLORS.some((c) => c.id === draft.color) ? draft.color : suggestedColor(d),
     stations: [...draft.stations],
     route: draft.route,
+    kind: draft.kind === 'trem' ? 'trem' : 'metro',
     trainId: null,
     active: true,
   });
@@ -452,6 +456,7 @@ export function updateLine(d: SaveData, id: string, patch: LinePatch): boolean {
   if (LINE_COLORS.some((c) => c.id === draft.color)) l.color = draft.color;
   l.stations = [...draft.stations];
   l.route = draft.route;
+  if (patch.kind === 'metro' || patch.kind === 'trem') l.kind = patch.kind;
   if (patch.active !== undefined) l.active = patch.active;
   if (patch.trainId !== undefined) attachTrain(d, id, patch.trainId);
   return true;
