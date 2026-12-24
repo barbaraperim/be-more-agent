@@ -40,6 +40,8 @@ export interface BmoState {
   pairing: { status: 'waiting' | 'connected' | 'failed'; url: string; expiresAt: number } | null;
   /** `id` changes on every new message/animation so the UI can re-trigger effects. */
   message: { text: string; id: number } | null;
+  /** Voice asked to turn BMO off: the settings open the confirmation (a button decides). */
+  powerConfirm: { action: 'poweroff' | 'reboot'; id: number } | null;
   animation: { name: string; id: number } | null;
   assistant: AssistantView;
 }
@@ -64,6 +66,7 @@ export const initialState: BmoState = {
   capture: null,
   pairing: null,
   message: null,
+  powerConfirm: null,
   animation: null,
   assistant: initialAssistant,
 };
@@ -87,7 +90,12 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
     case 'game_closed_locally':
       return { ...state, gameId: null, resumeGame: false };
     case 'app_mode':
-      return { ...state, mode: action.mode };
+      // A voice request to turn off belongs to the settings it opened: leaving drops it.
+      return {
+        ...state,
+        mode: action.mode,
+        powerConfirm: action.mode === 'settings' ? state.powerConfirm : null,
+      };
     case 'alarm_ringing': {
       const alarm: RingingAlarm = {
         alarmId: action.alarmId,
@@ -140,6 +148,8 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
       return state.message?.id === action.id ? { ...state, message: null } : state;
     case 'animation':
       return { ...state, animation: { name: action.name, id: ++seq } };
+    case 'power_confirm':
+      return { ...state, powerConfirm: { action: action.action, id: ++seq } };
     case 'button': // routed to the input service, not UI state
     case 'error':
       return state;

@@ -14,6 +14,8 @@ import { GameHost } from './features/games/core/GameHost';
 import type { GameEndReason } from './features/games/core/types';
 import { startMusicFocusBridge } from './features/music/focusBridge';
 import { MusicMode } from './features/music/MusicMode';
+import { Settings } from './features/settings/Settings';
+import { ShutdownScreen } from './features/settings/ShutdownScreen';
 import { SpotifyPairing } from './features/music/SpotifyPairing';
 import { PhotoGallery } from './features/photos/PhotoGallery';
 import { MicIndicator } from './features/voice/MicIndicator';
@@ -81,6 +83,13 @@ export function App() {
   const photosOpen = !STANDALONE && status === 'open' && !state.gameId && state.mode === 'photos';
   const leaveMusic = useCallback(() => send({ type: 'overlay_closed', overlay: 'music' }), [send]);
   const musicOpen = !STANDALONE && status === 'open' && !state.gameId && state.mode === 'music';
+  const leaveSettings = useCallback(
+    () => send({ type: 'overlay_closed', overlay: 'settings' }),
+    [send],
+  );
+  const settingsOpen =
+    !STANDALONE && status === 'open' && !state.gameId && state.mode === 'settings';
+  const shuttingDown = !STANDALONE && state.mode === 'shutdown';
 
   const speech = state.gameId ? null : state.assistant.speech;
   const screen = (
@@ -114,6 +123,8 @@ export function App() {
         />
       )}
       {musicOpen && <MusicMode onLeave={leaveMusic} onTalk={talk} say={say} />}
+      {settingsOpen && <Settings onLeave={leaveSettings} powerConfirm={state.powerConfirm} />}
+      {shuttingDown && <ShutdownScreen />}
       <SpeechBubble speech={speech} />
       <MicIndicator voice={voice} />
       {state.capture && <CameraCapture key={state.capture.captureId} request={state.capture} />}

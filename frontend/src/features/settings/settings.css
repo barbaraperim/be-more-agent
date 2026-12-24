@@ -1,0 +1,209 @@
+/* BMO's settings and the shutdown screen (docs/network.md, docs/power.md). Big type and
+   high contrast for the 800 × 480 screen; the selected row is what A acts on. */
+.settings {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  padding: 0.8em 1.2em 0.6em;
+  background: var(--screen);
+  color: var(--ink);
+  font-size: clamp(12px, 4.4cqh, 24px);
+}
+.settings-title {
+  margin: 0;
+  font-size: 1.25em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-status {
+  margin: 0;
+  font-weight: 600;
+}
+.settings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+}
+.settings-scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+.settings-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 0.3em 0.6em;
+  border: 3px solid transparent;
+  border-radius: 8px;
+  font-weight: 700;
+}
+.settings-list li.selected {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.settings-ssid {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-aside {
+  opacity: 0.75;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.settings-notice {
+  margin: 0;
+  padding: 0.3em 0.6em;
+  border-left: 4px solid var(--ink);
+  font-weight: 700;
+}
+.settings-hint {
+  margin: auto 0 0;
+  text-align: center;
+  font-size: 0.75em;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+/* The on-screen keyboard. */
+.kb-field {
+  min-height: 1.6em;
+  padding: 0.2em 0.5em;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 1.1em;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+.kb-caret {
+  display: inline-block;
+  width: 0.12em;
+  height: 1em;
+  margin-left: 0.05em;
+  vertical-align: -0.12em;
+  background: var(--ink);
+  animation: kb-blink 1s steps(1) infinite;
+}
+@keyframes kb-blink {
+  50% {
+    opacity: 0;
+  }
+}
+.kb {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+}
+.kb-row {
+  display: flex;
+  gap: 0.2em;
+  justify-content: center;
+}
+.kb-key {
+  min-width: 1.9em;
+  padding: 0.15em 0.3em;
+  text-align: center;
+  border: 2px solid color-mix(in srgb, var(--ink) 40%, transparent);
+  border-radius: 6px;
+  font-family: ui-monospace, monospace;
+  font-weight: 700;
+}
+.kb-space {
+  min-width: 6em;
+}
+.kb-confirm {
+  min-width: 3em;
+}
+.kb-key.selected {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--screen);
+}
+
+/* Power. */
+.power-confirm {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.6em;
+  text-align: center;
+}
+.power-question {
+  margin: 0;
+  font-size: 1.2em;
+  font-weight: 800;
+  max-width: 24em;
+}
+.power-detail {
+  margin: 0;
+  opacity: 0.85;
+}
+.power-choices {
+  display: flex;
+  gap: 1em;
+  margin-top: 0.4em;
+}
+.power-choices span {
+  padding: 0.35em 0.9em;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  font-weight: 800;
+}
+.power-choices span.selected {
+  background: var(--ink);
+  color: var(--screen);
+}
+
+.shutdown {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  background: var(--screen);
+  color: var(--ink);
+  font-size: clamp(12px, 4.6cqh, 26px);
+  text-align: center;
+}
+.shutdown-face .face {
+  height: 55cqh;
+  width: auto;
+  animation: shutdown-doze 3s ease-in forwards;
+}
+@keyframes shutdown-doze {
+  to {
+    opacity: 0.55;
+    transform: translateY(4%);
+  }
+}
+.shutdown-line {
+  margin: 0;
+  font-weight: 800;
+  max-width: 24em;
+}
+.shutdown-note {
+  margin: 0;
+  font-size: 0.75em;
+  opacity: 0.75;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-caret,
+  .shutdown-face .face {
+    animation: none;
+  }
+}
