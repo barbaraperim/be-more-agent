@@ -38,6 +38,7 @@ import {
   LANDMARK_RADIUS,
   OVERWORLD_MAP,
   PLAYER_CHARACTER,
+  TILE_LAYERS,
   UI_FONT,
 } from '../overworld/config';
 import { DebugOverlay } from '../overworld/debug';
@@ -121,6 +122,7 @@ import type { StationEntrance } from '../transit/content';
 import { TAB } from '../transit/ui/tabs';
 import { planJourney, recordJourney } from '../transit/journey';
 import { TransitApp } from '../transit/ui/TransitApp';
+import { OverworldTrains } from '../transit/overworldTrains';
 import type { TransitHost } from '../transit/ui/kit';
 import {
   TRANSIT_JOURNEY_SCENE,
@@ -444,6 +446,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
   protected collisionLayer?: TileLayer;
   /** Depth band for characters: just above the layer they walk "on". */
   protected characterDepth = 0;
+  private overworldTrains: OverworldTrains | undefined;
   protected actors: Actor[] = [];
   protected dialogue!: DialogueBox;
   protected menu!: ChoiceMenu;
@@ -732,6 +735,15 @@ export abstract class ExplorationScene extends Phaser.Scene {
     );
 
     this.createContent();
+    // trem lines run over the town: on the outside map only, above the roofs, below prompts
+    this.overworldTrains = isOutdoors(this.config.key)
+      ? new OverworldTrains(
+          this,
+          () => this.save.data,
+          (depthOf.get(TILE_LAYERS.abovePlayer) ?? this.characterDepth) + 5,
+          () => (this.hero ? { x: this.hero.x, y: this.hero.y } : undefined),
+        )
+      : undefined;
     this.companions.companion?.useSpots(this.babiSpots());
     if (!this.babi && this.companions.independentHere())
       this.babi = this.createIndependentBabi(null);
@@ -816,6 +828,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     for (const actor of this.actors) actor.update(delta);
     this.babi?.update(delta);
     this.dressBabi();
+    this.overworldTrains?.update(delta);
 
     if (this.busy > 0 || this.leaving) {
       this.prompt.hide();
@@ -2612,6 +2625,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
     } finally {
       this.popModal(handler);
     }
+    // a line built, changed or paused shows on the map at once
+    this.overworldTrains?.refresh();
     if (result.kind !== 'board') return false;
     await this.rideTransit(result.from, result.to);
     return true;
