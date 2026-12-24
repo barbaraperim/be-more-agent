@@ -497,6 +497,8 @@ def discovery(w: World, heart: set[Cell]) -> None:
         discover_zone(w, f"discover_villa_gate_{i}", "villa_borghese", round(ix) - 3, round(iy) - 3, 7, 7)
     # Fast travel to the park arrives at the south gate, by the fountain path.
     spawn(w, "villa_borghese_gate", 78, 157, "up")
+    # BMO Transit's second Villa station, north of the park (by the Rua do Norte).
+    spawn(w, "villa_borghese_north", 74, 43, "down")
 
 
 # --- roads ------------------------------------------------------------------------------

@@ -31,6 +31,9 @@ export interface CharacterOptions {
  * - Poses reuse the walk sheet: sitting hides the legs (the seat covers them), lying down
  *   shows only the head on the pillow (the blanket covers the rest).
  */
+/** Rows of a human frame that are the head (and hat or hair). */
+const HEAD_ROWS = 13;
+
 export class Character extends Phaser.Physics.Arcade.Sprite {
   readonly definition: CharacterDefinition;
   facing: Direction;
@@ -120,7 +123,13 @@ export class Character extends Phaser.Physics.Arcade.Sprite {
     this.facing = pose === 'lie' ? 'down' : facing;
     const human = this.definition.kind === 'human';
     this.cropHeight =
-      !human || pose === 'stand' ? null : pose === 'sit' ? this.definition.frameHeight - 5 : 12;
+      !human || pose === 'stand'
+        ? null
+        : pose === 'sit'
+          ? this.definition.frameHeight - 5
+          : pose === 'head'
+            ? HEAD_ROWS
+            : 12;
     if (this.cropHeight === null) this.setCrop();
     else this.setCrop(0, 0, this.definition.frameWidth, this.cropHeight);
     const body = this.body as Phaser.Physics.Arcade.Body;

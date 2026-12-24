@@ -11,11 +11,12 @@ import {
   pointBeyond,
   type MapLine,
 } from './mapLines';
+import { loadStreetGrid } from './outsideView';
 import { CAR_GAP, CAR_L, drawCar, drawViaduct } from './trackArt';
 
 /**
  * The trem lines Luís built, on the overworld while he walks (docs/transit.md): elevated
- * tracks over the town, a platform at each station and the line's train going round on its
+ * tracks over the town's streets (streets.ts), a platform at each station and the line's train going round on its
  * own. Metro lines run under the town, so the map shows nothing of them.
  *
  * The viaduct is drawn above the roofs and below the prompts. When Luís walks under it, it
@@ -54,6 +55,7 @@ export class OverworldTrains {
     private readonly depth: number,
     private readonly hero: () => Pt | undefined,
   ) {
+    loadStreetGrid(scene);
     this.refresh();
   }
 

@@ -39,6 +39,7 @@ import {
   operatingLines,
   railwayAnomalyDue,
   stationForLocation,
+  stationName,
   unlockHint,
   unlockTransit,
   updateLine,
@@ -184,6 +185,17 @@ describe('stations', () => {
     expect(stationForLocation('unesp_library_dungeon')).toBe('unesp');
     expect(stationForLocation('bar_uba')).toBe('bar_uba');
     expect(stationForLocation(null)).toBe(null);
+    // the Villa has two: its main one by default, else the one closer to Luís
+    expect(stationForLocation('villa_borghese')).toBe('villa_borghese');
+    expect(stationForLocation('villa_borghese', { x: 74 * 16, y: 44 * 16 })).toBe(
+      'villa_borghese_norte',
+    );
+    expect(stationForLocation('villa_borghese', { x: 76 * 16, y: 158 * 16 })).toBe(
+      'villa_borghese',
+    );
+    expect(stationName('villa_borghese_norte')).toBe('Villa Borghese Norte');
+    expect(stationName('villa_borghese')).toBe('Villa Borghese Sul');
+    expect(stationName('bar_uba')).not.toBe('bar_uba');
   });
 
   it('new stations are flagged until shown', () => {
@@ -235,7 +247,7 @@ describe('lines', () => {
     const a = createLine(d, draft(['luis_apartment', 'bar_uba']))!;
     const b = createLine(d, draft(['bar_uba', 'unesp']))!;
     expect(d.transit.lines.map((l) => l.number)).toEqual([1, 2]);
-    expect(updateLine(d, a, { name: 'Linha do Afeto', color: 'rosa' })).toBe(true);
+    expect(updateLine(d, a, { name: 'Linha Aurora', color: 'rosa' })).toBe(true);
     expect(updateLine(d, a, { stations: ['luis_apartment'] })).toBe(false); // refused, unchanged
     expect(d.transit.lines[0]!.stations).toEqual(['luis_apartment', 'bar_uba']);
     expect(
@@ -577,6 +589,7 @@ describe('metro or trem, and the view from outside', () => {
     expect(t.journeyView).toBe('inside');
     expect(emptyTransit().journeyView).toBe('inside');
     expect(parseTransit({ journeyView: 'outside' }).journeyView).toBe('outside');
+    expect(parseTransit({ journeyView: 'street' }).journeyView).toBe('street');
     expect(
       parseTransit({ lines: [{ id: 'l1', stations: ['a', 'b'], kind: 'trem' }] }).lines[0]?.kind,
     ).toBe('trem');

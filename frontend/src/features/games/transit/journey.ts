@@ -20,7 +20,9 @@ import {
   trainById,
   type TrainSpec,
 } from './model';
-import { at, findRoute, legLength, octiPath, type Route } from './network';
+import { platformPoint, wayBetween } from './mapLines';
+import { at, findRoute, octiPath, type Route } from './network';
+import { streetGrid } from './streets';
 
 /** A point in overworld tiles. */
 export interface TilePt {
@@ -153,6 +155,22 @@ export function pathThrough(stations: readonly string[]): TilePt[] {
   return out;
 }
 
+/**
+ * Length of the stretch a→b in tiles: along the streets when the town is known (the way the
+ * view from outside shows), else the octilinear shape of Minha Rede.
+ */
+export function stretchTiles(a: string, b: string): number {
+  if (!streetGrid()) return pathLength(octiPath(cellOf(a), cellOf(b)));
+  return pathLength(wayBetween(platformPoint(a), platformPoint(b))) / 16;
+}
+
+function legTiles(stations: readonly string[]): number {
+  let n = 0;
+  for (let i = 0; i + 1 < stations.length; i++)
+    n += stretchTiles(at(stations, i), at(stations, i + 1));
+  return n;
+}
+
 export function pathLength(points: readonly TilePt[]): number {
   let n = 0;
   for (let i = 1; i < points.length; i++) {
@@ -236,7 +254,7 @@ export function planJourney(
       trainId: own?.id ?? null,
       train,
       stations: [...leg.stations],
-      km: Math.round(legLength(leg.stations, cellOf) * KM_PER_TILE * 10) / 10,
+      km: Math.round(legTiles(leg.stations) * KM_PER_TILE * 10) / 10,
       kind: line.kind,
       path: pathThrough(leg.stations),
     };
@@ -255,9 +273,7 @@ export function planJourney(
     });
   });
   const stretches = legs.flatMap((leg) =>
-    leg.stations
-      .slice(1)
-      .map((s, i) => pathLength(octiPath(cellOf(at(leg.stations, i)), cellOf(s)))),
+    leg.stations.slice(1).map((s, i) => stretchTiles(at(leg.stations, i), s)),
   );
   const { durationMs, stopTimes } = timing(stretches, legs.length);
   const event = pickEvent(d, { babiWithLuis: options.babiWithLuis ?? false }, options.rng);
