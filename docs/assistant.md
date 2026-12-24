@@ -371,19 +371,22 @@ whole table. The RPG's memories, saves and media are never imported. The dashboa
 section lists, searches, adds, edits, deletes and clears; `BMO_ASSISTANT_MEMORY_ENABLED=false`
 turns it all off (tools hidden, nothing retrieved). `memory_changed` events carry no content.
 
-| Tool                                                           | Side effect | Notes                                                    |
-| -------------------------------------------------------------- | ----------- | -------------------------------------------------------- |
-| `get_current_time`, `get_device_status`                        | none        | M1                                                       |
-| `set_expression`                                               | device      | fixed enum                                               |
-| `remember_information`, `forget_information`                   | persistent  | explicit request only (checked in code); never guesses   |
-| `search_memory`                                                | none        | no query: most recent                                    |
-| `create_alarm`, `create_timer`, `cancel_alarm`, `cancel_timer` | persistent  | deterministic time resolution                            |
-| `list_alarms`                                                  | none        |                                                          |
-| `get_game_status`                                              | none        | open? save exists? last saved: metadata only, no content |
-| `open_game`, `resume_game`, `start_sleep_mode`                 | device      | run after BMO finishes the answer                        |
-| `capture_image`                                                | device      | M4: one photo, explicit request only (checked in code)   |
-| `take_photo`                                                   | persistent  | photo album, explicit request only; never sent to a model ([photos.md](photos.md)) |
-| `open_photos`                                                  | device      | the gallery, after the answer; the model only gets the count |
+| Tool                                                                               | Side effect | Notes                                                                              |
+| ---------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------- |
+| `get_current_time`, `get_device_status`                                            | none        | M1                                                                                 |
+| `set_expression`                                                                   | device      | fixed enum                                                                         |
+| `remember_information`, `forget_information`                                       | persistent  | explicit request only (checked in code); never guesses                             |
+| `search_memory`                                                                    | none        | no query: most recent                                                              |
+| `create_alarm`, `create_timer`, `cancel_alarm`, `cancel_timer`                     | persistent  | deterministic time resolution                                                      |
+| `list_alarms`                                                                      | none        |                                                                                    |
+| `get_game_status`                                                                  | none        | open? save exists? last saved: metadata only, no content                           |
+| `open_game`, `resume_game`, `start_sleep_mode`                                     | device      | run after BMO finishes the answer                                                  |
+| `capture_image`                                                                    | device      | M4: one photo, explicit request only (checked in code)                             |
+| `take_photo`                                                                       | persistent  | photo album, explicit request only; never sent to a model ([photos.md](photos.md)) |
+| `open_photos`                                                                      | device      | the gallery, after the answer; the model only gets the count                       |
+| `play_music`                                                                       | device      | Spotify ([spotify.md](spotify.md)); explicit request only, plays after the answer  |
+| `connect_spotify`                                                                  | device      | QR code to log in from a phone ([spotify.md](spotify.md) §1b)                      |
+| `pause_music`, `resume_music`, `next_track`, `set_music_volume`, `get_now_playing` | device      | Spotify; only while it is connected                                                |
 
 ## 4f. Camera (M4)
 
@@ -502,7 +505,7 @@ events, latency. Limits are local policy, **not** claims about Gemini's quota:
 | Assistant memories                                                                   | Stored only locally (`data/assistant/assistant.db`). The preferred name and up to 3 entries related to the message go with each request to the answering provider.                                                                                                                                                                                                         |
 | Camera frames                                                                        | One resized frame (≤ 768 px JPEG) per explicit request, sent to the vision provider (Gemini) with that answer only. Never stored, logged or kept in history. Mock: nothing leaves.                                                                                                                                                                                         |
 | Microphone audio                                                                     | Never streamed, never stored. Only while push-to-talk is active, or, with the wake word on, analyzed on the screen itself (nothing recorded or sent) until "Hey BMO". Default `STT_PROVIDER=groq` uploads each clip once to Groq (Gemini on fallback); browser recognition uses the browser vendor's servers; whisper.cpp / mock keep it local. The dashboard shows which. |
-| Album photos ("tira uma foto", `data/photos/`)                                       | Never to an AI provider; the assistant only gets the album count. Only to a phone on the home network, through a short-lived QR code link someone asked for ([photos.md](photos.md)). |
+| Album photos ("tira uma foto", `data/photos/`)                                       | Never to an AI provider; the assistant only gets the album count. Only to a phone on the home network, through a short-lived QR code link someone asked for ([photos.md](photos.md)).                                                                                                                                                                                      |
 | Game saves, personal photos, recordings, the final message, hidden narrative content | **Never.** The assistant only knows whether a save exists and when it was saved.                                                                                                                                                                                                                                                                                           |
 | API key                                                                              | Stays in the backend `.env` (git-ignored), never in `VITE_*` variables or the bundle.                                                                                                                                                                                                                                                                                      |
 | Logs                                                                                 | Message text is not logged; errors are logged with keys redacted.                                                                                                                                                                                                                                                                                                          |

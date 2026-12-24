@@ -291,6 +291,60 @@ body,
   }
 }
 
+/* --- Spotify pairing (QR code) --- */
+.pairing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5%;
+  padding: 4%;
+  background: var(--ink);
+  color: #fff;
+  z-index: 16;
+}
+.pairing-qr {
+  height: 86%;
+  aspect-ratio: 1;
+}
+.pairing-qr svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+}
+.pairing-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  max-width: 42%;
+  font-size: clamp(12px, 4.2cqh, 22px);
+}
+.pairing-text strong {
+  font-size: 1.4em;
+  color: #1ed760;
+}
+.pairing-done {
+  max-width: 80%;
+  align-items: center;
+  text-align: center;
+  font-size: clamp(14px, 6cqh, 30px);
+}
+.muted-on-screen {
+  opacity: 0.7;
+}
+.pairing-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.pairing-text button {
+  align-self: flex-start;
+  font: inherit;
+  padding: 0.3em 0.9em;
+  border-radius: 1em;
+  border: 0;
+}
+
 /* --- Camera (assistant milestone 4) --- */
 .camera-capture {
   position: absolute;

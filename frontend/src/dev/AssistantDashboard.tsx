@@ -14,6 +14,7 @@ import { facePreview, useFacePreview } from './facePreview';
 import { AiPanel } from './AiPanel';
 import { CameraPanel } from './CameraPanel';
 import { AlarmsPanel, MemoryPanel } from './LocalPanels';
+import { MusicPanel } from './MusicPanel';
 import { VoicePanel } from './VoicePanel';
 
 interface Props {
@@ -105,6 +106,7 @@ export function AssistantDashboard({ state, status, send }: Props) {
       <VoicePanel open />
       <AlarmsPanel state={state} />
       <MemoryPanel state={state} enabled={info?.memoryEnabled ?? true} />
+      <MusicPanel />
       <CameraPanel camera={info?.camera} capturing={state.capture !== null} />
       <Provider info={info} lastError={assistant.lastError} />
       <AiPanel simulation={info?.simulation ?? null} Section={Section} />

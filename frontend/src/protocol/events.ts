@@ -208,6 +208,18 @@ export const serverEventSchema = z.discriminatedUnion('type', [
     reason: z.enum(['done', 'timeout', 'cancelled', 'failed']),
   }),
 
+  // --- Music ---
+  /**
+   * Connecting Spotify from a phone: while `waiting`, the screen shows `url` as a QR code
+   * (expires in `expiresInS`). Any other status hides it.
+   */
+  z.strictObject({
+    type: z.literal('spotify_pairing'),
+    status: z.enum(['waiting', 'connected', 'expired', 'failed', 'cancelled']),
+    url: z.string().min(1).max(2048).nullable().optional(),
+    expiresInS: z.number().int().min(0).max(3600).nullable().optional(),
+  }),
+
   // --- AI routing ---
   /**
    * A model (or transcription) call starts: who answers, why, and whether data leaves the

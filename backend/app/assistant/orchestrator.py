@@ -35,6 +35,8 @@ from app.assistant.speech import (
     normalize_transcript,
     parse_wav,
 )
+from app.assistant.spotify import SpotifyService
+from app.assistant.spotify_pairing import SpotifyPairing
 from app.assistant.state import AssistantState, AssistantStateMachine
 from app.assistant.tools import Action, GameControl, ToolContext, ToolRegistry
 from app.assistant.types import (
@@ -146,6 +148,8 @@ class ToolServices:
     alarms: AlarmService | None = None
     game: GameControl | None = None
     camera: CameraBroker | None = None
+    music: SpotifyService | None = None
+    music_pairing: SpotifyPairing | None = None
     photos: PhotoAlbum | None = None
     web_search: WebSearchService | None = None
 
@@ -620,6 +624,8 @@ class ConversationOrchestrator:
             sleep=self.sleep,
             camera=self.services.camera,
             attach_image=attach_image,
+            music=self.services.music,
+            music_pairing=self.services.music_pairing,
             photos=self.services.photos,
         )
         outcome = await self.tools.execute(
