@@ -19,6 +19,8 @@ there are new stations or new parts.
 | Journey planning                    | `transit/journey.ts` (`planJourney`, `recordJourney`)                            |
 | Train sprites (modular, procedural) | `transit/trainArt.ts`                                                            |
 | Carriage interiors and scenery      | `transit/journeyArt.ts`                                                          |
+| Ways and trains seen from above     | `transit/trackArt.ts` (viaduct, X-ray, carriage), `outsideView.ts`               |
+| Trem lines on the overworld         | `transit/mapLines.ts` (pure), `transit/overworldTrains.ts`                       |
 | The app (four tabs)                 | `transit/ui/TransitApp.ts`, `networkTab`, `workshopTab`, `fleetTab`, `boardTab`  |
 | UI kit, widgets, map                | `transit/ui/kit.ts`, `widgets.ts`, `NetworkMap.ts`, `trainStage.ts`              |
 | The journey scene                   | `scenes/TransitJourneyScene.ts` (minigame key `transit_journey`)                 |
@@ -112,6 +114,15 @@ the entrance's `spawn` becomes the checkpoint.
   `arrivalTime`), so switching mid-way keeps the announcements in step. The overworld's layers
   are built the first time the view is shown; the view last chosen is remembered
   (`transit.journeyView`).
+- **Trem lines on the map** (`transit/overworldTrains.ts`, `mapLines.ts`): while Luís walks the
+  outside map, every active trem line is there, a viaduct over the town (above the roofs,
+  below the prompts) with a round platform at each station, lines sharing a stretch side by
+  side. Its train goes round on its own (`MAP_TRAIN`: speed, the stop at each station), in the
+  train's paints (the line's colour with none assigned), on the device's clock, each line out
+  of step with the others. When Luís walks under a track it turns see-through. Metro lines run
+  under the town, so the map shows nothing of them. The map redraws when the app closes
+  (`mapKey` tells when something shown changed). Each stretch is its own Graphics, hidden off
+  camera, and trains far from the camera are not drawn.
 - **Events** (`TRANSIT_EVENTS`): about 4 journeys in 10 have one, never blocking (subtitles
   only). Some happen once; two leave a collectible (`sparkles`, the BMO sticker).
 - **The railway anomaly** (optional): after the anomalies have started and while the Lich is

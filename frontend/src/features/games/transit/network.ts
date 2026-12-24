@@ -328,17 +328,17 @@ export function schedule(track: Track, route: RouteKind, speed: number, dwellMs:
 }
 
 /**
- * Where the train is at `tMs` (any value: the schedule repeats). It pauses `dwellMs` at the
- * start of each move (at a station), then travels with an ease in/out.
+ * How far along the track the train is at `tMs` (any value: the schedule repeats), and which
+ * way it is heading (1 forward, -1 back). It pauses `dwellMs` at the start of each move (at a
+ * station), then travels with an ease in/out.
  */
-export function trainAt(
-  track: Track,
+export function trainProgress(
   moves: readonly Move[],
   tMs: number,
   dwellMs: number,
-): { x: number; y: number; angle: number; stopped: boolean } {
+): { dist: number; dir: 1 | -1; stopped: boolean } {
   const period = moves.reduce((n, m) => n + m.ms, 0);
-  if (!moves.length || period <= 0) return { ...pointAt(track, 0), stopped: true };
+  if (!moves.length || period <= 0) return { dist: 0, dir: 1, stopped: true };
   let t = ((tMs % period) + period) % period;
   for (const m of moves) {
     if (t > m.ms) {
@@ -346,18 +346,37 @@ export function trainAt(
       continue;
     }
     const dir = m.to >= m.from ? 1 : -1;
-    if (t <= dwellMs) {
-      const p = pointAt(track, m.from + dir * 0.01);
-      return { ...pointAt(track, m.from), angle: p.angle, stopped: true };
-    }
-    const travel = m.ms - dwellMs;
-    const u = (t - dwellMs) / travel;
+    if (t <= dwellMs) return { dist: m.from, dir, stopped: true };
+    const u = (t - dwellMs) / (m.ms - dwellMs);
     const eased = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-    const d = m.from + (m.to - m.from) * eased;
-    const p = pointAt(track, d);
-    return { x: p.x, y: p.y, angle: dir === 1 ? p.angle : p.angle + Math.PI, stopped: false };
+    return { dist: m.from + (m.to - m.from) * eased, dir, stopped: false };
   }
-  return { ...pointAt(track, at(moves, 0).from), stopped: true };
+  const first = at(moves, 0);
+  return { dist: first.from, dir: first.to >= first.from ? 1 : -1, stopped: true };
+}
+
+/** Where the train is at `tMs` (see `trainProgress`), facing the way it goes. */
+export function trainAt(
+  track: Track,
+  moves: readonly Move[],
+  tMs: number,
+  dwellMs: number,
+): { x: number; y: number; angle: number; stopped: boolean } {
+  const { dist, dir, stopped } = trainProgress(moves, tMs, dwellMs);
+  return { ...facing(track, dist, dir), stopped };
+}
+
+/** The point `dist` along the track, its angle turned to face `dir`. */
+export function facing(
+  track: Track,
+  dist: number,
+  dir: 1 | -1,
+): { x: number; y: number; angle: number } {
+  const p = pointAt(track, dist);
+  // at a station the segment ahead tells the way (the one behind may be a turn)
+  const ahead = pointAt(track, dist + dir * 0.01);
+  const angle = dir === 1 ? ahead.angle : ahead.angle + Math.PI;
+  return { x: p.x, y: p.y, angle };
 }
 
 // --- navigation (D-pad between stations) -----------------------------------------------------------
