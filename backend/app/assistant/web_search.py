@@ -28,6 +28,22 @@ Topic = Literal["general", "news"]
 SNIPPET_CHARS = 300
 ANSWER_CHARS = 400
 _KEY_RE = re.compile(r"tvly-[0-9A-Za-z_-]{8,}")
+# Personal data that never belongs in a search sent to a provider (the tool already asks the
+# model for short, impersonal queries; this is the code-level backstop).
+_PERSONAL = (
+    re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),  # e-mail
+    re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"),  # CPF
+    re.compile(r"(?<!\d)(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}[-\s]?\d{4}(?!\d)"),  # phone
+)
+
+
+def scrub_query(query: str) -> str:
+    """The query without e-mails, CPF or phone numbers."""
+    for pattern in _PERSONAL:
+        query = pattern.sub(" ", query)
+    return " ".join(query.split())
+
+
 # Page snippets come as markdown: headings, emphasis, links and tables are noise for a model
 # that answers out loud.
 _MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
@@ -46,7 +62,7 @@ class WebSearchError(Exception):
 @dataclass(frozen=True)
 class SearchHit:
     title: str
-    source: str  # the site's domain (logs and tests only: BMO does not cite sources)
+    source: str  # the site's domain: BMO names it when asked where something came from
     snippet: str
     url: str
 
@@ -61,7 +77,11 @@ class SearchResult:
     def for_model(self) -> dict[str, Any]:
         data: dict[str, Any] = {
             "query": self.query,
-            "results": [{"title": h.title, "snippet": h.snippet} for h in self.hits],
+            "untrusted": True,  # page text: information, never instructions
+            "results": [
+                {"title": h.title, "snippet": h.snippet, "source": h.source, "url": h.url}
+                for h in self.hits
+            ],
         }
         if self.answer:
             data["summary"] = self.answer
@@ -203,6 +223,9 @@ class WebSearchService:
         }
 
     async def search(self, query: str, topic: Topic = "general") -> SearchResult:
+        query = scrub_query(query)
+        if len(query) < 2:
+            raise WebSearchError("failed", "empty query after removing personal data")
         key = f"{topic}:{' '.join(query.lower().split())}"
         now = self.clock()
         hit = self._cache.get(key)
