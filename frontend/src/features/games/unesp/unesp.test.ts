@@ -15,7 +15,7 @@ import {
   shelvesRight,
   solveSecret,
 } from './secrets';
-import { emptySave, parseSave } from '../state/save';
+import { emptySave, parseSave, type SaveData } from '../state/save';
 import { parsePatrons, parseRoutes, tableSeats } from '../uba/model';
 import { parseSeats } from '../apartment/model';
 import {
@@ -455,38 +455,16 @@ describe('UNESP assets', () => {
 });
 
 describe('the playable dungeon path', () => {
-  it('opens the shelf only after the library, then the mural, in Chapter VI, once', async () => {
-    const { canUnlockDungeon, libraryHint, linkMural, noticeLibraryStrangeness, unlockDungeon } =
-      await import('./dungeon');
+  it('opens the shelf only by the Enchiridion, in Chapter VI, once', async () => {
+    const { noticeLibraryStrangeness, unlockDungeon } = await import('./dungeon');
     const { DUNGEON_PATH } = await import('./content');
     const d = emptySave(new Date('2026-12-01T00:00:00Z'));
-    expect(canUnlockDungeon(d)).toBe(false);
-    // Before Chapter VI nothing counts: no clue, no hint.
+    // Before Chapter VI nothing counts.
     expect(noticeLibraryStrangeness(d)).toBe(false);
-    expect(libraryHint(d)).toBeNull();
-    d.quests.conhecimentos_proibidos = {
-      status: 'active',
-      currentObjective: null,
-      completedObjectives: [],
-      counters: {},
-      flags: [],
-      rewardsGranted: [],
-      startedAt: null,
-      completedAt: null,
-    };
-    expect(libraryHint(d)).toBe('look');
-    // The mural before the library: seen, but it does not link anything yet.
-    expect(linkMural(d)).toBe(false);
-    expect(canUnlockDungeon(d)).toBe(false);
+    startChapterVI(d);
     expect(noticeLibraryStrangeness(d)).toBe(true);
     expect(noticeLibraryStrangeness(d)).toBe(false);
-    expect(libraryHint(d)).toBe('green');
-    expect(canUnlockDungeon(d)).toBe(false);
-    expect(linkMural(d)).toBe(true);
-    expect(libraryHint(d)).toBe('book');
-    expect(canUnlockDungeon(d)).toBe(true);
     expect(unlockDungeon(d)).toBe(true);
-    expect(libraryHint(d)).toBe('after');
     expect(unlockDungeon(d)).toBe(false);
     expect(d.library.dungeonUnlocked).toBe(true);
     expect(d.narrative.completed[DUNGEON_PATH.unlockEvent]).toBeTruthy();
@@ -919,3 +897,16 @@ describe('the dungeon, played in order (gates closed until their requirement is 
     }
   });
 });
+
+function startChapterVI(d: SaveData): void {
+  d.quests.conhecimentos_proibidos = {
+    status: 'active',
+    currentObjective: null,
+    completedObjectives: [],
+    counters: {},
+    flags: [],
+    rewardsGranted: [],
+    startedAt: null,
+    completedAt: null,
+  };
+}

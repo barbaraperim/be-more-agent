@@ -9,7 +9,7 @@ import { HORNS } from '../transit/content';
 import { interiorOf } from '../transit/model';
 import { arrivalTime, progressAt, type JourneyPlan } from '../transit/journey';
 import { OutsideView, preloadOutside } from '../transit/outsideView';
-import type { JourneyView } from '../transit/save';
+import { JOURNEY_VIEWS, type JourneyView } from '../transit/save';
 import {
   FLOOR_Y,
   LAYER_W,
@@ -60,8 +60,10 @@ const SPEED = 0.32;
  * hills, campus, a gothic night...), day, sunset or night by the device's clock, sometimes
  * with rain. The speaker announces each stop and transfer; a progress bar shows the way; a
  * little event may happen without ever asking for anything. Short, and B/START skip it.
- * A plays the train's horn. SELECT switches to the view from outside (transit/outsideView.ts):
- * the train crossing the real map, on its viaduct (trem) or in BMO's X-ray (metro).
+ * A plays the train's horn. SELECT cycles the views: inside, from outside (transit/outsideView.ts:
+ * the train crossing the real map along the streets, on its viaduct (trem) or in BMO's X-ray
+ * (metro)), and the street (Luís's head on a little cart, Babi's behind him, rolling down the
+ * streets).
  *
  * Runs on top of the paused map (MinigameManager), which changes map once it finishes.
  */
@@ -165,14 +167,19 @@ export class TransitJourneyScene extends Phaser.Scene {
     this.hud = this.add.container(0, 0).setDepth(50).setScrollFactor(0);
     this.subtitle = this.add.container(0, 0).setDepth(60).setScrollFactor(0);
     this.drawHud();
-    this.outside = new OutsideView(this, this.plan, this.reduced);
-    if (this.launch.input.view === 'outside') this.setView('outside');
+    const input = this.launch.input;
+    this.outside = new OutsideView(this, this.plan, this.reduced, {
+      outfit: input.outfit,
+      accessories: input.accessories,
+      babi: input.babiWithLuis ? input.babiStyle : null,
+    });
+    if (input.view !== 'inside') this.setView(input.view);
 
     const unsubscribe = getBridge(this).input.subscribe((button, action) => {
       if (action !== 'press' || this.finished) return;
       if (button === 'b' || button === 'start') this.end(true);
       else if (button === 'a') this.horn();
-      else if (button === 'select') this.setView(this.outside?.isVisible ? 'inside' : 'outside');
+      else if (button === 'select') this.setView(this.nextView());
     });
     const cleanup = () => {
       unsubscribe();
@@ -218,15 +225,24 @@ export class TransitJourneyScene extends Phaser.Scene {
     }
   }
 
-  /** Inside the carriage, or the train seen over the map. A quick blink between them. */
+  private get view(): JourneyView {
+    return this.outside?.shown ?? 'inside';
+  }
+
+  private nextView(): JourneyView {
+    const i = JOURNEY_VIEWS.indexOf(this.view);
+    return JOURNEY_VIEWS[(i + 1) % JOURNEY_VIEWS.length] ?? 'inside';
+  }
+
+  /** Inside the carriage, the train over the map, or the street. A quick blink between them. */
   private setView(view: JourneyView): void {
-    const out = view === 'outside';
-    if (!this.outside || this.outside.isVisible === out) return;
+    if (!this.outside || this.view === view) return;
+    const out = view !== 'inside';
     if (!this.reduced) this.cameras.main.flash(180, 0, 0, 0);
     for (const o of this.insideObjects)
       (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(!out);
     this.eventFx?.setVisible(!out);
-    this.outside.setVisible(out);
+    this.outside.show(view === 'inside' ? null : view);
     this.outside.update(this.elapsed);
   }
 
@@ -496,7 +512,7 @@ export class TransitJourneyScene extends Phaser.Scene {
     this.rails = null;
     this.cameras.main.fadeOut(skipped ? 200 : 450, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      const view: JourneyView = this.outside?.isVisible ? 'outside' : 'inside';
+      const view = this.view;
       this.launch.finish({
         status: 'completed',
         value: { skipped, view } satisfies JourneyOutcome,

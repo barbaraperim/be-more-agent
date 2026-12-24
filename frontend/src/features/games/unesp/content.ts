@@ -162,7 +162,13 @@ export const UNESP_SHEETS = {
 export const UNESP_IMAGES = {
   mural: { key: 'unesp-mural', url: `${SPRITES}/mural.png` },
   tome: { key: 'unesp-tome', url: `${SPRITES}/tome.png` },
+  /** The sheet in the Enchiridion's back cover: erased, then restored (the mural's figure). */
+  tomeSheetErased: { key: 'unesp-tome-sheet-erased', url: `${SPRITES}/tome_sheet_erased.png` },
+  tomeSheet: { key: 'unesp-tome-sheet', url: `${SPRITES}/tome_sheet.png` },
 } as const;
+
+/** BMO's camera (the mural, "Registrar na Cartografia"): loaded on demand on the overworld. */
+export const SHUTTER_SOUND = { key: 'unesp-shutter', url: `${AUDIO}/shutter.wav` } as const;
 
 export const UNESP_LIGHT = { key: 'unesp-light', url: `${SPRITES}/light.png`, size: 96 } as const;
 
@@ -255,21 +261,27 @@ export const LIBRARIAN_LINES = {
   rules:
     'Sem comida, sem barulho e sem dobrar a orelha das páginas. Isso vale para guerreiros também.',
   archive: 'O arquivo? Só papel velho e poeira. E aquela estante que range sozinha. Ignore.',
-  /** Chapter VI hints, by step (unesp/dungeon.ts `libraryHint`). */
+  /** Chapter VI hints, by step (unesp/enchiridion.ts `librarianHint`). */
   hints: {
     /** Before the strange shelf or book: where to look. */
     look: [
       'Coisas estranhas? Ah... depois que todo mundo vai embora, eu ouço páginas virando lá no arquivo.',
       'E tem uma estante no fundo que nunca fecha direito. Nem chegue perto. Sério.',
     ],
-    /** After it, before the mural: where the green comes from. */
-    green: [
-      'Luz verde? Hmm.',
-      'Tem um desenho num muro perto das 40s. Os olhos dele brilham num verde igualzinho.',
-      'Sempre achei que era só arte. Agora já não sei.',
+    /** Something strange found, the book not examined yet. */
+    examine: [
+      'Tem um livro de couro no arquivo que não está no catálogo.',
+      'Já olhou ele de perto? Dizem que tem uma folha presa na contracapa.',
     ],
-    /** After the mural, before the book opens. */
-    book: 'Aquele livro sem título? Não está no catálogo. Se ele quiser abrir, não serei eu a impedir.',
+    /** The sheet found (her menu offers "Mostrar a ilustração incompleta" instead). */
+    show: 'Encontrou alguma coisa no livro? Pode me mostrar.',
+    /** The sheet shown, the mural not recorded: back to where she pointed. */
+    mural: [
+      'Aquele desenho perto das 40s. Os traços são parecidos com os da folha.',
+      'Talvez você conheça o artista.',
+    ],
+    /** Both records: back to the book. */
+    relate: 'Viu o desenho? Então volte ao livro. Leve o que você encontrou.',
     /** Afterwards. */
     after: 'Certas coleções não estão no catálogo. Nem deveriam estar.',
   },
@@ -515,7 +527,7 @@ export const CATALOG = {
     },
     {
       id: 'livro_sem_nome',
-      label: 'Livro sem título',
+      label: 'Enchiridion',
       result: ['Nenhum resultado.', 'A tela pisca em verde por um instante. Deve ser o monitor.'],
       clue: 'catalogo',
     },
@@ -563,7 +575,7 @@ export const NOTICEBOARD = {
   title: 'Mural de avisos',
   text: [
     '"Grupo de estudos de Cálculo: traga café." "Vendo calculadora, quase nunca usada."',
-    '"Procura-se: um livro de capa escura, sem título. Se encontrar, NÃO abra." Sem assinatura.',
+    '"Procura-se: um livro de couro com uma espada na capa. Se encontrar, NÃO abra." Sem assinatura.',
   ],
 } as const;
 export const LIBRARY_EXTRAS: Readonly<Record<string, { title: string; text: string | string[] }>> =
@@ -630,11 +642,108 @@ export const MYSTERIOUS_BOOK = {
   title: 'Livro misterioso',
   description: 'Este livro não parece constar no catálogo da biblioteca.',
   details: [
-    'A capa é escura, sem título e sem autor. No centro, um símbolo verde estranho.',
-    'Ao tocar, o símbolo parece pulsar. Ou foi impressão.',
+    'Couro velho, cantos de metal. Na capa, uma palavra só: ENCHIRIDION. Sem autor.',
+    'Uma espada entre uvas, uma pomba e uma caveira, num anel de seis pedras.',
+    'Cinco brilham. A pedra verde da direita está apagada.',
   ],
-  options: { look: 'Examinar', open: 'Tentar abrir', leave: 'Deixar' },
+  /** Once restored (the passage open). */
+  detailsOpen: [
+    'As seis pedras brilham juntas.',
+    'Na contracapa, o desenho inteiro. Na primeira página, uma frase escrita à mão.',
+  ],
+  options: {
+    look: 'Examinar',
+    open: 'Tentar abrir',
+    relation: 'Investigar a relação',
+    leave: 'Deixar',
+  },
   closed: 'As páginas não se separam. É como se estivessem coladas por dentro.',
+  /** Already open. */
+  open: 'O livro está aberto. Atrás da estante, a passagem continua lá.',
+} as const;
+
+// --- O desenho que antecedeu a descoberta (unesp/enchiridion.ts) -----------------------------
+
+/**
+ * The Enchiridion's way to the passage, in Chapter VI: events (save.narrative.completed) and
+ * the Cartografia records it leaves (cartography/content.ts NODES).
+ */
+export const ENCHIRIDION = {
+  events: {
+    /** The sheet in the back cover was found ("Examinar"). */
+    illustration: 'enchiridion_ilustracao',
+    /** Shown to the librarian. */
+    shown: 'enchiridion_ilustracao_mostrada',
+    /** The mural photographed by BMO ("Registrar na Cartografia"). */
+    mural: 'mural_registrado',
+    /** Luís connected the two records: the drawing is restored, the book opens. */
+    relation: 'desenho_antecedeu',
+    /** BMO remembered it once in O Significado Perdido. */
+    echo: 'desenho_lembrado',
+  },
+  nodes: {
+    illustration: 'enchiridion_ilustracao',
+    mural: 'mural_aragaios',
+    discovery: 'desenho_antecedeu',
+  },
+} as const;
+
+export const ENCHIRIDION_TEXT = {
+  sheet: {
+    title: 'Folha na contracapa',
+    found: [
+      'Presa na contracapa, uma folha solta.',
+      'O desenho de uma criatura com chifres. O rosto foi apagado.',
+    ],
+    written: 'Embaixo, escrito à mão:',
+    /** Written under the drawing. */
+    inscription: 'Aquilo que foi apagado destas páginas ainda pode existir fora delas.',
+    bmo: [
+      'Guerreiro, alguém apagou uma parte do livro.',
+      'Mas apagar o desenho de uma coisa é diferente de apagar a coisa, não é?',
+    ],
+  },
+  /** "Tentar abrir" while the book is shut, in Chapter VI. */
+  closed: 'As páginas não se separam. É como se alguma coisa estivesse faltando.',
+  /** ...once both records exist (BMO points at the new option, gently). */
+  closedRelate: 'BMO tem dois registros. Talvez seja melhor olhar para os dois juntos.',
+  librarian: {
+    option: 'Mostrar a ilustração incompleta',
+    reply: [
+      'Curioso... Esses traços me lembram um desenho que fizeram perto das 40s.',
+      'Talvez você conheça o artista.',
+    ],
+  },
+  mural: {
+    luis: 'Mas esse desenho é meu.',
+    bmo: ['Seu?!', 'Como você desenhou uma coisa que BMO só descobriu hoje?'],
+    luis2: 'É uma longa história.',
+    bmo2: 'BMO gosta de histórias longas.',
+    option: 'Registrar na Cartografia',
+    recorded: [
+      'Dois registros em lugares diferentes. A mesma criatura.',
+      'Talvez o que esteja faltando no livro esteja aqui.',
+    ],
+  },
+  relation: {
+    label: 'Enchiridion',
+    question: 'O que liga um registro ao outro?',
+    intro: ['Um registro no livro. Outro no muro.', 'Guerreiro, ligue um ao outro.'],
+    /** Leaving the sheet without connecting: nothing lost. */
+    later: 'Os registros não vão a lugar nenhum. BMO espera.',
+  },
+  restored: {
+    bmo: [
+      'O desenho não estava perdido. Só estava em outro lugar.',
+      'BMO precisou olhar para fora do livro para compreender o que estava dentro dele.',
+    ],
+    /** Revealed when the pages open. */
+    inscription: 'Nem todo conhecimento está contido em livros.',
+  },
+  /** O Significado Perdido, stage 3, once. */
+  echo: 'Isso lembra aquele desenho nas 40s. BMO não conseguiu compreender o livro olhando só para ele.',
+  /** Close-up hint. */
+  hint: 'A/B: fechar',
 } as const;
 
 /**
@@ -765,12 +874,11 @@ export const DUNGEON_PATH = {
   /** Narrative event recorded when the secret shelf is unlocked (Chapter VI objective). */
   unlockEvent: 'passagem_secreta',
   /**
-   * Chapter VI, in order: something strange in the library (the strange shelf or the
-   * mysterious book), then the mural at the 40s (only counts after the library), then the
-   * book opens. Events in save.narrative.
+   * Chapter VI: something strange in the library (the strange shelf or the mysterious book).
+   * The rest of the way to the passage is the Enchiridion's (ENCHIRIDION below). Older saves
+   * may also hold `mural_ligado`, from before it: nothing reads it any more.
    */
   strangeEvent: 'biblioteca_estranha',
-  muralEvent: 'mural_ligado',
   /** Map collectibles shown in play (the map keeps all of them disabled by default). */
   // The chamber key is no longer on the floor: it is in the safe (unesp/escape.ts).
   collectibles: ['chave_arquivo'],
@@ -784,23 +892,9 @@ export const DUNGEON_PATH_TEXT = {
   /** BMO, the first time something strange is found in the library (Chapter VI). */
   strangeFound: [
     'BMO detectou! A leitura estranha vem daqui.',
-    'Uma luz verde que não devia estar aqui.',
-    'BMO não sabe de onde vem. A bibliotecária talvez saiba.',
-  ],
-  /** BMO, after the mural once the library's green light was found. */
-  muralLinked: [
-    'Espera... os olhos do desenho.',
-    'É o mesmo verde da biblioteca!',
-    'BMO acha que aquele livro vai abrir agora.',
+    'Alguma coisa nesta biblioteca não aparece em índice nenhum.',
   ],
   book: {
-    /** "Examinar", once the mural has been seen in Chapter VI. */
-    recognised: 'O brilho verde do símbolo... é o mesmo dos olhos do desenho nas 40s.',
-    opens: [
-      'Desta vez, as páginas se abrem sozinhas.',
-      'Em todas elas, a mesma frase, escrita à mão:',
-      '"Atrás da estante, o que foi esquecido."',
-    ],
     rumble: 'Lá no fundo do arquivo, alguma coisa range.',
   },
   keys: {

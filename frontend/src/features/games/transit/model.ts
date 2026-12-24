@@ -49,9 +49,15 @@ export function stationById(id: string): StationDefinition | undefined {
   return stationIndex.get(id);
 }
 
-/** Full name from the Mapa de Aventuras (never duplicated here). */
+/** The place (Mapa de Aventuras id) a station belongs to: its own id, or `place`. */
+export function placeOf(id: string): string {
+  return stationById(id)?.place ?? id;
+}
+
+/** Its own name when its place has several stations, else the place's (Mapa de Aventuras). */
 export function stationName(id: string): string {
-  return getLocation(id)?.shortName ?? stationById(id)?.label ?? id;
+  const s = stationById(id);
+  return s?.name ?? getLocation(placeOf(id))?.shortName ?? s?.label ?? id;
 }
 
 /**
@@ -60,8 +66,9 @@ export function stationName(id: string): string {
  */
 export function availableStations(d: Readonly<SaveData>): StationDefinition[] {
   return STATIONS.filter((s) => {
-    const loc = getLocation(s.id);
-    return Boolean(loc?.fastTravel && loc.arrival && d.exploration.locations[s.id]);
+    const place = placeOf(s.id);
+    const loc = getLocation(place);
+    return Boolean(loc?.fastTravel && loc.arrival && d.exploration.locations[place]);
   });
 }
 
@@ -109,12 +116,41 @@ export function markStationsSeen(d: SaveData): boolean {
   return true;
 }
 
-/** The station a world-map location belongs to (a place, or the place an interior is in). */
-export function stationForLocation(locationId: string | null): string | null {
+function first<T>(list: readonly T[]): T {
+  return at(list, 0);
+}
+
+/**
+ * The station a world-map location belongs to (a place, or the place an interior is in). A
+ * place with several stations gives the one whose entrance is closest to `at` (map pixels),
+ * or its main one (the station with the place's id) without it.
+ */
+export function stationForLocation(
+  locationId: string | null,
+  pos?: { x: number; y: number },
+): string | null {
   if (!locationId) return null;
-  if (stationIndex.has(locationId)) return locationId;
   const parent = getLocation(locationId)?.parent;
-  return parent && stationIndex.has(parent) ? parent : null;
+  for (const place of [locationId, parent]) {
+    if (!place) continue;
+    const here = STATIONS.filter((s) => placeOf(s.id) === place);
+    if (!here.length) continue;
+    const main = here.find((s) => s.id === place) ?? first(here);
+    if (!pos || here.length === 1) return main.id;
+    let best = main.id;
+    let bestD = Infinity;
+    for (const s of here) {
+      const e = entranceOf(s.id);
+      if (!e) continue;
+      const d = Math.hypot(e.tile.x * 16 + 24 - pos.x, e.tile.y * 16 + 16 - pos.y);
+      if (d < bestD) {
+        bestD = d;
+        best = s.id;
+      }
+    }
+    return best;
+  }
+  return null;
 }
 
 /**
@@ -125,9 +161,16 @@ export function isOutdoors(sceneKey: string): boolean {
   return STATION_ENTRANCES.some((e) => e.scene === sceneKey);
 }
 
-/** The station Luís can board from here: only outdoors, in a place of the network. */
-export function boardingStation(sceneKey: string, locationId: string | null): string | null {
-  return isOutdoors(sceneKey) ? stationForLocation(locationId) : null;
+/**
+ * The station Luís can board from here: only outdoors, in a place of the network (the closest
+ * of its stations to `pos`, map pixels, when it has several).
+ */
+export function boardingStation(
+  sceneKey: string,
+  locationId: string | null,
+  pos?: { x: number; y: number },
+): string | null {
+  return isOutdoors(sceneKey) ? stationForLocation(locationId, pos) : null;
 }
 
 // --- unlocking the app ----------------------------------------------------------------------------

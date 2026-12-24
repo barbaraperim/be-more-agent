@@ -10,10 +10,11 @@ if [[ ! -x "$PY" || ! -d "$ROOT/frontend/node_modules" ]]; then
   exit 1
 fi
 
-# Load .env so BMO_PORT etc. apply to both processes. Providers given on the command
-# line (make dev-mock) win over the ones in .env.
+# Load .env so BMO_PORT etc. apply to both processes. Providers and BMO_HOST given on the
+# command line (make dev-mock, BMO_HOST=0.0.0.0 make dev) win over the ones in .env.
 PROVIDER_OVERRIDE="${BMO_PRIMARY_LLM_PROVIDER:-${BMO_LLM_PROVIDER:-}}"
 STT_OVERRIDE="${BMO_STT_PROVIDER:-}"
+HOST_OVERRIDE="${BMO_HOST:-}"
 if [[ -f "$ROOT/.env" ]]; then
   set -a; source "$ROOT/.env"; set +a
 fi
@@ -23,6 +24,10 @@ if [[ -n "$PROVIDER_OVERRIDE" ]]; then
 fi
 if [[ -n "$STT_OVERRIDE" ]]; then
   export BMO_STT_PROVIDER="$STT_OVERRIDE"
+fi
+# BMO_HOST=0.0.0.0 make dev: a phone on the Wi-Fi can open the photo QR code (docs/photos.md).
+if [[ -n "$HOST_OVERRIDE" ]]; then
+  export BMO_HOST="$HOST_OVERRIDE"
 fi
 HOST="${BMO_HOST:-127.0.0.1}"
 PORT="${BMO_PORT:-8000}"

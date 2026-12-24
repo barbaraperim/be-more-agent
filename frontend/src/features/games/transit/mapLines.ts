@@ -4,6 +4,7 @@ import {
   at,
   buildTrack,
   linePairs,
+  octiPath,
   pointAt,
   sharedOffsets,
   stretchPath,
@@ -11,6 +12,7 @@ import {
   type Track,
 } from './network';
 import type { LineSave } from './save';
+import { streetPath } from './streets';
 
 /**
  * The trem lines as the overworld shows them (docs/transit.md): which lines, their paths in
@@ -43,6 +45,14 @@ export function platformPoint(id: string): Pt {
   return s ? { x: s.x * TILE + TILE / 2, y: s.y * TILE + TILE / 2 } : { x: 0, y: 0 };
 }
 
+/**
+ * The way between two stations on the overworld, in pixels: along the streets once the town is
+ * known (streets.ts), else the octilinear shape of Minha Rede.
+ */
+export function wayBetween(p: Pt, q: Pt): Pt[] {
+  return streetPath(p, q) ?? octiPath(p, q);
+}
+
 /** Which lines show on the map: active trem lines with two stations or more. */
 export function mapLines(lines: readonly LineSave[]): MapLine[] {
   const shown = lines.filter((l) => l.active && l.kind === 'trem' && l.stations.length >= 2);
@@ -51,7 +61,7 @@ export function mapLines(lines: readonly LineSave[]): MapLine[] {
   return shown.map((line) => {
     const stretches = linePairs(line).map(([a, b]) => {
       const key = a < b ? `${a}|${b}` : `${b}|${a}`;
-      return stretchPath(a, b, platformPoint, offsets.get(`${line.id}|${key}`) ?? 0);
+      return stretchPath(a, b, platformPoint, offsets.get(`${line.id}|${key}`) ?? 0, wayBetween);
     });
     return { line, stretches, track: buildTrack(stretches) };
   });

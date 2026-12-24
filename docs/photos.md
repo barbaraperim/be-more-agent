@@ -110,10 +110,12 @@ the photos and a **Baixar** button for each (`BMO-2026-12-24-15h30.jpg`).
 - **Reachability**: before creating a token the backend checks that a phone could open the
   link (`reachability()` in `photos/share.py`): not only listening on loopback
   (`loopback_only`), a LAN address exists (`no_network`), and the address answers
-  (`not_listening`). If not, no token is created and the answer has `url: null`, `reachable: false` and the `problem`;
-  the gallery explains the problem on screen. The backend listens on `BMO_HOST=127.0.0.1` by
-  default (no phone can reach it); on the Pi the installer writes `BMO_HOST=0.0.0.0` with
-  `BMO_LAN_ACCESS=share_only` into a new `.env`. The address in the link
+  (`not_listening`). If not, no token is created and the answer has `url: null`,
+  `reachable: false` and the `problem`; the gallery explains the problem on screen. The
+  backend listens on `BMO_HOST=127.0.0.1` by default (no phone can reach it); on the Pi the
+  installer writes `BMO_HOST=0.0.0.0` with `BMO_LAN_ACCESS=share_only` into a new `.env`. To
+  try it on the computer, set `BMO_HOST=0.0.0.0` in `.env` or run `BMO_HOST=0.0.0.0 make dev`
+  (the command line wins over `.env`). The address in the link
   is detected from the outgoing interface; `BMO_PHOTOS_SHARE_BASE_URL` overrides it
   (e.g. `http://bmo.local:8000`).
 - **Limits of plain HTTP on the home network** (the trade-off for no account and no cloud):
