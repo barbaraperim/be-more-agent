@@ -71,6 +71,21 @@ export function entrancesIn(d: Readonly<SaveData>, scene: string): StationEntran
   return STATION_ENTRANCES.filter((e) => e.scene === scene && isStationAvailable(d, e.station));
 }
 
+/**
+ * Which entrance a station shows: stairs down to the metro, stairs up to a trem's platform, or
+ * the trem's with both marks on the sign when both kinds stop there. By the active lines
+ * through it; with none (or only metro lines) it is the metro's, as it always was.
+ */
+export type EntranceKind = 'metro' | 'trem' | 'both';
+
+export function entranceKind(d: Readonly<SaveData>, station: string): EntranceKind {
+  const kinds = new Set(
+    d.transit.lines.filter((l) => l.active && l.stations.includes(station)).map((l) => l.kind),
+  );
+  if (kinds.has('trem')) return kinds.has('metro') ? 'both' : 'trem';
+  return 'metro';
+}
+
 export function entranceOf(station: string): StationEntrance | null {
   return STATION_ENTRANCES.find((e) => e.station === station) ?? null;
 }

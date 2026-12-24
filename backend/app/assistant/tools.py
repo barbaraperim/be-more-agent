@@ -24,8 +24,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.assistant.alarms import AlarmError, AlarmService
 from app.assistant.camera import CameraBroker, CameraError
 from app.assistant.memory import MemoryCategory, MemoryFull, MemoryStore
+from app.assistant.spotify import Kind, SpotifyError, SpotifyService
+from app.assistant.spotify_pairing import SpotifyPairing
 from app.assistant.types import ImageAttachment, ToolSpec
 from app.assistant.web_search import WebSearchError, WebSearchService
+from app.photos import PhotoAlbum, PhotoError
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +80,10 @@ class ToolContext:
     camera: CameraBroker | None = None
     # Send a photo to the model together with this round's tool results (memory only).
     attach_image: Callable[[ImageAttachment], None] | None = None
+    music: SpotifyService | None = None
+    music_pairing: SpotifyPairing | None = None
+    # The photo album ("tira uma foto"): photos kept on the device, never shown to a model.
+    photos: PhotoAlbum | None = None
     web_search: WebSearchService | None = None
 
 
@@ -516,6 +523,274 @@ def camera_tools() -> list[ToolDefinition]:
     ]
 
 
+# --- Music (Spotify Connect, docs/spotify.md) ---------------------------------------------
+
+# Music starts only when the person asked for music in this message.
+MUSIC_INTENT = re.compile(
+    r"\b(toc\w*|toqu\w*|music\w*|cancao|cancoes|playlist|album|disco|ouv\w*|escut\w*|"
+    r"som|spotify|danc\w*|cant\w*)\b"
+)
+
+MUSIC_FAILURES = {
+    "not_connected": "o Spotify não está conectado (dá para conectar no painel)",
+    "no_device": "nenhum aparelho do Spotify está ligado",
+    "not_found": "o Spotify não achou nada com esse nome",
+    "premium_required": "o Spotify só deixa controlar a música com uma conta Premium",
+    "rate_limited": "o Spotify pediu para esperar um pouco",
+    "auth_failed": "o login do Spotify falhou",
+    "unavailable": "o Spotify não respondeu",
+    "no_network": "o BMO não está numa rede Wi-Fi",
+    "pairing_port_busy": "a porta do QR code está ocupada",
+    "not_configured": "falta configurar o Spotify no .env",
+}
+
+SPOTIFY_INTENT = re.compile(r"\b(spotify|conect\w*|conta|login|logar|entr\w*|qr)\b")
+
+
+def _music_error(exc: SpotifyError) -> ToolError:
+    return ToolError(
+        f"music_{exc.code}" if exc.code != "not_found" else "not_found",
+        detail=MUSIC_FAILURES.get(exc.code, "o Spotify falhou"),
+    )
+
+
+class PlayMusicArgs(ToolArgs):
+    query: str = Field(
+        min_length=1,
+        max_length=120,
+        description="O que procurar no Spotify: nome da música, artista, álbum ou playlist.",
+    )
+    kind: Kind = Field(
+        default="track",
+        description=(
+            "track: uma música; artist: músicas de um artista; album: um álbum; "
+            "playlist: uma playlist."
+        ),
+    )
+
+
+async def _play_music(args: PlayMusicArgs, ctx: ToolContext) -> dict[str, Any]:
+    _require(MUSIC_INTENT, ctx, "not_requested")
+    music: SpotifyService = _service(ctx.music)
+    try:
+        # Both checked now, so BMO only announces music that can really play.
+        device = await music.device_id()
+        found = await music.search(args.query, args.kind)
+    except SpotifyError as exc:
+        raise _music_error(exc) from exc
+
+    async def play() -> None:
+        try:
+            await music.play(found, device)
+        except SpotifyError as exc:
+            log.warning("spotify play failed after the answer: %s", exc)
+
+    if ctx.after_speech is None:
+        try:
+            await music.play(found, device)
+        except SpotifyError as exc:
+            raise _music_error(exc) from exc
+        return {"playing": True, **found.view()}
+    # Starts once BMO has said what it is about to play (no music over BMO's voice).
+    ctx.after_speech(play)
+    return {"playing": True, "when": "after_this_answer", **found.view()}
+
+
+async def _music_call(ctx: ToolContext, action: str) -> dict[str, Any]:
+    music: SpotifyService = _service(ctx.music)
+    try:
+        if action == "pause":
+            await music.pause()
+            return {"paused": True}
+        if action == "resume":
+            await music.resume()
+            return {"resumed": True}
+        if action == "next":
+            await music.next()
+            return {"skipped": True}
+        return await music.now_playing()
+    except SpotifyError as exc:
+        raise _music_error(exc) from exc
+
+
+async def _pause_music(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    return await _music_call(ctx, "pause")
+
+
+async def _resume_music(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    return await _music_call(ctx, "resume")
+
+
+async def _next_track(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    return await _music_call(ctx, "next")
+
+
+async def _now_playing(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    return await _music_call(ctx, "now")
+
+
+class VolumeArgs(ToolArgs):
+    percent: int = Field(ge=0, le=100, description="Volume da música, de 0 a 100.")
+
+
+async def _set_music_volume(args: VolumeArgs, ctx: ToolContext) -> dict[str, Any]:
+    music: SpotifyService = _service(ctx.music)
+    try:
+        await music.set_volume(args.percent)
+    except SpotifyError as exc:
+        raise _music_error(exc) from exc
+    return {"volume": args.percent}
+
+
+async def _connect_spotify(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    _require(SPOTIFY_INTENT, ctx, "not_requested")
+    pairing: SpotifyPairing = _service(ctx.music_pairing)
+    try:
+        view = await pairing.start()
+    except SpotifyError as exc:
+        raise _music_error(exc) from exc
+    return {
+        "showing_qr_code": True,
+        "expires_in_minutes": round(view["expiresInS"] / 60),
+        "connected_before": bool(ctx.music and ctx.music.connected),
+        "note": "A pessoa aponta a câmera do celular para o QR code na tela do BMO e entra "
+        "na conta do Spotify. O celular precisa estar no mesmo Wi-Fi do BMO.",
+    }
+
+
+def music_tools() -> list[ToolDefinition]:
+    need = frozenset({"music", "internet"})
+
+    def tool(name: str, description: str, handler: Handler, args: type[ToolArgs] = NoArgs):
+        return ToolDefinition(
+            name=name,
+            description=description,
+            args=args,
+            handler=handler,
+            side_effect="device",
+            required_capabilities=need,
+            timeout_s=10.0,
+        )
+
+    return [
+        tool(
+            "play_music",
+            "Toca música no Spotify quando a pessoa pede ('toca Beatles', 'põe a playlist "
+            "de estudo'). Procura e toca o primeiro resultado logo depois desta resposta. "
+            "Diga o que vai tocar com o nome que voltar no resultado.",
+            _play_music,
+            PlayMusicArgs,
+        ),
+        ToolDefinition(
+            name="connect_spotify",
+            description=(
+                "Mostra um QR code na tela para a pessoa conectar (ou trocar) a conta do "
+                "Spotify pelo celular. Use quando pedirem para conectar o Spotify, ou quando "
+                "uma música falhar com music_not_connected e a pessoa quiser conectar."
+            ),
+            args=NoArgs,
+            handler=_connect_spotify,
+            side_effect="device",
+            required_capabilities=frozenset({"music_pairing", "internet"}),
+            timeout_s=10.0,
+        ),
+        tool("pause_music", "Pausa a música que está tocando.", _pause_music),
+        tool("resume_music", "Continua a música pausada.", _resume_music),
+        tool("next_track", "Pula para a próxima música.", _next_track),
+        tool(
+            "set_music_volume",
+            "Muda o volume da música (0 a 100). Para 'mais alto' ou 'mais baixo', veja o "
+            "volume atual com get_now_playing e mude uns 15.",
+            _set_music_volume,
+            VolumeArgs,
+        ),
+        tool(
+            "get_now_playing",
+            "Diz qual música está tocando agora (e o volume atual).",
+            _now_playing,
+        ),
+    ]
+
+
+# --- Photo album ("BMO, tira uma foto") ---------------------------------------------------
+
+# A photo is kept only when the person asked for one in this message.
+PHOTO_INTENT = re.compile(
+    r"\b(tir\w*|bat\w*|faz\w*|faca|registr\w*|guard\w*|salv\w*) (um\w* |outr\w* |a |as )?"
+    r"(foto\w*|selfie\w*|retrato\w*)"
+)
+
+PHOTO_FAILURES = {
+    "full": "Minha memória de fotos está cheia! Apaga alguma na galeria e BMO tira outra.",
+    "disk_full": "BMO está sem espaço para guardar fotos agora.",
+}
+
+
+async def _take_photo(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    _require(PHOTO_INTENT, ctx, "not_requested")
+    album: PhotoAlbum = _service(ctx.photos)
+    try:
+        await album.take()
+    except PhotoError as exc:
+        raise ToolError(
+            "photos_full", reason=exc.code, say=PHOTO_FAILURES.get(exc.code, PHOTO_FAILURES["full"])
+        ) from exc
+    except CameraError as exc:
+        raise ToolError(
+            "camera_unavailable",
+            reason=exc.code,
+            detail=CAMERA_FAILURES.get(exc.code, "a câmera falhou"),
+            say="BMO não conseguiu tirar a foto. Você pode verificar se a câmera está conectada?",
+        ) from exc
+    return {
+        "saved": True,
+        "count": album.store.count(),
+        "note": "A foto foi guardada na galeria do BMO. Você não vê a foto: não a descreva.",
+    }
+
+
+async def _open_photos(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    album: PhotoAlbum = _service(ctx.photos)
+    show = _service(album.show)
+    if album.shown():
+        raise ToolError("already_open", say="A galeria já está aberta!")
+    count = album.store.count()
+    if ctx.after_speech is None:
+        await show()
+        return {"opened": True, "count": count}
+    ctx.after_speech(show)  # right after BMO's answer (cancelled if interrupted)
+    return {"opening": True, "count": count, "when": "after_this_answer"}
+
+
+def photo_tools() -> list[ToolDefinition]:
+    return [
+        ToolDefinition(
+            name="take_photo",
+            description=(
+                "Tira UMA foto para guardar na galeria do BMO (contagem '3, 2, 1', depois "
+                "'click!'). Use só quando a pessoa pedir para tirar ou guardar uma foto. Você "
+                "não recebe a imagem. Para olhar algo e responder, use capture_image."
+            ),
+            args=NoArgs,
+            handler=_take_photo,
+            side_effect="device",
+            required_capabilities=frozenset({"photos"}),
+            timeout_s=40.0,
+        ),
+        ToolDefinition(
+            name="open_photos",
+            description=(
+                "Abre a galeria de fotos do BMO na tela, logo depois desta resposta. Você não "
+                "vê as fotos; só sabe quantas são."
+            ),
+            args=NoArgs,
+            handler=_open_photos,
+            side_effect="device",
+            required_capabilities=frozenset({"screen"}),
+        ),
+    ]
+
+
 # --- Web search -------------------------------------------------------------------------------
 
 SEARCH_FAILURES = {
@@ -594,6 +869,8 @@ def default_tools(web_search_timeout_s: float = 5.0) -> list[ToolDefinition]:
         *alarm_tools(),
         *game_tools(),
         *camera_tools(),
+        *music_tools(),
+        *photo_tools(),
         *web_search_tools(web_search_timeout_s),
     ]
 

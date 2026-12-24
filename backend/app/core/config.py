@@ -220,6 +220,51 @@ class Settings(BaseSettings):
     # Whose camera: "screen" (the browser's webcam, any USB webcam in the kiosk too) or
     # "picamera2" (the Pi's camera module, read by the backend; docs/raspberry-pi.md).
     camera_source: Literal["screen", "picamera2"] = "screen"
+    # --- Music (docs/spotify.md) ---
+    # Client ID of your own Spotify app (developer.spotify.com, Personal tier, Premium).
+    # PKCE: no client secret. Without it the music tools simply do not exist.
+    spotify_client_id: str | None = Field(
+        default=None, validation_alias=_alias("SPOTIFY_CLIENT_ID")
+    )
+    # Must be registered in the Spotify app exactly. Spotify refuses "localhost": use
+    # 127.0.0.1. Empty: http://127.0.0.1:<port>/api/spotify/callback.
+    spotify_redirect_uri: str | None = Field(
+        default=None, validation_alias=_alias("SPOTIFY_REDIRECT_URI")
+    )
+    # The Spotify Connect device BMO prefers (go-librespot's name on the Pi). If it is not
+    # online, BMO uses whichever device is playing now.
+    spotify_device_name: str = Field(default="BMO", validation_alias=_alias("SPOTIFY_DEVICE_NAME"))
+    # Connect from a phone (QR code): the HTTPS page Spotify returns to, which hands the code
+    # to BMO on the local network. Register it in the Spotify app too. Empty: no QR login.
+    spotify_relay_uri: str | None = Field(
+        default=None, validation_alias=_alias("SPOTIFY_RELAY_URI")
+    )
+    # The port opened on the local network only while the QR code is on screen.
+    spotify_pair_port: int = Field(
+        default=8765, ge=1024, le=65535, validation_alias=_alias("SPOTIFY_PAIR_PORT")
+    )
+    # BMO's address on the Wi-Fi (empty: detected).
+    spotify_pair_host: str | None = Field(
+        default=None, validation_alias=_alias("SPOTIFY_PAIR_HOST")
+    )
+    # --- Photo album ("BMO, tira uma foto"; docs/photos.md) ---
+    # Photos the person asked BMO to keep: stored only here, never sent to an AI provider.
+    photos_dir: Path = REPO_ROOT / "data" / "photos"
+    photos_max: int = Field(default=200, ge=1, le=5000)
+    # Longest side of a kept photo, and of its gallery thumbnail (both resized on the screen).
+    photos_max_size: int = Field(default=1280, ge=256, le=2048)
+    photos_thumb_size: int = Field(default=192, ge=32, le=512)
+    # "3, 2, 1... click!" on BMO's face before the photo.
+    photos_countdown_ms: int = Field(default=3000, ge=0, le=10000)
+    # Refuse a new photo when the disk (the Pi's microSD) would have less than this left.
+    photos_min_free_mb: int = Field(default=200, ge=0)
+    # "Mandar para o celular": a QR code on BMO's screen opens /share/<token> on a phone on the
+    # same network, for this many seconds. Needs BMO_HOST=0.0.0.0 (or the LAN address).
+    photos_share_ttl_s: int = Field(default=300, ge=30, le=3600)
+    # The link's base when the detected address is wrong (e.g. "http://bmo.local:8000").
+    photos_share_base_url: str | None = None
+    # What other machines on the network may reach: only the share pages, or everything.
+    lan_access: Literal["share_only", "all"] = "share_only"
 
     # --- Voice ---
     # groq:        the screen records the push-to-talk clip; Groq Whisper transcribes it

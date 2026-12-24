@@ -45,9 +45,61 @@ _FIXED: list[tuple[re.Pattern[str], str]] = [
         re.compile(r"(quais (sao )?(os )?(meus )?alarmes|lista (os )?alarmes|meus timers)"),
         "list_alarms",
     ),
+    (
+        re.compile(
+            r"(tira|tire|tirar|bate|bata|bater) (uma )?(foto|selfie)"
+            r"( (minha|nossa|da gente|de nos( dois| duas)?|disso|daqui))?"
+        ),
+        "take_photo",
+    ),
+    (
+        re.compile(
+            r"((mostra|mostrar|mostre|abre|abrir|abra|ver|ve) (as |a )?(minhas |nossas |suas )?"
+            r"(fotos|galeria)( do| de voce| da gente)?|quero ver (as )?fotos)"
+        ),
+        "open_photos",
+    ),
     (re.compile(r"(cancela|cancelar|desliga) o timer"), "cancel_timer"),
     (re.compile(r"(cancela|cancelar|desliga) o alarme"), "cancel_alarm"),
+    (re.compile(r"(pausa|pausar|pause|para|parar|pare|desliga) (a )?musica"), "pause_music"),
+    (re.compile(r"(continua|continuar|volta|despausa|solta) (a )?musica"), "resume_music"),
+    (
+        re.compile(r"(proxima( musica)?|pula (essa |esta |a )?musica|passa (essa |a )?musica)"),
+        "next_track",
+    ),
+    (
+        re.compile(r"(que|qual) musica (e essa|e esta|esta tocando|ta tocando|e)"),
+        "get_now_playing",
+    ),
+    (
+        re.compile(
+            r"(conecta|conectar|conecte|liga|loga|logar|entra|entrar|troca|trocar|muda|mudar)"
+            r"(?: (?:o|a|no|na|meu|minha|com o|com a|de))*(?: conta(?: do| no)?)? spotify"
+        ),
+        "connect_spotify",
+    ),
 ]
+MUSIC_TOOLS = {
+    "play_music",
+    "pause_music",
+    "resume_music",
+    "next_track",
+    "get_now_playing",
+    "connect_spotify",
+}
+# "toca Beatles", "bota pra tocar a playlist de estudo". Vague or personal requests ("toca
+# alguma coisa", "toca a nossa música") need a model (and memory), not a literal search.
+_PLAY = re.compile(r"(?:toca|toque|tocar|(?:bota|coloca|poe) (?:pra|para) tocar) (.+)")
+_PLAY_KIND: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"(?:a |uma )?playlist (?:de |do |da )?(.+)"), "playlist"),
+    (re.compile(r"(?:o |um )?(?:album|disco) (?:de |do |da )?(.+)"), "album"),
+    (re.compile(r"(?:musicas|algo|alguma coisa|um pouco) (?:de|do|da|dos|das) (.+)"), "artist"),
+    (re.compile(r"(?:a )?musica (.+)"), "track"),
+]
+_VAGUE = re.compile(
+    r"\b(alguma|algo|qualquer|nossa|nosso|minha|meu|aquela|aquele|gosto|favorit\w*|"
+    r"calm\w*|anim\w*|triste|feliz)\b|^(musica|uma musica|som|um som)$"
+)
 _TIMER = re.compile(rf"{_VERB}timer (?:de|para|pra) {_N} (segundos?|minutos?|horas?)")
 _ALARM = re.compile(
     rf"{_VERB}alarme (?:para|pra) (?:as |a )?(\d{{1,2}})(?:[:h](\d{{2}}))?"
@@ -85,6 +137,17 @@ def match_command(text: str, available: set[str] | None = None) -> ToolCall | No
         # "às oito" with no period is ambiguous (morning or evening): a model asks.
         if (period or hour > 12 or hour == 0) and hour < 24 and minute < 60:
             return ToolCall(f"cmd-{NAME}", "create_alarm", {"time": f"{hour:02d}:{minute:02d}"})
+    m = _PLAY.fullmatch(bare)
+    if m and ok("play_music"):
+        query, kind = m.group(1), "track"
+        for pattern, k in _PLAY_KIND:
+            km = pattern.fullmatch(query)
+            if km:
+                query, kind = km.group(1), k
+                break
+        if not _VAGUE.search(query) and len(query) >= 2:
+            return ToolCall(f"cmd-{NAME}", "play_music", {"query": query, "kind": kind})
+        return None
     for pattern, name in _FIXED:
         if pattern.fullmatch(bare) and ok(name):
             return ToolCall(f"cmd-{NAME}", name, {})

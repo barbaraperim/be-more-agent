@@ -291,6 +291,60 @@ body,
   }
 }
 
+/* --- Spotify pairing (QR code) --- */
+.pairing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5%;
+  padding: 4%;
+  background: var(--ink);
+  color: #fff;
+  z-index: 16;
+}
+.pairing-qr {
+  height: 86%;
+  aspect-ratio: 1;
+}
+.pairing-qr svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+}
+.pairing-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  max-width: 42%;
+  font-size: clamp(12px, 4.2cqh, 22px);
+}
+.pairing-text strong {
+  font-size: 1.4em;
+  color: #1ed760;
+}
+.pairing-done {
+  max-width: 80%;
+  align-items: center;
+  text-align: center;
+  font-size: clamp(14px, 6cqh, 30px);
+}
+.muted-on-screen {
+  opacity: 0.7;
+}
+.pairing-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.pairing-text button {
+  align-self: flex-start;
+  font: inherit;
+  padding: 0.3em 0.9em;
+  border-radius: 1em;
+  border: 0;
+}
+
 /* --- Camera (assistant milestone 4) --- */
 .camera-capture {
   position: absolute;
@@ -328,6 +382,10 @@ body,
   display: inline-block;
   min-width: 1.2em;
   text-align: center;
+}
+/* Album photos: no flash (docs/photos.md); the shutter click says it. */
+.camera-keep.camera-snap::after {
+  content: none;
 }
 .camera-snap::after {
   content: '';
@@ -383,4 +441,153 @@ body,
   font-weight: 700;
   z-index: 24;
   pointer-events: none;
+}
+
+/* Photo gallery over BMO's face (docs/photos.md). Polaroid-like cards on BMO's screen green. */
+.gallery {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--screen);
+  color: var(--ink);
+  font-size: clamp(12px, 4.5cqh, 24px);
+  z-index: 5;
+}
+.gallery-header,
+.gallery-hint {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.35em 0.8em;
+  font-weight: 700;
+}
+.gallery-hint {
+  justify-content: center;
+  font-size: 0.8em;
+  font-weight: 600;
+  opacity: 0.8;
+}
+.gallery-count {
+  opacity: 0.7;
+}
+.gallery-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  margin: 0;
+  line-height: 1.5;
+}
+.gallery-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: calc((100cqh - 4.5em) / 2);
+  gap: 3cqh 3cqw;
+  padding: 1cqh 4cqw 2cqh;
+  overflow: hidden;
+  scroll-behavior: smooth;
+}
+.gallery-cell {
+  padding: 0.35em 0.35em 0.9em;
+  border: 0;
+  border-radius: 3px;
+  background: #fbf6ea;
+  box-shadow: 0 3px 0 rgb(16 48 43 / 25%);
+  cursor: pointer;
+  outline: 0.25em solid transparent;
+  outline-offset: 0.15em;
+}
+.gallery-cell.selected {
+  outline-color: var(--ink);
+}
+.gallery-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #d9d2bf;
+}
+.gallery-photo {
+  flex: 1;
+  min-height: 0;
+  margin: 0 auto 0.4em;
+  padding: 0.5em 0.5em 0.3em;
+  display: flex;
+  flex-direction: column;
+  max-width: 92%;
+  background: #fbf6ea;
+  border-radius: 3px;
+  box-shadow: 0 3px 0 rgb(16 48 43 / 25%);
+}
+.gallery-photo img {
+  flex: 1;
+  min-height: 0;
+  max-width: 100%;
+  object-fit: contain;
+}
+.gallery-photo figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  padding-top: 0.3em;
+  font-size: 0.85em;
+}
+.gallery-pos {
+  opacity: 0.6;
+}
+.gallery-menu {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 0.5em;
+  list-style: none;
+  background: #fff;
+  border-radius: 0.6em;
+  box-shadow: 0 0.3em 0 rgb(16 48 43 / 30%);
+  min-width: 55%;
+}
+.gallery-menu li {
+  padding: 0.35em 0.8em;
+  border-radius: 0.4em;
+}
+.gallery-menu li.selected {
+  background: var(--screen);
+  font-weight: 700;
+}
+.gallery-confirm {
+  padding: 1em 1.4em;
+  text-align: center;
+  font-weight: 700;
+}
+.gallery-share {
+  position: absolute;
+  inset: 0 0 2em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5cqw;
+  padding: 0 6cqw;
+  background: var(--screen);
+  text-align: center;
+}
+.gallery-share p {
+  margin: 0.3em 0;
+}
+.gallery-share-text {
+  max-width: 40%;
+  text-align: left;
+}
+.gallery-share-small {
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+.qr-code {
+  height: 78cqh;
+  aspect-ratio: 1;
+  border-radius: 0.3em;
+  image-rendering: pixelated;
 }

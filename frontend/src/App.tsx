@@ -12,6 +12,8 @@ import { Face } from './features/face/Face';
 import { faceState } from './features/face/look';
 import { GameHost } from './features/games/core/GameHost';
 import type { GameEndReason } from './features/games/core/types';
+import { SpotifyPairing } from './features/music/SpotifyPairing';
+import { PhotoGallery } from './features/photos/PhotoGallery';
 import { MicIndicator } from './features/voice/MicIndicator';
 import { useVoice } from './features/voice/useVoice';
 import { useBmo } from './hooks/useBmo';
@@ -49,6 +51,7 @@ export function App() {
     });
   }, [state.gameId, openGame]);
 
+  const dismissPairing = useCallback(() => dispatch({ type: 'pairing_dismissed' }), [dispatch]);
   const expireMessage = useCallback(
     (id: number) => dispatch({ type: 'message_expired', id }),
     [dispatch],
@@ -64,6 +67,9 @@ export function App() {
     },
     [dispatch, send],
   );
+
+  const leavePhotos = useCallback(() => send({ type: 'photos_closed' }), [send]);
+  const photosOpen = !STANDALONE && status === 'open' && !state.gameId && state.mode === 'photos';
 
   const speech = state.gameId ? null : state.assistant.speech;
   const screen = (
@@ -88,10 +94,25 @@ export function App() {
           onTouch={() => (STANDALONE ? openGame() : send({ type: 'touch', target: 'face' }))}
         />
       )}
+      {photosOpen && (
+        <PhotoGallery
+          rev={state.photosRev}
+          busy={state.capture !== null}
+          onLeave={leavePhotos}
+          say={say}
+        />
+      )}
       <SpeechBubble speech={speech} />
       <MicIndicator voice={voice} />
       {state.capture && <CameraCapture key={state.capture.captureId} request={state.capture} />}
       <CameraIndicator />
+      {state.pairing && (
+        <SpotifyPairing
+          key={state.pairing.url}
+          pairing={state.pairing}
+          onDismiss={dismissPairing}
+        />
+      )}
       {!STANDALONE && <CloudBadge route={state.assistant.route} />}
       <AlarmOverlay
         ringing={state.ringing}

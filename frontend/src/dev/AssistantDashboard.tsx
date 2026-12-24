@@ -15,6 +15,7 @@ import { AiPanel } from './AiPanel';
 import { CameraPanel } from './CameraPanel';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { AlarmsPanel, MemoryPanel } from './LocalPanels';
+import { MusicPanel } from './MusicPanel';
 import { VoicePanel } from './VoicePanel';
 
 interface Props {
@@ -41,6 +42,7 @@ const MODE_LABELS: Record<BmoState['mode'], string> = {
   game: 'modo jogo',
   sleep: 'modo dormir',
   alarm: 'alarme tocando',
+  photos: 'galeria de fotos',
 };
 
 type SimulationFlag = Exclude<keyof Simulation, 'failingProviders'>;
@@ -105,6 +107,7 @@ export function AssistantDashboard({ state, status, send }: Props) {
       <VoicePanel open />
       <AlarmsPanel state={state} />
       <MemoryPanel state={state} enabled={info?.memoryEnabled ?? true} />
+      <MusicPanel />
       <CameraPanel camera={info?.camera} capturing={state.capture !== null} />
       <Provider info={info} lastError={assistant.lastError} />
       <AiPanel simulation={info?.simulation ?? null} Section={Section} />

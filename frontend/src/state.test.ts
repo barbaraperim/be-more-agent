@@ -79,6 +79,8 @@ describe('bmoReducer', () => {
       captureId: 'abc1',
       maxSize: 768,
       countdownMs: 2000,
+      purpose: 'look',
+      thumbSize: null,
       source: 'screen',
     });
     // An older capture ending does not close the current one.
@@ -97,6 +99,25 @@ describe('bmoReducer', () => {
       source: 'device',
     });
     expect(s.capture?.source).toBe('device');
+  });
+
+  it('remembers a keep capture and counts album changes', () => {
+    const s = bmoReducer(initialState, {
+      type: 'camera_capture',
+      captureId: 'abc2',
+      maxSize: 1280,
+      countdownMs: 3000,
+      purpose: 'keep',
+      thumbSize: 192,
+    });
+    expect(s.capture).toMatchObject({ purpose: 'keep', thumbSize: 192 });
+    const after = bmoReducer(s, {
+      type: 'photos_changed',
+      action: 'added',
+      photoId: '20261224-153012-ab12',
+      count: 1,
+    });
+    expect(after.photosRev).toBe(initialState.photosRev + 1);
   });
 
   it('titles alarms in pt-BR', () => {

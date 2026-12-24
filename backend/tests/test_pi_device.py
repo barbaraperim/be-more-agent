@@ -211,6 +211,25 @@ async def test_broker_with_device_camera_needs_no_screen() -> None:
     assert delays == [2.0]  # the same countdown the screen shows
 
 
+async def test_broker_device_keep_photo_uses_its_size_and_countdown() -> None:
+    """ "BMO, tira uma foto" with the camera module: album size and countdown, no thumbnail."""
+    events: list[Any] = []
+    delays: list[float] = []
+
+    async def emit(e: Any) -> None:
+        events.append(e)
+
+    async def sleep(s: float) -> None:
+        delays.append(s)
+
+    device = FakeDeviceCamera()
+    broker = CameraBroker(emit, screens=lambda: 0, device=device, sleep=sleep)
+    frame = await broker.capture(purpose="keep", max_size=1280, thumb_size=192, countdown_ms=3000)
+    assert device.sizes == [1280] and frame.thumb is None and delays == [3.0]
+    start = events[0]
+    assert start.purpose == "keep" and start.source == "device" and start.thumb_size is None
+
+
 async def test_broker_device_failure_tells_the_screen() -> None:
     events: list[Any] = []
 

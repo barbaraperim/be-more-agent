@@ -4,7 +4,9 @@ import {
   cameraApi,
   cameraFailure,
   grabFrame,
+  KEEP_JPEG_QUALITY,
   openCamera,
+  playShutter,
   startVideo,
   stopStream,
 } from './camera';
@@ -14,6 +16,9 @@ export interface CaptureRequest {
   captureId: string;
   maxSize: number;
   countdownMs: number;
+  /** look: BMO looks at it now (never stored). keep: a photo for the album (docs/photos.md). */
+  purpose?: 'look' | 'keep';
+  thumbSize?: number | null;
   /** `device`: the backend takes the photo with the Pi's camera module. */
   source?: 'screen' | 'device';
 }
@@ -24,6 +29,9 @@ type Phase = 'opening' | 'countdown' | 'snap' | 'error';
  * BMO asked for a photo (docs/assistant.md §4f). Shows the live camera so the person sees
  * exactly what BMO will look at, counts down, takes one frame, uploads it and closes the
  * camera. The backend's `camera_capture_ended` unmounts this, which also closes the camera.
+ *
+ * A `keep` capture ("tira uma foto") says "Sorria!" instead, plays a shutter click (no flash)
+ * and uploads a thumbnail before the photo.
  */
 export function CameraCapture({ request }: { request: CaptureRequest }) {
   return request.source === 'device' ? (
@@ -39,6 +47,7 @@ export function CameraCapture({ request }: { request: CaptureRequest }) {
  */
 function DeviceCameraCountdown({ request }: { request: CaptureRequest }) {
   const [left, setLeft] = useState(Math.ceil(request.countdownMs / 1000));
+  const keep = request.purpose === 'keep';
 
   useEffect(() => {
     cameraActivity.acquire();
@@ -47,22 +56,26 @@ function DeviceCameraCountdown({ request }: { request: CaptureRequest }) {
       const ms = request.countdownMs - (Date.now() - started);
       setLeft(Math.max(0, Math.ceil(ms / 1000)));
     }, 200);
+    // A photo for the album clicks when the backend takes it (end of the countdown).
+    const click = keep ? setTimeout(playShutter, request.countdownMs) : undefined;
     return () => {
       clearInterval(tick);
+      clearTimeout(click);
       cameraActivity.release();
     };
-  }, [request.captureId, request.countdownMs]);
+  }, [request.captureId, request.countdownMs, keep]);
 
   return (
     <div
-      className={`camera-capture camera-device camera-${left > 0 ? 'countdown' : 'snap'}`}
+      className={`camera-capture camera-device camera-${left > 0 ? 'countdown' : 'snap'}${keep ? ' camera-keep' : ''}`}
       role="dialog"
       aria-label="Câmera do BMO"
     >
       <div className="camera-caption">
         {left > 0 ? (
           <>
-            Mostre para a câmera do BMO! <span className="camera-count">{left}</span>
+            {keep ? 'Sorria!' : 'Mostre para a câmera do BMO!'}{' '}
+            <span className="camera-count">{left}</span>
           </>
         ) : (
           'Click!'
@@ -76,6 +89,8 @@ function ScreenCameraCapture({ request }: { request: CaptureRequest }) {
   const video = useRef<HTMLVideoElement>(null);
   const [phase, setPhase] = useState<Phase>('opening');
   const [left, setLeft] = useState(0);
+  const keep = request.purpose === 'keep';
+  const thumbSize = keep ? (request.thumbSize ?? null) : null;
 
   useEffect(() => {
     const el = video.current;
@@ -107,10 +122,17 @@ function ScreenCameraCapture({ request }: { request: CaptureRequest }) {
           await wait(Math.min(1000, ms));
         }
         if (!alive) return close();
-        const image = await grabFrame(el, request.maxSize);
+        const image = await grabFrame(el, request.maxSize, keep ? KEEP_JPEG_QUALITY : undefined);
+        const thumb = thumbSize ? await grabFrame(el, thumbSize).catch(() => null) : null;
         setPhase('snap');
         close(); // the camera goes off as soon as the frame exists
-        setLastFrame(image, 'bmo');
+        if (keep) {
+          playShutter();
+          // A missing thumbnail only makes the gallery load the photo itself.
+          if (thumb) await cameraApi.sendThumb(request.captureId, thumb).catch(() => undefined);
+        } else {
+          setLastFrame(image, 'bmo'); // the dashboard's last frame: BMO's looks only
+        }
         await cameraApi.sendFrame(request.captureId, image);
       } catch (err) {
         close();
@@ -125,16 +147,20 @@ function ScreenCameraCapture({ request }: { request: CaptureRequest }) {
       timers.forEach(clearTimeout);
       close();
     };
-  }, [request.captureId, request.maxSize, request.countdownMs]);
+  }, [request.captureId, request.maxSize, request.countdownMs, keep, thumbSize]);
 
   return (
-    <div className={`camera-capture camera-${phase}`} role="dialog" aria-label="Câmera do BMO">
+    <div
+      className={`camera-capture camera-${phase}${keep ? ' camera-keep' : ''}`}
+      role="dialog"
+      aria-label="Câmera do BMO"
+    >
       <video ref={video} className="camera-video" muted playsInline aria-hidden="true" />
       <div className="camera-caption">
         {phase === 'opening' && 'Abrindo a câmera…'}
         {phase === 'countdown' && (
           <>
-            Mostre para o BMO! <span className="camera-count">{left}</span>
+            {keep ? 'Sorria!' : 'Mostre para o BMO!'} <span className="camera-count">{left}</span>
           </>
         )}
         {phase === 'snap' && 'Click!'}

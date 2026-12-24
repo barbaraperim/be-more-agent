@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isUnderTrack, MAP_TRAIN, mapKey, mapLines, platformPoint } from './mapLines';
 import { activate } from '../cartography/model';
 import { emptySave, parseSave, SaveStore, type SaveData } from '../state/save';
 import { completeEvent } from '../state/actions';
@@ -24,6 +25,8 @@ import {
   defaultSpec,
   deleteLine,
   deleteTrain,
+  entranceKind,
+  entranceOf,
   duplicateTrain,
   interiorOf,
   introDue,
@@ -44,6 +47,7 @@ import {
 } from './model';
 import {
   buildTrack,
+  facing,
   findRoute,
   octiPath,
   offsetPath,
@@ -53,6 +57,7 @@ import {
   sharedOffsets,
   stationInDirection,
   trainAt,
+  trainProgress,
   transferStations,
 } from './network';
 import {
@@ -637,5 +642,106 @@ describe('metro or trem, and the view from outside', () => {
     expect(progressAt(plan, 99999)).toMatchObject({ stretch: 1, t: 1 });
     // the middle of a stretch moves faster than its start
     expect(progressAt(plan, 1800).speed).toBeGreaterThan(progressAt(plan, 100).speed);
+  });
+});
+
+describe('trem lines on the outside map', () => {
+  const base = () => {
+    const d = withPlaces(...ALL_PUBLIC);
+    activate(d);
+    unlockTransit(d);
+    return d;
+  };
+
+  it('only active trem lines show; metro lines run under the town', () => {
+    const d = base();
+    createLine(d, draft(['luis_apartment', 'bar_uba']));
+    const trem = createLine(d, { ...draft(['babi_apartment', 'villa_borghese']), kind: 'trem' })!;
+    expect(mapLines(d.transit.lines).map((m) => m.line.id)).toEqual([trem]);
+    updateLine(d, trem, { active: false });
+    expect(mapLines(d.transit.lines)).toEqual([]);
+  });
+
+  it('each stretch starts and ends at its stations, right above their entrances', () => {
+    const d = base();
+    createLine(d, { ...draft(['babi_apartment', 'villa_borghese', 'bar_uba']), kind: 'trem' });
+    const [m] = mapLines(d.transit.lines);
+    expect(m?.stretches).toHaveLength(2);
+    expect(m?.stretches[0]?.[0]).toEqual(platformPoint('babi_apartment'));
+    expect(m?.stretches[1]?.at(-1)).toEqual(platformPoint('bar_uba'));
+    expect(m?.track.stops).toHaveLength(3);
+    // the platform is over the top of the stairs: centred on them, just above the 3×2 block
+    for (const s of STATIONS) {
+      const e = entranceOf(s.id)!;
+      const p = platformPoint(s.id);
+      expect(p.x, s.id).toBe(e.tile.x * 16 + 32);
+      expect(p.y, s.id).toBeLessThan(e.tile.y * 16 + 8);
+      expect(p.y, s.id).toBeGreaterThan(e.tile.y * 16 - 16);
+    }
+  });
+
+  it('the entrance follows the lines: stairs down (metro), up (trem), or both marks', () => {
+    const d = base();
+    expect(entranceKind(d, 'villa_borghese')).toBe('metro');
+    const trem = createLine(d, { ...draft(['babi_apartment', 'villa_borghese']), kind: 'trem' })!;
+    expect(entranceKind(d, 'villa_borghese')).toBe('trem');
+    expect(entranceKind(d, 'bar_uba')).toBe('metro');
+    createLine(d, draft(['villa_borghese', 'bar_uba']));
+    expect(entranceKind(d, 'villa_borghese')).toBe('both');
+    expect(entranceKind(d, 'babi_apartment')).toBe('trem');
+    updateLine(d, trem, { active: false });
+    expect(entranceKind(d, 'villa_borghese')).toBe('metro');
+    expect(entranceKind(d, 'babi_apartment')).toBe('metro');
+  });
+
+  it('two trem lines on the same stretch run side by side', () => {
+    const d = base();
+    createLine(d, { ...draft(['babi_apartment', 'villa_borghese']), kind: 'trem' });
+    createLine(d, { ...draft(['villa_borghese', 'babi_apartment']), kind: 'trem', color: 'azul' });
+    const [a, b] = mapLines(d.transit.lines);
+    const pa = a!.stretches[0]![0]!;
+    const pb = b!.stretches[0]!.at(-1)!;
+    expect(Math.hypot(pa.x - pb.x, pa.y - pb.y)).toBeGreaterThan(5);
+  });
+
+  it('the key changes only when what the map shows changes', () => {
+    const d = base();
+    const k0 = mapKey(d);
+    const metro = createLine(d, draft(['luis_apartment', 'bar_uba']))!;
+    expect(mapKey(d)).toBe(k0);
+    updateLine(d, metro, { kind: 'trem' });
+    expect(mapKey(d)).not.toBe(k0);
+  });
+
+  it('Luís under a viaduct is seen (the track turns see-through)', () => {
+    const d = base();
+    createLine(d, { ...draft(['babi_apartment', 'villa_borghese']), kind: 'trem' });
+    const lines = mapLines(d.transit.lines);
+    const s = lines[0]!.stretches[0]!;
+    const mid = { x: (s[0]!.x + s[1]!.x) / 2, y: (s[0]!.y + s[1]!.y) / 2 };
+    expect(isUnderTrack(lines, mid)).toBe(true);
+    expect(isUnderTrack(lines, { x: mid.x, y: mid.y + 200 })).toBe(false);
+  });
+
+  it('a train on the map waits at a station, then goes on; a shuttle comes back', () => {
+    const track = buildTrack([
+      [
+        { x: 0, y: 0 },
+        { x: 900, y: 0 },
+      ],
+    ]);
+    const moves = schedule(track, 'shuttle', MAP_TRAIN.speed, MAP_TRAIN.dwell);
+    expect(trainProgress(moves, 10, MAP_TRAIN.dwell)).toMatchObject({ dist: 0, stopped: true });
+    const there = moves[0]!.ms;
+    const half = trainProgress(
+      moves,
+      MAP_TRAIN.dwell + (there - MAP_TRAIN.dwell) / 2,
+      MAP_TRAIN.dwell,
+    );
+    expect(half.dist).toBeCloseTo(450, 0);
+    expect(half.dir).toBe(1);
+    const back = trainProgress(moves, there + MAP_TRAIN.dwell + 1, MAP_TRAIN.dwell);
+    expect(back.dir).toBe(-1);
+    expect(facing(track, 450, -1).angle).toBeCloseTo(Math.PI);
   });
 });

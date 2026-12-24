@@ -19,6 +19,8 @@ there are new stations or new parts.
 | Journey planning                    | `transit/journey.ts` (`planJourney`, `recordJourney`)                            |
 | Train sprites (modular, procedural) | `transit/trainArt.ts`                                                            |
 | Carriage interiors and scenery      | `transit/journeyArt.ts`                                                          |
+| Ways and trains seen from above     | `transit/trackArt.ts` (viaduct, X-ray, carriage), `outsideView.ts`               |
+| Trem lines on the overworld         | `transit/mapLines.ts` (pure), `transit/overworldTrains.ts`                       |
 | The app (four tabs)                 | `transit/ui/TransitApp.ts`, `networkTab`, `workshopTab`, `fleetTab`, `boardTab`  |
 | UI kit, widgets, map                | `transit/ui/kit.ts`, `widgets.ts`, `NetworkMap.ts`, `trainStage.ts`              |
 | The journey scene                   | `scenes/TransitJourneyScene.ts` (minigame key `transit_journey`)                 |
@@ -58,11 +60,20 @@ line always shows the controls for the current screen.
 - **Embarcar**: where Luís is, the destinations (reachable first), the route (legs, transfers)
   and the train. A boards. Fast travel by the map is untouched; this is another way.
 
-## Metro entrances
+## Station entrances
 
-Once BMO Transit exists, every discovered station has a metro entrance in the town: a sign
-post with the BMO Transit roundel and a stairway going down behind a railing
-(`STATION_ENTRANCES` in `content.ts`, art in `transit/entranceArt.ts`). A in front of it opens
+Once BMO Transit exists, every discovered station has an entrance in the town
+(`STATION_ENTRANCES` in `content.ts`, art in `transit/entranceArt.ts`). Its look follows the
+active lines through the station (`entranceKind`):
+
+- **metro** (only metro lines, or none yet): a sign post with the teal BMO Transit roundel and a
+  stairway going down behind a railing.
+- **trem**: a stairway going up between two coral-capped walls, its top under the round
+  platform of the viaduct (the map draws the platform right above the stairs, `platformPoint`;
+  the journey's view from outside uses the same point), and the coral trem roundel.
+- **both**: the trem's stairway, both roundels on the post.
+
+The texture changes as soon as the app closes (a line built, changed, paused). A in front of it opens
 the app straight on **Embarcar** with that station as "Você está em". Arriving by train, Luís
 comes up the stairs of the destination's entrance (`SceneEntry.station`), facing the street;
 the entrance's `spawn` becomes the checkpoint.
@@ -112,6 +123,15 @@ the entrance's `spawn` becomes the checkpoint.
   `arrivalTime`), so switching mid-way keeps the announcements in step. The overworld's layers
   are built the first time the view is shown; the view last chosen is remembered
   (`transit.journeyView`).
+- **Trem lines on the map** (`transit/overworldTrains.ts`, `mapLines.ts`): while Luís walks the
+  outside map, every active trem line is there, a viaduct over the town (above the roofs,
+  below the prompts) with a round platform at each station, lines sharing a stretch side by
+  side. Its train goes round on its own (`MAP_TRAIN`: speed, the stop at each station), in the
+  train's paints (the line's colour with none assigned), on the device's clock, each line out
+  of step with the others. When Luís walks under a track it turns see-through. Metro lines run
+  under the town, so the map shows nothing of them. The map redraws when the app closes
+  (`mapKey` tells when something shown changed). Each stretch is its own Graphics, hidden off
+  camera, and trains far from the camera are not drawn.
 - **Events** (`TRANSIT_EVENTS`): about 4 journeys in 10 have one, never blocking (subtitles
   only). Some happen once; two leave a collectible (`sparkles`, the BMO sticker).
 - **The railway anomaly** (optional): after the anomalies have started and while the Lich is
@@ -171,7 +191,8 @@ would make it nicer (the drawing functions are the spec for size and layout):
   campus, Europe, gothic, tunnel; each with day/sunset/night variants (or a tint).
 - **Luís and Babi seated** facing sideways at 3x (today the `sit` pose of the map sprites).
 - **Event props**: the cat on the bench, the mysterious passenger, the forgotten note.
-- **The metro entrance** (`entranceArt.ts`, 48×48: the post with the roundel and the stairway
-  with its railing and name board).
+- **The station entrances** (`entranceArt.ts`, 48×48 each): the metro's (post, roundel, stairway
+  down with its railing and name board), the trem's (stairs up between two walls, the coral
+  roundel) and the one with both roundels.
 - **Map icons** for stations (today a coloured ring with a white centre) and the BMO menu's
   `transit` icon (12×12 in `overworld/bmoMenuData.ts`).

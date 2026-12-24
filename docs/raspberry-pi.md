@@ -119,7 +119,9 @@ seconds to play back. Chromium follows PipeWire's defaults; WirePlumber remember
 (`backend/app/hardware/picamera.py`): the screen shows the same countdown and the "Câmera
 ligada" light (there is no live preview), then the backend opens the camera, takes one 4:3
 JPEG (`BMO_CAMERA_MAX_SIZE`, 768 px by default) and closes it. Never video, never saved, same
-rules as §4f of [assistant.md](assistant.md). A USB webcam instead: keep
+rules as §4f of [assistant.md](assistant.md). "BMO, tira uma foto" uses the module too: the screen says
+"Sorria!", the photo goes to the album (no thumbnail from the screen; the gallery shows the photo
+itself). A USB webcam instead: keep
 `BMO_CAMERA_SOURCE=screen` (the browser's camera, with preview).
 
 ## 6. Diagnostics

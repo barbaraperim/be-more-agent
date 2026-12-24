@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.assistant.alarms import AlarmError, AlarmService
-from app.assistant.camera import MAX_FRAME_BYTES
+from app.assistant.camera import MAX_FRAME_BYTES, MAX_THUMB_BYTES
 from app.assistant.memory import MAX_CONTENT, MemoryCategory, MemoryFull, MemoryStore
 from app.core.runtime import Runtime
 from app.protocol import MemoryChangedEvent
@@ -182,6 +182,27 @@ async def camera_frame(
             raise HTTPException(status_code=413, detail="image too large")
     try:
         camera.deliver(capture_id, bytes(data), width, height)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="no capture waiting for this id") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/camera/frames/{capture_id}/thumb", status_code=204)
+async def camera_thumb(request: Request, capture_id: CaptureIdPath) -> None:
+    """The gallery thumbnail of a ``keep`` capture (``image/jpeg``), sent before the frame."""
+    camera = _rt(request).camera
+    if capture_id not in camera.pending:
+        raise HTTPException(status_code=404, detail="no capture waiting for this id")
+    if request.headers.get("content-type", "").split(";")[0].strip() != "image/jpeg":
+        raise HTTPException(status_code=415, detail="send image/jpeg")
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_THUMB_BYTES:
+            raise HTTPException(status_code=413, detail="thumbnail too large")
+    try:
+        camera.deliver_thumb(capture_id, bytes(data))
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="no capture waiting for this id") from exc
     except ValueError as exc:
