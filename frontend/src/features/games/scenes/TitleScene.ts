@@ -37,6 +37,7 @@ export class TitleScene extends Phaser.Scene {
   private menu!: ChoiceMenu;
   private resolveChoice: ((id: string | null) => void) | null = null;
   private info!: Phaser.GameObjects.BitmapText;
+  private panel!: Phaser.GameObjects.Graphics;
 
   constructor() {
     super(TITLE_SCENE);
@@ -80,9 +81,11 @@ export class TitleScene extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setScale(2)
       .setTint(0xf2c14e);
+    // the text stays inside its panel (the left half; menus open on the right)
     this.info = bitmapText(this, 12, 70)
       .setTint(PALETTE.paper)
-      .setMaxWidth(width - 24);
+      .setMaxWidth(width / 2 - 20);
+    this.panel = this.add.graphics().setDepth(-1);
     this.menu = new ChoiceMenu(this, UI_DEPTH + 1);
 
     const unsubscribe = this.bridge.input.subscribe((button, action) => {
@@ -171,9 +174,14 @@ export class TitleScene extends Phaser.Scene {
     } else {
       lines.push('Nenhuma aventura salva ainda.');
     }
-    this.info.setText(lines.join('\n'));
-    const panel = this.add.graphics().setDepth(-1);
-    drawPanel(panel, 6, 64, this.scale.width / 2 - 4, this.info.height + 12, 0x2a3b39);
+    this.showInfo(lines.join('\n'));
+  }
+
+  /** The text on the left, its panel redrawn to fit it. */
+  private showInfo(text: string): void {
+    this.info.setText(text);
+    this.panel.clear();
+    drawPanel(this.panel, 6, 64, this.scale.width / 2 - 4, this.info.height + 12, 0x2a3b39);
   }
 
   private continueGame(session: GameSession): void {
@@ -184,7 +192,7 @@ export class TitleScene extends Phaser.Scene {
   /** Replacing progress needs explicit confirmation; the old adventure is backed up first. */
   private async startNewGame(hasSave: boolean): Promise<boolean> {
     if (hasSave) {
-      this.info.setText(MESSAGES.newGameConfirm);
+      this.showInfo(MESSAGES.newGameConfirm);
       const confirm = await this.choose(
         [
           { id: 'no', label: 'Não' },
@@ -195,7 +203,7 @@ export class TitleScene extends Phaser.Scene {
       if (confirm !== 'yes') return false;
     }
     if (this.session && !(await this.session.newGame())) {
-      this.info.setText(MESSAGES.saveFailed);
+      this.showInfo(MESSAGES.saveFailed);
       return false;
     }
     this.scene.start(NEW_GAME_SCENE, NEW_GAME_ENTRY);
@@ -208,13 +216,13 @@ export class TitleScene extends Phaser.Scene {
    * Returns true when the scene restarted.
    */
   private async slotMenu(session: GameSession): Promise<boolean> {
-    this.info.setText('Carregando...');
+    this.showInfo('Carregando...');
     const previews = await Promise.all(SAVE_SLOTS.map((s) => session.previewSlot(s.id)));
     const items = SAVE_SLOTS.map((s, i) => ({
       id: s.id,
       label: `${s.label}: ${slotLine(previews[i] ?? null)}${s.id === session.slot ? ' (atual)' : ''}`,
     }));
-    this.info.setText('Cada aventura tem o seu próprio progresso.');
+    this.showInfo('Cada aventura tem o seu próprio progresso.');
     const cursor = Math.max(
       0,
       SAVE_SLOTS.findIndex((s) => s.id === session.slot),
@@ -226,7 +234,7 @@ export class TitleScene extends Phaser.Scene {
     );
     const slot = SAVE_SLOTS.find((s) => s.id === choice)?.id;
     if (!slot || slot === session.slot) return false;
-    this.info.setText(`Abrindo ${slotLabel(slot)}...`);
+    this.showInfo(`Abrindo ${slotLabel(slot)}...`);
     const next = await GameSession.switchSlot(slot as SlotId);
     next.resume();
     this.registry.set(SESSION_KEY, next);
@@ -250,7 +258,7 @@ export class TitleScene extends Phaser.Scene {
   /** Nothing is deleted here: the files stay for recovery (backend `corrupted/` folder). */
   private async recoveryScreen(session: GameSession): Promise<void> {
     const notice = session.notices.find((n) => n.kind === session.status);
-    this.info.setText(notice?.message ?? MESSAGES.unrecoverable);
+    this.showInfo(notice?.message ?? MESSAGES.unrecoverable);
     for (;;) {
       const canStartOver = session.status === 'unrecoverable';
       const choice = await this.choose(
@@ -261,7 +269,7 @@ export class TitleScene extends Phaser.Scene {
         'Recuperação',
       );
       if (choice === 'new' && canStartOver) {
-        this.info.setText('Os arquivos antigos continuam guardados. Começar uma nova aventura?');
+        this.showInfo('Os arquivos antigos continuam guardados. Começar uma nova aventura?');
         const ok = await this.choose(
           [
             { id: 'no', label: 'Não' },

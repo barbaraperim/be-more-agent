@@ -1,7 +1,7 @@
 import { MILESTONES, STORY, type NodeUnlock } from './content';
 import { GI_QUEST } from '../babi/content';
 import { RECIPES } from '../peru/recipes';
-import { DUNGEON_PATH } from '../unesp/content';
+import { DUNGEON_PATH, ENCHIRIDION } from '../unesp/content';
 import { DATE_NIGHT, WINE_QUEST } from './stories';
 import { IMPOSTOR_CHAPTER, IMPOSTOR_EVENTS } from '../impostor/quest';
 
@@ -74,6 +74,11 @@ export const CHAPTER_MILESTONES = {
   ch4: 'capitulo_4',
 } as const;
 
+/** Any of these events, or the passage already open (older saves count every step). */
+const anyOf = (...ids: string[]): NodeUnlock => ({
+  kind: 'any',
+  of: [...ids, DUNGEON_PATH.unlockEvent].map((id) => ({ kind: 'event', id })),
+});
 const activity = (id: string): NodeUnlock => ({ kind: 'activity', id });
 
 export const CHAPTERS: readonly ChapterDefinition[] = [
@@ -274,8 +279,10 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
       'Mas BMO gostaria de continuar investigando.',
       'Missão: descobrir o que está acontecendo por lá.',
     ],
-    // In order (beta-test feedback): the library's green light first, then the mural that
-    // explains it, then the book. Saves that already opened the passage count every step.
+    // In order: the library, the Enchiridion's erased drawing, the librarian, the 40s mural,
+    // the relation (unesp/enchiridion.ts, "O desenho que antecedeu a descoberta"). Saves that
+    // already opened the passage count every step. New ids for the new steps, so an older
+    // save's "mural" (the old rule) never skips them.
     objectives: [
       {
         id: 'unesp',
@@ -287,31 +294,31 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
         id: 'biblioteca',
         text: 'Procure algo estranho na Biblioteca da UNESP.',
         short: 'a biblioteca',
-        when: {
-          kind: 'any',
-          of: [
-            { kind: 'event', id: DUNGEON_PATH.strangeEvent },
-            { kind: 'event', id: DUNGEON_PATH.unlockEvent },
-          ],
-        },
+        when: anyOf(DUNGEON_PATH.strangeEvent, ENCHIRIDION.events.illustration),
       },
       {
-        id: 'mural',
-        text: 'Descubra de onde vem o brilho verde. A bibliotecária pode saber.',
-        short: 'o mural',
-        when: {
-          kind: 'any',
-          of: [
-            { kind: 'event', id: DUNGEON_PATH.muralEvent },
-            { kind: 'event', id: DUNGEON_PATH.unlockEvent },
-          ],
-        },
-      },
-      {
-        // The mysterious book opens the shelf (unesp/dungeon.ts, DUNGEON_PATH.unlockEvent).
-        id: 'passagem',
-        text: 'Volte à biblioteca e tente abrir o livro misterioso.',
+        id: 'livro',
+        text: 'Examine o livro misterioso no arquivo da biblioteca.',
         short: 'o livro',
+        when: anyOf(ENCHIRIDION.events.illustration),
+      },
+      {
+        id: 'ilustracao',
+        text: 'Mostre a ilustração incompleta à bibliotecária.',
+        short: 'a bibliotecária',
+        when: anyOf(ENCHIRIDION.events.shown, ENCHIRIDION.events.mural),
+      },
+      {
+        id: 'mural_registro',
+        text: 'Investigue o mural das 40s.',
+        short: 'o mural',
+        when: anyOf(ENCHIRIDION.events.mural),
+      },
+      {
+        // The relation opens the book and the shelf (DUNGEON_PATH.unlockEvent).
+        id: 'passagem',
+        text: 'Retorne ao Enchiridion.',
+        short: 'o Enchiridion',
         when: { kind: 'event', id: DUNGEON_PATH.unlockEvent },
       },
       {
