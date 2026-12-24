@@ -29,7 +29,7 @@ from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
 from app.hardware import Hardware, MockHardware, create_hardware
 from app.photos import PhotoAlbum, PhotoStore
-from app.photos.share import PhotoShares
+from app.photos.share import PhotoShares, probe
 from app.protocol import (
     AlarmRingingEvent,
     AlarmStoppedEvent,
@@ -155,6 +155,8 @@ class Runtime:
     spotify_pairing: SpotifyPairing = field(init=False)
     photos: PhotoAlbum = field(init=False)
     shares: PhotoShares = field(init=False)
+    # Does the QR code's address answer? (tests replace it; app/photos/share.py)
+    share_probe: Any = field(default=None, init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
     _background: set[asyncio.Task[None]] = field(default_factory=set, init=False)
 
@@ -191,6 +193,7 @@ class Runtime:
             countdown_ms=s.photos_countdown_ms,
         )
         self.shares = PhotoShares(ttl_s=s.photos_share_ttl_s)
+        self.share_probe = probe
         self.photos.show = self.controller.open_photos
         self.photos.shown = lambda: self.controller.state.photos_open
 
