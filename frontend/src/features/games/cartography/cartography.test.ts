@@ -387,18 +387,27 @@ describe('chapters', () => {
     expect(d.narrative.milestones).toContain('capitulo_impostor');
 
     expect(play(d)).toBe('start:conhecimentos_proibidos');
-    // In order: the UNESP, the library's green light, the mural (only after it), the book.
+    // In order: the UNESP, the library, the Enchiridion's erased drawing, the librarian, the
+    // mural (recorded only once the drawing exists), the relation that opens the book.
     d.exploration.locations.unesp = { at, order: 10, revealed: true };
     expect(play(d)).toBe('objective:unesp');
     const dungeon = await import('../unesp/dungeon');
-    expect(dungeon.linkMural(d)).toBe(false);
+    const book = await import('../unesp/enchiridion');
+    expect(book.recordMural(d)).toBe(false);
     expect(play(d)).toBeNull();
     expect(dungeon.noticeLibraryStrangeness(d)).toBe(true);
     expect(play(d)).toBe('objective:biblioteca');
-    expect(m.chapterMission(d)).toBe(ch5.objectives[2]?.text);
-    expect(dungeon.linkMural(d)).toBe(true);
-    expect(play(d)).toBe('objective:mural');
-    expect(dungeon.unlockDungeon(d)).toBe(true);
+    expect(m.chapterMission(d)).toBe('Examine o livro misterioso no arquivo da biblioteca.');
+    expect(book.registerIllustration(d)).toBe(true);
+    expect(play(d)).toBe('objective:livro');
+    expect(m.chapterMission(d)).toBe('Mostre a ilustração incompleta à bibliotecária.');
+    expect(book.showIllustration(d)).toBe(true);
+    expect(play(d)).toBe('objective:ilustracao');
+    expect(m.chapterMission(d)).toBe('Investigue o mural das 40s.');
+    expect(book.recordMural(d)).toBe(true);
+    expect(play(d)).toBe('objective:mural_registro');
+    expect(m.chapterMission(d)).toBe('Retorne ao Enchiridion.');
+    expect(book.restoreDrawing(d)).toBe(true);
     expect(play(d)).toBe('objective:passagem');
     // Chapter VI stays open until the Lich is resolved.
     expect(play(d)).toBeNull();

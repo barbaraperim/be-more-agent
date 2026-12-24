@@ -40,7 +40,7 @@ dungeon, the Anomalias Cartográficas, is in section 7.
 ### Reaching the encounter in normal play
 
 - **The dungeon is playable to the throne** (Chapter VI): the mysterious book opens the
-  secret shelf after the library's green light and the mural, then a key or the symbols puzzle, then the chamber key. See
+  secret shelf once Luís relates its erased drawing to the 40s mural in the Cartografia, then a key or the symbols puzzle, then the chamber key. See
   [unesp-library.md](unesp-library.md), "The way to the throne".
 - **Foreshadowing inside the dungeon:** inscriptions about forgetting and endings, a book with
   its paragraphs erased, an album whose photos lost their faces, sheet music with the notes
@@ -338,7 +338,8 @@ phase).
 
 ## 4. Testing
 
-- Play it: Chapter VI, the mural, the mysterious book ("Tentar abrir"), the shelf, then the
+- Play it: Chapter VI, the mysterious book ("Examinar"), the mural ("Registrar na Cartografia"),
+  the book again ("Investigar a relação"), the shelf, then the
   dungeon to the throne ("Tocar no trono").
 - Or open the dungeon directly: `?debug=1&map=unesp_library_dungeon`, then in the console
   `__bmoScene.run(() => __bmoScene.lichEncounter())`.
@@ -348,8 +349,8 @@ phase).
   appear depends on the cats, recipes, memories and places in that save.
 - For the ending, also add `lich_cp_aftermath` and put `lich` in `dungeon.bossesDefeated`;
   the dungeon then sends Luís to the library. To see Chapter VI close, the save must have the
-  chapter open with its other objectives met (`unesp` visited, the events `biblioteca_estranha` and `mural_ligado`,
-  `passagem_secreta`).
+  chapter open with its other objectives met (`unesp` visited, the events `biblioteca_estranha`, `enchiridion_ilustracao`,
+  `mural_registrado` (it also covers the librarian's step) and `passagem_secreta`).
 - Use a throwaway save: `BMO_BACKEND_URL=http://127.0.0.1:9 npm run dev`.
 - To start over, remove the `lich_*` entries from `dungeon.flags` (and, for the ending,
   `lich` from `bossesDefeated`, `lich_resolvido`, `mensagem_final_vista` and the milestone

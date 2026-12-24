@@ -6,7 +6,11 @@ book covers, the light texture and original sounds.
                       flame0..2 (green), book0..1 (floating), spark, key, scroll, rune, cobweb
         mural.png     the "As 40s" wall drawing, close up (MURAL_SIZE)
         covers.png    the fictional book covers (COVERS order, 32x44 each)
-        tome.png      the mysterious book (the Enchiridion), close up (64x80)
+        tome.png      the mysterious book (the Enchiridion), close up (64x80); its green
+                      stone is dark (the game lights it once the drawing is restored)
+        tome_sheet_erased.png  the sheet pinned inside its back cover: a drawing whose face
+                      was erased, only the silhouette and broken strokes left (64x80)
+        tome_sheet.png         the same sheet restored: the 40s mural's figure (64x80)
         light.png     white radial glow (tinted in game)
     audio/unesp/
         library.wav   quiet room tone: the hum of fluorescent tubes, a far page now and then
@@ -17,6 +21,7 @@ book covers, the light texture and original sounds.
         stamp.wav     the return counter's date stamp
         rumble.wav    something heavy moves behind a shelf
         mystery.wav   the mysterious book's chime
+        shutter.wav   BMO taking a picture (the mural, "Registrar na Cartografia")
 
 The mural close-up is an original horned skull-sorcerer (a hood, one curled horn and one
 broken, hollow eyes with a faint green glow) painted on concrete, with the artist's
@@ -560,7 +565,7 @@ def tome() -> Canvas:
         (-35, rgb("f2d34a")),
         (25, rgb("7fd8e6")),
         (-80, rgb("e05aa8")),
-        (80, rgb("4fd16a")),  # the green one that glows
+        (80, None),  # the green one: dark until the drawing is restored (TomeView lights it)
         (-125, rgb("4fbf5e")),
         (125, rgb("8a4fc0")),
     ]
@@ -569,6 +574,10 @@ def tome() -> Canvas:
         gx = round(cx + 15.5 * math.sin(t))
         gy = round(cy - 15.5 * math.cos(t))
         cv.rect(gx - 2, gy - 2, 5, 5, ink)
+        if c is None:  # an empty, dull stone
+            cv.rect(gx - 1, gy - 1, 3, 3, rgb("34433a"))
+            cv.px(gx - 1, gy - 1, rgb("52645a"))
+            continue
         cv.rect(gx - 1, gy - 1, 3, 3, c)
         cv.px(gx - 1, gy - 1, rgb("ffffff"))
         cv.px(gx + 1, gy + 1, shade(c, 0.7))
@@ -619,6 +628,71 @@ def tome() -> Canvas:
     ]
     art(12, 62, shield)
     art(43, 62, mirrored(shield))
+    return cv
+
+
+def tome_sheet(erased: bool) -> Canvas:
+    """The sheet pinned inside the Enchiridion's back cover: the 40s mural's figure as an ink
+    sketch on paper (traced from `mural()`, so the two clearly match). Erased: the face rubbed
+    out, the strokes broken, the green gone; only the silhouette and the horns survive."""
+    W, H = 64, 80
+    cv = Canvas(W, H)
+    paper, paper_d, paper_l = rgb("efe0bd"), rgb("d8c39a"), rgb("f7ecd2")
+    sepia, sepia_l, ink = rgb("7a5a3c"), rgb("b39470"), rgb("3b2a20")
+    bone, green = rgb("fbf3de"), rgb("4fd16a")
+    cv.rect(0, 0, W, H, sepia)
+    cv.rect(1, 1, W - 2, H - 2, paper)
+    rng = _rng("sheet")
+    cv.speckle(rng, 2, 2, W - 4, H - 4, [paper_d, paper_l], 90, only_on=paper)
+    # trace the mural: dark paint -> ink, mid tones -> sepia, bone -> paper with a pen outline
+    src = mural().im.crop((12, 2, 116, 98)).convert("RGB")
+    fw, fh, ox, oy = 56, 52, 4, 8
+    small = src.resize((fw, fh), Image.LANCZOS)
+    marks: dict[tuple[int, int], str] = {}
+    for y in range(fh):
+        for x in range(fw):
+            r, g, b = small.getpixel((x, y))  # type: ignore[misc]
+            lum = 0.3 * r + 0.59 * g + 0.11 * b
+            if lum < 70:
+                k = "ink"
+            elif lum < 120:
+                k = "sepia"
+            elif r - b > 14 and lum > 140:
+                k = "bone"
+            elif lum < 165:
+                k = "sepia_l"
+            else:
+                continue
+            marks[(ox + x, oy + y)] = k
+    if erased:
+        frag = _rng("sheet-erased")
+
+        def on_face(p: tuple[int, int]) -> bool:
+            return ((p[0] - 32) / 11.5) ** 2 + ((p[1] - 30) / 12.5) ** 2 <= 1
+
+        def survives(k: str) -> bool:
+            if k == "sepia_l":
+                return frag.random() < 0.3
+            return k == "bone" or frag.random() >= 0.3
+
+        marks = {p: k for p, k in marks.items() if not on_face(p) and survives(k)}
+    colors = {"ink": ink, "sepia": sepia, "sepia_l": sepia_l, "bone": bone}
+    for (x, y), k in marks.items():
+        cv.px(x, y, colors[k])
+    for (x, y), k in marks.items():  # the pen outline around the horns and the skull
+        if k == "bone":
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                if (x + dx, y + dy) not in marks:
+                    cv.px(x + dx, y + dy, ink)
+    if erased:
+        for i in range(9):  # eraser rubs over the face
+            y0 = 20 + i * 2
+            cv.line(22 + frag.randrange(3), y0 + 4, 42 - frag.randrange(3), y0, paper_l)
+        cv.speckle(frag, 20, 17, 25, 26, [paper_d, sepia_l], 30, only_on=paper)
+        cv.speckle(frag, 20, 17, 25, 26, [paper_d], 20, only_on=paper_l)
+    else:
+        for x in (28, 37):  # the green deep in the eyes
+            cv.px(x, 29, green)
     return cv
 
 
@@ -719,6 +793,17 @@ def mystery() -> Track:
     return tr
 
 
+def shutter() -> Track:
+    """BMO's camera: a soft mechanical click, a short air burst, a tiny confirming beep."""
+    tr = Track(0.45)
+    rng = _rng("shutter")
+    tr.add(0.0, thump(1800, 0.02), 0.5)
+    tr.add(0.0, noise(0.06, 0.02, rng), 0.35)
+    tr.add(0.07, thump(1200, 0.02), 0.4)
+    tr.add(0.12, square(note("E6"), 0.08, 0.06), 0.12)
+    return tr
+
+
 def build_fx(sprite_dir: Path, audio_dir: Path) -> list[Path]:
     sprite_dir.mkdir(parents=True, exist_ok=True)
     audio_dir.mkdir(parents=True, exist_ok=True)
@@ -728,6 +813,8 @@ def build_fx(sprite_dir: Path, audio_dir: Path) -> list[Path]:
         ("mural.png", mural().im),
         ("covers.png", _sheet([cover(k) for k in COVERS], len(COVERS))),
         ("tome.png", tome().im),
+        ("tome_sheet_erased.png", tome_sheet(True).im),
+        ("tome_sheet.png", tome_sheet(False).im),
         ("light.png", _light()),
     ]
     for name, img in images:
@@ -743,6 +830,7 @@ def build_fx(sprite_dir: Path, audio_dir: Path) -> list[Path]:
         ("stamp.wav", stamp_sound, 0.6),
         ("rumble.wav", rumble, 0.6),
         ("mystery.wav", mystery, 0.55),
+        ("shutter.wav", shutter, 0.5),
     ]
     for name, make, peak in sounds:
         path = audio_dir / name

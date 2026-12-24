@@ -10,6 +10,7 @@ import {
   DUNGEON_NAME,
   DUNGEON_PATH,
   DUNGEON_PATH_TEXT,
+  ENCHIRIDION_TEXT,
   DUNGEON_ROOM_NAMES,
   DUNGEON_SUBTITLE,
   DUNGEON_TEXT,
@@ -131,6 +132,7 @@ import {
   type StageId,
 } from '../unesp/meaning';
 import { LinksView, MeaningRoom, QuestionView } from '../unesp/meaningView';
+import { drawingEchoDue, markDrawingEcho } from '../unesp/enchiridion';
 
 const TINT_DEPTH = 100;
 const LIGHT_DEPTH = 110;
@@ -1720,6 +1722,11 @@ export class LibraryDungeonScene extends HomeScene {
     if (!this.meaningObjectsSeen) {
       this.meaningObjectsSeen = true;
       await this.bmoSay(t.objects.intro);
+      // Once, if Luís restored the Enchiridion's drawing (unesp/enchiridion.ts).
+      if (drawingEchoDue(this.save.data)) {
+        this.save.update((d) => void markDrawingEcho(d), { reason: 'drawing_echo' });
+        await this.bmoSay([ENCHIRIDION_TEXT.echo]);
+      }
     }
     view.open(this.meaningLinks);
     let done = false;

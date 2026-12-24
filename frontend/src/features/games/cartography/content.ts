@@ -736,6 +736,37 @@ export const NODES: readonly NodeDefinition[] = [
     unlock: { kind: 'event', id: 'significado_perdido' },
     at: { x: 456, y: 272 },
   },
+  // O desenho que antecedeu a descoberta (unesp/enchiridion.ts): Chapter VI. Two records Luís
+  // connects himself, and what that connection turned out to be.
+  {
+    id: 'enchiridion_ilustracao',
+    category: 'arte',
+    title: 'Enchiridion: ilustração incompleta',
+    description:
+      'Uma folha presa na contracapa de um livro fora do catálogo. Uma criatura de chifres, sem rosto.',
+    bmo: ['Alguém apagou o rosto.', 'Mas não conseguiu apagar os chifres.'],
+    unlock: { kind: 'event', id: 'enchiridion_ilustracao' },
+    at: { x: 420, y: 212 },
+  },
+  {
+    id: 'mural_aragaios',
+    category: 'arte',
+    title: 'Mural das 40s: @aragaios',
+    description: 'Uma caveira de chifres pintada no concreto, perto das 40s. Assinada por Luís.',
+    bmo: ['O artista e o pesquisador são a mesma pessoa.', 'BMO ainda está processando isso.'],
+    unlock: { kind: 'event', id: 'mural_registrado' },
+    at: { x: 362, y: 248 },
+  },
+  {
+    id: 'desenho_antecedeu',
+    category: 'experiencia',
+    title: 'O desenho que antecedeu a descoberta',
+    description:
+      'Uma imagem incompleta em um livro antigo encontrou sua outra parte em um desenho nas 40s. Talvez alguns conhecimentos existam em mais de um lugar.',
+    bmo: ['O desenho não estava perdido.', 'Só estava em outro lugar.'],
+    unlock: { kind: 'event', id: 'desenho_antecedeu' },
+    at: { x: 395, y: 228 },
+  },
   // Records the cross-system discoveries leave (docs/discoveries.md, Milestone 5). They are
   // what happened; no connection comes with them: any line to them is Luís's own hypothesis.
   {
@@ -794,6 +825,7 @@ export const CONNECTION_LABELS = {
   companhia: 'Uma companhia',
   criacao: 'Uma criação',
   piada: 'Uma piada interna',
+  representacao: 'Uma representação',
 } as const;
 export type ConnectionLabel = keyof typeof CONNECTION_LABELS;
 
@@ -879,4 +911,14 @@ export const CONNECTIONS: readonly ConnectionDefinition[] = [
   c('biblioteca', 'unesp', 'lugar'),
   // O Significado Perdido (unesp/meaning.ts)
   c('significado_perdido', 'biblioteca', 'descoberta'),
+  // O desenho que antecedeu a descoberta: the line Luís draws becomes this one.
+  c('enchiridion_ilustracao', 'biblioteca', 'lugar'),
+  c('mural_aragaios', 'unesp', 'lugar'),
+  c('mural_aragaios', 'luis', 'criacao'),
+  c('enchiridion_ilustracao', 'mural_aragaios', 'representacao', {
+    kind: 'event',
+    id: 'desenho_antecedeu',
+  }),
+  c('desenho_antecedeu', 'enchiridion_ilustracao', 'descoberta'),
+  c('desenho_antecedeu', 'mural_aragaios', 'descoberta'),
 ];

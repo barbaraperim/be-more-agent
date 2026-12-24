@@ -1,7 +1,8 @@
+import Phaser from 'phaser';
 import { SPOTS } from '../discoveries/content';
 import { DEFAULT_NPCS, NPC_LAYER, parseNpcObjects, placeAnchoredNpcs } from '../characters/npcs';
-import { DUNGEON_PATH_TEXT } from '../unesp/content';
-import { linkMural } from '../unesp/dungeon';
+import { ENCHIRIDION_TEXT, SHUTTER_SOUND } from '../unesp/content';
+import { canRecordMural, recordMural } from '../unesp/enchiridion';
 import { LocalAudio } from '../apartment/media';
 import { Npc } from '../entities/Npc';
 import { sceneMaySpawnNpc } from '../companions/state';
@@ -338,22 +339,26 @@ export class OverworldScene extends ExplorationScene {
     super.onLeave();
   }
 
-  /** The 40s mural: a personal Easter egg (Luís's drawing, signed @aragaios). Optional. */
+  /**
+   * The 40s mural: Luís's drawing, signed @aragaios. Optional, except in Chapter VI once the
+   * Enchiridion's erased drawing was found: then Luís recognises it and BMO can record it in
+   * the Cartografia (unesp/enchiridion.ts). Looking at it before changes nothing.
+   */
   private async mural(): Promise<void> {
+    const canRecord = canRecordMural(this.save.data);
     const choice = await this.choose(
       [
         { id: 'look', label: MURAL.options.look },
         { id: 'signature', label: MURAL.options.signature },
+        ...(canRecord ? [{ id: 'record', label: ENCHIRIDION_TEXT.mural.option }] : []),
         { id: 'leave', label: MURAL.options.leave },
       ],
       { title: MURAL.title },
     );
     if (choice === 'look') {
-      let linked = false;
       this.save.update(
         (d) => {
           d.library.muralSeen = true;
-          linked = linkMural(d);
         },
         { reason: 'mural', priority: 'important' },
       );
@@ -367,15 +372,56 @@ export class OverworldScene extends ExplorationScene {
       }
       view.close();
       await this.say(MURAL.title, MURAL.context);
-      if (MURAL.thought) await this.say('Luís', MURAL.thought);
-      // Chapter VI: after the library's green light, the mural explains it.
-      if (linked) await this.bmoSay(DUNGEON_PATH_TEXT.muralLinked);
+      if (!canRecord) {
+        if (MURAL.thought) await this.say('Luís', MURAL.thought);
+        return;
+      }
+      // Chapter VI, the Enchiridion's sheet in mind: the same creature.
+      const t = ENCHIRIDION_TEXT.mural;
+      await this.say('Luís', t.luis);
+      await this.bmoSay(t.bmo);
+      await this.say('Luís', t.luis2);
+      await this.bmoSay([t.bmo2]);
+      const next = await this.choose(
+        [
+          { id: 'record', label: t.option },
+          { id: 'leave', label: MURAL.options.leave },
+        ],
+        { title: MURAL.title },
+      );
+      if (next === 'record') await this.recordMuralPhoto();
     } else if (choice === 'signature') {
       this.save.update((d) => {
         d.library.signatureSeen = true;
       });
       await this.say(MURAL.title, [`${MURAL.signatureIntro}\n${MURAL.signature}`]);
+    } else if (choice === 'record') {
+      await this.recordMuralPhoto();
     }
+  }
+
+  /** "Registrar na Cartografia": BMO takes a picture (a flash and a click); nothing magic. */
+  private async recordMuralPhoto(): Promise<void> {
+    if (!canRecordMural(this.save.data)) return;
+    await this.loadShutter();
+    this.gameAudio.playEffect(SHUTTER_SOUND.key, 0.6);
+    if (!this.settings.data.reducedMotion) this.cameras.main.flash(220, 255, 255, 255);
+    this.save.update((d) => void recordMural(d), {
+      reason: 'mural_recorded',
+      priority: 'important',
+    });
+    await this.wait(350);
+    await this.bmoSay(ENCHIRIDION_TEXT.mural.recorded);
+  }
+
+  /** BMO's shutter, loaded the first time it is needed (offline: a local file). */
+  private loadShutter(): Promise<void> {
+    if (this.cache.audio.exists(SHUTTER_SOUND.key)) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.load.audio(SHUTTER_SOUND.key, SHUTTER_SOUND.url);
+      this.load.once(Phaser.Loader.Events.COMPLETE, () => resolve());
+      this.load.start();
+    });
   }
 
   protected override preloadExtra(): void {

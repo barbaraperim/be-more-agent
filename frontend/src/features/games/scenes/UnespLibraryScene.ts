@@ -10,7 +10,9 @@ import { UI_DEPTH } from '../overworld/ui';
 import type { Interaction } from '../overworld/world';
 import { cycleLine, parsePatrons, parseRoutes, tableSeats } from '../uba/model';
 import {
+  DUNGEON_PATH,
   DUNGEON_PATH_TEXT,
+  ENCHIRIDION_TEXT,
   ARCHIVE,
   CATALOG,
   LIBRARIAN_LINES,
@@ -45,12 +47,17 @@ import {
   unespFxFrame,
   type LibraryRole,
 } from '../unesp/content';
+import { noticeLibraryStrangeness } from '../unesp/dungeon';
 import {
-  canUnlockDungeon,
-  libraryHint,
-  noticeLibraryStrangeness,
-  unlockDungeon,
-} from '../unesp/dungeon';
+  canRelate,
+  enchiridionStep,
+  librarianHint,
+  registerIllustration,
+  relationRecords,
+  restoreDrawing,
+  showIllustration,
+} from '../unesp/enchiridion';
+import { isEventDone } from '../state/actions';
 import {
   booksOnShelf,
   catalogSearch,
@@ -60,7 +67,7 @@ import {
   parseUnespLights,
   type LockedDoor,
 } from '../unesp/model';
-import { BookView, TomeView } from '../unesp/views';
+import { BookView, TomeView, type TomeState } from '../unesp/views';
 import type { AmbientLoop } from '../worldmap/audio';
 import type { Actor } from './ExplorationScene';
 import { sceneInUse } from '../core/sceneStatus';
@@ -84,6 +91,10 @@ const LIGHT_DEPTH = 110;
  * (a tint plus baked additive glows), five fictional NPCs, assets loaded on entry and freed
  * on exit.
  */
+
+/** The Enchiridion's close-up: its cover and the two states of the sheet in its back cover. */
+const TOME_IMAGES = [UNESP_IMAGES.tome, UNESP_IMAGES.tomeSheetErased, UNESP_IMAGES.tomeSheet];
+
 export class UnespLibraryScene extends HomeScene {
   private cast: Patron<LibraryRole>[] = [];
   private ambient: AmbientLoop[] = [];
@@ -139,7 +150,7 @@ export class UnespLibraryScene extends HomeScene {
         });
       }
     }
-    for (const image of [UNESP_IMAGES.tome, UNESP_LIGHT]) {
+    for (const image of [...TOME_IMAGES, UNESP_LIGHT]) {
       if (!this.textures.exists(image.key)) this.load.image(image.key, image.url);
     }
     for (const sound of Object.values(LIBRARY_AUDIO)) {
@@ -260,7 +271,7 @@ export class UnespLibraryScene extends HomeScene {
       unloadCharacters(this, LIBRARY_CAST_IDS);
       const keys = [
         ...Object.values(UNESP_SHEETS).map((s) => s.key),
-        UNESP_IMAGES.tome.key,
+        ...TOME_IMAGES.map((i) => i.key),
         UNESP_LIGHT.key,
         ...LIBRARY_MAP.tilesets.map((t) => t.key),
       ];
@@ -368,19 +379,31 @@ export class UnespLibraryScene extends HomeScene {
       npc: 'librarian',
     });
     const m = LIBRARIAN_LINES.menu;
-    const hint = libraryHint(this.save.data);
+    const strange = isEventDone(this.save.data, DUNGEON_PATH.strangeEvent);
+    const hint = librarianHint(this.save.data, strange);
     const choice = await this.choose(
       [
         { id: 'talk', label: m.talk },
         { id: 'rules', label: m.rules },
-        hint
-          ? { id: 'strange', label: LIBRARIAN_LINES.askStrange }
-          : { id: 'archive', label: m.archive },
+        hint === 'show'
+          ? { id: 'show', label: ENCHIRIDION_TEXT.librarian.option }
+          : hint
+            ? { id: 'strange', label: LIBRARIAN_LINES.askStrange }
+            : { id: 'archive', label: m.archive },
         { id: 'record', label: RECORD_SHOW.option },
         { id: 'leave', label: m.leave },
       ],
       { title: LIBRARY_NAMES.librarian },
     );
+    if (choice === 'show') {
+      // The Enchiridion's sheet: she knows those strokes (unesp/enchiridion.ts).
+      this.save.update((d) => void showIllustration(d), {
+        reason: 'enchiridion_shown',
+        priority: 'important',
+      });
+      await this.say(LIBRARY_NAMES.librarian, [...ENCHIRIDION_TEXT.librarian.reply]);
+      return;
+    }
     if (choice === 'strange' && hint) {
       const lines = LIBRARIAN_LINES.hints[hint];
       await this.say(LIBRARY_NAMES.librarian, typeof lines === 'string' ? lines : [...lines]);
@@ -559,6 +582,11 @@ export class UnespLibraryScene extends HomeScene {
     if (go === 'go') this.goToScene(door.targetScene, door.targetSpawn);
   }
 
+  /**
+   * The mysterious book: the Enchiridion (unesp/enchiridion.ts, "O desenho que antecedeu a
+   * descoberta"). In Chapter VI its back cover holds an erased drawing; once both records are
+   * in the Cartografia, "Investigar a relação" restores it and the book opens the passage.
+   */
   private async mysteriousBook(): Promise<void> {
     this.gameAudio.playEffect(LIBRARY_AUDIO.mystery.key, 0.5);
     const first = !this.save.data.library.mysteriousBookSeen;
@@ -567,51 +595,122 @@ export class UnespLibraryScene extends HomeScene {
     });
     if (first) await this.say(MYSTERIOUS_BOOK.title, MYSTERIOUS_BOOK.description);
     await this.strangeFound();
+    const step = enchiridionStep(this.save.data);
+    const o = MYSTERIOUS_BOOK.options;
     const choice = await this.choose(
       [
-        { id: 'look', label: MYSTERIOUS_BOOK.options.look },
-        { id: 'open', label: MYSTERIOUS_BOOK.options.open },
-        { id: 'leave', label: MYSTERIOUS_BOOK.options.leave },
+        { id: 'look', label: o.look },
+        ...(step === 'relate' ? [{ id: 'relation', label: o.relation }] : []),
+        { id: 'open', label: o.open },
+        { id: 'leave', label: o.leave },
       ],
       { title: MYSTERIOUS_BOOK.title },
     );
-    const ready = canUnlockDungeon(this.save.data);
-    if (choice === 'look') {
-      this.tomeView.open();
-      await this.say(MYSTERIOUS_BOOK.title, [
-        ...MYSTERIOUS_BOOK.details,
-        ...(ready ? [DUNGEON_PATH_TEXT.book.recognised] : []),
-      ]);
-      await this.modalView((b) => this.tomeView.press(b));
-      this.tomeView.close();
-    } else if (choice === 'open' && ready) {
-      // Chapter VI, after the mural: the book opens and the shelf behind the archive with it.
-      await this.say(MYSTERIOUS_BOOK.title, [...DUNGEON_PATH_TEXT.book.opens]);
-      let opened = false;
+    if (choice === 'look') await this.examineTome();
+    else if (choice === 'relation') await this.relateTome();
+    else if (choice === 'open') await this.tryOpenTome();
+  }
+
+  /** What the close-up shows now. */
+  private tomeState(): TomeState {
+    const step = enchiridionStep(this.save.data);
+    if (step === 'done') {
+      return { sheet: 'whole', lit: true, inscription: ENCHIRIDION_TEXT.restored.inscription };
+    }
+    if (step === 'dormant') return { sheet: 'none', lit: false };
+    return { sheet: 'erased', lit: false, inscription: ENCHIRIDION_TEXT.sheet.inscription };
+  }
+
+  /** "Examinar": the cover and, in Chapter VI, the erased drawing (a Cartografia record). */
+  private async examineTome(): Promise<void> {
+    const step = enchiridionStep(this.save.data);
+    let found = false;
+    if (step === 'examine') {
       this.save.update(
         (d) => {
-          opened = unlockDungeon(d);
+          found = registerIllustration(d);
         },
-        { reason: 'dungeon_unlocked', priority: 'important' },
+        { reason: 'enchiridion_sheet', priority: 'important' },
       );
-      if (opened) {
-        this.gameAudio.playEffect(LIBRARY_AUDIO.rumble.key, 0.6);
-        if (!this.settings.data.reducedMotion) this.cameras.main.shake(400, 0.004);
-        await this.say(MYSTERIOUS_BOOK.title, DUNGEON_PATH_TEXT.book.rumble);
+    }
+    this.tomeView.open(this.tomeState(), this.settings.data.reducedMotion);
+    const t = ENCHIRIDION_TEXT.sheet;
+    if (step === 'done') {
+      await this.say(MYSTERIOUS_BOOK.title, [...MYSTERIOUS_BOOK.detailsOpen]);
+    } else {
+      await this.say(MYSTERIOUS_BOOK.title, [...MYSTERIOUS_BOOK.details]);
+      if (step !== 'dormant') {
+        await this.say(t.title, [...t.found, `${t.written}\n"${t.inscription}"`]);
       }
-    } else if (choice === 'open') {
-      const at = this.zoneCenter(MYSTERIOUS_BOOK.id);
-      const spark = this.add
-        .image(at.x, at.y - 10, UNESP_SHEETS.fx.key, unespFxFrame('rune'))
-        .setDepth(UI_DEPTH - 10);
-      this.tweens.add({
-        targets: spark,
-        alpha: 0,
-        y: spark.y - 10,
-        duration: 1200,
-        onComplete: () => spark.destroy(),
-      });
-      await this.say(MYSTERIOUS_BOOK.title, MYSTERIOUS_BOOK.closed);
+    }
+    if (found) await this.bmoSay(t.bmo);
+    await this.modalView((b) => this.tomeView.press(b));
+    this.tomeView.close();
+  }
+
+  /** "Tentar abrir": shut until the drawing is restored. */
+  private async tryOpenTome(): Promise<void> {
+    const step = enchiridionStep(this.save.data);
+    if (step === 'done') return this.say(MYSTERIOUS_BOOK.title, MYSTERIOUS_BOOK.open);
+    if (step !== 'dormant') {
+      await this.say(MYSTERIOUS_BOOK.title, ENCHIRIDION_TEXT.closed);
+      if (step === 'relate') await this.bmoSay([ENCHIRIDION_TEXT.closedRelate]);
+      return;
+    }
+    const at = this.zoneCenter(MYSTERIOUS_BOOK.id);
+    const spark = this.add
+      .image(at.x, at.y - 10, UNESP_SHEETS.fx.key, unespFxFrame('rune'))
+      .setDepth(UI_DEPTH - 10);
+    this.tweens.add({
+      targets: spark,
+      alpha: 0,
+      y: spark.y - 10,
+      duration: 1200,
+      onComplete: () => spark.destroy(),
+    });
+    await this.say(MYSTERIOUS_BOOK.title, MYSTERIOUS_BOOK.closed);
+  }
+
+  /**
+   * "Investigar a relação": Luís connects the two records on the Cartografia; the relation
+   * is saved with the passage (one save), then the drawing restores itself, the stones light,
+   * the book opens and the shelf moves. Leaving the sheet changes nothing.
+   */
+  private async relateTome(): Promise<void> {
+    if (!canRelate(this.save.data)) return;
+    const t = ENCHIRIDION_TEXT.relation;
+    const made = await this.drawRelation({
+      records: relationRecords(),
+      label: t.label,
+      question: t.question,
+      intro: t.intro,
+      later: t.later,
+    });
+    if (!made) return;
+    let opened = false;
+    this.save.update(
+      (d) => {
+        opened = restoreDrawing(d);
+      },
+      { reason: 'enchiridion_restored', priority: 'important' },
+    );
+    const reduced = this.settings.data.reducedMotion;
+    this.tomeView.open({ sheet: 'erased', lit: false }, reduced);
+    await this.tomeView.restore({
+      inscription: ENCHIRIDION_TEXT.restored.inscription,
+      play: (cue) =>
+        this.gameAudio.playEffect(
+          cue === 'chime' ? LIBRARY_AUDIO.mystery.key : LIBRARY_AUDIO.page.key,
+          0.5,
+        ),
+    });
+    await this.bmoSay(ENCHIRIDION_TEXT.restored.bmo);
+    await this.modalView((b) => this.tomeView.press(b));
+    this.tomeView.close();
+    if (opened) {
+      this.gameAudio.playEffect(LIBRARY_AUDIO.rumble.key, 0.6);
+      if (!reduced) this.cameras.main.shake(400, 0.004);
+      await this.say(MYSTERIOUS_BOOK.title, DUNGEON_PATH_TEXT.book.rumble);
     }
   }
 
