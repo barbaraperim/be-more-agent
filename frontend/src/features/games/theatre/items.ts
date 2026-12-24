@@ -10,8 +10,8 @@ import { TICKET } from './content';
  * The unique items BMO's "Itens" lists (the save's `inventory.items`), with their icon in
  * sprites/theatre/icons.png: the rewards (Carta, ticket) and the library dungeon's items (the
  * leaf sword, the three marked books, the three keys). Only descriptions: items have no
- * attributes. Items still in the save once used (a key, the books on the table) stay listed as
- * keepsakes. Descriptions marked `// (game)` were written by the game.
+ * attributes. The dungeon's items leave the save once used (unesp/escape.ts, unesp/dungeon.ts),
+ * so only what Luís still carries is listed. Descriptions marked `// (game)` were written by the game.
  */
 export interface ItemEntry {
   id: string;

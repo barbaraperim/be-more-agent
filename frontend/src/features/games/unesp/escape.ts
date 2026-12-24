@@ -12,7 +12,9 @@ import type { SaveData } from '../state/save';
  *
  * Pure data and rules (no Phaser), saved in the existing fields: books and the bronze key in
  * `inventory.items`, the chamber key also in `dungeon.collected`, the two puzzles in
- * `dungeon.puzzlesSolved`, the unlocked padlock in `dungeon.flags`.
+ * `dungeon.puzzlesSolved`, the unlocked padlock in `dungeon.flags`. Each item leaves the
+ * inventory once used (the books stay in their slots, the bronze key in the padlock): what
+ * happened is read from the puzzles and the flag, never from the items.
  */
 
 export type EscapeSymbol = 'lua' | 'olho' | 'ampulheta' | 'caveira' | 'vela' | 'livro';
@@ -93,6 +95,8 @@ export const ESCAPE_TEXT = {
       `Quase todas as páginas estão em branco. Numa delas, desenhado à mão: ${symbol.toLowerCase()}.`,
     got: (title: string) => `Luís guardou o ${title.toLowerCase()}.`,
     reread: 'Reler os livros marcados',
+    /** At the safe, once the books stand in their slots (Luís no longer carries them). */
+    recall: 'Lembrar dos livros marcados',
   },
   /** BMO, after the first marked book. */
   bmoFirstBook: ['BMO anotou: um número e um símbolo.', 'BMO acha que isso abre alguma coisa.'],
@@ -145,11 +149,36 @@ export function booksHeld(d: Readonly<SaveData>): MarkedBook[] {
   return MARKED_BOOKS.filter((b) => d.inventory.items.includes(b.id));
 }
 
+/** Whether a book left the floor: carried, or already in its slot. */
+export function bookTaken(d: Readonly<SaveData>, id: string): boolean {
+  return d.inventory.items.includes(id) || isSolved(d, ESCAPE.shelfPuzzle);
+}
+
+/** The books Luís has read: the ones he carries, or all three once they are in the slots. */
+export function booksRead(d: Readonly<SaveData>): MarkedBook[] {
+  return isSolved(d, ESCAPE.shelfPuzzle) ? [...MARKED_BOOKS] : booksHeld(d);
+}
+
 /** Picks a marked book up (once). True if new. */
 export function takeBook(d: SaveData, id: string): boolean {
-  if (!bookById(id) || d.inventory.items.includes(id)) return false;
+  if (!bookById(id) || bookTaken(d, id)) return false;
   d.inventory.items.push(id);
   return true;
+}
+
+function drop(d: SaveData, item: string): void {
+  d.inventory.items = d.inventory.items.filter((i) => i !== item);
+}
+
+/**
+ * Drops the escape room's items already used (saves from before they left on use): the books
+ * once in their slots, the bronze key once the padlock is open. True if anything left.
+ */
+export function dropUsedEscapeItems(d: SaveData): boolean {
+  const before = d.inventory.items.length;
+  if (isSolved(d, ESCAPE.shelfPuzzle)) for (const b of MARKED_BOOKS) drop(d, b.id);
+  if (safeState(d) !== 'locked') drop(d, ESCAPE.bronzeKey);
+  return d.inventory.items.length !== before;
 }
 
 export function isSolved(d: Readonly<SaveData>, puzzle: string): boolean {
@@ -181,6 +210,8 @@ export function placeBooks(d: SaveData, order: readonly string[]): SlotsResult {
   const right = ['I', 'II', 'III'].every((n, i) => bookById(order[i] ?? '')?.spine === n);
   if (!right) return 'wrong';
   solve(d, ESCAPE.shelfPuzzle);
+  // The books stay in their slots.
+  for (const b of MARKED_BOOKS) drop(d, b.id);
   give(d, ESCAPE.bronzeKey);
   return 'solved';
 }
@@ -196,6 +227,8 @@ export function safeState(d: Readonly<SaveData>): SafeState {
 export function unlockSafe(d: SaveData): boolean {
   if (safeState(d) !== 'locked' || !d.inventory.items.includes(ESCAPE.bronzeKey)) return false;
   d.dungeon.flags.push(ESCAPE.safe.unlockedFlag);
+  // The key stays in the padlock.
+  drop(d, ESCAPE.bronzeKey);
   return true;
 }
 

@@ -529,10 +529,9 @@ export class UnespLibraryScene extends HomeScene {
 
   // --- the archive -----------------------------------------------------------------------------
 
+  /** The storage room: scenery, nothing behind it to open. */
   private async archiveDoor(): Promise<void> {
-    const door = this.doors.find((d) => d.id === 'archive_storage');
-    const open = door ? doorOpen(door, this.save.data) : false;
-    await this.say(ARCHIVE.door.title, open ? ARCHIVE.door.open : ARCHIVE.door.text);
+    await this.say(ARCHIVE.door.title, ARCHIVE.door.text);
   }
 
   /** The hidden passage (Area E). Locked until a future quest sets `library.dungeonUnlocked`. */

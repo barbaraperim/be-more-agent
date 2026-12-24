@@ -10,7 +10,7 @@ shelves is not quite right: it hides the passage to the dungeon (unesp_library_d
                                 lockers, security gates; the exit to the campus
     B  reading room (west)      shared tables, carrels, computers, a quiet reading nook
     C  collections (centre/east) shelves in rows with corridors, one sign per section
-    D  restricted archive (NE)  old shelves, files, boxes, a locked door, the suspicious shelf
+    D  restricted archive (NE)  old shelves, files, boxes, the storage door, the suspicious shelf
                                 and the mysterious book
     E  hidden entrance          behind the suspicious shelf (LockedDoors + a disabled
                                 transition): locked until a future quest opens it
@@ -596,16 +596,15 @@ def lectern() -> Sprite:
     return Sprite(cv, above=1, layer="Furniture")
 
 
-def locked_door() -> Sprite:
-    """The storage room door in the archive's north wall: a grille, a padlock, a sign."""
+def storage_door() -> Sprite:
+    """The storage room door in the archive's north wall: a grille and a sign (no lock: it is
+    only scenery)."""
     w, h = 2 * T, 2 * T
     cv = Canvas(w, h)
     cv.rect(2, 2, w - 4, h - 2, OUT)
     cv.rect(3, 3, w - 6, h - 3, rgb("4a4038"))
     for x in range(5, w - 4, 4):
         cv.vline(x, 3, h - 3, rgb("7a7268"))
-    cv.rect(13, 16, 6, 6, rgb("c9a84e"))
-    cv.rect(14, 13, 4, 4, OUT)
     cv.rect(6, 5, 20, 6, rgb("a8322c"))
     cv.hline(8, 7, 16, rgb("f4f2ea"))
     return Sprite(cv, above=0, layer="Decorations", collide=[])
@@ -797,7 +796,7 @@ INTERACTIONS: list[tuple[str, str, str, tuple[int, int, int, int], str]] = [
     ("library_archive_shelf", "leste", "Estante antiga", (31, 4, 3, 1), "Livros antigos e empoeirados."),
     ("library_archive_boxes", "", "Caixas de arquivo", (25, 10, 2, 1), "Documentos arquivados."),
     ("library_archive_files", "", "Arquivo de aço", (27, 8, 1, 1), "Gavetas de fichas antigas."),
-    ("library_archive_door", "", "Porta trancada", (28, 2, 2, 1), "Uma porta trancada."),
+    ("library_archive_door", "", "Porta do depósito", (28, 2, 2, 1), "A porta do depósito."),
     ("unesp_secret_shelf", "", "Estante estranha", (SECRET_SHELF[0], SECRET_SHELF[1] + 1, 2, 1), "Há algo estranho atrás desta estante..."),
     ("unesp_mysterious_book", "", "Livro misterioso", (29, 7, 2, 1), "Este livro não parece constar no catálogo da biblioteca."),
 ]
@@ -832,13 +831,13 @@ def build_interior() -> tuple[LibraryMap, TileMap]:
     it = LibraryMap(PLAN, tileset="unesp-library-tiles", map_id=MAP_ID, title="Be More Affection — Biblioteca da UNESP")
     it.build_shell()
 
-    # --- north wall: windows, noticeboard, clock, the archive's locked door
+    # --- north wall: windows, noticeboard, clock, the archive's storage door
     it.place(big_window(3), 2, 1)
     it.place(big_window(3), 6, 1)
     it.place(board("notices"), 9, 1)
     it.place(clock(), 16, 1)
     it.place(silence_sign(), 19, 1)
-    it.place(locked_door(), 28, 1)
+    it.place(storage_door(), 28, 1)
     it.place(board("archive"), 26, 13)
 
     # --- B reading room: carrels, tables, the nook, computers
@@ -906,7 +905,6 @@ def build_interior() -> tuple[LibraryMap, TileMap]:
     sx, sy = SECRET_SHELF
     it.zone("Transitions", "to_dungeon", "scene_transition", sx, sy + 1, 2, 1, locationId=LOCATION_ID, targetScene="unesp_library_dungeon", targetSpawn="entrance", enabled=False)
     it.zone("LockedDoors", "dungeon_passage", "locked_door", sx, sy, 2, 2, doorId="dungeon_passage", requires="flag:library.dungeonUnlocked", interactionId="unesp_secret_shelf", targetScene="unesp_library_dungeon", targetSpawn="entrance")
-    it.zone("LockedDoors", "archive_storage", "locked_door", 28, 1, 2, 2, doorId="archive_storage", requires="key:chave_deposito", interactionId="library_archive_door")
 
     it.point("Spawns", "entrance", "spawn", 17, 26, locationId=LOCATION_ID, facing="up", default=True)
     it.point("Spawns", "secret_shelf", "spawn", sx - 1, sy + 2, locationId=LOCATION_ID, facing="right")
