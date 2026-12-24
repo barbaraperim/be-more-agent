@@ -319,3 +319,61 @@ def test_music_endpoints_and_screen_only_actions() -> None:
             ).status_code
             == 422
         )
+
+
+# --- Opening the music mode ------------------------------------------------------------------
+
+
+def test_modo_musica_is_a_local_command() -> None:
+    from app.assistant.providers.commands import match_command
+
+    for text in ("abre o modo música", "BMO, modo música", "mostra o modo musical"):
+        call = match_command(text)
+        assert call is not None and call.name == "open_music_mode", text
+    assert match_command("toca a música Baby").name == "play_music"  # type: ignore[union-attr]
+
+
+async def test_a_song_opens_the_music_mode_only_over_the_idle_face(tmp_path: Path) -> None:
+    from app.assistant.tools import ToolContext, ToolRegistry, default_tools
+    from tests.test_spotify import FakeSpotify, service
+
+    opened: list[bool] = []
+    face_idle = [True]
+
+    async def show(auto: bool) -> bool:
+        if auto and not face_idle[0]:
+            return False
+        opened.append(auto)
+        return True
+
+    async def noop(_: str) -> None:
+        return None
+
+    reg = ToolRegistry(default_tools())
+    ctx = ToolContext(
+        set_expression=noop,
+        device_status=dict,
+        timezone="America/Sao_Paulo",
+        user_text="toca Os Mutantes",
+        music=service(tmp_path, FakeSpotify()),
+        show_music=show,
+    )
+    caps = {"music", "internet", "screen"}
+    out = await reg.execute("play_music", {"query": "Os Mutantes"}, ctx, capabilities=caps)
+    assert out.ok and opened == [True]
+    face_idle[0] = False  # the gallery is open: a new song does not replace it
+    out = await reg.execute("play_music", {"query": "Baby"}, ctx, capabilities=caps)
+    assert out.ok and opened == [True]
+
+
+def test_runtime_auto_open_respects_the_current_mode() -> None:
+    import asyncio
+
+    with make_client(librespot_url=None) as client:
+        rt = client.app.state.runtime  # type: ignore[attr-defined]
+        assert asyncio.run(rt.show_music(True)) is True
+        assert rt.controller.mode == "music"
+        asyncio.run(rt.controller.close_overlay())
+        asyncio.run(rt.controller.open_photos())
+        assert asyncio.run(rt.show_music(True)) is False and rt.controller.mode == "photos"
+        assert asyncio.run(rt.show_music(False)) is True  # asked for: it replaces the gallery

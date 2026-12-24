@@ -206,7 +206,9 @@ class AssistantErrorEvent(_Event):
 
 # --- Application modes, alarms, memory (assistant milestone 3) -----------------------
 
-AppMode = Literal["companion", "game", "sleep", "alarm", "photos"]
+AppMode = Literal["companion", "game", "sleep", "alarm", "photos", "music", "settings", "shutdown"]
+# Screens shown over BMO's face (one at a time); the screen owns the buttons there.
+Overlay = Literal["photos", "music", "settings"]
 AlarmId = Annotated[str, Field(min_length=1, max_length=16, pattern=r"^[0-9a-f]+$")]
 
 
@@ -390,6 +392,14 @@ class PhotosClosedEvent(_Event):
     type: Literal["photos_closed"] = "photos_closed"
 
 
+class OverlayClosedEvent(_Event):
+    """The person left the music mode or the settings (B). BMO's face is back; music keeps
+    playing."""
+
+    type: Literal["overlay_closed"] = "overlay_closed"
+    overlay: Literal["music", "settings"]
+
+
 class TouchEvent(_Event):
     type: Literal["touch"] = "touch"
     target: Literal["face"]
@@ -431,6 +441,7 @@ ClientEvent = Annotated[
     | GameStartedEvent
     | GameEndedEvent
     | PhotosClosedEvent
+    | OverlayClosedEvent
     | TouchEvent
     | SpeechEvent
     | AssistantListeningEvent

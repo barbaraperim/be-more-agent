@@ -13,10 +13,11 @@ import { faceState } from './features/face/look';
 import { GameHost } from './features/games/core/GameHost';
 import type { GameEndReason } from './features/games/core/types';
 import { startMusicFocusBridge } from './features/music/focusBridge';
+import { MusicMode } from './features/music/MusicMode';
 import { SpotifyPairing } from './features/music/SpotifyPairing';
 import { PhotoGallery } from './features/photos/PhotoGallery';
 import { MicIndicator } from './features/voice/MicIndicator';
-import { useVoice } from './features/voice/useVoice';
+import { useVoice, voiceController } from './features/voice/useVoice';
 import { useBmo } from './hooks/useBmo';
 import { useFpsReport } from './hooks/useFpsReport';
 import { buttons } from './services/input';
@@ -42,6 +43,8 @@ export function App() {
   useFpsReport(!STANDALONE && state.gameId !== null && status === 'open', send);
   const say = useCallback((text: string) => dispatch({ type: 'show_message', text }), [dispatch]);
   const voice = useVoice(state, send, say, !STANDALONE && status === 'open');
+  // The triangle's tap in the music mode: talk to BMO hands-free (A is play/pause there).
+  const talk = useCallback(() => void voiceController().tap(), []);
 
   // Standalone (GitHub Pages): back on the face, the triangle / red button or a tap opens
   // the game again.
@@ -76,6 +79,8 @@ export function App() {
 
   const leavePhotos = useCallback(() => send({ type: 'photos_closed' }), [send]);
   const photosOpen = !STANDALONE && status === 'open' && !state.gameId && state.mode === 'photos';
+  const leaveMusic = useCallback(() => send({ type: 'overlay_closed', overlay: 'music' }), [send]);
+  const musicOpen = !STANDALONE && status === 'open' && !state.gameId && state.mode === 'music';
 
   const speech = state.gameId ? null : state.assistant.speech;
   const screen = (
@@ -108,6 +113,7 @@ export function App() {
           say={say}
         />
       )}
+      {musicOpen && <MusicMode onLeave={leaveMusic} onTalk={talk} say={say} />}
       <SpeechBubble speech={speech} />
       <MicIndicator voice={voice} />
       {state.capture && <CameraCapture key={state.capture.captureId} request={state.capture} />}

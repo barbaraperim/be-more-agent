@@ -26,6 +26,8 @@ from app.protocol import (
     GameEndedEvent,
     GameStartedEvent,
     OpenGameEvent,
+    Overlay,
+    OverlayClosedEvent,
     PhotosClosedEvent,
     PushToTalkEvent,
     ScreenMetricsEvent,
@@ -69,23 +71,38 @@ class AlarmControl(Protocol):
 class DeviceState:
     expression: Expression = "neutral"
     game_id: str | None = None
-    # The photo gallery is on the screen (docs/photos.md); the screen owns the buttons.
-    photos_open: bool = False
+    # One screen over BMO's face at a time (gallery, music mode, settings); the screen owns
+    # the buttons while it is open. A single value, never a set of independent flags.
+    overlay: Overlay | None = None
+    # Shutting down or restarting: nothing else may take the screen (docs/power.md).
+    shutting_down: bool = False
+
+    @property
+    def photos_open(self) -> bool:
+        return self.overlay == "photos"
 
 
 def app_mode(
-    *, game_open: bool, ringing: bool, sleeping: bool, photos_open: bool = False
+    *,
+    game_open: bool,
+    ringing: bool,
+    sleeping: bool,
+    overlay: Overlay | None = None,
+    shutting_down: bool = False,
 ) -> AppMode:
-    """The application mode (docs/assistant.md §4c). A ringing alarm shows over anything;
-    the game keeps running underneath. Sleep is the assistant's ``sleeping`` state; the
-    photo gallery shows over BMO's face."""
+    """The application mode (docs/assistant.md §4c, docs/music-mode.md "Modes"). Shutting
+    down wins over everything; a ringing alarm shows over anything else (the game keeps
+    running underneath). Sleep is the assistant's ``sleeping`` state; the gallery, the music
+    mode and the settings show over BMO's face, never over the game."""
+    if shutting_down:
+        return "shutdown"
     if ringing:
         return "alarm"
     if game_open:
         return "game"
     if sleeping:
         return "sleep"
-    return "photos" if photos_open else "companion"
+    return overlay or "companion"
 
 
 class DeviceController:
@@ -103,7 +120,8 @@ class DeviceController:
             game_open=self.state.game_id is not None,
             ringing=bool(self.alarms and self.alarms.ringing()),
             sleeping=self.assistant is not None and self.assistant.state == "sleeping",
-            photos_open=self.state.photos_open,
+            overlay=self.state.overlay,
+            shutting_down=self.state.shutting_down,
         )
 
     def mode_event(self) -> AppModeEvent:
@@ -118,19 +136,42 @@ class DeviceController:
             await self._emit(AppModeEvent(mode=mode))
 
     async def open_game(self, game_id: str = START_GAME_ID, *, resume: bool = False) -> None:
+        if self.state.shutting_down:
+            return
         self.state.game_id = game_id
-        self.state.photos_open = False
+        self.state.overlay = None
         await self._emit(OpenGameEvent(game_id=game_id, resume=resume))
         await self.sync_mode()
 
-    async def open_photos(self) -> None:
-        """Show the photo gallery over BMO's face (the screen follows ``app_mode``)."""
-        if self.state.game_id is None:
-            self.state.photos_open = True
+    async def open_overlay(self, overlay: Overlay) -> bool:
+        """Show a screen over BMO's face. Never over the game (the RPG is not interrupted)
+        nor while shutting down. Returns whether it is open now."""
+        if self.state.game_id is not None or self.state.shutting_down:
+            return False
+        self.state.overlay = overlay
+        await self.sync_mode()
+        return True
+
+    async def close_overlay(self, overlay: Overlay | None = None) -> None:
+        """Back to the face (only if ``overlay`` is the one open, when given)."""
+        if overlay is None or self.state.overlay == overlay:
+            self.state.overlay = None
             await self.sync_mode()
 
+    async def open_photos(self) -> None:
+        """Show the photo gallery over BMO's face (the screen follows ``app_mode``)."""
+        await self.open_overlay("photos")
+
     async def close_photos(self) -> None:
-        self.state.photos_open = False
+        await self.close_overlay("photos")
+
+    async def open_music(self) -> bool:
+        return await self.open_overlay("music")
+
+    async def set_shutting_down(self, value: bool) -> None:
+        self.state.shutting_down = value
+        if value:
+            self.state.overlay = None
         await self.sync_mode()
 
     def snapshot(self) -> StateEvent:
@@ -163,7 +204,7 @@ class DeviceController:
             await self.handle_button(event.button, event.action)
         elif isinstance(event, GameStartedEvent):
             self.state.game_id = event.game_id
-            self.state.photos_open = False
+            self.state.overlay = None
             await self.sync_mode()
         elif isinstance(event, GameEndedEvent):
             self.state.game_id = None
@@ -173,6 +214,8 @@ class DeviceController:
                 await self._emit(ShowMessageEvent(text="Essa foi divertida!"))
         elif isinstance(event, PhotosClosedEvent):
             await self.close_photos()
+        elif isinstance(event, OverlayClosedEvent):
+            await self.close_overlay(event.overlay)
         elif isinstance(event, TouchEvent):
             # A tap stops a ringing alarm, or wakes BMO up, before anything else.
             if self.alarms and self.alarms.ringing():
@@ -192,7 +235,7 @@ class DeviceController:
 
     async def handle_button(self, button: ButtonName, action: ButtonAction) -> None:
         """Same entry point for keyboard-simulated and physical buttons."""
-        if action != "press" or self.state.game_id is not None:
+        if action != "press" or self.state.game_id is not None or self.state.shutting_down:
             return  # while a game runs, the game owns the buttons (handled on the screen)
         if self.alarms and self.alarms.ringing():
             await self.alarms.stop_ringing()  # any button silences the alarm
@@ -202,8 +245,8 @@ class DeviceController:
             return
         if self.assistant is not None and await self.assistant.handle_button(button):
             return  # e.g. B interrupted BMO
-        if self.state.photos_open:
-            return  # the gallery owns the buttons (handled on the screen)
+        if self.state.overlay is not None:
+            return  # the gallery, music mode or settings own the buttons (on the screen)
 
         # A is push-to-talk on the face. It is handled where the microphone is: the screen in
         # Browser Mode (it sends push_to_talk), the backend in Device Mode (milestone 6).
@@ -213,6 +256,10 @@ class DeviceController:
             await self.open_game(START_GAME_ID)
         elif button == "down":
             await self.open_photos()  # ▼ on the face: BMO's photos
+        elif button == "up":
+            await self.open_music()  # ▲ on the face: the music mode
+        elif button == "right":
+            await self.open_overlay("settings")  # ▶ on the face: settings (Wi-Fi, power)
         elif button == "start":
             sleepy = self.state.expression == "sleepy"
             await self.set_expression("neutral" if sleepy else "sleepy")

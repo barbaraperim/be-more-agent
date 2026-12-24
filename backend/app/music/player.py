@@ -85,7 +85,10 @@ class MusicPlayer:
         """What the music mode shows. Never contains tokens."""
         local = await self._local()
         if local is not None and local["item"] is not None:
-            return self._view("playing" if local["playing"] else "paused", local)
+            status = (
+                "loading" if local.get("loading") else "playing" if local["playing"] else "paused"
+            )
+            return self._view(status, local)
         if not self.spotify.configured:
             return self._view("not_configured", local)
         if not self.spotify.connected:

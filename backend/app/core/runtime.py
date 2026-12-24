@@ -291,6 +291,7 @@ class Runtime:
                 music_pairing=self.spotify_pairing,
                 photos=self.photos,
                 web_search=self.web_search,
+                show_music=self.show_music,
             ),
             stt=self.stt,
             config=OrchestratorConfig(
@@ -355,6 +356,13 @@ class Runtime:
                     tokens_per_second=data.get("tokensPerSecond"),
                 )
             )
+
+    async def show_music(self, auto: bool = False) -> bool:
+        """Open the music mode. ``auto`` (a song just started): only over BMO's idle face,
+        never replacing the gallery or the settings, never over the game."""
+        if auto and self.controller.mode != "companion":
+            return False
+        return await self.controller.open_music()
 
     async def _pairing_status(self, status: PairingStatus, data: dict[str, Any]) -> None:
         await self.emit(

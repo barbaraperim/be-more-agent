@@ -85,6 +85,9 @@ class ToolContext:
     # The photo album ("tira uma foto"): photos kept on the device, never shown to a model.
     photos: PhotoAlbum | None = None
     web_search: WebSearchService | None = None
+    # Show the music mode on the screen. ``auto``: only if nothing else is on the face
+    # (after a song starts); never over the game. Returns whether it is open.
+    show_music: Callable[[bool], Awaitable[bool]] | None = None
 
 
 Handler = Callable[[Any, ToolContext], Awaitable[dict[str, Any]]]
@@ -585,17 +588,24 @@ async def _play_music(args: PlayMusicArgs, ctx: ToolContext) -> dict[str, Any]:
     except SpotifyError as exc:
         raise _music_error(exc) from exc
 
+    async def show() -> None:
+        if ctx.show_music is not None:
+            await ctx.show_music(True)  # BMO dances along (only over his idle face)
+
     async def play() -> None:
         try:
             await music.play(found, device)
         except SpotifyError as exc:
             log.warning("spotify play failed after the answer: %s", exc)
+            return
+        await show()
 
     if ctx.after_speech is None:
         try:
             await music.play(found, device)
         except SpotifyError as exc:
             raise _music_error(exc) from exc
+        await show()
         return {"playing": True, **found.view()}
     # Starts once BMO has said what it is about to play (no music over BMO's voice).
     ctx.after_speech(play)
@@ -757,6 +767,20 @@ async def _take_photo(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
     }
 
 
+async def _open_music_mode(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    show = _service(ctx.show_music)
+
+    async def open_it() -> None:
+        await show(False)
+
+    if ctx.after_speech is None:
+        if not await show(False):
+            raise ToolError("unavailable", say="Diga que dá para abrir depois do jogo.")
+        return {"opened": True}
+    ctx.after_speech(open_it)
+    return {"opening": True, "when": "after_this_answer"}
+
+
 async def _open_photos(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
     album: PhotoAlbum = _service(ctx.photos)
     show = _service(album.show)
@@ -874,8 +898,26 @@ def web_search_tools(timeout_s: float = 5.0) -> list[ToolDefinition]:
     ]
 
 
+def music_mode_tools() -> list[ToolDefinition]:
+    return [
+        ToolDefinition(
+            name="open_music_mode",
+            description=(
+                "Abre o modo música na tela (BMO dança, mostra a música, a capa e os "
+                "controles), logo depois desta resposta. Use quando pedirem para ver a "
+                "música ou abrir o modo música. Não toca nada sozinho."
+            ),
+            args=NoArgs,
+            handler=_open_music_mode,
+            side_effect="device",
+            required_capabilities=frozenset({"screen", "music"}),
+        ),
+    ]
+
+
 def default_tools(web_search_timeout_s: float = 5.0) -> list[ToolDefinition]:
     return [
+        *music_mode_tools(),
         *core_tools(),
         *memory_tools(),
         *alarm_tools(),

@@ -91,3 +91,54 @@ def test_snapshot_reflects_state() -> None:
     snap = controller.snapshot()
     assert snap.game_id == START_GAME_ID
     assert snap.expression == "neutral"
+
+
+# --- Modes: one overlay at a time, never over the game or a shutdown --------------------------
+
+
+def test_face_buttons_open_music_and_settings_one_at_a_time() -> None:
+    from app.protocol import OverlayClosedEvent
+
+    controller, _ = make_controller()
+    run(controller.handle_button("up", "press"))
+    assert controller.mode == "music"
+    # The music mode owns the buttons: ▼ does not open the gallery on top of it.
+    run(controller.handle_button("down", "press"))
+    assert controller.mode == "music"
+    run(controller.handle_client_event(OverlayClosedEvent(overlay="settings")))
+    assert controller.mode == "music"  # closing another overlay changes nothing
+    run(controller.handle_client_event(OverlayClosedEvent(overlay="music")))
+    assert controller.mode == "companion"
+    run(controller.handle_button("right", "press"))
+    assert controller.mode == "settings"
+
+
+def test_the_game_is_never_interrupted_by_an_overlay() -> None:
+    controller, _ = make_controller()
+    run(controller.handle_button("select", "press"))
+    assert controller.mode == "game"
+    assert run_value(controller.open_music()) is False
+    assert controller.mode == "game" and controller.state.overlay is None
+
+
+def test_shutdown_wins_over_everything_and_blocks_new_screens() -> None:
+    controller, _ = make_controller()
+    run(controller.open_overlay("settings"))
+    run(controller.set_shutting_down(True))
+    assert controller.mode == "shutdown" and controller.state.overlay is None
+    run(controller.handle_button("select", "press"))  # no game while shutting down
+    assert controller.state.game_id is None
+    assert run_value(controller.open_music()) is False
+    run(controller.set_shutting_down(False))  # a shutdown that could not proceed
+    assert controller.mode == "companion"
+
+
+def test_opening_the_game_closes_an_overlay() -> None:
+    controller, _ = make_controller()
+    run(controller.open_music())
+    run(controller.handle_client_event(GameStartedEvent(game_id="overworld")))
+    assert controller.mode == "game" and controller.state.overlay is None
+
+
+def run_value(coro):  # type: ignore[no-untyped-def]
+    return asyncio.run(coro)

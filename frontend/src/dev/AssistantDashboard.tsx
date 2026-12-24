@@ -43,6 +43,9 @@ const MODE_LABELS: Record<BmoState['mode'], string> = {
   sleep: 'modo dormir',
   alarm: 'alarme tocando',
   photos: 'galeria de fotos',
+  music: 'modo música',
+  settings: 'configurações',
+  shutdown: 'desligando',
 };
 
 type SimulationFlag = Exclude<keyof Simulation, 'failingProviders'>;

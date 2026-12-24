@@ -13,6 +13,8 @@ import {
 import { voiceSettings } from './settings';
 
 let config: SpeechConfig = DEFAULT_SPEECH_CONFIG;
+/** Screens over the face that own the buttons (A is not push-to-talk there). */
+const OVERLAY_MODES = new Set<string>(['photos', 'music', 'settings', 'shutdown']);
 // The screen's socket and on-screen lines, kept current by useVoice.
 const link: {
   send: (event: ClientEvent) => boolean;
@@ -101,8 +103,10 @@ export function useVoice(
     controller.thinking(thinkingFor);
   }, [controller, thinkingFor]);
 
-  // Push-to-talk on A (companion mode only: in a game, or the photo gallery, A belongs to it).
-  const gameOpen = state.gameId !== null || state.mode === 'photos';
+  // Push-to-talk on A (companion mode only: in a game, the gallery, the music mode, the
+  // settings or a shutdown, A belongs to them; the music mode talks on the triangle).
+  const overlay = OVERLAY_MODES.has(state.mode);
+  const gameOpen = state.gameId !== null || overlay;
   // While an alarm rings, A silences it (on the backend) instead of opening the microphone.
   const alarmRinging = state.ringing.length > 0;
   useEffect(() => {
@@ -123,9 +127,11 @@ export function useVoice(
   // "Hey BMO" only on the idle face: not in a game, not while an alarm rings, not during a
   // conversation (BMO's own voice must not wake it), not asleep (push-to-talk only).
   const assistantState = state.assistant.state;
+  // In the music mode "Hey BMO" still works (ask for another song without a button).
   const wakeAllowed =
     enabled &&
-    !gameOpen &&
+    state.gameId === null &&
+    (!overlay || state.mode === 'music') &&
     !alarmRinging &&
     (assistantState === 'idle' || assistantState === 'offline');
   useEffect(() => {

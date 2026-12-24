@@ -59,6 +59,13 @@ _FIXED: list[tuple[re.Pattern[str], str]] = [
         ),
         "open_photos",
     ),
+    (
+        re.compile(
+            r"((abre|abrir|abra|mostra|mostrar|mostre|liga|ligar) (o )?"
+            r"(modo (de )?musica|modo musical)|^modo (de )?musica$|^modo musical$)"
+        ),
+        "open_music_mode",
+    ),
     (re.compile(r"(cancela|cancelar|desliga) o timer"), "cancel_timer"),
     (re.compile(r"(cancela|cancelar|desliga) o alarme"), "cancel_alarm"),
     (re.compile(r"(pausa|pausar|pause|para|parar|pare|desliga) (a )?musica"), "pause_music"),

@@ -560,6 +560,19 @@ export class VoiceController {
     await this.start(true);
   }
 
+  /**
+   * One tap of a button that has no "hold" (the triangle in the music mode): listen
+   * hands-free until the person stops talking; a second tap ends it.
+   */
+  async tap(): Promise<void> {
+    if (this.status.mic === 'recording' && !this.status.hold) {
+      await this.finish();
+      return;
+    }
+    if (this.listening) return;
+    await this.start(false);
+  }
+
   /** A released: ends a held recording; a short tap keeps listening (hands-free). */
   async release(): Promise<void> {
     if (this.status.mic !== 'recording' && this.status.mic !== 'opening') return;

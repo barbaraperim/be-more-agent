@@ -38,7 +38,16 @@ export const assistantErrorKinds = [
   'local_unavailable',
   'unknown',
 ] as const;
-export const appModes = ['companion', 'game', 'sleep', 'alarm', 'photos'] as const;
+export const appModes = [
+  'companion',
+  'game',
+  'sleep',
+  'alarm',
+  'photos',
+  'music',
+  'settings',
+  'shutdown',
+] as const;
 export const buttonNames = ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select'] as const;
 
 const expression = z.enum(expressions);
@@ -267,6 +276,7 @@ export const clientEventSchema = z.discriminatedUnion('type', [
   }),
   /** The person left the photo gallery: BMO's face is back. */
   z.strictObject({ type: z.literal('photos_closed') }),
+  z.strictObject({ type: z.literal('overlay_closed'), overlay: z.enum(['music', 'settings']) }),
   z.strictObject({ type: z.literal('touch'), target: z.literal('face') }),
   /** The screen presented BMO's answer: text shown (M1) or audio played (M2+). */
   z.strictObject({
