@@ -6,7 +6,7 @@ book covers, the light texture and original sounds.
                       flame0..2 (green), book0..1 (floating), spark, key, scroll, rune, cobweb
         mural.png     the "As 40s" wall drawing, close up (MURAL_SIZE)
         covers.png    the fictional book covers (COVERS order, 32x44 each)
-        tome.png      the mysterious book, close up (64x80)
+        tome.png      the mysterious book (the Enchiridion), close up (64x80)
         light.png     white radial glow (tinted in game)
     audio/unesp/
         library.wav   quiet room tone: the hum of fluorescent tubes, a far page now and then
@@ -384,25 +384,241 @@ def cover(kind: str) -> Canvas:
 
 
 def tome() -> Canvas:
-    """The mysterious book: a dark cover, a strange green symbol, no title, no author."""
-    cv = Canvas(64, 80)
-    cv.rect(0, 0, 64, 80, OUT)
-    cv.rect(2, 2, 60, 76, rgb("1c1a22"))
-    cv.rect(2, 2, 8, 76, rgb("121016"))
-    for y in range(6, 76, 7):  # worn leather
-        cv.hline(12, y, 46, rgb("221f29"))
-    for x0, y0 in ((12, 6), (54, 6), (12, 70), (54, 70)):  # metal corners
-        cv.rect(x0, y0, 5, 5, rgb("5a5468"))
-    cx, cy = 35, 40
-    cv.ellipse(cx - 13, cy - 13, 26, 26, C["green_d"])
-    cv.ellipse(cx - 11, cy - 11, 22, 22, rgb("1c1a22"))
-    g = C["glow"]
-    cv.vline(cx, cy - 15, 30, g)
-    cv.line(cx - 9, cy + 6, cx, cy - 6, g)
-    cv.line(cx + 9, cy + 6, cx, cy - 6, g)
-    cv.hline(cx - 6, cy + 9, 13, g)
-    for dx, dy in ((-16, -16), (15, -14), (-14, 16), (16, 15)):
-        cv.px(cx + dx, cy + dy, C["glow_l"])
+    """The mysterious book, close up: an old leather tome in the style of a legendary hero's
+    handbook. Metal corners and clasps, a peach panel with the title, a ring of six gems around
+    a sword between grapes, a dove and a skull, two little shields below. One green gem (on
+    the right) is the "strange green glow" the chapter talks about (TomeView pulses over it).
+    """
+    W, H = 64, 80
+    cv = Canvas(W, H)
+    ink = rgb("2b1d1a")
+    leather, leather_d, leather_l = rgb("b07c52"), rgb("8e5f3c"), rgb("c08c60")
+    metal, metal_l, metal_d = rgb("6e6878"), rgb("8f89a0"), rgb("4a4552")
+    peach, peach_l = rgb("f0b487"), rgb("f7c9a0")
+    ring, ring_d = rgb("d49b6a"), rgb("b27b4e")
+    pal = {
+        "k": ink,
+        "m": metal,
+        "M": metal_l,
+        "n": metal_d,
+        "g": rgb("b35872"),
+        "G": rgb("d6809a"),
+        "f": rgb("5aa35a"),
+        "F": rgb("3d7b41"),
+        "d": rgb("9c80b6"),
+        "D": rgb("7a6194"),
+        "s": rgb("f4e4b2"),
+        "S": rgb("d9c48e"),
+        "b": rgb("cdc3d8"),
+        "B": rgb("e8e2ef"),
+        "h": rgb("8a8197"),
+        "H": rgb("c8bfd2"),
+        "p": peach_l,
+    }
+
+    def art(x: int, y: int, rows: list[str]) -> None:
+        for dy, row in enumerate(rows):
+            for dx, ch in enumerate(row):
+                if ch in pal:
+                    cv.px(x + dx, y + dy, pal[ch])
+
+    def mirrored(rows: list[str]) -> list[str]:
+        return [r[::-1] for r in rows]
+
+    # --- the leather -------------------------------------------------------------------
+    cv.rect(0, 0, W, H, ink)
+    cv.rect(1, 1, W - 2, H - 2, leather)
+    rng = random.Random("enchiridion")
+    for _ in range(26):  # scratches
+        x, y = rng.randrange(3, W - 8), rng.randrange(3, H - 4)
+        cv.hline(x, y, rng.randrange(2, 5), leather_d)
+    cv.speckle(rng, 2, 2, W - 4, H - 4, [leather_l, leather_d], 60, only_on=leather)
+    # a worn, torn corner at the bottom right
+    for i in range(7):
+        cv.hline(W - 2 - i, H - 9 + i, i + 1, rgb("e8d9b8"))
+    cv.line(W - 9, H - 2, W - 2, H - 9, leather_d)
+
+    # metal corners (top left drawn, the others mirrored) and the side clasps
+    corner = [
+        "kkkkkkkkkk",
+        "kMMMMMMMmk",
+        "kMmmmmmmnk",
+        "kMmnmmmnk.",
+        "kMmmnmnk..",
+        "kMmmmnk...",
+        "kMmnmk....",
+        "kMmmk.....",
+        "kmnk......",
+        "kkk.......",
+    ]
+    art(1, 1, corner)
+    art(W - 11, 1, mirrored(corner))
+    art(1, H - 11, corner[::-1])
+    art(W - 11, H - 11, mirrored(corner[::-1]))
+    clasp = ["kk..", "kMk.", "kmmk", "kmnk", "kmmk", "kMk.", "kk.."]
+    for y in (24, 48):
+        art(1, y, clasp)
+        art(W - 5, y, mirrored(clasp))
+
+    # --- the panel ---------------------------------------------------------------------
+    px0, py0, pw, ph = 9, 5, 46, 71
+    cv.rect(px0, py0, pw, ph, ink)
+    cv.rect(px0 + 1, py0 + 1, pw - 2, ph - 2, peach)
+    for x in (px0, px0 + pw - 1):  # rounded corners
+        for y in (py0, py0 + ph - 1):
+            cv.px(x, y, leather)
+
+    # the title, in little 3x6 letters with a flourish under the first and last
+    glyphs = {
+        "E": ["###", "#..", "##.", "#..", "#..", "###"],
+        "N": ["#..#", "##.#", "##.#", "#.##", "#.##", "#..#"],
+        "C": [".##", "#..", "#..", "#..", "#..", ".##"],
+        "H": ["#.#", "#.#", "###", "#.#", "#.#", "#.#"],
+        "I": ["#", "#", "#", "#", "#", "#"],
+        "R": ["##.", "#.#", "##.", "##.", "#.#", "#.#"],
+        "D": ["##.", "#.#", "#.#", "#.#", "#.#", "##."],
+        "O": [".#.", "#.#", "#.#", "#.#", "#.#", ".#."],
+    }
+    word = "ENCHIRIDION"
+    width = sum(len(glyphs[ch][0]) + 1 for ch in word) - 1
+    tx = 32 - width // 2
+    for ch in word:
+        for gy, row in enumerate(glyphs[ch]):
+            for gx, bit in enumerate(row):
+                if bit == "#":
+                    cv.px(tx + gx, 9 + gy, ink)
+        tx += len(glyphs[ch][0]) + 1
+    # a little swash under the word, curling up at both ends
+    left, right = 32 - width // 2, 32 - width // 2 + width - 1
+    cv.hline(left + 2, 16, width - 4, ink)
+    cv.px(left + 1, 15, ink)
+    cv.px(right - 1, 15, ink)
+
+    # --- the ring of gems --------------------------------------------------------------
+    cx, cy = 32, 40
+    cv.ellipse(cx - 19, cy - 19, 39, 39, ink)
+    cv.ellipse(cx - 18, cy - 18, 37, 37, ring)
+    cv.ellipse(cx - 13, cy - 13, 27, 27, ink)
+    cv.ellipse(cx - 12, cy - 12, 25, 25, peach_l)
+    for a in range(0, 360, 40):  # cracks between the stones
+        t = math.radians(a + 20)
+        cv.line(
+            round(cx + 13 * math.sin(t)),
+            round(cy - 13 * math.cos(t)),
+            round(cx + 17 * math.sin(t)),
+            round(cy - 17 * math.cos(t)),
+            ring_d,
+        )
+    # --- grapes and their leaf (left), a dove and a skull (right) ----------------------
+    art(16, 30, [
+        "...kkk....",
+        "..kfffk.k.",
+        ".kfFfffkFk",
+        "kffFffffkk",
+        ".kfffFffk.",
+        "..kkfffk..",
+        "....kkk...",
+    ])
+    art(17, 38, [
+        "...kkk.kkk.....",
+        "..kGgkkGggk....",
+        ".kkgggkgggkkk..",
+        "kGgkkkkkkkGggk.",
+        "kgggkGgkGgggkk.",
+        ".kkkkgggkgkkGgk",
+        "..kGgkkkkkGgggk",
+        "..kgggkGgkkgkk.",
+        "...kkkkgggkk...",
+        "....kGgkkgk....",
+        "....kgggkk.....",
+        ".....kkk.......",
+    ])
+    art(34, 30, [
+        "......kkk..",
+        ".....kdddk.",
+        ".....kdkdkSS",
+        "kk...kdddk..",
+        "kdk.kddddk..",
+        "kddkdDDDdk..",
+        ".kddDDDDDdk.",
+        "..kkDDDDddk.",
+        "....kkkkkk..",
+    ])
+    art(35, 40, [
+        "..kkkkk..",
+        ".ksssssk.",
+        "ksssssssk",
+        "kskksskkk",
+        "kskksskkk",
+        "ksssksssk",
+        ".kssssSk.",
+        ".kskskSk.",
+        "..kkkkk..",
+    ])
+
+    gems = [
+        (-35, rgb("f2d34a")),
+        (25, rgb("7fd8e6")),
+        (-80, rgb("e05aa8")),
+        (80, rgb("4fd16a")),  # the green one that glows
+        (-125, rgb("4fbf5e")),
+        (125, rgb("8a4fc0")),
+    ]
+    for deg, c in gems:
+        t = math.radians(deg)
+        gx = round(cx + 15.5 * math.sin(t))
+        gy = round(cy - 15.5 * math.cos(t))
+        cv.rect(gx - 2, gy - 2, 5, 5, ink)
+        cv.rect(gx - 1, gy - 1, 3, 3, c)
+        cv.px(gx - 1, gy - 1, rgb("ffffff"))
+        cv.px(gx + 1, gy + 1, shade(c, 0.7))
+
+    # --- the sword ---------------------------------------------------------------------
+    art(29, 20, [
+        "..kk..",
+        ".kBbk.",
+        "kBBbbk",
+    ])
+    for y in range(23, 57):
+        cv.px(29, y, ink)
+        cv.px(30, y, pal["B"])
+        cv.px(31, y, pal["B"])
+        cv.px(32, y, pal["b"])
+        cv.px(33, y, pal["h"])
+        cv.px(34, y, ink)
+    art(22, 56, [
+        "kk................kk",
+        "knkkkkkkkkkkkkkkkknk",
+        "knnnnnnnmmmmnnnnnnnk",
+        ".kkkkkkkkkkkkkkkkkk.",
+    ])
+    art(29, 60, [
+        ".kkkk.",
+        ".knnk.",
+        ".knmk.",
+        ".knnk.",
+        ".knmk.",
+        "kkkkkk",
+        "kbbbbk",
+        "kbkbbk",
+        "kbbbBk",
+        ".kkkk.",
+    ])
+
+    # --- two little shields -------------------------------------------------------------
+    shield = [
+        "kkkkkkkkk",
+        "khhhkHHHk",
+        "khkhkHHHk",
+        "khhhkHHHk",
+        "kkkkkkkkk",
+        "kHHHkhhhk",
+        "kHHHkhkhk",
+        ".kHHkhhk.",
+        "..kkkkk..",
+    ]
+    art(12, 62, shield)
+    art(43, 62, mirrored(shield))
     return cv
 
 

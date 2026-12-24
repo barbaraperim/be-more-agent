@@ -269,7 +269,7 @@ export const LIBRARIAN_LINES = {
       'Sempre achei que era só arte. Agora já não sei.',
     ],
     /** After the mural, before the book opens. */
-    book: 'Aquele livro sem título? Não está no catálogo. Se ele quiser abrir, não serei eu a impedir.',
+    book: 'Aquele livro de couro, o Enchiridion? Não está no catálogo. Se ele quiser abrir, não serei eu a impedir.',
     /** Afterwards. */
     after: 'Certas coleções não estão no catálogo. Nem deveriam estar.',
   },
@@ -515,7 +515,7 @@ export const CATALOG = {
     },
     {
       id: 'livro_sem_nome',
-      label: 'Livro sem título',
+      label: 'Enchiridion',
       result: ['Nenhum resultado.', 'A tela pisca em verde por um instante. Deve ser o monitor.'],
       clue: 'catalogo',
     },
@@ -563,7 +563,7 @@ export const NOTICEBOARD = {
   title: 'Mural de avisos',
   text: [
     '"Grupo de estudos de Cálculo: traga café." "Vendo calculadora, quase nunca usada."',
-    '"Procura-se: um livro de capa escura, sem título. Se encontrar, NÃO abra." Sem assinatura.',
+    '"Procura-se: um livro de couro com uma espada na capa. Se encontrar, NÃO abra." Sem assinatura.',
   ],
 } as const;
 export const LIBRARY_EXTRAS: Readonly<Record<string, { title: string; text: string | string[] }>> =
@@ -630,8 +630,9 @@ export const MYSTERIOUS_BOOK = {
   title: 'Livro misterioso',
   description: 'Este livro não parece constar no catálogo da biblioteca.',
   details: [
-    'A capa é escura, sem título e sem autor. No centro, um símbolo verde estranho.',
-    'Ao tocar, o símbolo parece pulsar. Ou foi impressão.',
+    'Couro velho, cantos de metal. Na capa, uma palavra só: ENCHIRIDION. Sem autor.',
+    'Uma espada entre uvas, uma pomba e uma caveira, num anel de pedras coloridas.',
+    'Ao tocar, uma das pedras verdes parece pulsar. Ou foi impressão.',
   ],
   options: { look: 'Examinar', open: 'Tentar abrir', leave: 'Deixar' },
   closed: 'As páginas não se separam. É como se estivessem coladas por dentro.',
@@ -795,7 +796,7 @@ export const DUNGEON_PATH_TEXT = {
   ],
   book: {
     /** "Examinar", once the mural has been seen in Chapter VI. */
-    recognised: 'O brilho verde do símbolo... é o mesmo dos olhos do desenho nas 40s.',
+    recognised: 'O brilho da pedra verde... é o mesmo verde dos olhos do desenho nas 40s.',
     opens: [
       'Desta vez, as páginas se abrem sozinhas.',
       'Em todas elas, a mesma frase, escrita à mão:',

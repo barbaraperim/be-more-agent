@@ -106,8 +106,9 @@ export class TomeView extends PeruView {
     this.close();
     this.veil(0.85);
     this.add(this.scene.add.image(200, 104, UNESP_IMAGES.tome.key).setScale(2), UI_DEPTH - 3);
+    // over the green stone on the right of the ring (tome.png: x 47, y 37 of 64x80, at 2x)
     const glow = this.add(
-      this.scene.add.circle(202, 104, 30, GLOW, 0.12).setBlendMode(Phaser.BlendModes.ADD),
+      this.scene.add.circle(230, 98, 9, GLOW, 0.12).setBlendMode(Phaser.BlendModes.ADD),
       UI_DEPTH - 2,
     );
     this.pulse = this.scene.tweens.add({
