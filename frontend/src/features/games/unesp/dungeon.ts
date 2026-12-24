@@ -1,4 +1,4 @@
-import { completeEvent, isEventDone } from '../state/actions';
+import { completeEvent } from '../state/actions';
 import type { SaveData } from '../state/save';
 import { DUNGEON_PATH } from './content';
 import type { LockedDoor } from './model';
@@ -12,15 +12,6 @@ import type { LockedDoor } from './model';
 /** Chapter VI: the quest id of "Os conhecimentos proibidos" (cartography/chapters.ts). */
 const CHAPTER_VI = 'conhecimentos_proibidos';
 
-/**
- * The mysterious book opens once Luís has found the green light in the library and then
- * seen the mural, during (or after) Chapter VI: the dungeon is the chapter's, never found by
- * accident earlier.
- */
-export function canUnlockDungeon(d: Readonly<SaveData>): boolean {
-  return chapterVStarted(d) && isEventDone(d, DUNGEON_PATH.muralEvent);
-}
-
 function chapterVStarted(d: Readonly<SaveData>): boolean {
   const status = d.quests[CHAPTER_VI]?.status;
   return status === 'active' || status === 'completed';
@@ -33,24 +24,9 @@ export function noticeLibraryStrangeness(d: SaveData): boolean {
 }
 
 /**
- * The mural, seen after the library's green light: the link that lets the book open. Seen
- * before the library, it does not count (Luís has to come back). True if new.
+ * Opens the passage behind the shelf (and records the chapter event). True if new. Only the
+ * restored Enchiridion calls it (unesp/enchiridion.ts `restoreDrawing`).
  */
-export function linkMural(d: SaveData): boolean {
-  if (!chapterVStarted(d) || !isEventDone(d, DUNGEON_PATH.strangeEvent)) return false;
-  return completeEvent(d, DUNGEON_PATH.muralEvent);
-}
-
-/** Which hint the librarian gives about the strange things (null: outside Chapter VI). */
-export function libraryHint(d: Readonly<SaveData>): 'look' | 'green' | 'book' | 'after' | null {
-  if (!chapterVStarted(d)) return null;
-  if (d.library.dungeonUnlocked) return 'after';
-  if (isEventDone(d, DUNGEON_PATH.muralEvent)) return 'book';
-  if (isEventDone(d, DUNGEON_PATH.strangeEvent)) return 'green';
-  return 'look';
-}
-
-/** Opens the passage behind the shelf (and records the chapter event). True if new. */
 export function unlockDungeon(d: SaveData): boolean {
   if (d.library.dungeonUnlocked) return false;
   d.library.dungeonUnlocked = true;

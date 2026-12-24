@@ -3465,6 +3465,65 @@ export abstract class ExplorationScene extends Phaser.Scene {
     view.afterRemove();
   }
 
+  /**
+   * A relation Luís draws himself on the Projeto Cartografia (the Enchiridion, unesp/
+   * enchiridion.ts): the sheet opens with only `records` to pick, BMO's intro over it, and
+   * the same picking as a hypothesis (D-pad, A, A, A to confirm, B to undo or leave). It is
+   * not kept as his own pink line: the caller records the event and the discovered
+   * connection takes its place. True once connected; false if Luís leaves (nothing lost).
+   */
+  protected async drawRelation(options: {
+    records: [string, string];
+    label: string;
+    question: string;
+    intro: readonly string[];
+    later: string;
+  }): Promise<boolean> {
+    const [a, b] = options.records;
+    // A pink line he already drew between them becomes the relation itself.
+    if (isAuthored(this.save.data, a, b)) {
+      this.save.update((d) => void removeAuthored(d, a, b), { reason: 'relation_replaces_line' });
+    }
+    this.loadCartographySound();
+    const view = new CartographyView(
+      this,
+      () => this.save.data,
+      (change) => {
+        let changed = false;
+        this.save.update(
+          (d) => {
+            changed = change(d);
+          },
+          { reason: 'cartography_viewed' },
+        );
+        return changed;
+      },
+      () => this.currentObjective(),
+      () => this.settings.data.reducedMotion,
+    );
+    const cleanup = () => view.close();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    view.open(a);
+    await this.overSheet(() => this.bmoSay(options.intro));
+    view.startPick({ candidates: [a, b], label: options.label, question: options.question });
+    const buttons = ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select'] as const;
+    let made = false;
+    for (;;) {
+      const result = view.press(await this.waitForButton(buttons));
+      if (result === 'pickCancelled' || result === 'closed') break;
+      if (typeof result === 'object' && 'connect' in result) {
+        this.gameAudio.playEffect(CARTOGRAPHY_SOUND.key, 0.5);
+        await view.showConnection(...result.connect);
+        made = true;
+        break;
+      }
+    }
+    if (!made) await this.overSheet(() => this.bmoSay([options.later]));
+    view.close();
+    this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    return made;
+  }
+
   // --- Catedex --------------------------------------------------------------------------
 
   /** First meaningful encounter with a cat: registers it (notification shown once). */

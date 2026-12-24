@@ -32,7 +32,11 @@ made in Tiled; use `--force` to overwrite them anyway. `make map` regenerates th
   - **Sair.**
   - After the close-up, Luís reacts with "Até os guerreiros deixam suas marcas pelo mundo."
     and "Esse desenho me parece familiar...".
-- **Optional:** nothing depends on the mural.
+  - **Registrar na Cartografia** (Chapter VI, only after the Enchiridion's sheet was found):
+    see "O desenho que antecedeu a descoberta" below. Looking at the mural earlier unlocks
+    nothing.
+- **Optional outside Chapter VI:** before the Enchiridion's sheet, nothing depends on the
+  mural, and the mural itself never changes.
 - **Future hooks (all off):** glowing eyes, symbol, inscription, puzzle clue and a change
   after the dungeon. They live in `MURAL_EVENTS` in `unesp/content.ts`.
 
@@ -43,13 +47,13 @@ made in Tiled; use `--force` to overwrite them anyway. `make map` regenerates th
 36×30 tiles. Muted beige, grey, brown and institutional green, fluorescent ceiling lights and
 daylight from the windows.
 
-| Area                  | What is there                                                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| A Reception (south)   | Glass doors (exit to the campus, spawn `entrance`), security gates, lockers, librarian's desk, return counter, rules board, water fountain |
-| B Reading room (west) | Study carrels, three study tables, a reading nook with a rug, two catalogue computers, sleeping and reading students                       |
-| C Collections         | Shelf rows signed Psicologia, Filosofia, Artes, Computação, Ciências, História and Literatura, plus a returns cart                         |
-| D Restricted archive  | Old shelves, boxes, file cabinet, storage door (scenery: no lock, nothing behind it), a lectern with the mysterious book, the suspicious shelf                            |
-| E Hidden entrance     | Behind the suspicious shelf: the locked passage to the dungeon                                                                             |
+| Area                  | What is there                                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| A Reception (south)   | Glass doors (exit to the campus, spawn `entrance`), security gates, lockers, librarian's desk, return counter, rules board, water fountain     |
+| B Reading room (west) | Study carrels, three study tables, a reading nook with a rug, two catalogue computers, sleeping and reading students                           |
+| C Collections         | Shelf rows signed Psicologia, Filosofia, Artes, Computação, Ciências, História and Literatura, plus a returns cart                             |
+| D Restricted archive  | Old shelves, boxes, file cabinet, storage door (scenery: no lock, nothing behind it), a lectern with the mysterious book, the suspicious shelf |
+| E Hidden entrance     | Behind the suspicious shelf: the locked passage to the dungeon                                                                                 |
 
 ### Interactions
 
@@ -133,25 +137,56 @@ line from BMO, once each ([discoveries.md](discoveries.md)).
 
 ### The way to the throne (playable)
 
-Chapter VI ("Os conhecimentos proibidos") leads here. The rules are in `unesp/dungeon.ts`, the
-data and every line in `DUNGEON_PATH` / `DUNGEON_PATH_TEXT` (`unesp/content.ts`).
+Chapter VI ("Os conhecimentos proibidos") leads here. The library's rules are in
+`unesp/dungeon.ts` and `unesp/enchiridion.ts`; the data and every line are in `DUNGEON_PATH`,
+`ENCHIRIDION` and `ENCHIRIDION_TEXT` (`unesp/content.ts`).
 
-1. **The unlock (library), in order** (beta-test feedback: BMO used to mention the 40s out of
-   nowhere). Chapter VI opens with BMO's strange reading at the UNESP. Then:
+1. **O desenho que antecedeu a descoberta (the unlock).** The book is opened by a
+   cartographic discovery, not by a key. Every step is an event in `narrative.completed`, so
+   it is saved as it happens and never replays after a reload.
    - **Something strange in the library:** the "Estante estranha" or the mysterious book,
-     during Chapter VI, records `biblioteca_estranha` and BMO: "BMO detectou! A leitura estranha
-     vem daqui. [...] A bibliotecária talvez saiba."
-   - **The librarian** (Chapter VI only): her menu swaps "Perguntar sobre o arquivo" for
-     "Perguntar sobre coisas estranhas", with a hint for each step (`libraryHint`): the noises
-     and the shelf; then the mural at the 40s, whose eyes glow the same green; then the book;
-     then the uncatalogued collections.
-   - **The mural**, looked at after the library: records `mural_ligado` and BMO: "É o mesmo
-     verde da biblioteca! BMO acha que aquele livro vai abrir agora." Seen before the library,
-     it does not count (Luís has to come back to it).
-   - **The book:** only then "Examinar" adds that its green glow is the mural's, and "Tentar
-     abrir" opens it ("Atrás da estante, o que foi esquecido."). That sets
-     `library.dungeonUnlocked` and `passagem_secreta`. Before, the book stays shut and the
-     shelf only hints. The dungeon is never found by accident earlier.
+     during Chapter VI, records `biblioteca_estranha`. BMO says: "BMO detectou! A leitura
+     estranha vem daqui. / Alguma coisa nesta biblioteca não aparece em índice nenhum."
+   - **The Enchiridion** (the mysterious book; its cover keeps the six stones, but the green
+     one is dark). "Examinar" shows the cover beside a loose sheet pinned inside the back
+     cover (`tome_sheet_erased.png`): the mural's creature, with its face erased. Under it is
+     the inscription "Aquilo que foi apagado destas páginas ainda pode existir fora delas."
+     BMO says: "Guerreiro, alguém apagou uma parte do livro. / Mas apagar o desenho de uma
+     coisa é diferente de apagar a coisa, não é?" The sheet becomes a Cartografia record
+     (`enchiridion_ilustracao`). "Tentar abrir" only says that the pages do not come apart.
+   - **The librarian** (a hint; skipping her also works) offers "Mostrar a ilustração
+     incompleta": "Curioso... Esses traços me lembram um desenho que fizeram perto das 40s. /
+     Talvez você conheça o artista." This records `enchiridion_ilustracao_mostrada`. Her
+     "Perguntar sobre coisas estranhas" has a hint for each step (`librarianHint`).
+   - **The mural** (overworld), once the sheet was found: after the photo, Luís says "Mas esse
+     desenho é meu." and BMO answers "Seu?! / Como você desenhou uma coisa que BMO só
+     descobriu hoje?". Luís: "É uma longa história." BMO: "BMO gosta de histórias longas."
+     Then comes "Registrar na Cartografia": BMO takes a photo (a shutter sound and a white
+     flash, no flash with reduced motion). This records `mural_registrado` and the record
+     `mural_aragaios`. BMO: "Dois registros em lugares diferentes. A mesma criatura. / Talvez o
+     que esteja faltando no livro esteja aqui." The mural is not changed.
+   - **Back at the book**, "Investigar a relação" opens the Cartografia in pick mode
+     (`ExplorationScene.drawRelation`, the same picker as the hypotheses). The two records
+     glow and Luís connects them. Leaving keeps everything for later. There is no quiz.
+   - **The restoration** (`TomeView.restore`): a line joins the records, then the sheet's
+     drawing fills in from the top, the green stone lights, the six glow, the cover opens, and
+     the first page reads "Nem todo conhecimento está contido em livros." BMO: "O desenho não
+     estava perdido. Só estava em outro lugar. / BMO precisou olhar para fora do livro para
+     compreender o que estava dentro dele." Then come the old rumble and shake (the shake is
+     skipped with reduced motion). `desenho_antecedeu`, `library.dungeonUnlocked` and
+     `passagem_secreta` are saved together.
+   - **In the Cartografia:**
+     - the relation "Uma representação" between the two records;
+     - the node **O desenho que antecedeu a descoberta**: "Uma imagem incompleta em um livro
+       antigo encontrou sua outra parte em um desenho nas 40s. Talvez alguns conhecimentos
+       existam em mais de um lugar."
+   - **Revisiting:** "Examinar" shows the whole drawing and the lit stones, and nothing
+     replays.
+   - **Older saves:**
+     - A save that already opened the passage is done, and nothing is offered again.
+     - A save half-way under the old rule (`mural_ligado`) follows the new steps.
+     - A save with the relation but not the passage (an interrupted write) finishes on the
+       next relation.
 2. **Two ways to the Arquivo proibido** (either one is enough):
    - **Labirinto de estantes:** the archive key (`chave_arquivo`) lies at the far end of the
      maze; A picks it up; A at the gate uses it ("Luís usa a chave do arquivo...").
@@ -265,6 +300,9 @@ Ler a última página, Reler os relatos, Sair.
   links them: the right record draws a line; another one gets BMO's reason from the record
   ("Esse registro fala de uma porta. BMO não encontrou fechadura nenhuma nesse objeto."). When
   the three are linked, BMO asks the question and the interpretation screen opens.
+  The first time the screen opens, if Luís restored the Enchiridion's drawing, BMO adds once:
+  "Isso lembra aquele desenho nas 40s. BMO não conseguiu compreender o livro olhando só para
+  ele." (`drawingEchoDue`, event `desenho_lembrado`). Answers and rewards are unchanged.
 - **Wrong readings** never hurt: no damage, nothing lost, no reset, no wait. BMO says what in the
   texts the reading does not explain (each wrong reading has its own lines), and the player can
   reread anything. After two wrong tries in a stage, BMO offers a hint ("Talvez seja interessante
@@ -388,8 +426,9 @@ These are object layers in Tiled. Nothing in them is mandatory.
 ## Testing
 
 - **Open a map directly:** `?map=unesp_library` or `?map=unesp_library_dungeon`.
-- **Reach the dungeon in play:** Chapter VI, the strange shelf (or the book), the mural, then "Tentar abrir" on the mysterious
-  book; or set `library.dungeonUnlocked` in the save and use the suspicious shelf.
+- **Reach the dungeon in play:** Chapter VI; "Examinar" on the mysterious book; the librarian
+  (optional); "Registrar na Cartografia" at the mural; then "Investigar a relação" on the book.
+  Or set `library.dungeonUnlocked` in the save and use the suspicious shelf.
 
 ## Save data
 
