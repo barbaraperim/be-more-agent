@@ -116,6 +116,11 @@ class Diagnostics:
             self.frontend,
             self.services,
             self.voice,
+            self.voice_models,
+            self.spotify_receiver,
+            self.audio_focus,
+            self.wifi,
+            self.shutdown,
         ):
             try:
                 checks.append(fn())
@@ -499,6 +504,136 @@ class Diagnostics:
             "warn",
             f"falta: {', '.join(missing)}",
             "sem eles a voz depende da internet (docs/assistant.md §4b)",
+        )
+
+    def voice_models(self) -> Check:
+        """The screen's voice models (Silero VAD, wake word), served from frontend/dist."""
+        d = self.s.frontend_dist / "models" / "wakeword"
+        have = {p.name for p in d.glob("*.onnx")} if d.is_dir() else set()
+        if not have:
+            return Check(
+                "voice_models",
+                "Silero + wake word",
+                "warn",
+                "modelos ausentes: só o push-to-talk (A) funciona, com detector de volume",
+                "scripts/fetch-wakeword-models.sh (o install.sh já chama)",
+            )
+        parts = []
+        missing = []
+        (parts if "silero_vad.onnx" in have else missing).append("Silero VAD")
+        base = {"melspectrogram.onnx", "embedding_model.onnx"} <= have
+        word = (
+            "Hey BMO"
+            if "hey_bimo.onnx" in have
+            else "Hey Jarvis (provisório)"
+            if "hey_jarvis_v0.1.onnx" in have
+            else None
+        )
+        (parts if base and word else missing).append(f"wake word {word or ''}".strip())
+        if missing:
+            return Check(
+                "voice_models",
+                "Silero + wake word",
+                "warn",
+                f"falta: {', '.join(missing)}",
+                "sem o Silero o fim da fala usa o volume; sem wake word, só o botão",
+            )
+        return Check("voice_models", "Silero + wake word", "ok", ", ".join(parts))
+
+    def spotify_receiver(self) -> Check:
+        """go-librespot (BMO as a Spotify Connect speaker). Never prints the account."""
+        active = self._run(["systemctl", "--user", "is-active", "bmo-librespot.service"])
+        focus = getattr(getattr(self._rt, "music", None), "focus_view", None)
+        receiver = focus()["receiver"] if callable(focus) else "unknown"
+        if active is None:
+            enabled = self._run(["systemctl", "--user", "is-enabled", "bmo-librespot.service"])
+            if enabled is None:
+                return Check(
+                    "spotify_receiver",
+                    "Receptor Spotify",
+                    "warn" if self._is_pi() else "info",
+                    "bmo-librespot não instalado (BMO não aparece como alto-falante)",
+                    "scripts/pi/install.sh (passo 5b)" if self._is_pi() else None,
+                )
+            return Check(
+                "spotify_receiver",
+                "Receptor Spotify",
+                "warn",
+                f"bmo-librespot {enabled.strip()}, mas parado",
+                "journalctl --user -u bmo-librespot -n 30",
+            )
+        detail = f"bmo-librespot {active.strip()}"
+        if receiver == "offline":
+            return Check(
+                "spotify_receiver",
+                "Receptor Spotify",
+                "warn",
+                detail + " · a API local não responde",
+                f"confira BMO_LIBRESPOT_URL ({self.s.librespot_url})",
+            )
+        return Check("spotify_receiver", "Receptor Spotify", "ok", detail + f" · API {receiver}")
+
+    def audio_focus(self) -> Check:
+        music = getattr(self._rt, "music", None)
+        if music is None:
+            return Check("audio_focus", "Foco de áudio", "info", "backend fora do ar")
+        v = music.focus_view()
+        detail = f"Spotify: {v['state']}"
+        if v["pausedByFocus"]:
+            detail += " · pausado pelo foco (volta sozinho)"
+        if v["ducked"]:
+            detail += " · volume abaixado (volta sozinho)"
+        return Check("audio_focus", "Foco de áudio", "info", detail)
+
+    def wifi(self) -> Check:
+        """NetworkManager and the internet. The network's name is not printed."""
+        if self.s.network_adapter == "simulated" or (
+            self.s.network_adapter == "auto" and self.s.device_mode != "device"
+        ):
+            return Check("wifi", "Wi-Fi", "info", "adaptador simulado (fora do modo device)")
+        out = self._run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device"])
+        if out is None:
+            return Check(
+                "wifi",
+                "Wi-Fi",
+                "fail" if self._is_pi() else "warn",
+                "NetworkManager não responde (nmcli)",
+                "sudo apt install network-manager; o Pi OS Bookworm já usa",
+            )
+        wifi = [ln.split(":") for ln in out.splitlines() if ":wifi:" in ln]
+        if not wifi:
+            return Check("wifi", "Wi-Fi", "warn", "nenhuma interface Wi-Fi")
+        state = wifi[0][2] if len(wifi[0]) > 2 else "?"
+        internet = (self._run(["nmcli", "networking", "connectivity"]) or "unknown").strip()
+        status: Status = "ok" if state == "connected" and internet == "full" else "warn"
+        hint = None
+        if internet in ("portal", "limited"):
+            hint = "rede com portal de login: o BMO não abre portais (docs/network.md)"
+        return Check("wifi", "Wi-Fi", status, f"{wifi[0][0]}: {state} · internet: {internet}", hint)
+
+    def shutdown(self) -> Check:
+        """May BMO's user turn the device off without a password (polkit)?"""
+        if self.s.device_mode != "device" or self.s.power_adapter == "simulated":
+            return Check("shutdown", "Desligar pela tela", "info", "simulado (fora do modo device)")
+        out = self._run(
+            [
+                "busctl",
+                "call",
+                "org.freedesktop.login1",
+                "/org/freedesktop/login1",
+                "org.freedesktop.login1.Manager",
+                "CanPowerOff",
+            ]
+        )
+        answer = (out or "").strip().split(" ", 1)[-1].strip('"') or "unknown"
+        if answer == "yes":
+            return Check("shutdown", "Desligar pela tela", "ok", "permitido (logind/polkit)")
+        return Check(
+            "shutdown",
+            "Desligar pela tela",
+            "warn",
+            f"logind responde: {answer}",
+            "scripts/pi/install.sh instala /etc/polkit-1/rules.d/50-bmo.rules",
         )
 
 

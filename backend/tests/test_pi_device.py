@@ -376,3 +376,65 @@ def test_diagnostics_venv_must_see_system_packages() -> None:
         assert diag()["venv"]["status"] == "ok"
     finally:
         PI_FILES.pop(cfg, None)
+
+
+def _diag_with(commands: dict[tuple[str, ...], str | None], runtime: Any = None, **settings: Any):
+    s = Settings(_env_file=None, **settings)  # type: ignore[call-arg]
+    d = Diagnostics(
+        s,
+        run=lambda cmd: commands.get(tuple(cmd)),
+        read=PI_FILES.get,
+        has_module=lambda name: True,
+        runtime=runtime,
+        gpio_chips=lambda: [("/dev/gpiochip4", True)],
+    )
+    return {c["id"]: c for c in d.report()["checks"]}
+
+
+def test_diagnostics_for_wifi_shutdown_and_the_spotify_receiver(tmp_path: Any) -> None:
+    models = tmp_path / "models" / "wakeword"
+    models.mkdir(parents=True)
+    for name in ("silero_vad.onnx", "melspectrogram.onnx", "embedding_model.onnx"):
+        (models / name).write_bytes(b"x")
+    nm = ("nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device")
+    can = (
+        "busctl",
+        "call",
+        "org.freedesktop.login1",
+        "/org/freedesktop/login1",
+        "org.freedesktop.login1.Manager",
+        "CanPowerOff",
+    )
+    commands: dict[tuple[str, ...], str | None] = {
+        nm: "wlan0:wifi:connected\nlo:loopback:unmanaged\n",
+        ("nmcli", "networking", "connectivity"): "portal\n",
+        can: 's "challenge"\n',
+        ("systemctl", "--user", "is-active", "bmo-librespot.service"): "active\n",
+    }
+
+    class Music:
+        def focus_view(self) -> dict[str, Any]:
+            return {"state": "ducked", "pausedByFocus": False, "ducked": True, "receiver": "online"}
+
+    class Rt:
+        music = Music()
+
+    checks = _diag_with(commands, Rt(), device_mode="device", frontend_dist=tmp_path)
+    wifi = checks["wifi"]
+    assert wifi["status"] == "warn" and "portal" in wifi["detail"] and "portal" in wifi["hint"]
+    assert checks["shutdown"]["status"] == "warn" and "challenge" in checks["shutdown"]["detail"]
+    assert checks["spotify_receiver"]["status"] == "ok"
+    assert "volume abaixado" in checks["audio_focus"]["detail"]
+    voice = checks["voice_models"]
+    assert voice["status"] == "warn" and "wake word" in voice["detail"]
+    (models / "hey_bimo.onnx").write_bytes(b"x")
+    commands[can] = 's "yes"\n'
+    commands[("nmcli", "networking", "connectivity")] = "full\n"
+    checks = _diag_with(commands, Rt(), device_mode="device", frontend_dist=tmp_path)
+    assert (
+        checks["voice_models"]["status"] == "ok" and "Hey BMO" in checks["voice_models"]["detail"]
+    )
+    assert checks["shutdown"]["status"] == "ok" and checks["wifi"]["status"] == "ok"
+    # Outside device mode Wi-Fi and power are simulated, and say so.
+    checks = _diag_with({}, None, device_mode="browser")
+    assert "simulado" in checks["wifi"]["detail"] and "simulado" in checks["shutdown"]["detail"]
