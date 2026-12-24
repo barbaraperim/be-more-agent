@@ -58,6 +58,7 @@ _TOOL_RULES: list[tuple[tuple[str, ...], str, dict[str, object]]] = [
         "capture_image",
         {},
     ),
+    (("tira uma foto", "bate uma foto", "tira uma selfie"), "take_photo", {}),
     (("vai dormir", "hora de dormir", "dorme", "modo descanso"), "start_sleep_mode", {}),
     (("status", "como voce esta funcionando", "bateria"), "get_device_status", {}),
 ]
@@ -150,12 +151,15 @@ _FAILURE_REPLIES = {
     "unavailable": "BMO ainda não sabe fazer isso neste aparelho.",
     "camera_unavailable": "BMO está sem conseguir enxergar agora. "
     "Você pode verificar se a câmera está conectada?",
+    "photos_full": "Minha memória de fotos está cheia! Apaga alguma na galeria e BMO tira outra.",
 }
 
 
 def _tool_reply(result: ToolResult) -> str:
     data = result.data
     if not result.ok:
+        if isinstance(data.get("say"), str) and data["say"]:
+            return data["say"]  # the tool's own in-character line
         return _FAILURE_REPLIES.get(
             str(data.get("error")),
             "BMO tentou fazer isso, mas alguma coisa deu errado. Podemos tentar de novo?",
@@ -211,6 +215,8 @@ def _tool_reply(result: ToolResult) -> str:
             f"BMO tirou uma foto de {data.get('width')} por {data.get('height')}! "
             "Mas no modo de teste BMO não consegue ver o que tem nela."
         )
+    if name == "take_photo":
+        return "Click! Guardei na galeria do BMO."
     return "Pronto!"
 
 

@@ -45,6 +45,13 @@ _FIXED: list[tuple[re.Pattern[str], str]] = [
         re.compile(r"(quais (sao )?(os )?(meus )?alarmes|lista (os )?alarmes|meus timers)"),
         "list_alarms",
     ),
+    (
+        re.compile(
+            r"(tira|tire|tirar|bate|bata|bater) (uma )?(foto|selfie)"
+            r"( (minha|nossa|da gente|de nos( dois| duas)?|disso|daqui))?"
+        ),
+        "take_photo",
+    ),
     (re.compile(r"(cancela|cancelar|desliga) o timer"), "cancel_timer"),
     (re.compile(r"(cancela|cancelar|desliga) o alarme"), "cancel_alarm"),
 ]

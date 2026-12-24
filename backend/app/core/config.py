@@ -181,6 +181,24 @@ class Settings(BaseSettings):
     camera_max_size: int = Field(default=768, ge=128, le=2048)
     # The visible countdown before the photo, so the person sees what BMO will look at.
     camera_countdown_ms: int = Field(default=2000, ge=0, le=5000)
+    # --- Photo album ("BMO, tira uma foto"; docs/photos.md) ---
+    # Photos the person asked BMO to keep: stored only here, never sent to an AI provider.
+    photos_dir: Path = REPO_ROOT / "data" / "photos"
+    photos_max: int = Field(default=200, ge=1, le=5000)
+    # Longest side of a kept photo, and of its gallery thumbnail (both resized on the screen).
+    photos_max_size: int = Field(default=1280, ge=256, le=2048)
+    photos_thumb_size: int = Field(default=192, ge=32, le=512)
+    # "3, 2, 1... click!" on BMO's face before the photo.
+    photos_countdown_ms: int = Field(default=3000, ge=0, le=10000)
+    # Refuse a new photo when the disk (the Pi's microSD) would have less than this left.
+    photos_min_free_mb: int = Field(default=200, ge=0)
+    # "Mandar para o celular": a QR code on BMO's screen opens /share/<token> on a phone on the
+    # same network, for this many seconds. Needs BMO_HOST=0.0.0.0 (or the LAN address).
+    photos_share_ttl_s: int = Field(default=300, ge=30, le=3600)
+    # The link's base when the detected address is wrong (e.g. "http://bmo.local:8000").
+    photos_share_base_url: str | None = None
+    # What other machines on the network may reach: only the share pages, or everything.
+    lan_access: Literal["share_only", "all"] = "share_only"
 
     # --- Voice ---
     # groq:        the screen records the push-to-talk clip; Groq Whisper transcribes it

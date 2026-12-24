@@ -240,6 +240,15 @@ class MemoryChangedEvent(_Event):
     memory_id: Annotated[str, Field(min_length=1, max_length=20)] | None = None
 
 
+class PhotosChangedEvent(_Event):
+    """The photo album changed (a photo taken or deleted). The gallery reloads its list."""
+
+    type: Literal["photos_changed"] = "photos_changed"
+    action: Literal["added", "deleted"]
+    photo_id: Annotated[str, Field(pattern=r"^\d{8}-\d{6}-[0-9a-f]{4}$")]
+    count: Annotated[int, Field(ge=0)]
+
+
 # --- Camera (assistant milestone 4) --------------------------------------------------
 
 CaptureId = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[0-9a-f]+$")]
@@ -253,6 +262,10 @@ class CameraCaptureEvent(_Event):
     capture_id: CaptureId
     max_size: Annotated[int, Field(ge=64, le=4096)]
     countdown_ms: Annotated[int, Field(ge=0, le=10000)] = 0
+    # look: BMO looks at it now (never stored). keep: a photo for the album ("tira uma foto").
+    purpose: Literal["look", "keep"] = "look"
+    # keep only: also upload a JPEG this size to /api/camera/frames/{captureId}/thumb first.
+    thumb_size: Annotated[int, Field(ge=32, le=512)] | None = None
 
 
 class CameraCaptureEndedEvent(_Event):
@@ -322,6 +335,7 @@ ServerEvent = Annotated[
     | AlarmRingingEvent
     | AlarmStoppedEvent
     | MemoryChangedEvent
+    | PhotosChangedEvent
     | CameraCaptureEvent
     | CameraCaptureEndedEvent
     | AssistantRouteEvent

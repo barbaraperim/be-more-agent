@@ -48,6 +48,7 @@ from app.assistant.types import (
     ToolResult,
 )
 from app.assistant.usage import AIUsageManager
+from app.photos import PhotoAlbum
 from app.protocol import (
     AssistantErrorEvent,
     AssistantResponseCancelledEvent,
@@ -142,6 +143,7 @@ class ToolServices:
     alarms: AlarmService | None = None
     game: GameControl | None = None
     camera: CameraBroker | None = None
+    photos: PhotoAlbum | None = None
 
 
 MEMORY_TOOLS = {"remember_information": "created", "forget_information": "deleted"}
@@ -605,6 +607,7 @@ class ConversationOrchestrator:
             sleep=self.sleep,
             camera=self.services.camera,
             attach_image=attach_image,
+            photos=self.services.photos,
         )
         outcome = await self.tools.execute(
             name,

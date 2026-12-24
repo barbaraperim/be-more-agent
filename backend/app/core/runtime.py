@@ -25,6 +25,8 @@ from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
 from app.hardware import Hardware, MockHardware, create_hardware
+from app.photos import PhotoAlbum, PhotoStore
+from app.photos.share import PhotoShares
 from app.protocol import (
     AlarmRingingEvent,
     AlarmStoppedEvent,
@@ -133,6 +135,8 @@ class Runtime:
     memory: MemoryStore | None = field(init=False)
     alarms: AlarmService = field(init=False)
     camera: CameraBroker = field(init=False)
+    photos: PhotoAlbum = field(init=False)
+    shares: PhotoShares = field(init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
     _background: set[asyncio.Task[None]] = field(default_factory=set, init=False)
 
@@ -159,6 +163,15 @@ class Runtime:
             max_size=s.camera_max_size,
             countdown_ms=s.camera_countdown_ms,
         )
+        self.photos = PhotoAlbum(
+            PhotoStore(s.photos_dir, max_photos=s.photos_max, min_free_mb=s.photos_min_free_mb),
+            self.camera,
+            self.emit,
+            max_size=s.photos_max_size,
+            thumb_size=s.photos_thumb_size,
+            countdown_ms=s.photos_countdown_ms,
+        )
+        self.shares = PhotoShares(ttl_s=s.photos_share_ttl_s)
 
         self.local_models = LocalModelManager(
             s.ollama_base_url,
@@ -225,6 +238,7 @@ class Runtime:
                 alarms=self.alarms,
                 game=RuntimeGame(self),
                 camera=self.camera,
+                photos=self.photos,
             ),
             stt=self.stt,
             config=OrchestratorConfig(
