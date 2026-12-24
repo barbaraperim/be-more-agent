@@ -20,6 +20,7 @@ import logging
 import os
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -163,8 +164,13 @@ class SpotifyService:
     def pending(self, state: str) -> bool:
         return state in self._pending
 
-    async def finish_login(self, code: str, state: str) -> None:
-        pending = self._pending.pop(state, None)
+    async def finish_login(
+        self, code: str, state: str, *, accept: Callable[[], bool] | None = None
+    ) -> None:
+        """Trade the code for tokens. ``accept`` (phone pairing) is asked right before the
+        tokens are kept: a login whose QR code was cancelled or replaced meanwhile is
+        dropped (``superseded``) and the current account stays."""
+        pending = self._pending.pop(state, None)  # one use per state, even if this fails
         if pending is None or not self.client_id:
             raise SpotifyError("auth_failed", "unknown or expired state")
         data = {
@@ -174,9 +180,18 @@ class SpotifyService:
             "client_id": self.client_id,
             "code_verifier": pending[0],
         }
-        await self._token_request(data)
+        # Serialized with token refreshes: a refresh of the old account finishing late must
+        # not overwrite the new account's tokens.
+        async with self._lock:
+            await self._token_request(data, accept=accept)
 
-    async def _token_request(self, data: dict[str, str]) -> None:
+    def forget_pending(self) -> None:
+        """Drop every login in progress (their codes can no longer be exchanged)."""
+        self._pending.clear()
+
+    async def _token_request(
+        self, data: dict[str, str], *, accept: Callable[[], bool] | None = None
+    ) -> None:
         async with self._client() as client:
             try:
                 r = await client.post(TOKEN_URL, data=data)
@@ -188,6 +203,8 @@ class SpotifyService:
                 raise SpotifyError("not_connected", "refresh token rejected")
             raise SpotifyError("auth_failed", f"token endpoint {r.status_code}")
         body = r.json()
+        if accept is not None and not accept():
+            raise SpotifyError("superseded", "login no longer wanted")
         self._tokens = {
             "access_token": body["access_token"],
             # Spotify may or may not rotate the refresh token.

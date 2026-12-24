@@ -12,6 +12,14 @@ So the login goes:
 
 The code is useless without the PKCE verifier, which never leaves this process. Nothing
 else of the backend is exposed to the network.
+
+Lifecycle. Each QR code is a *session* with its own generation number, listener, state and
+expiry task. Only one session is current; starting a new one retires the old one first. A
+session ends exactly once (connected, failed, expired, cancelled or replaced), and only the
+session that is still current may close the listener, notify the screen or keep tokens: a
+late callback, expiry or cancellation of an old session changes nothing. The listener is
+closed on every path, including a failure right after it opened. The first valid callback
+claims the session; a duplicate gets "already in progress" and is not exchanged again.
 """
 
 from __future__ import annotations
@@ -22,6 +30,7 @@ import logging
 import socket
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from html import escape
 from typing import Any, Literal
 from urllib.parse import parse_qs, urlsplit
@@ -67,6 +76,21 @@ def _page(title: str, text: str, status: str = "200 OK") -> bytes:
     return head + body
 
 
+@dataclass(eq=False)
+class _Session:
+    generation: int
+    host: str
+    server: asyncio.Server | None = None
+    state: str | None = None
+    url: str | None = None
+    deadline: float = 0.0
+    expiry: asyncio.Task[None] | None = None
+    claimed: bool = False  # a valid callback is being exchanged for tokens
+    ended: bool = False
+    settled: asyncio.Event = field(default_factory=asyncio.Event)  # the claim is over
+    handlers: set[asyncio.Task[Any]] = field(default_factory=set)
+
+
 class SpotifyPairing:
     def __init__(
         self,
@@ -86,11 +110,9 @@ class SpotifyPairing:
         self.ttl_s = ttl_s
         self.on_status = on_status
         self._lan_ip = lan_ip
-        self._server: asyncio.Server | None = None
-        self._expiry: asyncio.Task[None] | None = None
-        self._state: str | None = None
-        self._url: str | None = None
-        self._deadline = 0.0
+        self._session: _Session | None = None
+        self._generation = 0
+        self._lock = asyncio.Lock()
 
     @property
     def available(self) -> bool:
@@ -98,57 +120,98 @@ class SpotifyPairing:
 
     @property
     def active(self) -> bool:
-        return self._server is not None
+        return self._session is not None
+
+    @property
+    def generation(self) -> int:
+        return self._generation
 
     def view(self) -> dict[str, Any]:
-        if not self.active:
+        s = self._session
+        if s is None:
             return {"active": False}
-        left = max(0, int(self._deadline - time.monotonic()))
-        return {"active": True, "url": self._url, "expiresInS": left}
+        left = max(0, int(s.deadline - time.monotonic()))
+        return {"active": True, "url": s.url, "expiresInS": left}
 
     async def start(self) -> dict[str, Any]:
         """Open the listener and return what the QR code shows. Restarts a pairing that is
-        already on screen (new code, new deadline)."""
+        already on screen (new code, new deadline): the old one can no longer finish."""
         if not self.relay_uri:
             raise SpotifyError("not_configured", "SPOTIFY_RELAY_URI")
-        await self._close()
-        host = self._host or self._lan_ip()
-        try:
-            self._server = await asyncio.start_server(self._handle, host, self.port)
-        except OSError as exc:
-            raise SpotifyError("pairing_port_busy", f"{host}:{self.port}") from exc
-        url, state = self.spotify.authorize(
-            self.relay_uri, return_to=f"http://{host}:{self.port}", choose_account=True
-        )
-        self._state, self._url = state, url
-        self._deadline = time.monotonic() + self.ttl_s
-        self._expiry = asyncio.create_task(self._expire())
-        log.info("spotify pairing open on %s:%s", host, self.port)
-        view = self.view()
+        async with self._lock:
+            old = self._session
+            if old is not None:
+                await self._end(old)  # replaced: the new "waiting" says it all
+            host = self._host or self._lan_ip()
+            self._generation += 1
+            session = _Session(self._generation, host)
+            try:
+                session.server = await asyncio.start_server(
+                    lambda r, w: self._handle(session, r, w), host, self.port
+                )
+            except OSError as exc:
+                raise SpotifyError("pairing_port_busy", f"{host}:{self.port}") from exc
+            try:
+                url, state = self.spotify.authorize(
+                    self.relay_uri, return_to=f"http://{host}:{self.port}", choose_account=True
+                )
+            except BaseException:
+                await self._close_server(session)  # never leave the port open
+                raise
+            session.state, session.url = state, url
+            session.deadline = time.monotonic() + self.ttl_s
+            session.expiry = asyncio.create_task(self._expire(session))
+            self._session = session
+            log.info("spotify pairing #%d open on %s:%s", session.generation, host, self.port)
+            view = self.view()
         await self._notify("waiting", {"url": url, "expiresInS": view["expiresInS"]})
         return view
 
     async def cancel(self) -> None:
-        if self.active:
-            await self._close()
+        """Close the QR code now (dismissed, network changed, shutting down)."""
+        async with self._lock:
+            session = self._session
+            ended = session is not None and await self._end(session)
+        if ended:
             await self._notify("cancelled", {})
 
-    async def _expire(self) -> None:
+    async def _expire(self, session: _Session) -> None:
         await asyncio.sleep(self.ttl_s)
-        self._expiry = None  # this task is ending: _close must not cancel it
-        await self._close()
-        await self._notify("expired", {})
+        if session.claimed:
+            # A login is being exchanged right at the deadline: let it finish (bounded by
+            # the token request's own timeout).
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(session.settled.wait(), 30)
+        async with self._lock:
+            ended = await self._end(session, from_expiry=True)
+        if ended:
+            await self._notify("expired", {})
 
-    async def _close(self) -> None:
-        if self._expiry is not None:
-            self._expiry.cancel()
-            self._expiry = None
-        server, self._server = self._server, None
-        self._state = self._url = None
-        if server is not None:
-            server.close()
-            with contextlib.suppress(Exception):
-                await asyncio.wait_for(server.wait_closed(), 2)
+    async def _end(self, session: _Session, *, from_expiry: bool = False) -> bool:
+        """End ``session`` if it is still the current one. Caller holds the lock."""
+        if session.ended or self._session not in (session, None):
+            return False
+        session.ended = True
+        if self._session is session:
+            self._session = None
+        if session.expiry is not None and not from_expiry:
+            session.expiry.cancel()
+        session.expiry = None
+        session.state = session.url = None
+        await self._close_server(session)
+        return True
+
+    async def _close_server(self, session: _Session) -> None:
+        """Stop listening now (the socket closes synchronously) and drop other connections.
+        Not ``wait_closed()``: it would wait for the handler that may be calling this."""
+        server, session.server = session.server, None
+        if server is None:
+            return
+        server.close()
+        current = asyncio.current_task()
+        for task in list(session.handlers):
+            if task is not current:
+                task.cancel()
 
     async def _notify(self, status: PairingStatus, data: dict[str, Any]) -> None:
         if self.on_status is not None:
@@ -157,22 +220,38 @@ class SpotifyPairing:
             except Exception:
                 log.exception("pairing status callback failed")
 
-    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    async def _handle(
+        self, session: _Session, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        task = asyncio.current_task()
+        if task is not None:
+            session.handlers.add(task)
         try:
-            head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
-            reply, outcome = await self._respond(head[:MAX_HEAD])
-        except (asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
-            reply, outcome = _page("Hmm", "Pedido inválido.", "400 Bad Request"), None
-        try:
-            writer.write(reply)
-            await writer.drain()
+            try:
+                head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
+                reply, outcome = await self._respond(session, head[:MAX_HEAD])
+            except (asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+                reply, outcome = _page("Hmm", "Pedido inválido.", "400 Bad Request"), None
+            if outcome is not None:
+                # The screen knows before the phone does; the listener closes either way.
+                async with self._lock:
+                    ended = await self._end(session)
+                if ended:
+                    await self._notify(outcome, {})
+            with contextlib.suppress(ConnectionError):
+                writer.write(reply)
+                await writer.drain()
         finally:
             writer.close()
-        if outcome is not None:
-            await self._close()
-            await self._notify(outcome, {})
+            if session.claimed:
+                session.settled.set()
+            if task is not None:
+                session.handlers.discard(task)
 
-    async def _respond(self, head: bytes) -> tuple[bytes, PairingStatus | None]:
+    def _accepts(self, session: _Session) -> bool:
+        return not session.ended and self._session is session
+
+    async def _respond(self, session: _Session, head: bytes) -> tuple[bytes, PairingStatus | None]:
         line = head.split(b"\r\n", 1)[0].decode("latin-1")
         parts = line.split(" ")
         if len(parts) != 3 or parts[0] != "GET":
@@ -183,19 +262,29 @@ class SpotifyPairing:
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         state = query.get("state", "")
         # Only the login this QR code started (a stray request changes nothing).
-        if not self._state or state != self._state:
+        if not self._accepts(session) or not session.state or state != session.state:
             return _page(
                 "Esse código expirou", "Peça ao BMO um QR code novo.", "400 Bad Request"
             ), None
+        if session.claimed:
+            return _page(
+                "Já estou conectando", "Esse login já chegou. Olhe a tela do BMO.", "409 Conflict"
+            ), None
+        session.claimed = True
         if query.get("error") or not query.get("code"):
             return (
                 _page("Não conectou", "O login no Spotify foi cancelado. Tente de novo."),
                 "failed",
             )
         try:
-            await self.spotify.finish_login(query["code"], state)
+            # Tokens are kept only if this session is still the current one by then.
+            await self.spotify.finish_login(
+                query["code"], state, accept=lambda: self._accepts(session)
+            )
         except SpotifyError as exc:
-            log.warning("spotify pairing failed: %s", exc)
+            log.warning("spotify pairing failed: %s", exc.code)
+            if exc.code == "superseded":
+                return _page("Esse código expirou", "Peça ao BMO um QR code novo."), None
             return (
                 _page(
                     "Não conectou",

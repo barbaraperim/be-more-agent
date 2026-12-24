@@ -369,6 +369,138 @@ async def test_pairing_denied_expired_cancelled(tmp_path: Path) -> None:
     assert seen[-1][0] == "cancelled" and not p.active
 
 
+class GatedSpotify(FakeSpotify):
+    """The token endpoint waits for ``gate``: a login caught mid-exchange."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        import asyncio
+
+        self.gate = asyncio.Event()
+        self.token_calls = 0
+
+    async def handle(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/token":
+            self.token_calls += 1
+            await self.gate.wait()
+        return self(request)
+
+
+def gated_pairing(tmp_path: Path, **kw: Any) -> tuple[Any, list[Any], GatedSpotify]:
+    fake = GatedSpotify()
+    p, seen = pairing(tmp_path, fake, **kw)
+    p.spotify._transport = httpx.MockTransport(fake.handle)
+    return p, seen, fake
+
+
+def state_of(view: dict[str, Any]) -> str:
+    return parse_qs(urlparse(view["url"]).query)["state"][0]
+
+
+async def port_is_free(port: int) -> bool:
+    import socket
+
+    with socket.socket() as s:
+        # Like asyncio.start_server: connections in TIME_WAIT do not hold the port.
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
+async def test_pairing_closes_the_listener_when_authorize_fails(tmp_path: Path) -> None:
+    from app.assistant.spotify_pairing import SpotifyPairing
+
+    broken = SpotifyService(
+        client_id=None, redirect_uri="http://127.0.0.1/cb", token_file=tmp_path / "t.json"
+    )
+    p = SpotifyPairing(broken, relay_uri="https://x/cb", port=free_port(), host="127.0.0.1")
+    with pytest.raises(SpotifyError, match="not_configured"):
+        await p.start()
+    assert not p.active and await port_is_free(p.port)
+
+
+async def test_pairing_duplicate_callback_is_exchanged_once(tmp_path: Path) -> None:
+    import asyncio
+
+    p, seen, fake = gated_pairing(tmp_path)
+    state = state_of(await p.start())
+    first = asyncio.create_task(http_get(p.port, f"/spotify/callback?code=abc&state={state}"))
+    await asyncio.sleep(0.05)
+    second = await http_get(p.port, f"/spotify/callback?code=abc&state={state}")
+    assert "409" in second.split("\r\n")[0] and p.active  # the first one still runs
+    fake.gate.set()
+    assert "Pronto" in await first
+    assert fake.token_calls == 1 and p.spotify.connected
+    assert [s for s, _ in seen] == ["waiting", "connected"]
+    assert await port_is_free(p.port)
+
+
+async def test_pairing_cancelled_mid_exchange_keeps_no_tokens(tmp_path: Path) -> None:
+    import asyncio
+
+    p, seen, fake = gated_pairing(tmp_path)
+    state = state_of(await p.start())
+    reply = asyncio.create_task(http_get(p.port, f"/spotify/callback?code=abc&state={state}"))
+    await asyncio.sleep(0.05)
+    await p.cancel()
+    fake.gate.set()
+    await asyncio.wait_for(reply, 3)
+    assert not p.spotify.connected and not p.active
+    assert [s for s, _ in seen] == ["waiting", "cancelled"]
+    assert await port_is_free(p.port)
+
+
+async def test_pairing_old_session_cannot_touch_the_new_one(tmp_path: Path) -> None:
+    import asyncio
+
+    p, seen, fake = gated_pairing(tmp_path)
+    old_state = state_of(await p.start())
+    reply = asyncio.create_task(http_get(p.port, f"/spotify/callback?code=abc&state={old_state}"))
+    await asyncio.sleep(0.05)
+    new_view = await p.start()  # a second QR code while the first login is exchanging
+    fake.gate.set()
+    await asyncio.wait_for(reply, 3)
+    assert not p.spotify.connected  # the old login was dropped
+    assert p.active and p.view()["url"] == new_view["url"]  # ...and did not close the new one
+    assert [s for s, _ in seen] == ["waiting", "waiting"]
+    # The old state means nothing to the new listener.
+    stale = await http_get(p.port, f"/spotify/callback?code=abc&state={old_state}")
+    assert "400" in stale.split("\r\n")[0] and p.active
+    ok = asyncio.create_task(
+        http_get(p.port, f"/spotify/callback?code=new&state={state_of(new_view)}")
+    )
+    assert "Pronto" in await asyncio.wait_for(ok, 3)
+    assert p.spotify.connected and seen[-1][0] == "connected"
+
+
+async def test_pairing_expiry_waits_for_a_login_in_progress(tmp_path: Path) -> None:
+    import asyncio
+
+    p, seen, fake = gated_pairing(tmp_path, ttl_s=0.15)
+    state = state_of(await p.start())
+    reply = asyncio.create_task(http_get(p.port, f"/spotify/callback?code=abc&state={state}"))
+    await asyncio.sleep(0.3)  # past the deadline, still exchanging
+    assert p.active
+    fake.gate.set()
+    assert "Pronto" in await asyncio.wait_for(reply, 3)
+    await asyncio.sleep(0.2)
+    assert p.spotify.connected and [s for s, _ in seen] == ["waiting", "connected"]
+
+
+async def test_pairing_expired_session_does_not_notify_twice(tmp_path: Path) -> None:
+    import asyncio
+
+    p, seen = pairing(tmp_path, FakeSpotify(), ttl_s=0.1)
+    await p.start()
+    await asyncio.sleep(0.25)
+    await p.cancel()  # nothing left to cancel
+    assert [s for s, _ in seen] == ["waiting", "expired"]
+    assert await port_is_free(p.port)
+
+
 async def test_connect_spotify_tool_and_command(tmp_path: Path) -> None:
     p, seen = pairing(tmp_path, FakeSpotify())
     reg = ToolRegistry(default_tools())
