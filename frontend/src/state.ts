@@ -6,13 +6,6 @@ import {
 } from './features/assistant/assistantState';
 import type { AppMode, Expression, ServerEvent } from './protocol/events';
 
-export interface RingingAlarm {
-  alarmId: string;
-  kind: 'alarm' | 'timer';
-  label: string;
-  time: string;
-}
-
 export interface BmoState {
   expression: Expression;
   speaking: boolean;
@@ -20,8 +13,6 @@ export interface BmoState {
   /** The game was opened to continue the saved adventure (skips the title screen). */
   resumeGame: boolean;
   mode: AppMode;
-  /** Alarms and timers ringing now (shown over anything). */
-  ringing: RingingAlarm[];
   /** Increments when the assistant memory changes (the dashboard refetches). */
   memoryRev: number;
   /** Bumped on every `photos_changed`: the gallery reloads its list. */
@@ -40,6 +31,8 @@ export interface BmoState {
   pairing: { status: 'waiting' | 'connected' | 'failed'; url: string; expiresAt: number } | null;
   /** `id` changes on every new message/animation so the UI can re-trigger effects. */
   message: { text: string; id: number } | null;
+  /** Voice asked to turn BMO off: the settings open the confirmation (a button decides). */
+  powerConfirm: { action: 'poweroff' | 'reboot'; id: number } | null;
   animation: { name: string; id: number } | null;
   assistant: AssistantView;
 }
@@ -58,12 +51,12 @@ export const initialState: BmoState = {
   gameId: null,
   resumeGame: false,
   mode: 'companion',
-  ringing: [],
   memoryRev: 0,
   photosRev: 0,
   capture: null,
   pairing: null,
   message: null,
+  powerConfirm: null,
   animation: null,
   assistant: initialAssistant,
 };
@@ -87,19 +80,12 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
     case 'game_closed_locally':
       return { ...state, gameId: null, resumeGame: false };
     case 'app_mode':
-      return { ...state, mode: action.mode };
-    case 'alarm_ringing': {
-      const alarm: RingingAlarm = {
-        alarmId: action.alarmId,
-        kind: action.kind,
-        label: action.label,
-        time: action.time,
+      // A voice request to turn off belongs to the settings it opened: leaving drops it.
+      return {
+        ...state,
+        mode: action.mode,
+        powerConfirm: action.mode === 'settings' ? state.powerConfirm : null,
       };
-      const others = state.ringing.filter((a) => a.alarmId !== alarm.alarmId);
-      return { ...state, ringing: [...others, alarm] };
-    }
-    case 'alarm_stopped':
-      return { ...state, ringing: state.ringing.filter((a) => a.alarmId !== action.alarmId) };
     case 'memory_changed':
       return { ...state, memoryRev: state.memoryRev + 1 };
     case 'photos_changed':
@@ -140,6 +126,8 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
       return state.message?.id === action.id ? { ...state, message: null } : state;
     case 'animation':
       return { ...state, animation: { name: action.name, id: ++seq } };
+    case 'power_confirm':
+      return { ...state, powerConfirm: { action: action.action, id: ++seq } };
     case 'button': // routed to the input service, not UI state
     case 'error':
       return state;

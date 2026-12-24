@@ -3,6 +3,7 @@ photos. Local only: no model is involved and nothing leaves the device. See docs
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Path, Request
@@ -13,14 +14,15 @@ from pydantic.alias_generators import to_camel
 from app.assistant.camera import CameraError
 from app.core.runtime import Runtime
 from app.photos import PhotoAlbum, PhotoError
-from app.photos.share import lan_address, lan_reachable
+from app.photos.share import reachability
 from app.photos.store import ID_PATTERN
 
 router = APIRouter(prefix="/api/photos", tags=["photos"])
 
 PhotoId = Annotated[str, Path(pattern=ID_PATTERN.pattern)]
-# Photo ids never change meaning: the screen may cache the files for good.
-_CACHE = {"Cache-Control": "private, max-age=31536000, immutable"}
+# Personal photos: never kept in a browser cache, so a deleted photo is really gone from
+# what this app controls (copies already downloaded to a phone are out of its reach).
+_CACHE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
 def _album(request: Request) -> PhotoAlbum:
@@ -55,7 +57,7 @@ class ShareBody(BaseModel):
 
 
 @router.post("/share", status_code=201)
-def share_photos(request: Request, body: ShareBody) -> dict[str, Any]:
+async def share_photos(request: Request, body: ShareBody) -> dict[str, Any]:
     """A short-lived link for a phone on the same network; the screen shows it as a QR code."""
     runtime: Runtime = request.app.state.runtime
     store, settings = runtime.photos.store, runtime.settings
@@ -68,17 +70,31 @@ def share_photos(request: Request, body: ShareBody) -> dict[str, Any]:
         ids = tuple(p.id for p in store.list())
         if not ids:
             raise HTTPException(status_code=409, detail="empty")
-    share = runtime.shares.create(ids)
-    base = settings.photos_share_base_url or (
-        f"http://{lan_address(settings.host)}:{settings.port}"
+    # Checked for real: the address on the QR code must answer, or the screen says why.
+    base, problem = await asyncio.to_thread(
+        reachability,
+        settings.host,
+        settings.port,
+        base_url=settings.photos_share_base_url,
+        check=runtime.share_probe,
     )
+    if problem is not None:
+        return {
+            "url": None,
+            "expiresAt": 0,
+            "ttlSeconds": settings.photos_share_ttl_s,
+            "photos": len(ids),
+            "reachable": False,
+            "problem": problem,
+        }
+    share = runtime.shares.create(ids)
     return {
-        "url": f"{base.rstrip('/')}/share/{share.token}",
+        "url": f"{base}/share/{share.token}",
         "expiresAt": int(share.expires_at),
         "ttlSeconds": settings.photos_share_ttl_s,
         "photos": len(ids),
-        # False: the backend listens on this machine only, a phone cannot open the link.
-        "reachable": settings.photos_share_base_url is not None or lan_reachable(settings.host),
+        "reachable": True,
+        "problem": None,
     }
 
 

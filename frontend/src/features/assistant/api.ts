@@ -272,20 +272,6 @@ export interface BackendCapabilities {
   wakeWord: boolean;
 }
 
-export interface AlarmView {
-  id: string;
-  kind: 'alarm' | 'timer';
-  label: string;
-  status: 'scheduled' | 'ringing' | 'done' | 'cancelled' | 'missed';
-  fireAt: string;
-  time: string;
-  date: string;
-  day: string;
-  durationSeconds: number | null;
-  secondsLeft: number;
-  endReason: string | null;
-}
-
 export const memoryCategories = [
   'nome',
   'preferencia',
@@ -308,13 +294,6 @@ export interface MemoryView {
 }
 
 export const localApi = {
-  alarms: () => request<{ active: AlarmView[]; recent: AlarmView[] }>('GET', '/api/alarms'),
-  createTimer: (durationSeconds: number, label = '') =>
-    request<AlarmView>('POST', '/api/alarms', { kind: 'timer', durationSeconds, label }),
-  createAlarm: (time: string, label = '') =>
-    request<AlarmView>('POST', '/api/alarms', { kind: 'alarm', time, label }),
-  cancelAlarm: (id: string) => request<AlarmView>('DELETE', `/api/alarms/${id}`),
-  stopRinging: () => request<{ stopped: number }>('POST', '/api/alarms/stop'),
   memories: (q?: string) =>
     request<{ memories: MemoryView[]; total: number }>(
       'GET',

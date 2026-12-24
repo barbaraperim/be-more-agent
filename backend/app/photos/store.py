@@ -11,9 +11,16 @@ Layout (``<photos_dir>``, default ``data/photos``; git-ignored)::
     <id>.thumb.jpg              small copy for the gallery grid (made by the screen; optional)
 
 Every file is written to ``.tmp``, fsynced and renamed. The image goes to disk before the
-index, and deletions update the index before removing files, so a crash leaves at worst an
-orphan file: ``load`` reconciles the index with the directory (orphans are adopted, entries
-without a file dropped), which also rebuilds a lost or corrupt index.
+index, so a crash while adding leaves at worst an orphan file: ``load`` reconciles the index
+with the directory (orphans are adopted, entries without a file dropped), which also
+rebuilds a lost or corrupt index.
+
+Deleting must never bring a photo back. Its commit point is one atomic rename of the photo
+into ``.trash/`` (fsynced): from then on the photo is gone even if the power drops, because
+reconciliation only adopts files in the album folder and drops index entries without one.
+Then the thumbnail follows, the index is rewritten and ``.trash/`` is emptied. Whatever a
+crash leaves behind (files in ``.trash/``, a thumbnail without its photo) is removed by the
+next ``load``.
 """
 
 from __future__ import annotations
@@ -40,6 +47,8 @@ ID_PATTERN = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{4}$")
 _EXT = {"image/jpeg": "jpg", "image/png": "png"}
 _MIME = {v: k for k, v in _EXT.items()}
 _FILE = re.compile(r"^(\d{8}-\d{6}-[0-9a-f]{4})\.(jpg|png)$")
+_THUMB = re.compile(r"^(\d{8}-\d{6}-[0-9a-f]{4})\.thumb\.jpg$")
+TRASH = ".trash"  # photos being deleted (never adopted back)
 
 
 class PhotoError(Exception):
@@ -192,10 +201,34 @@ class PhotoStore:
             photo = next((p for p in photos if p.id == photo_id), None)
             if photo is None:
                 raise PhotoError("not_found", photo_id)
-            self._save([p for p in photos if p.id != photo_id])
-            for name in (f"{photo.id}.{_EXT[photo.mime]}", f"{photo.id}.thumb.jpg"):
-                (self.root / name).unlink(missing_ok=True)
-            _fsync_dir(self.root)
+            trash = self.root / TRASH
+            trash.mkdir(exist_ok=True)
+            name = f"{photo.id}.{_EXT[photo.mime]}"
+            try:
+                # 1. Commit point: the photo leaves the album folder in one rename.
+                if (self.root / name).exists():
+                    os.replace(self.root / name, trash / name)
+                    _fsync_dir(self.root)
+                # 2. The rest can fail or be cut short: the next load finishes the job.
+                thumb = self.root / f"{photo.id}.thumb.jpg"
+                if thumb.exists():
+                    os.replace(thumb, trash / thumb.name)
+                self._save([p for p in photos if p.id != photo_id])
+            except BaseException:
+                self._photos = None  # re-read (and reconcile) on the next access
+                raise
+            self._empty_trash()
+
+    def _empty_trash(self) -> None:
+        trash = self.root / TRASH
+        if not trash.is_dir():
+            return
+        for f in trash.iterdir():
+            try:
+                f.unlink()
+            except OSError:  # pragma: no cover - retried on the next load
+                log.warning("photos: could not remove %s", f.name)
+        _fsync_dir(trash)
 
     # --- index -----------------------------------------------------------------------------
 
@@ -221,11 +254,18 @@ class PhotoStore:
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             log.warning("photos: index unreadable (%s), rebuilding from files", exc)
         on_disk: dict[str, str] = {}
+        thumbs: list[tuple[str, Path]] = []
         if self.root.is_dir():
+            self._empty_trash()  # a deletion cut short: finish it
             for f in self.root.iterdir():
                 m = _FILE.match(f.name)
                 if m:
                     on_disk[m.group(1)] = _MIME[m.group(2)]
+                elif t := _THUMB.match(f.name):
+                    thumbs.append((t.group(1), f))
+        for pid, f in thumbs:
+            if pid not in on_disk:  # the photo was deleted, the thumbnail was not yet
+                f.unlink(missing_ok=True)
         photos = [p for p in indexed.values() if on_disk.get(p.id) == p.mime]
         changed = len(photos) != len(indexed)
         for pid, mime in on_disk.items():

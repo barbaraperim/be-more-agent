@@ -277,8 +277,9 @@ export class RhythmScene extends Phaser.Scene {
     this.dialogue = new DialogueBox(this);
     this.dialogue.charsPerSecond = 80;
     this.menu = new ChoiceMenu(this, UI_DEPTH + 2);
-    // Discovery jingles wait until the music is over (no two sounds on top of each other).
-    this.releaseFocus = this.gameAudio.claimFocus();
+    // Discovery jingles wait until the music is over (no two sounds on top of each other),
+    // and Spotify on BMO pauses for the song, coming back when the minigame closes.
+    this.releaseFocus = this.gameAudio.claimFocus('rhythm');
 
     const unsubscribe = this.bridge.input.subscribe((button, action) => {
       if (action === 'press') this.onPress(button as Button);

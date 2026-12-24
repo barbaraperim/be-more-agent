@@ -60,6 +60,13 @@ def _has_module(name: str) -> bool:
         return False
 
 
+def _gpio_chips() -> list[tuple[str, bool]]:
+    """``/dev/gpiochip*`` and whether this user may open them (the gpio group)."""
+    return [
+        (str(p), os.access(p, os.R_OK | os.W_OK)) for p in sorted(Path("/dev").glob("gpiochip*"))
+    ]
+
+
 THROTTLE_BITS = {
     0: "subtensão agora",
     1: "frequência limitada agora",
@@ -80,18 +87,21 @@ class Diagnostics:
         read: Read = read_file,
         has_module: Callable[[str], bool] = _has_module,
         runtime: Any = None,  # the running app, if any (hardware state, screens)
+        gpio_chips: Callable[[], list[tuple[str, bool]]] | None = None,
     ) -> None:
         self.s = settings
         self._run = run
         self._read = read
         self._has = has_module
         self._rt = runtime
+        self._gpio_chips = gpio_chips or _gpio_chips
 
     def collect(self) -> list[Check]:
         checks: list[Check] = []
         for fn in (
             self.board,
             self.system,
+            self.venv,
             self.power,
             self.temperature,
             self.memory,
@@ -106,6 +116,11 @@ class Diagnostics:
             self.frontend,
             self.services,
             self.voice,
+            self.voice_models,
+            self.spotify_receiver,
+            self.audio_focus,
+            self.wifi,
+            self.shutdown,
         ):
             try:
                 checks.append(fn())
@@ -150,6 +165,36 @@ class Diagnostics:
         arch = os.uname().machine if hasattr(os, "uname") else "?"
         py = ".".join(map(str, sys.version_info[:3]))
         return Check("system", "Sistema", "info", f"{name} · {arch} · Python {py}")
+
+    def venv(self) -> Check:
+        """The backend's virtualenv must see apt's gpiozero/lgpio/Picamera2 on the Pi."""
+        if sys.prefix == sys.base_prefix:
+            return Check("venv", "Virtualenv", "info", "fora de uma venv")
+        cfg = self._read(str(Path(sys.prefix) / "pyvenv.cfg")) or ""
+        system_site = any(
+            line.replace(" ", "").lower() == "include-system-site-packages=true"
+            for line in cfg.splitlines()
+        )
+        if not self._is_pi():
+            return Check("venv", "Virtualenv", "info", f"Python {sys.version.split()[0]}")
+        if not system_site:
+            return Check(
+                "venv",
+                "Virtualenv",
+                "fail",
+                "criada sem --system-site-packages (não enxerga gpiozero/Picamera2 do apt)",
+                "rode scripts/pi/install.sh: ele reconstrói a venv sem apagar dados",
+            )
+        missing = [m for m in ("gpiozero", "lgpio") if not self._has(m)]
+        if missing:
+            return Check(
+                "venv",
+                "Virtualenv",
+                "warn",
+                f"não encontra {', '.join(missing)}",
+                "sudo apt install python3-gpiozero python3-lgpio; depois scripts/pi/install.sh",
+            )
+        return Check("venv", "Virtualenv", "ok", f"Python {sys.version.split()[0]} + sistema")
 
     def power(self) -> Check:
         out = self._run(["vcgencmd", "get_throttled"])
@@ -229,7 +274,7 @@ class Diagnostics:
                 "Relógio",
                 "warn",
                 detail,
-                "sem hora certa os alarmes tocam na hora errada; conecte à internet",
+                "sem hora certa o BMO erra as horas; conecte à internet",
             )
         if tz != self.s.timezone:
             return Check(
@@ -247,7 +292,7 @@ class Diagnostics:
                 "Rede",
                 "warn",
                 "sem rota padrão (offline)",
-                "jogos, alarmes e comandos locais seguem funcionando",
+                "jogos e comandos locais seguem funcionando",
             )
         parts = route.split()
         dev = parts[parts.index("dev") + 1] if "dev" in parts else "?"
@@ -259,24 +304,46 @@ class Diagnostics:
                 "gpio",
                 "Botões (GPIO)",
                 "info" if not self._is_pi() else "warn",
-                "adaptador mock (BMO_HARDWARE=mock)",
+                "adaptador simulado (BMO_HARDWARE=mock): botões físicos desligados",
                 "no Pi use BMO_HARDWARE=gpio" if self._is_pi() else None,
             )
         error = getattr(self._rt, "hardware_error", None) if self._rt else None
         if error:
-            return Check("gpio", "Botões (GPIO)", "fail", error)
+            return Check(
+                "gpio",
+                "Botões (GPIO)",
+                "fail",
+                f"usando o adaptador SIMULADO: o GPIO não abriu ({error})",
+                self._gpio_hint(),
+            )
         if not self._has("gpiozero"):
             return Check(
                 "gpio",
                 "Botões (GPIO)",
                 "fail",
                 "gpiozero não instalado",
-                "sudo apt install python3-gpiozero python3-lgpio",
+                "sudo apt install python3-gpiozero python3-lgpio (venv com "
+                "--system-site-packages: rode scripts/pi/install.sh)",
+            )
+        chips = self._gpio_chips()
+        if chips and not any(ok for _, ok in chips):
+            return Check(
+                "gpio",
+                "Botões (GPIO)",
+                "fail",
+                "sem permissão em " + ", ".join(path for path, _ in chips),
+                self._gpio_hint(),
             )
         describe = getattr(getattr(self._rt, "hardware", None), "describe", None)
         pins = describe()["pins"] if describe else None
         detail = ", ".join(f"{k}={v}" for k, v in pins.items()) if pins else self.s.gpio_pins
-        return Check("gpio", "Botões (GPIO)", "ok", detail)
+        return Check("gpio", "Botões (GPIO)", "ok", "hardware real · " + detail)
+
+    def _gpio_hint(self) -> str:
+        return (
+            "o usuário precisa estar no grupo gpio (sudo usermod -aG gpio $USER, depois "
+            "reinicie); confira BMO_GPIO_PINS"
+        )
 
     def camera(self) -> Check:
         if not self.s.camera_enabled:
@@ -437,6 +504,136 @@ class Diagnostics:
             "warn",
             f"falta: {', '.join(missing)}",
             "sem eles a voz depende da internet (docs/assistant.md §4b)",
+        )
+
+    def voice_models(self) -> Check:
+        """The screen's voice models (Silero VAD, wake word), served from frontend/dist."""
+        d = self.s.frontend_dist / "models" / "wakeword"
+        have = {p.name for p in d.glob("*.onnx")} if d.is_dir() else set()
+        if not have:
+            return Check(
+                "voice_models",
+                "Silero + wake word",
+                "warn",
+                "modelos ausentes: só o push-to-talk (A) funciona, com detector de volume",
+                "scripts/fetch-wakeword-models.sh (o install.sh já chama)",
+            )
+        parts = []
+        missing = []
+        (parts if "silero_vad.onnx" in have else missing).append("Silero VAD")
+        base = {"melspectrogram.onnx", "embedding_model.onnx"} <= have
+        word = (
+            "Hey BMO"
+            if "hey_bimo.onnx" in have
+            else "Hey Jarvis (provisório)"
+            if "hey_jarvis_v0.1.onnx" in have
+            else None
+        )
+        (parts if base and word else missing).append(f"wake word {word or ''}".strip())
+        if missing:
+            return Check(
+                "voice_models",
+                "Silero + wake word",
+                "warn",
+                f"falta: {', '.join(missing)}",
+                "sem o Silero o fim da fala usa o volume; sem wake word, só o botão",
+            )
+        return Check("voice_models", "Silero + wake word", "ok", ", ".join(parts))
+
+    def spotify_receiver(self) -> Check:
+        """go-librespot (BMO as a Spotify Connect speaker). Never prints the account."""
+        active = self._run(["systemctl", "--user", "is-active", "bmo-librespot.service"])
+        focus = getattr(getattr(self._rt, "music", None), "focus_view", None)
+        receiver = focus()["receiver"] if callable(focus) else "unknown"
+        if active is None:
+            enabled = self._run(["systemctl", "--user", "is-enabled", "bmo-librespot.service"])
+            if enabled is None:
+                return Check(
+                    "spotify_receiver",
+                    "Receptor Spotify",
+                    "warn" if self._is_pi() else "info",
+                    "bmo-librespot não instalado (BMO não aparece como alto-falante)",
+                    "scripts/pi/install.sh (passo 5b)" if self._is_pi() else None,
+                )
+            return Check(
+                "spotify_receiver",
+                "Receptor Spotify",
+                "warn",
+                f"bmo-librespot {enabled.strip()}, mas parado",
+                "journalctl --user -u bmo-librespot -n 30",
+            )
+        detail = f"bmo-librespot {active.strip()}"
+        if receiver == "offline":
+            return Check(
+                "spotify_receiver",
+                "Receptor Spotify",
+                "warn",
+                detail + " · a API local não responde",
+                f"confira BMO_LIBRESPOT_URL ({self.s.librespot_url})",
+            )
+        return Check("spotify_receiver", "Receptor Spotify", "ok", detail + f" · API {receiver}")
+
+    def audio_focus(self) -> Check:
+        music = getattr(self._rt, "music", None)
+        if music is None:
+            return Check("audio_focus", "Foco de áudio", "info", "backend fora do ar")
+        v = music.focus_view()
+        detail = f"Spotify: {v['state']}"
+        if v["pausedByFocus"]:
+            detail += " · pausado pelo foco (volta sozinho)"
+        if v["ducked"]:
+            detail += " · volume abaixado (volta sozinho)"
+        return Check("audio_focus", "Foco de áudio", "info", detail)
+
+    def wifi(self) -> Check:
+        """NetworkManager and the internet. The network's name is not printed."""
+        if self.s.network_adapter == "simulated" or (
+            self.s.network_adapter == "auto" and self.s.device_mode != "device"
+        ):
+            return Check("wifi", "Wi-Fi", "info", "adaptador simulado (fora do modo device)")
+        out = self._run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device"])
+        if out is None:
+            return Check(
+                "wifi",
+                "Wi-Fi",
+                "fail" if self._is_pi() else "warn",
+                "NetworkManager não responde (nmcli)",
+                "sudo apt install network-manager; o Pi OS Bookworm já usa",
+            )
+        wifi = [ln.split(":") for ln in out.splitlines() if ":wifi:" in ln]
+        if not wifi:
+            return Check("wifi", "Wi-Fi", "warn", "nenhuma interface Wi-Fi")
+        state = wifi[0][2] if len(wifi[0]) > 2 else "?"
+        internet = (self._run(["nmcli", "networking", "connectivity"]) or "unknown").strip()
+        status: Status = "ok" if state == "connected" and internet == "full" else "warn"
+        hint = None
+        if internet in ("portal", "limited"):
+            hint = "rede com portal de login: o BMO não abre portais (docs/network.md)"
+        return Check("wifi", "Wi-Fi", status, f"{wifi[0][0]}: {state} · internet: {internet}", hint)
+
+    def shutdown(self) -> Check:
+        """May BMO's user turn the device off without a password (polkit)?"""
+        if self.s.device_mode != "device" or self.s.power_adapter == "simulated":
+            return Check("shutdown", "Desligar pela tela", "info", "simulado (fora do modo device)")
+        out = self._run(
+            [
+                "busctl",
+                "call",
+                "org.freedesktop.login1",
+                "/org/freedesktop/login1",
+                "org.freedesktop.login1.Manager",
+                "CanPowerOff",
+            ]
+        )
+        answer = (out or "").strip().split(" ", 1)[-1].strip('"') or "unknown"
+        if answer == "yes":
+            return Check("shutdown", "Desligar pela tela", "ok", "permitido (logind/polkit)")
+        return Check(
+            "shutdown",
+            "Desligar pela tela",
+            "warn",
+            f"logind responde: {answer}",
+            "scripts/pi/install.sh instala /etc/polkit-1/rules.d/50-bmo.rules",
         )
 
 

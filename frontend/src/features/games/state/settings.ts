@@ -2,7 +2,7 @@ import { defaultStorage, type StorageLike } from './save';
 
 /**
  * Game preferences, kept apart from the adventure: starting a new adventure never resets them,
- * and they never hold device data (alarms, Spotify, the assistant's history) or credentials.
+ * and they never hold device data (Spotify, the assistant's history) or credentials.
  * Persisted to localStorage and, on the BMO, to the backend (see session.ts).
  */
 export type TextSpeed = 'slow' | 'normal' | 'fast';

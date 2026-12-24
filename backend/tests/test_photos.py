@@ -139,6 +139,83 @@ def test_stale_index_entry_is_dropped(tmp_path: Path) -> None:
     assert PhotoStore(store.root).list() == []
 
 
+class Cut(Exception):
+    """The power drops here."""
+
+
+@pytest.mark.parametrize("step", ["after_photo_rename", "before_index", "before_trash_empty"])
+def test_an_interrupted_delete_never_brings_the_photo_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    import os
+
+    from app.photos import store as store_mod
+
+    store = make_store(tmp_path)
+    kept = store.add(jpeg(), "image/jpeg")
+    gone = store.add(jpeg(800, 600), "image/jpeg", thumb=jpeg(192, 144))
+
+    real_replace = os.replace
+    calls = {"n": 0}
+
+    def replace(src: Any, dst: Any) -> None:
+        real_replace(src, dst)
+        calls["n"] += 1
+        if step == "after_photo_rename" and Path(dst).parent.name == store_mod.TRASH:
+            raise Cut  # the photo is in .trash, the thumbnail and index untouched
+
+    def save(self: PhotoStore, photos: list[Any]) -> None:
+        raise Cut
+
+    def empty(self: PhotoStore) -> None:
+        raise Cut
+
+    monkeypatch.setattr(store_mod.os, "replace", replace)
+    if step == "before_index":
+        monkeypatch.setattr(PhotoStore, "_save", save)
+    if step == "before_trash_empty":
+        monkeypatch.setattr(PhotoStore, "_empty_trash", empty)
+    with pytest.raises(Cut):
+        store.delete(gone.id)
+    monkeypatch.undo()
+
+    # Reboot: a fresh store reconciles what is on disk.
+    fresh = PhotoStore(store.root)
+    assert [p.id for p in fresh.list()] == [kept.id]
+    leftovers = sorted(f.name for f in store.root.rglob("*") if gone.id in f.name)
+    assert leftovers == []
+    index = json.loads((store.root / "index.json").read_text())
+    assert [p["id"] for p in index["photos"]] == [kept.id]
+
+
+def test_failed_delete_in_the_same_process_is_consistent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = make_store(tmp_path)
+    a = store.add(jpeg(), "image/jpeg")
+
+    def save(self: PhotoStore, photos: list[Any]) -> None:
+        raise OSError("disk went read-only")
+
+    monkeypatch.setattr(PhotoStore, "_save", save)
+    with pytest.raises(OSError):
+        store.delete(a.id)
+    monkeypatch.undo()
+    assert store.list() == []  # the commit point was passed: gone for good
+
+
+def test_orphan_thumbnail_and_trash_are_cleaned(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    a = store.add(jpeg(), "image/jpeg")
+    (store.root / "20261224-101010-abcd.thumb.jpg").write_bytes(jpeg(10, 10))
+    (store.root / ".trash").mkdir()
+    (store.root / ".trash" / "20261224-101011-abcd.jpg").write_bytes(jpeg(10, 10))
+    fresh = PhotoStore(store.root)
+    assert [p.id for p in fresh.list()] == [a.id]
+    assert not (store.root / "20261224-101010-abcd.thumb.jpg").exists()
+    assert list((store.root / ".trash").iterdir()) == []
+
+
 # --- broker and album ----------------------------------------------------------------------
 
 
@@ -312,7 +389,7 @@ def test_gallery_over_http(tmp_path: Path) -> None:
         full = client.get(f"/api/photos/{pid}")
         assert full.status_code == 200 and full.headers["content-type"] == "image/jpeg"
         assert full.content == jpeg(1280, 960)
-        assert "immutable" in full.headers["cache-control"]
+        assert full.headers["cache-control"] == "no-store"
         assert client.get(f"/api/photos/{pid}/thumb").content == jpeg(192, 144)
 
         assert client.get("/api/photos/..%2Fetc").status_code in (404, 422)
@@ -410,6 +487,29 @@ def test_share_says_when_a_phone_cannot_reach_bmo(tmp_path: Path) -> None:
         client.app.state.runtime.photos.store.add(jpeg(), "image/jpeg")  # type: ignore[attr-defined]
         res = client.post("/api/photos/share", json={}).json()
         assert res["reachable"] is False  # BMO_HOST=127.0.0.1
+        assert res["problem"] == "loopback_only" and res["url"] is None
+        # No token was created for a link nobody could open.
+        assert client.app.state.runtime.shares._shares == {}  # type: ignore[attr-defined]
+
+
+def test_share_reachability_is_checked_for_real() -> None:
+    from app.photos.share import reachability
+
+    lan = lambda _h: "192.168.0.20"  # noqa: E731
+    assert reachability("127.0.0.1", 8000, address=lan)[1] == "loopback_only"
+    assert reachability("0.0.0.0", 8000, address=lambda _h: "127.0.0.1")[1] == "no_network"
+    assert (
+        reachability("0.0.0.0", 8000, address=lan, check=lambda a, p: False)[1] == "not_listening"
+    )
+    assert reachability("0.0.0.0", 8000, address=lan, check=lambda a, p: True) == (
+        "http://192.168.0.20:8000",
+        None,
+    )
+    # A configured name is trusted (mDNS): no probe.
+    assert reachability("0.0.0.0", 8000, base_url="http://bmo.local:8000/") == (
+        "http://bmo.local:8000",
+        None,
+    )
 
 
 def test_the_network_sees_only_share_pages(tmp_path: Path) -> None:

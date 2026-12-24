@@ -4,7 +4,8 @@ import {
   VAD_FRAME,
   VadFramer,
   loadSharedVad,
-  type SpeechProbability,
+  type VadModel,
+  type VadStream,
 } from './sileroVad';
 import { TARGET_RATE, concat, downsample, encodeWav, rms } from './wav';
 
@@ -82,7 +83,24 @@ export interface RecorderOptions {
   /** End of speech, silence or the time limit was reached (the caller then stops). */
   onAutoStop?: (why: Exclude<VadDecision, 'continue'>) => void;
   /** The trained VAD (Silero), or null to keep the level detector. Default: shared copy. */
-  loadVad?: () => Promise<SpeechProbability | null>;
+  loadVad?: () => Promise<VadModel | null>;
+  /** The trained VAD gave up for this recording (failed or fell behind): diagnostics. */
+  onVadFallback?: (why: 'failed' | 'behind') => void;
+}
+
+/**
+ * Frames waiting for the trained VAD before it is declared too slow for this recording
+ * (~1 s of audio). Silero is recurrent, so frames cannot be skipped: past this point the
+ * level detector takes over, and the audio itself is kept in full either way.
+ */
+export const MAX_VAD_BACKLOG = 32;
+
+/** Thrown by `start()` when `abort()`/`stop()` came while the microphone was opening. */
+export class MicCancelled extends Error {
+  constructor() {
+    super('cancelled while opening');
+    this.name = 'MicCancelled';
+  }
 }
 
 export class MicRecorder {
@@ -93,11 +111,17 @@ export class MicRecorder {
   private detector: EndOfSpeechDetector | null = null;
   private autoStopped = false;
   private generation = 0;
+  private opening = false;
   /** Resolves when the trained VAD has judged every frame so far. */
   private vadDrained: () => Promise<void> = () => Promise.resolve();
 
   get active(): boolean {
     return this.stream !== null;
+  }
+
+  /** The microphone is being opened (permission prompt, device start). */
+  get starting(): boolean {
+    return this.opening;
   }
 
   get heardSpeech(): boolean {
@@ -110,27 +134,36 @@ export class MicRecorder {
   }
 
   async start(options: RecorderOptions = {}): Promise<void> {
-    if (this.active) return;
+    if (this.active || this.opening) return;
     if (!window.isSecureContext) throw new MicError('insecure', 'not a secure context');
     if (!navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === 'undefined') {
       throw new MicError('unsupported', 'getUserMedia/AudioWorklet unavailable');
     }
+    // abort()/stop() bump the generation: anything opened after that is closed right away.
+    const generation = ++this.generation;
+    const cancelled = () => this.generation !== generation;
+    this.opening = true;
+    let stream: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia(micConstraints(options.deviceId));
-      this.ctx = new AudioContext();
+      stream = await navigator.mediaDevices.getUserMedia(micConstraints(options.deviceId));
+      if (cancelled()) throw new MicCancelled();
+      ctx = new AudioContext();
       const url = URL.createObjectURL(new Blob([TAP_WORKLET], { type: 'text/javascript' }));
       try {
-        await this.ctx.audioWorklet.addModule(url);
+        await ctx.audioWorklet.addModule(url);
       } finally {
         URL.revokeObjectURL(url);
       }
-      const source = this.ctx.createMediaStreamSource(this.stream);
-      this.node = new AudioWorkletNode(this.ctx, 'bmo-tap');
+      if (cancelled()) throw new MicCancelled();
+      this.stream = stream;
+      this.ctx = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      this.node = new AudioWorkletNode(ctx, 'bmo-tap');
       this.chunks = [];
       this.autoStopped = false;
       const detector = new EndOfSpeechDetector({ ...DEFAULT_VAD, ...options.vad });
       this.detector = detector;
-      const generation = ++this.generation;
       const live = () => this.generation === generation && this.detector === detector;
       const decide = (decision: VadDecision) => {
         if (decision !== 'continue' && !this.autoStopped && live()) {
@@ -140,41 +173,62 @@ export class MicRecorder {
       };
 
       // The trained VAD, once loaded, judges the audio in 32 ms frames, from the start of
-      // the recording (the chunks kept so far are replayed), in order, one at a time.
-      let vad: SpeechProbability | null = null;
+      // the recording (the chunks kept so far are replayed), in order, one at a time, with
+      // a recurrent state of its own. If it fails or falls behind, the level detector takes
+      // over for the rest of this recording (and keeps what was heard so far).
+      let stream_: VadStream | null = null;
       let framer: VadFramer | null = null;
       let vadFrames = 0;
+      let backlog = 0;
       let queue: Promise<void> = Promise.resolve();
+      const giveUp = (why: 'failed' | 'behind') => {
+        if (!stream_) return;
+        stream_ = null;
+        framer = null;
+        if (!live()) return;
+        detector.fallBackToLevel();
+        options.onVadFallback?.(why);
+      };
       const feedVad = (chunk: Float32Array) => {
-        if (!vad || !framer) return;
-        const model = vad;
+        if (!stream_ || !framer) return;
+        const vad = stream_;
         for (const frame of framer.push(chunk)) {
+          if (backlog >= MAX_VAD_BACKLOG) {
+            giveUp('behind');
+            return;
+          }
+          backlog += 1;
           queue = queue.then(async () => {
-            if (!live()) return;
-            const p = await model.prob(frame);
-            if (!live()) return;
-            vadFrames += 1;
-            decide(
-              detector.pushSpeech(p >= SPEECH_PROB, (vadFrames * VAD_FRAME * 1000) / TARGET_RATE),
-            );
+            try {
+              if (!live() || stream_ !== vad) return;
+              const p = await vad.prob(frame);
+              if (!live() || stream_ !== vad) return;
+              vadFrames += 1;
+              decide(
+                detector.pushSpeech(p >= SPEECH_PROB, (vadFrames * VAD_FRAME * 1000) / TARGET_RATE),
+              );
+            } catch {
+              if (stream_ === vad) giveUp('failed');
+            } finally {
+              backlog -= 1;
+            }
           });
         }
-        queue = queue.catch(() => {
-          vad = null; // a broken model: back to the level detector for this recording
-        });
       };
       this.vadDrained = () => queue;
-      const rate = this.ctx.sampleRate;
-      void (options.loadVad ?? (() => loadSharedVad()))().then((model) => {
-        if (!model || !live()) return;
-        model.reset();
-        vad = model;
-        framer = new VadFramer(rate);
-        for (const chunk of this.chunks) feedVad(chunk);
-      });
+      const rate = ctx.sampleRate;
+      void (options.loadVad ?? (() => loadSharedVad()))()
+        .then((model) => {
+          if (!model || !live()) return;
+          stream_ = model.open();
+          framer = new VadFramer(rate);
+          for (const chunk of this.chunks) feedVad(chunk);
+        })
+        .catch(() => undefined); // no model: the level detector it is
 
       const started = performance.now();
       this.node.port.onmessage = (e: MessageEvent<Float32Array>) => {
+        if (!live()) return;
         this.chunks.push(e.data);
         const level = rms(e.data);
         options.onLevel?.(level);
@@ -184,8 +238,14 @@ export class MicRecorder {
       source.connect(this.node);
       // Not connected to the speakers: BMO must not hear itself.
     } catch (err) {
-      this.release();
+      // Close what this attempt opened, even if it was never handed to the recorder.
+      for (const track of stream?.getTracks() ?? []) track.stop();
+      if (ctx && ctx !== this.ctx) void ctx.close().catch(() => undefined);
+      if (!cancelled()) this.release();
+      if (err instanceof MicCancelled) throw err;
       throw micErrorFrom(err);
+    } finally {
+      this.opening = false;
     }
   }
 
@@ -206,6 +266,7 @@ export class MicRecorder {
     return new Blob([encodeWav(samples, TARGET_RATE)], { type: 'audio/wav' });
   }
 
+  /** Discard the recording; also cancels a `start()` still opening the microphone. */
   abort(): void {
     this.release();
   }

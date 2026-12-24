@@ -38,7 +38,15 @@ export const assistantErrorKinds = [
   'local_unavailable',
   'unknown',
 ] as const;
-export const appModes = ['companion', 'game', 'sleep', 'alarm', 'photos'] as const;
+export const appModes = [
+  'companion',
+  'game',
+  'sleep',
+  'photos',
+  'music',
+  'settings',
+  'shutdown',
+] as const;
 export const buttonNames = ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select'] as const;
 
 const expression = z.enum(expressions);
@@ -57,11 +65,6 @@ const requestId = z
   .regex(/^[a-z0-9-]+$/);
 const assistantState = z.enum(assistantStates);
 const callId = z.string().min(1).max(64);
-const alarmId = z
-  .string()
-  .min(1)
-  .max(16)
-  .regex(/^[0-9a-f]+$/);
 const captureId = z
   .string()
   .min(1)
@@ -157,21 +160,9 @@ export const serverEventSchema = z.discriminatedUnion('type', [
     detail: z.string().max(500).nullable(),
   }),
 
-  // --- Modes, alarms, memory (assistant milestone 3) ---
-  /** What the device is doing; `alarm` is shown over anything (a game keeps running). */
+  // --- Modes, memory (assistant milestone 3) ---
+  /** What the device is doing. */
   z.strictObject({ type: z.literal('app_mode'), mode: z.enum(appModes) }),
-  z.strictObject({
-    type: z.literal('alarm_ringing'),
-    alarmId,
-    kind: z.enum(['alarm', 'timer']),
-    label: z.string().max(60),
-    time: z.string().regex(/^\d{2}:\d{2}$/),
-  }),
-  z.strictObject({
-    type: z.literal('alarm_stopped'),
-    alarmId,
-    reason: z.enum(['stopped', 'timeout', 'cancelled']),
-  }),
   /** The assistant memory changed; the content is fetched over REST when needed. */
   z.strictObject({
     type: z.literal('memory_changed'),
@@ -209,6 +200,10 @@ export const serverEventSchema = z.discriminatedUnion('type', [
     captureId,
     reason: z.enum(['done', 'timeout', 'cancelled', 'failed']),
   }),
+
+  // --- Power ---
+  /** Voice asked to turn BMO off: the settings show the confirmation (a button confirms). */
+  z.strictObject({ type: z.literal('power_confirm'), action: z.enum(['poweroff', 'reboot']) }),
 
   // --- Music ---
   /**
@@ -267,6 +262,7 @@ export const clientEventSchema = z.discriminatedUnion('type', [
   }),
   /** The person left the photo gallery: BMO's face is back. */
   z.strictObject({ type: z.literal('photos_closed') }),
+  z.strictObject({ type: z.literal('overlay_closed'), overlay: z.enum(['music', 'settings']) }),
   z.strictObject({ type: z.literal('touch'), target: z.literal('face') }),
   /** The screen presented BMO's answer: text shown (M1) or audio played (M2+). */
   z.strictObject({

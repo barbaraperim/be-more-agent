@@ -204,32 +204,18 @@ class AssistantErrorEvent(_Event):
     detail: Annotated[str, Field(max_length=500)] | None = None
 
 
-# --- Application modes, alarms, memory (assistant milestone 3) -----------------------
+# --- Application modes, memory (assistant milestone 3) -----------------------------
 
-AppMode = Literal["companion", "game", "sleep", "alarm", "photos"]
-AlarmId = Annotated[str, Field(min_length=1, max_length=16, pattern=r"^[0-9a-f]+$")]
+AppMode = Literal["companion", "game", "sleep", "photos", "music", "settings", "shutdown"]
+# Screens shown over BMO's face (one at a time); the screen owns the buttons there.
+Overlay = Literal["photos", "music", "settings"]
 
 
 class AppModeEvent(_Event):
-    """What the device is doing (also sent once on connect). ``alarm`` while one rings: it
-    is shown over whatever runs (a game is never closed)."""
+    """What the device is doing (also sent once on connect)."""
 
     type: Literal["app_mode"] = "app_mode"
     mode: AppMode
-
-
-class AlarmRingingEvent(_Event):
-    type: Literal["alarm_ringing"] = "alarm_ringing"
-    alarm_id: AlarmId
-    kind: Literal["alarm", "timer"]
-    label: Annotated[str, Field(max_length=60)]
-    time: Annotated[str, Field(pattern=r"^\d{2}:\d{2}$")]
-
-
-class AlarmStoppedEvent(_Event):
-    type: Literal["alarm_stopped"] = "alarm_stopped"
-    alarm_id: AlarmId
-    reason: Literal["stopped", "timeout", "cancelled"]
 
 
 class MemoryChangedEvent(_Event):
@@ -280,6 +266,14 @@ class CameraCaptureEndedEvent(_Event):
 
 
 # --- Music ------------------------------------------------------------------------------
+
+
+class PowerConfirmEvent(_Event):
+    """Voice asked to turn BMO off or restart: the settings show the confirmation dialog.
+    Only a button on the screen confirms (docs/power.md)."""
+
+    type: Literal["power_confirm"] = "power_confirm"
+    action: Literal["poweroff", "reboot"]
 
 
 class SpotifyPairingEvent(_Event):
@@ -348,8 +342,7 @@ ServerEvent = Annotated[
     | AssistantToolFailedEvent
     | AssistantErrorEvent
     | AppModeEvent
-    | AlarmRingingEvent
-    | AlarmStoppedEvent
+    | PowerConfirmEvent
     | MemoryChangedEvent
     | PhotosChangedEvent
     | CameraCaptureEvent
@@ -388,6 +381,14 @@ class PhotosClosedEvent(_Event):
     """The person left the photo gallery (B on the grid). BMO's face is back."""
 
     type: Literal["photos_closed"] = "photos_closed"
+
+
+class OverlayClosedEvent(_Event):
+    """The person left the music mode or the settings (B). BMO's face is back; music keeps
+    playing."""
+
+    type: Literal["overlay_closed"] = "overlay_closed"
+    overlay: Literal["music", "settings"]
 
 
 class TouchEvent(_Event):
@@ -431,6 +432,7 @@ ClientEvent = Annotated[
     | GameStartedEvent
     | GameEndedEvent
     | PhotosClosedEvent
+    | OverlayClosedEvent
     | TouchEvent
     | SpeechEvent
     | AssistantListeningEvent

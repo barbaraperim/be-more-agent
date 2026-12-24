@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { alarmTitle } from './features/alarms/AlarmOverlay';
 import { bmoReducer, initialState } from './state';
 
 describe('bmoReducer', () => {
@@ -47,22 +46,9 @@ describe('bmoReducer', () => {
     expect(plain.resumeGame).toBe(false);
   });
 
-  it('tracks the mode, ringing alarms and memory changes', () => {
+  it('tracks the mode and memory changes', () => {
     let s = bmoReducer(initialState, { type: 'app_mode', mode: 'sleep' });
     expect(s.mode).toBe('sleep');
-    const ring = {
-      type: 'alarm_ringing',
-      alarmId: 'a1',
-      kind: 'timer',
-      label: 'macarrão',
-      time: '15:35',
-    } as const;
-    s = bmoReducer(s, ring);
-    s = bmoReducer(s, ring); // repeated (reconnect): not duplicated
-    s = bmoReducer(s, { ...ring, alarmId: 'b2', kind: 'alarm', label: '' });
-    expect(s.ringing.map((a) => a.alarmId)).toEqual(['a1', 'b2']);
-    s = bmoReducer(s, { type: 'alarm_stopped', alarmId: 'a1', reason: 'stopped' });
-    expect(s.ringing).toEqual([{ alarmId: 'b2', kind: 'alarm', label: '', time: '15:35' }]);
     s = bmoReducer(s, { type: 'memory_changed', action: 'created', memoryId: 'm1' });
     s = bmoReducer(s, { type: 'memory_changed', action: 'cleared', memoryId: null });
     expect(s.memoryRev).toBe(2);
@@ -118,11 +104,5 @@ describe('bmoReducer', () => {
       count: 1,
     });
     expect(after.photosRev).toBe(initialState.photosRev + 1);
-  });
-
-  it('titles alarms in pt-BR', () => {
-    const base = { alarmId: 'a', time: '08:00' };
-    expect(alarmTitle({ ...base, kind: 'timer', label: '' })).toBe('O timer acabou!');
-    expect(alarmTitle({ ...base, kind: 'alarm', label: 'acordar' })).toBe('Alarme! acordar');
   });
 });

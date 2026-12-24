@@ -176,7 +176,7 @@ function Routing({
           checked={prefs.localCommands}
           onChange={(e) => void act(() => aiApi.preferences({ localCommands: e.target.checked }))}
         />
-        Comandos locais <span className="muted">— horas, timers, alarmes sem IA</span>
+        Comandos locais <span className="muted">— horas, jogo, música sem IA</span>
       </label>
 
       <table className="dash-table">

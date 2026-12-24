@@ -8,7 +8,9 @@ import {
   takeFailureLine,
   type Photo,
   type ShareLink,
+  type ShareProblem,
 } from './api';
+
 import {
   ACTIONS,
   clampGallery,
@@ -18,6 +20,21 @@ import {
   type GalleryState,
 } from './model';
 
+/** BMO's words when a phone could not open the link: [what happened, what to do]. */
+const SHARE_PROBLEMS: Record<ShareProblem, [string, string]> = {
+  loopback_only: [
+    'O celular ainda não consegue falar com o BMO.',
+    'O BMO precisa aceitar a rede Wi-Fi (BMO_HOST=0.0.0.0, veja docs/photos.md).',
+  ],
+  no_network: [
+    'BMO está fora da rede Wi-Fi.',
+    'Conecte o BMO ao Wi-Fi nas configurações e tente de novo.',
+  ],
+  not_listening: [
+    'BMO não conseguiu abrir a porta para o celular.',
+    'Tente de novo daqui a pouco. Se continuar, reinicie o BMO.',
+  ],
+};
 interface ShareState {
   /** What was asked for: one photo id, or `null` for the whole album. */
   target: string | null;
@@ -263,14 +280,12 @@ function SharePanel({ share, now }: { share: ShareState; now: number }) {
       </div>
     );
   }
-  if (!link.reachable) {
-    // The backend listens on this machine only (BMO_HOST=127.0.0.1): a QR code would not work.
+  if (!link.reachable || !link.url) {
+    // No QR code that would not open: BMO says why instead.
     return (
       <div className="gallery-share">
-        <p>O celular ainda não consegue falar com o BMO.</p>
-        <p className="gallery-share-small">
-          O BMO precisa estar na rede Wi-Fi (BMO_HOST=0.0.0.0, veja docs/photos.md).
-        </p>
+        <p>{SHARE_PROBLEMS[link.problem ?? 'loopback_only'][0]}</p>
+        <p className="gallery-share-small">{SHARE_PROBLEMS[link.problem ?? 'loopback_only'][1]}</p>
       </div>
     );
   }
@@ -284,9 +299,10 @@ function SharePanel({ share, now }: { share: ShareState; now: number }) {
     );
   }
   const what = link.photos === 1 ? 'esta foto' : `as ${link.photos} fotos`;
+  const url = link.url;
   return (
     <div className="gallery-share">
-      <QrCode text={link.url} label={`QR code para baixar ${what} no celular`} />
+      <QrCode text={url} label={`QR code para baixar ${what} no celular`} />
       <div className="gallery-share-text">
         <p>Aponte a câmera do celular para baixar {what}.</p>
         <p className="gallery-share-small">

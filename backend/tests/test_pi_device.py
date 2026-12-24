@@ -64,9 +64,18 @@ def test_pin_map_parsing() -> None:
         DEFAULT_PINS.replace("red=24", "red=40"),  # not a BCM GPIO
         DEFAULT_PINS + ",start=6",  # not a physical button
         DEFAULT_PINS.replace("red=24", "red=x"),
+        DEFAULT_PINS + ",up=6",  # the same button declared twice (last would silently win)
+        DEFAULT_PINS.replace("up=17", "up=17,up=17"),
     ):
         with pytest.raises(ValueError):
             parse_pins(bad)
+
+
+def test_pin_map_errors_name_the_conflict() -> None:
+    with pytest.raises(ValueError, match="'up' twice"):
+        parse_pins(DEFAULT_PINS + ",up=6")
+    with pytest.raises(ValueError, match="GPIO17 for both 'up' and 'red'"):
+        parse_pins(DEFAULT_PINS.replace("red=24", "red=17"))
 
 
 def test_gpio_buttons_become_game_buttons() -> None:
@@ -282,13 +291,17 @@ PI_COMMANDS = {
 }
 
 
-def diag(**settings: Any) -> dict[str, dict[str, Any]]:
+def diag(
+    chips: list[tuple[str, bool]] | None = None, runtime: Any = None, **settings: Any
+) -> dict[str, dict[str, Any]]:
     s = Settings(_env_file=None, **settings)  # type: ignore[call-arg]
     d = Diagnostics(
         s,
         run=lambda cmd: PI_COMMANDS.get(cmd[0]),
         read=PI_FILES.get,
         has_module=lambda name: True,
+        runtime=runtime,
+        gpio_chips=lambda: [("/dev/gpiochip4", True)] if chips is None else chips,
     )
     return {c["id"]: c for c in d.report()["checks"]}
 
@@ -326,6 +339,20 @@ def test_diagnostics_explain_what_is_missing() -> None:
     assert checks["gpio"]["status"] == "warn" and "BMO_HARDWARE=gpio" in checks["gpio"]["hint"]
 
 
+def test_diagnostics_gpio_permissions_and_simulated_fallback() -> None:
+    checks = diag(chips=[("/dev/gpiochip4", False)], hardware="gpio")
+    assert checks["gpio"]["status"] == "fail" and "grupo gpio" in checks["gpio"]["hint"]
+
+    class Rt:
+        hardware_error = "could not open the GPIO pins: busy"
+        hardware = None
+
+    checks = diag(runtime=Rt(), hardware="gpio")
+    assert checks["gpio"]["status"] == "fail" and "SIMULADO" in checks["gpio"]["detail"]
+    checks = diag(hardware="gpio")
+    assert checks["gpio"]["detail"].startswith("hardware real")
+
+
 def test_diagnostics_endpoint_is_available_in_production() -> None:
     with make_client(env="production") as c:
         body = c.get("/api/device/diagnostics").json()
@@ -333,3 +360,81 @@ def test_diagnostics_endpoint_is_available_in_production() -> None:
         assert {"board", "gpio", "camera", "audio_in", "screen"} <= {
             x["id"] for x in body["checks"]
         }
+
+
+def test_diagnostics_venv_must_see_system_packages() -> None:
+    import sys
+    from pathlib import Path
+
+    if sys.prefix == sys.base_prefix:
+        pytest.skip("tests not running in a venv")
+    cfg = str(Path(sys.prefix) / "pyvenv.cfg")
+    try:
+        PI_FILES[cfg] = "home = /usr/bin\ninclude-system-site-packages = false\n"
+        assert diag()["venv"]["status"] == "fail"
+        PI_FILES[cfg] = "home = /usr/bin\ninclude-system-site-packages = true\n"
+        assert diag()["venv"]["status"] == "ok"
+    finally:
+        PI_FILES.pop(cfg, None)
+
+
+def _diag_with(commands: dict[tuple[str, ...], str | None], runtime: Any = None, **settings: Any):
+    s = Settings(_env_file=None, **settings)  # type: ignore[call-arg]
+    d = Diagnostics(
+        s,
+        run=lambda cmd: commands.get(tuple(cmd)),
+        read=PI_FILES.get,
+        has_module=lambda name: True,
+        runtime=runtime,
+        gpio_chips=lambda: [("/dev/gpiochip4", True)],
+    )
+    return {c["id"]: c for c in d.report()["checks"]}
+
+
+def test_diagnostics_for_wifi_shutdown_and_the_spotify_receiver(tmp_path: Any) -> None:
+    models = tmp_path / "models" / "wakeword"
+    models.mkdir(parents=True)
+    for name in ("silero_vad.onnx", "melspectrogram.onnx", "embedding_model.onnx"):
+        (models / name).write_bytes(b"x")
+    nm = ("nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device")
+    can = (
+        "busctl",
+        "call",
+        "org.freedesktop.login1",
+        "/org/freedesktop/login1",
+        "org.freedesktop.login1.Manager",
+        "CanPowerOff",
+    )
+    commands: dict[tuple[str, ...], str | None] = {
+        nm: "wlan0:wifi:connected\nlo:loopback:unmanaged\n",
+        ("nmcli", "networking", "connectivity"): "portal\n",
+        can: 's "challenge"\n',
+        ("systemctl", "--user", "is-active", "bmo-librespot.service"): "active\n",
+    }
+
+    class Music:
+        def focus_view(self) -> dict[str, Any]:
+            return {"state": "ducked", "pausedByFocus": False, "ducked": True, "receiver": "online"}
+
+    class Rt:
+        music = Music()
+
+    checks = _diag_with(commands, Rt(), device_mode="device", frontend_dist=tmp_path)
+    wifi = checks["wifi"]
+    assert wifi["status"] == "warn" and "portal" in wifi["detail"] and "portal" in wifi["hint"]
+    assert checks["shutdown"]["status"] == "warn" and "challenge" in checks["shutdown"]["detail"]
+    assert checks["spotify_receiver"]["status"] == "ok"
+    assert "volume abaixado" in checks["audio_focus"]["detail"]
+    voice = checks["voice_models"]
+    assert voice["status"] == "warn" and "wake word" in voice["detail"]
+    (models / "hey_bimo.onnx").write_bytes(b"x")
+    commands[can] = 's "yes"\n'
+    commands[("nmcli", "networking", "connectivity")] = "full\n"
+    checks = _diag_with(commands, Rt(), device_mode="device", frontend_dist=tmp_path)
+    assert (
+        checks["voice_models"]["status"] == "ok" and "Hey BMO" in checks["voice_models"]["detail"]
+    )
+    assert checks["shutdown"]["status"] == "ok" and checks["wifi"]["status"] == "ok"
+    # Outside device mode Wi-Fi and power are simulated, and say so.
+    checks = _diag_with({}, None, device_mode="browser")
+    assert "simulado" in checks["wifi"]["detail"] and "simulado" in checks["shutdown"]["detail"]

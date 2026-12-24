@@ -13,8 +13,8 @@ interactions stay **fully offline**. The original code is kept in
 
 > **Status:** the RPG is playable (see [docs/overworld.md](docs/overworld.md)), and the
 > **assistant's Milestones 1–4** are done: text and voice conversation with BMO's personality
-> (push-to-talk: hold A on BMO's face; BMO answers aloud, sentence by sentence), alarms and
-> timers, local memory of what you ask BMO to remember, opening or continuing the RPG by voice,
+> (push-to-talk: hold A on BMO's face; BMO answers aloud, sentence by sentence), local
+> memory of what you ask BMO to remember, opening or continuing the RPG by voice,
 > sleep mode, "o que é isso?" with one webcam photo, hybrid AI routing (Groq, Gemini fallback
 > and vision, optional Ollama, whisper.cpp and Piper, local-only mode), usage limits, and a
 > browser dashboard with an 800 × 480 device preview. An opt-in **"Hey BMO" wake word** runs
@@ -109,8 +109,8 @@ scripts/dev.sh         starts both apps
 The assistant lives in `backend/app/assistant/` (providers, personality, state machine, tools,
 orchestrator, `speech/` for transcription) and `frontend/src/features/assistant/`,
 `features/voice/` (microphone, push-to-talk, speech queue, TTS) and `features/audio/` (audio
-focus); the development preview and dashboard in `frontend/src/dev/`. Alarms and memory live
-in `backend/app/assistant/{alarms,memory}.py` (SQLite, `data/assistant/assistant.db`); the
+focus); the development preview and dashboard in `frontend/src/dev/`. Memory lives
+in `backend/app/assistant/memory.py` (SQLite, `data/assistant/assistant.db`); the
 camera in `backend/app/assistant/camera.py` and `frontend/src/features/camera/` (one frame per
 request, never stored) ([docs/assistant.md](docs/assistant.md)).
 

@@ -33,7 +33,7 @@ FLAGS=(
   --noerrdialogs --disable-infobars --no-first-run
   --disable-session-crashed-bubble --disable-features=Translate,MediaRouter
   --password-store=basic --check-for-update-interval=31536000
-  # BMO talks and rings alarms without a click first.
+  # BMO talks and plays sounds without a click first.
   --autoplay-policy=no-user-gesture-required
   # The page is on localhost (a secure context): grant the microphone and webcam without a
   # prompt nobody could click. BMO still only listens on push-to-talk / wake word.

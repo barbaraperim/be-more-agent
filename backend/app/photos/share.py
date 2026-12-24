@@ -70,6 +70,42 @@ def lan_reachable(host: str) -> bool:
     return host not in _LOOPBACK
 
 
+def probe(address: str, port: int, timeout_s: float = 0.5) -> bool:
+    """Whether something accepts connections at ``address:port`` (this backend, on the
+    interface a phone would use)."""
+    try:
+        with socket.create_connection((address, port), timeout=timeout_s):
+            return True
+    except OSError:
+        return False
+
+
+def reachability(
+    host: str,
+    port: int,
+    *,
+    base_url: str | None = None,
+    address: Callable[[str], str] | None = None,
+    check: Callable[[str, int], bool] = probe,
+) -> tuple[str, str | None]:
+    """The base URL for the QR code and why a phone could not open it (``None``: it can).
+
+    Reasons: ``loopback_only`` (BMO_HOST=127.0.0.1), ``no_network`` (BMO is not on a
+    network), ``not_listening`` (the address does not answer). A configured
+    ``BMO_PHOTOS_SHARE_BASE_URL`` is trusted as is (a name like bmo.local)."""
+    if base_url:
+        return base_url.rstrip("/"), None
+    addr = (address or lan_address)(host)
+    url = f"http://{addr}:{port}"
+    if not lan_reachable(host):
+        return url, "loopback_only"
+    if addr.startswith("127.") or addr == "::1":
+        return url, "no_network"
+    if not check(addr, port):
+        return url, "not_listening"
+    return url, None
+
+
 def lan_address(host: str) -> str:
     """The address a phone on the same network should use."""
     if host not in _LOOPBACK and host not in _ANY:

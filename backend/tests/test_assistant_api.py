@@ -55,7 +55,6 @@ def test_message_streams_over_the_websocket(client: TestClient) -> None:
         "get_current_time",
         "set_expression",
         "get_device_status",
-        "create_alarm",
         "remember_information",
         "open_game",
         "start_sleep_mode",

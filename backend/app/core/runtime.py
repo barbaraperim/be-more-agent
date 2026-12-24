@@ -2,12 +2,13 @@
 
 import asyncio
 import logging
+import os
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel
 
-from app.assistant.alarms import AlarmCallbacks, AlarmService
 from app.assistant.camera import CameraBroker
 from app.assistant.context import ContextBuilder, ConversationHistory
 from app.assistant.db import open_db
@@ -28,11 +29,15 @@ from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
 from app.hardware import Hardware, MockHardware, create_hardware
+from app.music.librespot import LibrespotClient
+from app.music.player import MusicPlayer
+from app.network.manager import NetworkStatus, create_network
+from app.network.service import NetworkService
 from app.photos import PhotoAlbum, PhotoStore
-from app.photos.share import PhotoShares
+from app.photos.share import PhotoShares, probe
+from app.power.adapter import PowerAction, create_power
+from app.power.coordinator import PowerService, Step
 from app.protocol import (
-    AlarmRingingEvent,
-    AlarmStoppedEvent,
     AppModeEvent,
     AssistantModelCallEvent,
     AssistantRouteEvent,
@@ -40,11 +45,20 @@ from app.protocol import (
     ButtonAction,
     ButtonName,
     HardwareButtonEvent,
+    PowerConfirmEvent,
+    ShowMessageEvent,
     SpotifyPairingEvent,
 )
 from app.saves import SaveFileStore
 
 log = logging.getLogger(__name__)
+
+
+def _async(fn: Callable[[], Any]) -> Callable[[], Awaitable[None]]:
+    async def run() -> None:
+        fn()
+
+    return run
 
 
 class RuntimeDevice:
@@ -62,7 +76,7 @@ class RuntimeDevice:
 
     def capabilities(self) -> set[str]:
         sim = self._rt.simulation
-        caps = {"screen", "buttons", "alarms", "game"}
+        caps = {"screen", "buttons", "game"}
         if self._rt.memory is not None:
             caps.add("memory")
         # The screen's camera (Browser Mode). A missing or refused camera is found out when
@@ -148,13 +162,17 @@ class Runtime:
     tts: PiperTTS = field(init=False)
     device: RuntimeDevice = field(init=False)
     memory: MemoryStore | None = field(init=False)
-    alarms: AlarmService = field(init=False)
     camera: CameraBroker = field(init=False)
     hardware_error: str | None = field(default=None, init=False)
     spotify: SpotifyService = field(init=False)
     spotify_pairing: SpotifyPairing = field(init=False)
+    music: MusicPlayer = field(init=False)
+    network: NetworkService = field(init=False)
+    power: PowerService = field(init=False)
     photos: PhotoAlbum = field(init=False)
     shares: PhotoShares = field(init=False)
+    # Does the QR code's address answer? (tests replace it; app/photos/share.py)
+    share_probe: Any = field(default=None, init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
     _background: set[asyncio.Task[None]] = field(default_factory=set, init=False)
 
@@ -167,13 +185,6 @@ class Runtime:
 
         db = open_db(s.assistant_data_dir / "assistant.db")
         self.memory = MemoryStore(db) if s.assistant_memory_enabled else None
-        self.alarms = AlarmService(
-            db,
-            timezone_name=s.timezone,
-            ring_seconds=s.alarm_ring_seconds,
-            callbacks=AlarmCallbacks(ringing=self._alarm_ringing, stopped=self._alarm_stopped),
-        )
-        self.controller.alarms = self.alarms
         self.camera = CameraBroker(
             self.emit,
             screens=lambda: self.hub.client_count,
@@ -191,6 +202,7 @@ class Runtime:
             countdown_ms=s.photos_countdown_ms,
         )
         self.shares = PhotoShares(ttl_s=s.photos_share_ttl_s)
+        self.share_probe = probe
         self.photos.show = self.controller.open_photos
         self.photos.shown = lambda: self.controller.state.photos_open
 
@@ -200,6 +212,15 @@ class Runtime:
             or f"http://127.0.0.1:{s.port}/api/spotify/callback",
             token_file=s.assistant_data_dir / "spotify.json",
             device_name=s.spotify_device_name,
+        )
+        self.music = MusicPlayer(
+            self.spotify,
+            LibrespotClient(s.librespot_url) if s.librespot_url else None,
+            poll_s=s.music_poll_s,
+            duck_ratio=s.music_duck_ratio,
+        )
+        self.network = NetworkService(
+            create_network(s.network_adapter, s.device_mode), on_change=self._network_changed
         )
         self.spotify_pairing = SpotifyPairing(
             self.spotify,
@@ -272,13 +293,14 @@ class Runtime:
             simulation=lambda: self.simulation,
             services=ToolServices(
                 memory=self.memory,
-                alarms=self.alarms,
                 game=RuntimeGame(self),
                 camera=self.camera,
                 music=self.spotify,
                 music_pairing=self.spotify_pairing,
                 photos=self.photos,
                 web_search=self.web_search,
+                show_music=self.show_music,
+                open_power=self.open_power_confirm,
             ),
             stt=self.stt,
             config=OrchestratorConfig(
@@ -294,6 +316,12 @@ class Runtime:
             ),
         )
         self.controller.assistant = self.assistant
+        self.power = PowerService(
+            create_power(s.power_adapter, s.device_mode),
+            self._shutdown_steps,
+            set_shutting_down=self.controller.set_shutting_down,
+            on_failed=self._power_failed,
+        )
         caps = self.provider.capabilities()
         log.info(
             "assistant: provider=%s model=%s configured=%s", caps.name, caps.model, caps.configured
@@ -344,6 +372,56 @@ class Runtime:
                 )
             )
 
+    async def show_music(self, auto: bool = False) -> bool:
+        """Open the music mode. ``auto`` (a song just started): only over BMO's idle face,
+        never replacing the gallery or the settings, never over the game."""
+        if auto and self.controller.mode != "companion":
+            return False
+        return await self.controller.open_music()
+
+    async def _network_changed(self, old: NetworkStatus, new: NetworkStatus) -> None:
+        """BMO changed networks (or lost/regained internet): what was tied to the old address
+        stops, what needs the internet is asked again. Saves and photos are untouched."""
+        if (old.connected, old.ssid) != (new.connected, new.ssid):
+            log.info("network changed: connected=%s", new.connected)
+            self.shares.revoke_all()  # their QR codes point at the old address
+            await self.spotify_pairing.cancel()  # same for the Spotify QR code
+        self.music.network_changed()
+
+    async def open_power_confirm(self, action: PowerAction) -> bool:
+        """Voice or the assistant asked to turn BMO off: only the confirmation dialog opens.
+        Turning off still takes a button on the screen (docs/power.md)."""
+        if not await self.controller.open_overlay("settings"):
+            return False
+        await self.emit(PowerConfirmEvent(action=action))
+        return True
+
+    def _shutdown_steps(self, action: PowerAction) -> list[Step]:
+        """What happens before the power goes, in order (docs/power.md). The screen saw
+        ``app_mode: shutdown`` when new work was blocked and stops its microphone, wake word,
+        and sounds by itself; ``screen`` gives it a moment."""
+
+        async def cancel_captures() -> None:
+            for cid in self.camera.pending:
+                self.camera.fail(cid, "cancelled")
+
+        async def flush() -> None:
+            await asyncio.to_thread(os.sync)  # saves, photos and memory are already fsynced
+
+        return [
+            Step("screen", lambda: asyncio.sleep(1.5), 3.0),
+            Step("assistant", self.assistant.shutdown, 5.0),
+            Step("camera", cancel_captures, 2.0),
+            Step("shares", _async(self.shares.revoke_all), 1.0),
+            Step("pairing", self.spotify_pairing.cancel, 3.0),
+            Step("music", self.music.pause_local, 4.0),
+            Step("flush", flush, 15.0, critical=True),
+        ]
+
+    async def _power_failed(self, action: PowerAction) -> None:
+        verb = "desligar" if action == "poweroff" else "reiniciar"
+        await self.emit(ShowMessageEvent(text=f"BMO não conseguiu {verb}. Ele continua acordado."))
+
     async def _pairing_status(self, status: PairingStatus, data: dict[str, Any]) -> None:
         await self.emit(
             SpotifyPairingEvent(
@@ -352,19 +430,6 @@ class Runtime:
         )
         if status == "connected":
             await self.controller.set_expression("happy")
-
-    async def _alarm_ringing(self, alarm: dict[str, Any]) -> None:
-        await self.assistant.wake()  # an alarm wakes BMO up
-        await self.emit(
-            AlarmRingingEvent(
-                alarm_id=alarm["id"], kind=alarm["kind"], label=alarm["label"], time=alarm["time"]
-            )
-        )
-        await self.controller.sync_mode()
-
-    async def _alarm_stopped(self, alarm: dict[str, Any], reason: str) -> None:
-        await self.emit(AlarmStoppedEvent(alarm_id=alarm["id"], reason=reason))  # type: ignore[arg-type]
-        await self.controller.sync_mode()
 
     def _device_camera(self) -> Any:
         if self.settings.camera_source != "picamera2":
@@ -384,14 +449,30 @@ class Runtime:
             self.hardware_error = str(exc)[:300]
             self.hardware = MockHardware()
             self.hardware.start(self._on_hardware_button)
-        self.alarms.start()
         if self.settings.ollama_enabled:
             self.local_models.start()
+        if self.network.adapter == "nmcli":
+            # Notice a network change made outside the settings (a router reboot, a move).
+            self._spawn(self._watch_network())
+
+    def _spawn(self, coro: Any) -> None:
+        task = asyncio.create_task(coro)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    async def _watch_network(self, every_s: float = 20.0) -> None:
+        while True:
+            try:
+                await self.network.status()
+            except Exception:  # pragma: no cover - never let the watcher die
+                log.debug("network watch failed", exc_info=True)
+            await asyncio.sleep(every_s)
 
     async def stop(self) -> None:
+        for task in list(self._background):
+            task.cancel()
         await self.spotify_pairing.cancel()
         await self.local_models.stop()
-        await self.alarms.stop()
         await self.assistant.shutdown()
         self.hardware.stop()
 

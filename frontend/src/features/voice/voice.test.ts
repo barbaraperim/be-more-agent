@@ -16,7 +16,7 @@ import {
 import { WakeModelMissing, type WakeListenerOptions } from './wakeword/listener';
 import { CHUNK, Resampler, WakeWordPipeline, type WakeModels } from './wakeword/pipeline';
 import { forSpeech } from './pronounce';
-import { MIC_ERROR_LINES, MicError, type RecorderOptions } from './recorder';
+import { MIC_ERROR_LINES, MicCancelled, MicError, type RecorderOptions } from './recorder';
 import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from './settings';
 import { SpeechQueue, takeSentences, type SpeechPlaybackEvent } from './speechQueue';
 import { BrowserTTSProvider, MockTTSProvider, PiperTTSProvider, TextOnlyTTSProvider } from './tts';
@@ -109,20 +109,20 @@ describe('audio focus', () => {
     expect(focus.owners()).toEqual(['music', 'speech']);
     focus.request('microphone', () => lost.push('mic'));
     expect(lost).toContain('speech:stop:microphone');
-    expect(lost).toContain('music:stop');
-    expect(focus.owners()).toEqual(['microphone']);
+    // Music stays ducked under the microphone (restored afterwards), BMO's voice stops.
+    expect(focus.owners()).toEqual(['music', 'microphone']);
     expect(focus.canPlay('speech')).toBe(false);
     speech.release(); // already gone: harmless
-    expect(focus.canPlay('alarm')).toBe(false);
+    expect(focus.canPlay('microphone')).toBe(true); // a second turn may still listen
   });
 
   it('notifies listeners and frees on release', () => {
     const focus = new AudioFocus();
     const seen: string[][] = [];
     focus.subscribe((o) => seen.push(o));
-    const h = focus.request('alarm', () => undefined);
+    const h = focus.request('microphone', () => undefined);
     h.release();
-    expect(seen).toEqual([['alarm'], []]);
+    expect(seen).toEqual([['microphone'], []]);
     expect(focus.canPlay('effects')).toBe(true);
   });
 });
@@ -464,6 +464,26 @@ describe('voice controller', () => {
     await h.c.finish();
     expect(h.calls).toEqual(['ptt:start', 'ptt:cancel']);
     expect(h.lines).toEqual([VOICE_LINES.noSpeech]);
+  });
+
+  it('asks whether speech was heard only after the recorder finished judging', async () => {
+    const h = makeController();
+    h.recorder.heardSpeech = false; // the trained VAD is still behind...
+    const stop = h.recorder.stop.bind(h.recorder);
+    h.recorder.stop = async () => {
+      h.recorder.heardSpeech = true; // ...and catches up (or falls back) inside stop()
+      return stop();
+    };
+    await h.c.start(true);
+    await h.c.finish();
+    expect(h.calls).toEqual(['ptt:start', 'ptt:end', 'audio:44']);
+  });
+
+  it('a finish while the microphone opens is not reported as a microphone error', async () => {
+    const h = makeController();
+    h.recorder.fail = new MicCancelled();
+    await h.c.start(true);
+    expect(h.lines).toEqual([]);
   });
 
   it('browser recognition sends the transcript as a voice message', async () => {
@@ -824,7 +844,7 @@ describe('wake word (controller)', () => {
     expect(h.wake.starts).toBe(2);
   });
 
-  it('stops when the screen no longer allows it (game, alarm, conversation)', async () => {
+  it('stops when the screen no longer allows it (game, conversation)', async () => {
     const h = makeWake();
     h.c.wakeWord(true);
     await settle();

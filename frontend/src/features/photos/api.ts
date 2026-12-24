@@ -20,14 +20,18 @@ export interface PhotoList {
   max: number;
 }
 
+/** Why a phone could not open the link (the backend checks the address for real). */
+export type ShareProblem = 'loopback_only' | 'no_network' | 'not_listening';
+
 export interface ShareLink {
-  url: string;
+  /** Null when `reachable` is false: no link is created. */
+  url: string | null;
   /** Epoch seconds. */
   expiresAt: number;
   ttlSeconds: number;
   photos: number;
-  /** False: the backend listens on this machine only, a phone cannot open the link. */
   reachable: boolean;
+  problem?: ShareProblem | null;
 }
 
 export class PhotoApiError extends Error {
