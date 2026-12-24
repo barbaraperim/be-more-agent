@@ -6,13 +6,6 @@ import {
 } from './features/assistant/assistantState';
 import type { AppMode, Expression, ServerEvent } from './protocol/events';
 
-export interface RingingAlarm {
-  alarmId: string;
-  kind: 'alarm' | 'timer';
-  label: string;
-  time: string;
-}
-
 export interface BmoState {
   expression: Expression;
   speaking: boolean;
@@ -20,8 +13,6 @@ export interface BmoState {
   /** The game was opened to continue the saved adventure (skips the title screen). */
   resumeGame: boolean;
   mode: AppMode;
-  /** Alarms and timers ringing now (shown over anything). */
-  ringing: RingingAlarm[];
   /** Increments when the assistant memory changes (the dashboard refetches). */
   memoryRev: number;
   /** Bumped on every `photos_changed`: the gallery reloads its list. */
@@ -60,7 +51,6 @@ export const initialState: BmoState = {
   gameId: null,
   resumeGame: false,
   mode: 'companion',
-  ringing: [],
   memoryRev: 0,
   photosRev: 0,
   capture: null,
@@ -96,18 +86,6 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
         mode: action.mode,
         powerConfirm: action.mode === 'settings' ? state.powerConfirm : null,
       };
-    case 'alarm_ringing': {
-      const alarm: RingingAlarm = {
-        alarmId: action.alarmId,
-        kind: action.kind,
-        label: action.label,
-        time: action.time,
-      };
-      const others = state.ringing.filter((a) => a.alarmId !== alarm.alarmId);
-      return { ...state, ringing: [...others, alarm] };
-    }
-    case 'alarm_stopped':
-      return { ...state, ringing: state.ringing.filter((a) => a.alarmId !== action.alarmId) };
     case 'memory_changed':
       return { ...state, memoryRev: state.memoryRev + 1 };
     case 'photos_changed':

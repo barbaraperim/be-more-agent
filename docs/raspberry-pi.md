@@ -114,7 +114,7 @@ make diag                                    # diagnostics in the terminal
 `deploy/pi/kiosk.sh` waits for `/api/health`, then opens Chromium full screen at
 `http://127.0.0.1:8000/` and reopens it if it closes. Flags that matter:
 
-- `--autoplay-policy=no-user-gesture-required`: BMO speaks and alarms ring without a tap.
+- `--autoplay-policy=no-user-gesture-required`: BMO speaks and plays sounds without a tap.
 - `--use-fake-ui-for-media-stream`: the page is on localhost (a secure context), so the
   microphone and a USB webcam are granted without a prompt nobody could click. BMO still only
   listens on push-to-talk or the wake word.
@@ -152,7 +152,7 @@ anywhere:
 | Placa, Sistema              | `/proc/device-tree/model`, RAM, OS, Python                                |
 | Alimentação                 | `vcgencmd get_throttled`: under-voltage and throttling, now or since boot |
 | Temperatura, Memória, Disco | thermal zone, `MemAvailable`, free space                                  |
-| Relógio                     | NTP sync and time zone (alarms need the right time)                       |
+| Relógio                     | NTP sync and time zone (BMO tells the time)                               |
 | Rede                        | default route                                                             |
 | Botões (GPIO)               | adapter, gpiozero, pin map, start errors                                  |
 | Câmera                      | Picamera2 and `rpicam-hello --list-cameras`                               |
@@ -189,8 +189,9 @@ GPIO, nmcli, systemd and go-librespot). Tick each one on the Pi:
    and check a recording still ends by itself (energy fallback).
 5. Spotify: the phone's Spotify app lists **BMO** as a device; play on it, then "BMO, modo
    música": song, cover, progress, volume; ◀ ▶ ▲ ▼ and A work. While playing on BMO, talk
-   to BMO: the music ducks and comes back; set a timer and let it ring: the music pauses and
-   resumes. Pause it yourself during the alarm: it stays paused. Play on the **phone**
+   to BMO: the music ducks and comes back; play the rhythm minigame in the RPG: the music
+   pauses and resumes when it ends. Pause it yourself with A, then talk to BMO: it stays
+   paused. Play on the **phone**
    instead: talking to BMO never changes the phone's volume. Reboot the Pi: the receiver
    reappears without pairing again.
 6. Spotify pairing: "conecta o Spotify", scan the QR code, log in; ask again and cancel;

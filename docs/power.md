@@ -38,12 +38,11 @@ push-to-talk and shows BMO dozing off. Then, each with a timeout:
 
 A failing optional step is reported and skipped. A failing critical step or power command
 aborts: `app_mode` goes back to normal and BMO says "BMO não conseguiu desligar. Ele continua
-acordado." Then systemd stops the services (GPIO, alarms, local models are released by the
-backend's normal stop).
+acordado." Then systemd stops the services (GPIO and local models are released by the backend's
+normal stop).
 
 - The RPG cannot be open (the settings never show over a game), and its saves are written
   atomically with fsync on every save, so there is nothing to ask the game for.
-- Alarms are stored in the database and come back after boot.
 - **Nothing is deleted**: no Spotify tokens, no accounts, no saved networks, no photos.
 
 The screen then says "BMO está desligando. Aguarde antes de desconectar a energia." Wait for

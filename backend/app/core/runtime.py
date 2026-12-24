@@ -9,7 +9,6 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from app.assistant.alarms import AlarmCallbacks, AlarmService
 from app.assistant.camera import CameraBroker
 from app.assistant.context import ContextBuilder, ConversationHistory
 from app.assistant.db import open_db
@@ -39,8 +38,6 @@ from app.photos.share import PhotoShares, probe
 from app.power.adapter import PowerAction, create_power
 from app.power.coordinator import PowerService, Step
 from app.protocol import (
-    AlarmRingingEvent,
-    AlarmStoppedEvent,
     AppModeEvent,
     AssistantModelCallEvent,
     AssistantRouteEvent,
@@ -79,7 +76,7 @@ class RuntimeDevice:
 
     def capabilities(self) -> set[str]:
         sim = self._rt.simulation
-        caps = {"screen", "buttons", "alarms", "game"}
+        caps = {"screen", "buttons", "game"}
         if self._rt.memory is not None:
             caps.add("memory")
         # The screen's camera (Browser Mode). A missing or refused camera is found out when
@@ -165,7 +162,6 @@ class Runtime:
     tts: PiperTTS = field(init=False)
     device: RuntimeDevice = field(init=False)
     memory: MemoryStore | None = field(init=False)
-    alarms: AlarmService = field(init=False)
     camera: CameraBroker = field(init=False)
     hardware_error: str | None = field(default=None, init=False)
     spotify: SpotifyService = field(init=False)
@@ -189,13 +185,6 @@ class Runtime:
 
         db = open_db(s.assistant_data_dir / "assistant.db")
         self.memory = MemoryStore(db) if s.assistant_memory_enabled else None
-        self.alarms = AlarmService(
-            db,
-            timezone_name=s.timezone,
-            ring_seconds=s.alarm_ring_seconds,
-            callbacks=AlarmCallbacks(ringing=self._alarm_ringing, stopped=self._alarm_stopped),
-        )
-        self.controller.alarms = self.alarms
         self.camera = CameraBroker(
             self.emit,
             screens=lambda: self.hub.client_count,
@@ -304,7 +293,6 @@ class Runtime:
             simulation=lambda: self.simulation,
             services=ToolServices(
                 memory=self.memory,
-                alarms=self.alarms,
                 game=RuntimeGame(self),
                 camera=self.camera,
                 music=self.spotify,
@@ -411,7 +399,7 @@ class Runtime:
     def _shutdown_steps(self, action: PowerAction) -> list[Step]:
         """What happens before the power goes, in order (docs/power.md). The screen saw
         ``app_mode: shutdown`` when new work was blocked and stops its microphone, wake word,
-        sounds and timers by itself; ``screen`` gives it a moment."""
+        and sounds by itself; ``screen`` gives it a moment."""
 
         async def cancel_captures() -> None:
             for cid in self.camera.pending:
@@ -443,19 +431,6 @@ class Runtime:
         if status == "connected":
             await self.controller.set_expression("happy")
 
-    async def _alarm_ringing(self, alarm: dict[str, Any]) -> None:
-        await self.assistant.wake()  # an alarm wakes BMO up
-        await self.emit(
-            AlarmRingingEvent(
-                alarm_id=alarm["id"], kind=alarm["kind"], label=alarm["label"], time=alarm["time"]
-            )
-        )
-        await self.controller.sync_mode()
-
-    async def _alarm_stopped(self, alarm: dict[str, Any], reason: str) -> None:
-        await self.emit(AlarmStoppedEvent(alarm_id=alarm["id"], reason=reason))  # type: ignore[arg-type]
-        await self.controller.sync_mode()
-
     def _device_camera(self) -> Any:
         if self.settings.camera_source != "picamera2":
             return None
@@ -474,7 +449,6 @@ class Runtime:
             self.hardware_error = str(exc)[:300]
             self.hardware = MockHardware()
             self.hardware.start(self._on_hardware_button)
-        self.alarms.start()
         if self.settings.ollama_enabled:
             self.local_models.start()
         if self.network.adapter == "nmcli":
@@ -499,7 +473,6 @@ class Runtime:
             task.cancel()
         await self.spotify_pairing.cancel()
         await self.local_models.stop()
-        await self.alarms.stop()
         await self.assistant.shutdown()
         self.hardware.stop()
 

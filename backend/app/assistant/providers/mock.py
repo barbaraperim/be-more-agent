@@ -42,9 +42,6 @@ _TOOL_RULES: list[tuple[tuple[str, ...], str, dict[str, object]]] = [
     (("que horas", "horario", "que dia"), "get_current_time", {}),
     (("fica feliz", "sorri", "feliz"), "set_expression", {"expression": "happy"}),
     (("fica triste", "triste"), "set_expression", {"expression": "sad"}),
-    (("quais alarmes", "meus alarmes", "alarmes ativos", "meus timers"), "list_alarms", {}),
-    (("cancela o alarme", "cancelar o alarme", "desliga o alarme"), "cancel_alarm", {}),
-    (("cancela o timer", "cancelar o timer"), "cancel_timer", {}),
     (("o que voce lembra", "o que voce sabe sobre mim"), "search_memory", {}),
     (
         ("continua o jogo", "continuar o jogo", "continua a aventura", "continuar a aventura"),
@@ -64,46 +61,9 @@ _TOOL_RULES: list[tuple[tuple[str, ...], str, dict[str, object]]] = [
     (("status", "como voce esta funcionando", "bateria"), "get_device_status", {}),
 ]
 
-_NUMBERS = {
-    "um": 1,
-    "uma": 1,
-    "dois": 2,
-    "duas": 2,
-    "tres": 3,
-    "quatro": 4,
-    "cinco": 5,
-    "seis": 6,
-    "sete": 7,
-    "oito": 8,
-    "nove": 9,
-    "dez": 10,
-    "onze": 11,
-    "doze": 12,
-    "quinze": 15,
-    "vinte": 20,
-    "trinta": 30,
-    "quarenta": 40,
-}
-
-
-def _number(word: str) -> int | None:
-    return int(word) if word.isdigit() else _NUMBERS.get(word)
-
 
 def _param_rules(text: str, available: set[str]) -> tuple[str, dict[str, object]] | None:
     """Rules with arguments taken from the words (the real model does this itself)."""
-    if "create_timer" in available:
-        if "meia hora" in text and "timer" in text:
-            return "create_timer", {"duration_seconds": 1800}
-        m = re.search(r"timer de (\w+) (minuto|segundo|hora)", text)
-        if m and (n := _number(m.group(1))):
-            unit = {"minuto": 60, "segundo": 1, "hora": 3600}[m.group(2)]
-            return "create_timer", {"duration_seconds": n * unit}
-    if "create_alarm" in available:
-        m = re.search(r"alarme .*?\bas (\w+)(?:h|:(\d\d))?(?: e (meia))?", text)
-        if m and (h := _number(m.group(1))) is not None and h < 24:
-            minute = int(m.group(2) or (30 if m.group(3) else 0))
-            return "create_alarm", {"time": f"{h:02d}:{minute:02d}"}
     if "o que voce" in text:
         return None  # a question ("o que você lembra?"), handled by the keyword rules
     if "forget_information" in available and "nao esquece" not in text:
@@ -147,8 +107,6 @@ _FAILURE_REPLIES = {
     "ambiguous": "Tem mais de um. Qual deles você quer?",
     "not_found": "BMO procurou, mas não achou nada assim.",
     "not_requested": "BMO só guarda ou apaga lembranças quando você pede.",
-    "in_the_past": "Esse horário já passou! Quer outro?",
-    "too_many": "BMO já tem alarmes demais para cuidar.",
     "unavailable": "BMO ainda não sabe fazer isso neste aparelho.",
     "music_not_connected": "O Spotify ainda não está conectado. "
     "Fala 'BMO, conecta o Spotify' que eu mostro um QR code!",
@@ -184,27 +142,6 @@ def _tool_reply(result: ToolResult) -> str:
         return "Pronto! Olha a cara do BMO!"
     if name == "get_device_status":
         return "BMO conferiu os circuitos: está tudo funcionando por aqui!"
-    if name == "create_alarm":
-        return f"Prontinho! Alarme para {data.get('day')} às {data.get('time')}."
-    if name == "create_timer":
-        # The duration asked for (secondsLeft is already a second short: "119 segundos").
-        secs = int(data.get("durationSeconds") or data.get("secondsLeft") or 0)
-        if secs % 3600 == 0 and secs >= 3600:
-            span = "1 hora" if secs == 3600 else f"{secs // 3600} horas"
-        elif secs % 60 == 0 and secs >= 60:
-            span = "1 minuto" if secs == 60 else f"{secs // 60} minutos"
-        elif secs >= 120:
-            span = f"{round(secs / 60)} minutos"
-        else:
-            span = f"{secs} segundos"
-        return f"Timer ligado! Daqui a {span} BMO avisa."
-    if name == "list_alarms":
-        active = data.get("active") or []
-        if not active:
-            return "Não tem nenhum alarme nem timer ligado."
-        return "Tem " + ", ".join(f"{a['kind']} às {a['time']}" for a in active) + "."
-    if name in ("cancel_alarm", "cancel_timer"):
-        return "Cancelado!"
     if name == "remember_information":
         return "Anotado! BMO vai lembrar disso."
     if name == "search_memory":
@@ -263,7 +200,6 @@ def _tool_reply(result: ToolResult) -> str:
 
 # Shared with the deterministic command router.
 fold = _fold
-number = _number
 tool_reply = _tool_reply
 
 

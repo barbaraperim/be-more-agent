@@ -248,13 +248,13 @@ async def test_ducks_under_speech_and_restores(tmp_path: Path) -> None:
     assert receiver.volume == 60 and not receiver.paused
 
 
-async def test_speech_then_alarm_then_both_end(tmp_path: Path) -> None:
+async def test_speech_then_rhythm_then_both_end(tmp_path: Path) -> None:
     receiver = FakeReceiver()
     player = make_player(tmp_path, receiver, FakeWebApi(), [0.0])
     await player.set_focus("ducked")  # BMO talks
-    await player.set_focus("suspended")  # an alarm rings
+    await player.set_focus("suspended")  # a rhythm song starts
     assert receiver.paused and receiver.volume == 18
-    await player.set_focus("ducked")  # the alarm stops, BMO still talks
+    await player.set_focus("ducked")  # the song ends, BMO still talks
     assert not receiver.paused and receiver.volume == 18
     await player.set_focus("active")  # BMO is done
     assert receiver.volume == 60 and not receiver.paused

@@ -8,7 +8,6 @@ Who may make sound right now, and what the others do meanwhile. One manager on t
 
 | Owner        | Priority | Who                                                          |
 | ------------ | -------- | ------------------------------------------------------------ |
-| `alarm`      | 100      | an alarm or timer ringing                                    |
 | `microphone` | 80       | push-to-talk or a wake-word turn (BMO listening)             |
 | `speech`     | 70       | BMO's voice (Piper or the browser)                           |
 | `rhythm`     | 60       | the rhythm minigame                                          |
@@ -24,12 +23,12 @@ never outlives its sound: release it in `finally` and on unmount.
 
 The strongest reaction among the higher leases wins (stop > suspend > duck):
 
-| Lower ↓ / higher → | microphone | speech | game | rhythm  | alarm   |
-| ------------------ | ---------- | ------ | ---- | ------- | ------- |
-| music              | duck       | duck   | duck | suspend | suspend |
-| game               | duck       | duck   | —    | stop    | suspend |
-| rhythm             | duck       | duck   | —    | —       | suspend |
-| anything else      | stop       | stop   | stop | stop    | stop    |
+| Lower ↓ / higher → | microphone | speech | game | rhythm  |
+| ------------------ | ---------- | ------ | ---- | ------- |
+| music              | duck       | duck   | duck | suspend |
+| game               | duck       | duck   | —    | stop    |
+| rhythm             | duck       | duck   | —    | —       |
+| anything else      | stop       | stop   | stop | stop    |
 
 When the higher lease is released, ducked and suspended leases go back to `active` by
 themselves. A stopped one is over.

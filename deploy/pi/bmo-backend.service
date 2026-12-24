@@ -14,7 +14,6 @@ Environment=PYTHONUNBUFFERED=1
 ExecStart=@REPO@/backend/.venv/bin/python -m app
 Restart=on-failure
 RestartSec=3
-# A Pi without network time starts in the past; alarms re-read the clock, so no wait here.
 Nice=-2
 
 [Install]

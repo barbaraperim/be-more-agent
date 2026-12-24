@@ -4,7 +4,7 @@ import { screenCall } from '../../services/screenApi';
 /**
  * Spotify's seat in the screen's audio focus (docs/audio-focus.md). Spotify plays in the
  * backend's world (go-librespot on the Pi, or a phone), so this lease only forwards its
- * state: ducked while BMO or the person talks, suspended for an alarm or a rhythm song,
+ * state: ducked while BMO or the person talks, suspended for a rhythm song,
  * active again afterwards. The backend touches only BMO's own receiver.
  *
  * Changes are coalesced: one request at a time, always the latest state, so quick

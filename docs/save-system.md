@@ -64,7 +64,7 @@ Settings (`bmo:be-more-affection:settings`, backend `settings.json`) are kept ap
 (master, music/ambience, effects, recordings), mute, text speed, rhythm sync offset, note
 speed and rhythm effects, brightness, reduced motion,
 language (`pt-BR`) and future input mapping. A new adventure keeps them. Device data
-(alarms, Spotify, the assistant's history) and credentials never go into game files.
+(Spotify, the assistant's history) and credentials never go into game files.
 
 Every id-keyed section uses plain strings: **adding a place, memory, recipe or quest needs
 no migration**, and unknown ids are kept.

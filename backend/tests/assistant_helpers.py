@@ -63,7 +63,7 @@ class FakeDevice:
     def __init__(self) -> None:
         self.expressions: list[str] = []
         self.game = False
-        self.extra_caps: set[str] = set()  # e.g. {"alarms", "memory", "game"}
+        self.extra_caps: set[str] = set()  # e.g. {"memory", "game"}
 
     async def set_expression(self, value: str) -> None:
         self.expressions.append(value)

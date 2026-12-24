@@ -5,7 +5,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from app.core.runtime import Runtime
-from app.protocol import AlarmRingingEvent, ErrorEvent, SpotifyPairingEvent, parse_client_event
+from app.protocol import ErrorEvent, SpotifyPairingEvent, parse_client_event
 
 log = logging.getLogger(__name__)
 
@@ -39,16 +39,6 @@ async def websocket_endpoint(ws: WebSocket) -> None:
         await runtime.hub.send(ws, runtime.controller.snapshot())
         await runtime.hub.send(ws, runtime.assistant.state_event())
         await runtime.hub.send(ws, runtime.controller.mode_event())
-        for alarm in runtime.alarms.ringing():  # a screen connecting while an alarm rings
-            await runtime.hub.send(
-                ws,
-                AlarmRingingEvent(
-                    alarm_id=alarm["id"],
-                    kind=alarm["kind"],
-                    label=alarm["label"],
-                    time=alarm["time"],
-                ),
-            )
         pairing = runtime.spotify_pairing.view()
         if pairing["active"]:  # a screen (re)connecting while the QR code is up
             await runtime.hub.send(

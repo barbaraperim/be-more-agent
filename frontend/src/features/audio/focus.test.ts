@@ -21,17 +21,17 @@ describe('audio focus leases', () => {
     expect(m.states).toEqual(['ducked', 'active']);
   });
 
-  it('speech → alarm → speech ends → alarm ends: restored only at the very end', () => {
+  it('speech → rhythm song → speech ends → song ends: restored only at the very end', () => {
     const focus = new AudioFocus();
     const m = music(focus);
-    const speech = focus.request('speech', () => undefined);
-    const alarm = focus.request('alarm');
-    // BMO's voice is stopped by the alarm; music is paused under it.
-    expect(focus.owners()).toEqual(['music', 'alarm']);
+    const speech = focus.request('speech');
+    const rhythm = focus.request('rhythm');
+    // Music is paused under the song; BMO's voice outranks the song and keeps going.
+    expect(focus.owners()).toEqual(['music', 'speech', 'rhythm']);
     expect(m.h.state()).toBe('suspended');
-    speech.release(); // already stopped: harmless, still suspended
+    speech.release();
     expect(m.h.state()).toBe('suspended');
-    alarm.release();
+    rhythm.release();
     expect(m.h.state()).toBe('active');
     expect(m.states).toEqual(['ducked', 'suspended', 'active']);
   });
@@ -60,12 +60,12 @@ describe('audio focus leases', () => {
     expect(m.h.state()).toBe('active');
   });
 
-  it('an alarm stops the microphone (the recording would hear it)', () => {
+  it("the microphone stops BMO's voice (the recording would hear it)", () => {
     const focus = new AudioFocus();
     const lost: string[] = [];
-    focus.request('microphone', (k, by) => lost.push(`${k}:${by}`));
-    focus.request('alarm');
-    expect(lost).toEqual(['stop:alarm']);
+    focus.request('speech', (k, by) => lost.push(`${k}:${by}`));
+    focus.request('microphone');
+    expect(lost).toEqual(['stop:microphone']);
   });
 
   it('release is idempotent and ids are unique', () => {

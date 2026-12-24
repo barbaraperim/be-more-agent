@@ -1,7 +1,7 @@
 """The assistant's local SQLite database (``<assistant_data_dir>/assistant.db``).
 
-Holds only what the assistant itself owns: memories the user asked BMO to keep, and alarms and
-timers. Game saves, personal media and the RPG's memories live elsewhere and never come here.
+Holds only what the assistant itself owns: memories the user asked BMO to keep. Game saves,
+personal media and the RPG's memories live elsewhere and never come here.
 Small, local operations on the event loop thread; no network, no ORM.
 """
 
@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = [
     # v1
@@ -27,19 +27,11 @@ _SCHEMA = [
     CREATE VIRTUAL TABLE memories_fts USING fts5(
         content, category, id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2'
     );
-    CREATE TABLE alarms (
-        id TEXT PRIMARY KEY,
-        kind TEXT NOT NULL,
-        label TEXT NOT NULL DEFAULT '',
-        fire_at TEXT NOT NULL,
-        duration_s INTEGER,
-        status TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        rang_at TEXT,
-        ended_at TEXT,
-        end_reason TEXT
-    );
-    CREATE INDEX alarms_status ON alarms(status, fire_at);
+    """,
+    # v2: alarms and timers were removed from BMO; drop the table v1 used to create.
+    """
+    DROP INDEX IF EXISTS alarms_status;
+    DROP TABLE IF EXISTS alarms;
     """,
 ]
 

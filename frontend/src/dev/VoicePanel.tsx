@@ -265,8 +265,8 @@ function WakeWordSettings() {
         />
       </label>
       <div className="muted">
-        Roda aqui na tela (WebAssembly): o áudio não é gravado nem enviado. Desliga em jogos,
-        alarmes, no modo dormir e enquanto o BMO fala.
+        Roda aqui na tela (WebAssembly): o áudio não é gravado nem enviado. Desliga em jogos, no
+        modo dormir e enquanto o BMO fala.
       </div>
     </fieldset>
   );

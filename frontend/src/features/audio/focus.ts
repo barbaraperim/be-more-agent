@@ -1,28 +1,26 @@
 /**
  * Audio focus: one place that decides who may use the speaker (and the microphone), so
- * BMO's voice, Spotify, alarms, the rhythm minigame and game sounds never compete
+ * BMO's voice, Spotify, the rhythm minigame and game sounds never compete
  * (docs/audio-focus.md).
  *
  * Every request is a *lease* with its own id. Nothing is a global flag: the state of each
  * lease is recomputed from all the leases alive at that moment, so overlapping requests
- * (music playing → BMO speaks → an alarm rings → BMO stops → the alarm stops) always end in
+ * (music playing → BMO speaks → a rhythm song starts → BMO stops → the song ends) always end in
  * the right state, whatever the order of the releases.
  *
  * Under a higher-priority lease, a lower one is, by its policy:
  * - ducked: keeps playing quieter (Spotify and game music under BMO's voice or the mic);
- * - suspended: paused, resumed when the higher lease goes (Spotify under an alarm or the
- *   rhythm minigame);
+ * - suspended: paused, resumed when the higher lease goes (Spotify under the rhythm
+ *   minigame);
  * - stopped: told to stop and removed for good (BMO's voice under the microphone, effects).
  * With several higher leases, the strongest reaction wins (stop > suspend > duck). Equal
  * or higher priorities are never affected by a new request.
  */
 
-export type AudioOwner =
-  'alarm' | 'microphone' | 'speech' | 'rhythm' | 'game' | 'music' | 'effects';
+export type AudioOwner = 'microphone' | 'speech' | 'rhythm' | 'game' | 'music' | 'effects';
 
-/** Higher wins. An alarm must be heard; the microphone outranks BMO's own voice. */
+/** Higher wins. The microphone outranks BMO's own voice. */
 export const PRIORITY: Record<AudioOwner, number> = {
-  alarm: 100,
   microphone: 80,
   speech: 70,
   rhythm: 60,
@@ -36,12 +34,12 @@ type Reaction = 'duck' | 'suspend' | 'stop';
 
 /** How `owner` reacts to a higher `by`. Missing pairs stop (the old, simple behaviour). */
 const POLICY: Partial<Record<AudioOwner, Partial<Record<AudioOwner, Reaction>>>> = {
-  // Spotify: quieter while someone talks; paused for an alarm or a rhythm song.
-  music: { microphone: 'duck', speech: 'duck', game: 'duck', rhythm: 'suspend', alarm: 'suspend' },
-  // The RPG's music: quieter under voices, paused under an alarm.
-  game: { microphone: 'duck', speech: 'duck', alarm: 'suspend' },
-  // A rhythm song keeps its clock under BMO's voice; an alarm pauses it.
-  rhythm: { speech: 'duck', microphone: 'duck', alarm: 'suspend' },
+  // Spotify: quieter while someone talks; paused for a rhythm song.
+  music: { microphone: 'duck', speech: 'duck', game: 'duck', rhythm: 'suspend' },
+  // The RPG's music: quieter under voices.
+  game: { microphone: 'duck', speech: 'duck' },
+  // A rhythm song keeps its clock under BMO's voice and the microphone.
+  rhythm: { speech: 'duck', microphone: 'duck' },
 };
 
 export function reaction(owner: AudioOwner, by: AudioOwner): Reaction {

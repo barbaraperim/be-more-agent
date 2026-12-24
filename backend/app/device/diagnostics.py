@@ -274,7 +274,7 @@ class Diagnostics:
                 "Relógio",
                 "warn",
                 detail,
-                "sem hora certa os alarmes tocam na hora errada; conecte à internet",
+                "sem hora certa o BMO erra as horas; conecte à internet",
             )
         if tz != self.s.timezone:
             return Check(
@@ -292,7 +292,7 @@ class Diagnostics:
                 "Rede",
                 "warn",
                 "sem rota padrão (offline)",
-                "jogos, alarmes e comandos locais seguem funcionando",
+                "jogos e comandos locais seguem funcionando",
             )
         parts = route.split()
         dev = parts[parts.index("dev") + 1] if "dev" in parts else "?"

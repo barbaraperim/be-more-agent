@@ -11,7 +11,7 @@ hardware and of any single AI provider.
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done**                                                                                           |
 | 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done**                                                                                           |
-| 3         | Tool registry growth, application modes, RPG tools, alarms/timers, local memory (SQLite)                                                 | **done**                                                                                           |
+| 3         | Tool registry growth, application modes, RPG tools, local memory (SQLite)                                                                | **done**                                                                                           |
 | 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done**                                                                                           |
 | H         | Hybrid AI routing: Groq (LLM + Whisper), Gemini fallback and vision, optional Ollama, whisper.cpp, Piper, resource policy, AI dashboard  | **done** (Pi benchmarks pending)                                                                   |
 | 5         | Local speech: optional wake word "Hey BMO" (openWakeWord in the browser), trained VAD                                                    | wake word and VAD **done**; the `hey_bimo` model is yours to train ([guide](wakeword-training.md)) |
@@ -30,10 +30,9 @@ hardware and of any single AI provider.
 | Input            | `services/input.ts`: one `ButtonInput` merging keyboard and GPIO-forwarded presses; games read it through `ButtonReader`.                                                          | Virtual buttons in the dev preview emit the same semantic events. Key presses typed into text fields are no longer treated as buttons.                                                       |
 | Save system      | JSON files under `data/game/`, atomic writes, backups (`backend/app/saves`).                                                                                                       | Untouched. The assistant never writes game saves.                                                                                                                                            |
 | Backend          | FastAPI, one process, `/ws` typed event protocol (Pydantic + Zod, shared examples in `contracts/`), `Hardware` protocol with `MockHardware`, dev-only `/api/dev/*`.                | Extended in place: `app/assistant/`, new events in the same protocol, new routes in the same app.                                                                                            |
-| Audio            | Phaser sound in games, Web Audio clock in the rhythm game. No central audio manager.                                                                                               | An audio focus manager is needed in M2 (TTS vs game music vs alarms).                                                                                                                        |
+| Audio            | Phaser sound in games, Web Audio clock in the rhythm game. No central audio manager.                                                                                               | An audio focus manager is needed in M2 (TTS vs game music).                                                                                                                                  |
 | Settings         | Game settings in `features/games/state/settings.ts` (persisted by the backend). Device settings: `.env` only.                                                                      | Assistant settings come from `.env` in M1; user-editable settings move to SQLite in M3.                                                                                                      |
 | AI integrations  | None (the original `legacy/agent.py` used a local LLM; reference only).                                                                                                            | New.                                                                                                                                                                                         |
-| Alarms / music   | None outside the games (the game has records and a rhythm minigame).                                                                                                               | New in M3.                                                                                                                                                                                   |
 
 **Decision 1: extend the existing backend, no separate Python service.** It is already
 Python + FastAPI, small, and owns the device state, so the assistant plugs in next to
@@ -61,11 +60,10 @@ backend/app/
     compare.py        provider comparison for the dashboard
     personality/      bmo.pt-BR.md (the character, editable) + loader
     state.py          AssistantStateMachine (explicit transitions, request ids)
-    tools.py          ToolRegistry + all tools (core, memory, alarms, game, sleep)
+    tools.py          ToolRegistry + all tools (core, memory, game, sleep, music, photos, power)
     context.py        ContextBuilder (personality, bounded history, memories, spoiler-safe context)
-    db.py             assistant.db (SQLite: memories + FTS5, alarms), schema migrations
+    db.py             assistant.db (SQLite: memories + FTS5), schema migrations
     memory.py         MemoryStore (explicit memories only; search; context selection)
-    alarms.py         AlarmService (time resolution, persistence, scheduler, ringing)
     speech/           STT providers behind SpeechRouter (groq, gemini, whisper.cpp, mock) and
                       Piper TTS (local.py); browser STT/TTS run on the screen
     usage.py          AIUsageManager (counters, budget, throttling)
@@ -73,14 +71,13 @@ backend/app/
     simulation.py     dev fault flags (internet loss, rate limit, timeout, tool failure...)
   api/assistant.py    /api/assistant/*, /api/device/*, /api/speech/*, dev simulation routes
   api/ai.py           /api/dev/ai/* (routing status and preferences, Ollama, cancel, compare)
-  api/local.py        /api/alarms, /api/memory
+  api/local.py        /api/memory, /api/camera
   device/controller.py  DeviceController: buttons, games, application modes
 frontend/src/
   features/assistant/ reducer slice, REST client, speech bubble
   features/voice/     push-to-talk, recorder, VAD, browser STT/TTS, speech queue,
                       wakeword/ ("Hey BMO": openWakeWord pipeline on onnxruntime-web)
   features/audio/     audio focus
-  features/alarms/    ringing overlay and sound
   device/             DeviceAdapter interface, browser capability detection, mock adapter
   dev/                DevShell (800×480 preview, virtual buttons) + AssistantDashboard + AiPanel
 ```
@@ -99,7 +96,7 @@ results), `ToolSpec` (name, description, JSON schema), `TextDelta` / `Completed`
 | `GroqProvider`         | primary LLM                 | OpenAI-compatible Chat Completions (`/openai/v1/chat/completions`) over `httpx`, SSE streaming, OpenAI-format tools, `max_completion_tokens`. `reasoning_effort` and `include_reasoning: false` for gpt-oss. 429 `retry-after` honored. |
 | `GeminiProvider`       | vision + fallback           | Official Google Gen AI SDK (`google-genai`). Automatic function calling is off: the backend executes tools. Thought signatures replayed within a turn; tool turns from another provider are replayed as text.                           |
 | `OllamaProvider`       | optional local LLM          | `/api/chat` NDJSON streaming through `LocalModelManager`. Off unless `OLLAMA_ENABLED=true`; localhost only; never downloads models. Tools only with `OLLAMA_TOOLS=true`.                                                                |
-| `LocalCommandProvider` | deterministic commands      | Anchored pt-BR patterns: time, timers, alarms, list/cancel, sleep, open/continue the game. Calls the same tools; no model, no network.                                                                                                  |
+| `LocalCommandProvider` | deterministic commands      | Anchored pt-BR patterns: time, sleep, open/continue the game, music, photos. Calls the same tools; no model, no network.                                                                                                                |
 | `MockLLMProvider`      | tests / offline development | Deterministic canned lines and keyword-triggered tool calls. With `PRIMARY_LLM_PROVIDER=mock` nothing else is ever called.                                                                                                              |
 
 **Models** (configuration, not code; checked 2026-12-03 against the official docs):
@@ -126,16 +123,16 @@ The router implements the same `LLMProvider` protocol, so the orchestrator did n
 only passes `RouteHints` (interaction id, user text, app mode). For each model call it builds
 an ordered candidate list, skips what is unusable (with the reason), and tries at most 3:
 
-| Situation                                                    | Goes to                                                    |
-| ------------------------------------------------------------ | ---------------------------------------------------------- |
-| "Que horas são?", "põe um timer de 5 minutos", "vai dormir"… | local command router (`LOCAL_COMMANDS=true`), no model     |
-| ordinary conversation                                        | `PRIMARY_LLM_PROVIDER` (Groq)                              |
-| complex question (long, or "explica / por que / compare…")   | `REASONING_PROVIDER` (Groq gpt-oss-120b), then the primary |
-| a camera photo is in the request                             | `VISION_PROVIDER` (Gemini)                                 |
-| primary fails (rate limit, 5xx, timeout, budget, cooldown)   | `SECONDARY_LLM_PROVIDER` (Gemini), then Ollama if usable   |
-| no internet                                                  | Ollama if enabled, installed and allowed by resources      |
-| `LOCAL_ONLY_MODE=true`                                       | Ollama and local commands only; never a cloud provider     |
-| nothing usable                                               | a predefined BMO line explaining why (offline, budget, …)  |
+| Situation                                                  | Goes to                                                    |
+| ---------------------------------------------------------- | ---------------------------------------------------------- |
+| "Que horas são?", "toca Os Mutantes", "vai dormir"…        | local command router (`LOCAL_COMMANDS=true`), no model     |
+| ordinary conversation                                      | `PRIMARY_LLM_PROVIDER` (Groq)                              |
+| complex question (long, or "explica / por que / compare…") | `REASONING_PROVIDER` (Groq gpt-oss-120b), then the primary |
+| a camera photo is in the request                           | `VISION_PROVIDER` (Gemini)                                 |
+| primary fails (rate limit, 5xx, timeout, budget, cooldown) | `SECONDARY_LLM_PROVIDER` (Gemini), then Ollama if usable   |
+| no internet                                                | Ollama if enabled, installed and allowed by resources      |
+| `LOCAL_ONLY_MODE=true`                                     | Ollama and local commands only; never a cloud provider     |
+| nothing usable                                             | a predefined BMO line explaining why (offline, budget, …)  |
 
 Rules that keep this safe:
 
@@ -175,8 +172,8 @@ Measured on the development computer (x86-64, 8 CPUs, no GPU) with `qwen2.5:1.5b
 loaded, 3.5 s to the first word when cold, ~0.2–0.3 s warm, ~25 tokens/s. Answers follow the
 rules but facts are often wrong, so it stays a fallback.
 
-Small models are not trusted with tools (`OLLAMA_TOOLS=false`): timers, alarms and the other
-device actions go through the deterministic command router instead.
+Small models are not trusted with tools (`OLLAMA_TOOLS=false`): device actions go through the
+deterministic command router instead.
 
 ## 3c. Resources (`ResourceMonitor`, `ResourcePolicy`)
 
@@ -190,12 +187,12 @@ computer or a Raspberry Pi.
 
 ## 3d. Offline behavior
 
-| Missing           | What still works                                                                                               |
-| ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| internet          | local commands, alarms, games, memory; Ollama for conversation if enabled; whisper.cpp for speech; Piper voice |
-| internet + Ollama | local commands and a predefined BMO line for everything else                                                   |
-| whisper.cpp       | voice input needs the internet (Groq or Gemini); typing still works                                            |
-| Piper             | the browser's voice (local voices only in local-only mode), or text on screen                                  |
+| Missing           | What still works                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| internet          | local commands, games, memory; Ollama for conversation if enabled; whisper.cpp for speech; Piper voice |
+| internet + Ollama | local commands and a predefined BMO line for everything else                                           |
+| whisper.cpp       | voice input needs the internet (Groq or Gemini); typing still works                                    |
+| Piper             | the browser's voice (local voices only in local-only mode), or text on screen                          |
 
 ## 3e. Web search (`web_search` tool)
 
@@ -333,22 +330,20 @@ in the transcript; the dashboard's _Voz_ section turns it off.
 **Interruption**: pressing A (push-to-talk), B, a new message, or the microphone taking audio
 focus stops speech immediately.
 
-**Audio focus** (`features/audio/focus.ts`): one owner table with priorities microphone (50) >
-alarm (40) > speech (30) > music (20) > game (10) > effects (5). A higher request stops lower
-holders; music ducks under speech instead. M3 connects music, alarms and the RPG's audio.
+**Audio focus** (`features/audio/focus.ts`): leases with priorities and per-owner reactions
+(duck, suspend, stop); see [audio-focus.md](audio-focus.md).
 
 ## 4c. Application modes (M3)
 
 `companion` (BMO's face) · `game` (the RPG) · `sleep` (calm face; the assistant's `sleeping`
-state) · `alarm` (something rings; shown over anything, a game keeps running underneath) ·
-`photos` (the photo gallery over the face, [photos.md](photos.md); ▼ on the face opens it) ·
+state) · `photos` (the photo gallery over the face, [photos.md](photos.md); ▼ on the face opens it) ·
 `music` ([music-mode.md](music-mode.md); ▲) · `settings` (Wi-Fi and power,
 [network.md](network.md), [power.md](power.md); ▶) · `shutdown` ([power.md](power.md)).
 The backend's `DeviceController` derives the mode and sends `app_mode` events; the screen
 shows it, the dashboard labels it. A camera capture (M4) is a short overlay, not a mode.
 
 - **One overlay at a time** (`DeviceState.overlay`: gallery, music mode or settings), not a
-  boolean per screen. Precedence: shutdown > alarm > game > sleep > overlay > companion.
+  boolean per screen. Precedence: shutdown > game > sleep > overlay > companion.
   An overlay never opens over the game or during a shutdown; the screen owns the buttons
   while one is open and sends `overlay_closed` (or `photos_closed`) to leave.
 
@@ -356,24 +351,8 @@ shows it, the dashboard labels it. A camera capture (M4) is a short overlay, not
   second Phaser instance. `resume: true` skips the title screen and continues the save
   (`TitleScene`, once). Leaving goes through the game's own exit, which flushes the save.
 - **Sleep**: `start_sleep_mode` (after BMO says good night). Any button or a tap wakes BMO; A
-  wakes it straight into push-to-talk. Alarms wake it too.
+  wakes it straight into push-to-talk.
 - During a game the buttons belong to the game; push-to-talk is off.
-
-## 4d. Alarms and timers (M3)
-
-Created only by deterministic code (`alarms.py`): the model asks through `create_alarm`
-(`time` "HH:MM", optional `date`) or `create_timer` (`duration_seconds`); the service resolves
-the time in `BMO_TIMEZONE` (no date: the next time it happens; in the past or > 31 days:
-refused), stores it in `assistant.db`, and a scheduler rings it later with no model
-involved. Ambiguous times ("às oito" with no context) are for the model to ask about first
-(personality + tool description). At most 20 active; offline-safe.
-
-Ringing: `alarm_ringing` → full-screen overlay with a beep (audio focus `alarm`, above BMO's
-voice) or a banner over a game. Any button on the face, a tap, or "Parar" in the dashboard
-stops it (`alarm_stopped`); otherwise it stops after `BMO_ALARM_RING_SECONDS`. Alarms that
-came due while the device was off ring on start if less than 10 minutes late; older ones are
-marked missed. Cancelling never guesses: several matches come back as `ambiguous` with the
-candidates.
 
 ## 4e. Long-term memory (M3)
 
@@ -396,8 +375,6 @@ turns it all off (tools hidden, nothing retrieved). `memory_changed` events carr
 | `set_expression`                                                                   | device      | fixed enum                                                                         |
 | `remember_information`, `forget_information`                                       | persistent  | explicit request only (checked in code); never guesses                             |
 | `search_memory`                                                                    | none        | no query: most recent                                                              |
-| `create_alarm`, `create_timer`, `cancel_alarm`, `cancel_timer`                     | persistent  | deterministic time resolution                                                      |
-| `list_alarms`                                                                      | none        |                                                                                    |
 | `get_game_status`                                                                  | none        | open? save exists? last saved: metadata only, no content                           |
 | `open_game`, `resume_game`, `start_sleep_mode`                                     | device      | run after BMO finishes the answer                                                  |
 | `capture_image`                                                                    | device      | M4: one photo, explicit request only (checked in code)                             |
@@ -462,7 +439,7 @@ hands-free recording, exactly like a tap on A (ends on silence, A finishes, B ca
   trained `hey_bimo.onnx` in the same folder is preferred automatically:
   [wakeword-training.md](wakeword-training.md). The dashboard shows which model is loaded.
 - **When it listens.** Only with BMO's face on screen and the assistant `idle` or `offline`:
-  never in a game, while an alarm rings, during a conversation, while BMO talks (its own
+  never in a game, during a conversation, while BMO talks (its own
   voice must not wake it) or asleep (`sleeping` stays push-to-talk only). Push-to-talk takes
   the microphone over at any time. A small green **“Hey BMO”** pill (top left) is visible the
   whole time; the red **Ouvindo** replaces it once BMO really records.
@@ -530,7 +507,7 @@ events, latency. Limits are local policy, **not** claims about Gemini's quota:
 | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Typed messages and recent conversation turns                                         | Yes, to the provider that answers: Groq by default, Gemini on fallback. Nothing with Ollama, local commands, the mock, or in local-only mode. The screen shows **☁ provider · texto** while it happens.                                                                                                                                                                    |
 | Web search words                                                                     | Yes, to Tavily: only the short query the model wrote (the tool and the personality forbid names and personal data in it). Never the conversation, memories or photos. Off in local-only mode and without a key.                                                                                                                                                            |
-| Tool results (time, device status, alarms, game save date)                           | Yes, to the answering cloud provider, as part of the turn.                                                                                                                                                                                                                                                                                                                 |
+| Tool results (time, device status, game save date)                                   | Yes, to the answering cloud provider, as part of the turn.                                                                                                                                                                                                                                                                                                                 |
 | Assistant memories                                                                   | Stored only locally (`data/assistant/assistant.db`). The preferred name and up to 3 entries related to the message go with each request to the answering provider.                                                                                                                                                                                                         |
 | Camera frames                                                                        | One resized frame (≤ 768 px JPEG) per explicit request, sent to the vision provider (Gemini) with that answer only. Never stored, logged or kept in history. Mock: nothing leaves.                                                                                                                                                                                         |
 | Microphone audio                                                                     | Never streamed, never stored. Only while push-to-talk is active, or, with the wake word on, analyzed on the screen itself (nothing recorded or sent) until "Hey BMO". Default `STT_PROVIDER=groq` uploads each clip once to Groq (Gemini on fallback); browser recognition uses the browser vendor's servers; whisper.cpp / mock keep it local. The dashboard shows which. |
@@ -660,20 +637,13 @@ Use Chrome on `http://localhost:5173` (a secure context: microphone allowed).
 
 With `make dev` (Gemini) or `make dev-mock`:
 
-1. **Timer by voice**: hold Z, "BMO, coloca um timer de dez segundos". The tool shows in
-   _Ferramentas_ and _Alarmes e timers_; after 10 s the screen turns into the alarm with a
-   beep. Any button stops it.
-2. **Alarm**: "BMO, coloca um alarme para amanhã às oito" → 08:00 tomorrow in the list.
-   "Cancela o alarme". With two alarms, BMO asks which.
-3. **Memory**: "BMO, lembra que eu gosto de jazz" → _Memória_ shows it. "O que você lembra
+1. **Memory**: "BMO, lembra que eu gosto de jazz" → _Memória_ shows it. "O que você lembra
    sobre mim?" → BMO says it. "Esquece o jazz" → gone. "Eu gosto de jazz" (no request) →
    nothing stored. Edit and delete in the dashboard.
-4. **Game**: "BMO, abre o jogo" → it opens after BMO finishes talking. "Continua a aventura"
+2. **Game**: "BMO, abre o jogo" → it opens after BMO finishes talking. "Continua a aventura"
    → straight back to the saved place (or BMO says there is no save). Press X while BMO is
    still saying it → nothing opens.
-5. **Sleep**: "BMO, vai dormir" → eyes closed, mode _modo dormir_; any button wakes it.
-6. **Alarm over a game**: create a 10 s timer in the dashboard and open the game: a banner
-   appears, the game keeps running; tap the banner to stop.
+3. **Sleep**: "BMO, vai dormir" → eyes closed, mode _modo dormir_; any button wakes it.
 
 ### Manual test checklist (M4)
 
@@ -700,7 +670,7 @@ After `make wakeword`, with `make dev-mock` on `http://localhost:5173`:
 2. Say **"Hey Jarvis"** (or "Hey BMO" with `hey_bimo.onnx`) → "bi-bip", red **Ouvindo**; talk,
    stop → BMO answers; when it finishes, the green pill comes back.
 3. Talk normally near it for a minute → the score meter stays low, BMO does not wake.
-4. Open the game, ring a timer, or put BMO to sleep → the pill disappears; it returns on the
+4. Open the game or put BMO to sleep → the pill disappears; it returns on the
    idle face.
 5. Rename the model folder and reload → _indisponível · modelos não encontrados_, no line from
    BMO; block the microphone → BMO says it has no permission, once.
@@ -716,8 +686,8 @@ With `make dev` and the _Roteamento de IA_ section of the dashboard open:
    Toggle _Limite de requisições_ in _Simulação_ → same.
 4. **Image**: "o que é isso?" → the photo goes to Gemini (**☁ Gemini · texto e imagem**).
 5. **Complex**: "Explica por que o céu é azul e compara com o pôr do sol" → `groq_reasoning`.
-6. **Local only**: tick _Só local_ → without Ollama BMO says it cannot think alone; timers and
-   the time still work; no ☁ badge ever appears; voice uses whisper.cpp or reports it missing.
+6. **Local only**: tick _Só local_ → without Ollama BMO says it cannot think alone; the
+   time and local commands still work; no ☁ badge ever appears; voice uses whisper.cpp or reports it missing.
 7. **Ollama** (if installed): enable it, pick a model, _Carregar_, ask something with _Principal_
    = Ollama; open a game → the model is unloaded and _Pode rodar agora?_ says why.
 8. **Compare**: _Comparar provedores_ with groq + gemini (+ ollama) → same prompt and
@@ -749,10 +719,7 @@ latency, memory and temperature) are still pending: the dashboard marks every nu
   cancellation beyond the browser's is needed for push-to-talk. The wake word is paused while
   BMO talks for the same reason; music and other sounds rely on the browser's echo
   cancellation and the threshold.
-- **Alarms while the screen is closed**: the backend rings them, but sound comes from the
-  screen. On the device the kiosk is always open (it reopens itself), so this only matters
-  if Chromium is down.
-- **Time zone / clock**: alarms use `BMO_TIMEZONE`; a Pi without network time may have a wrong
+- **Time zone / clock**: the time BMO tells uses `BMO_TIMEZONE`; a Pi without network time may have a wrong
   clock (the diagnostics check NTP sync and the time zone).
 - **Camera in the browser** needs `localhost` or HTTPS; opening the kiosk from another
   machine (needs `BMO_LAN_ACCESS=all`, see [photos.md](photos.md)) over plain HTTP gives

@@ -380,7 +380,7 @@ export class VoiceController {
       const held = this.held;
       this.held = null;
       if (held && !abort.signal.aborted) this.queue.update(held.requestId, held.text, held.done);
-      // Something louder took over (an alarm): the held answer is not said; tell the backend.
+      // Something louder took over (the microphone): the held answer is not said; tell the backend.
       else if (held) this.deps.speechEvent(held.requestId, 'cancelled');
     }
   }
@@ -414,8 +414,8 @@ export class VoiceController {
   // --- wake word -----------------------------------------------------------------------
 
   /**
-   * Whether the screen allows listening for "Hey BMO" now: BMO's face, idle, no game, no
-   * alarm (the setting must be on too). Called by useVoice whenever that changes.
+   * Whether the screen allows listening for "Hey BMO" now: BMO's face, idle, no game (the
+   * setting must be on too). Called by useVoice whenever that changes.
    */
   wakeWord(allowed: boolean): void {
     if (allowed === this.wakeAllowed) return;

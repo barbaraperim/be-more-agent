@@ -1,5 +1,4 @@
-"""Alarms, timers, assistant memory and camera frames over REST (``/api/alarms``,
-``/api/memory``, ``/api/camera``).
+"""Assistant memory and camera frames over REST (``/api/memory``, ``/api/camera``).
 
 The dashboard (and later a settings screen) uses these; the assistant uses the same services
 through its tools. Everything is local: no model involved, works offline.
@@ -13,7 +12,6 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from app.assistant.alarms import AlarmError, AlarmService
 from app.assistant.camera import MAX_FRAME_BYTES, MAX_THUMB_BYTES
 from app.assistant.memory import MAX_CONTENT, MemoryCategory, MemoryFull, MemoryStore
 from app.core.runtime import Runtime
@@ -28,56 +26,6 @@ def _rt(request: Request) -> Runtime:
 
 class _Body(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
-
-
-# --- Alarms and timers -------------------------------------------------------------------
-
-
-def _alarms(request: Request) -> AlarmService:
-    return _rt(request).alarms
-
-
-class AlarmBody(_Body):
-    kind: Literal["alarm", "timer"]
-    time: Annotated[str | None, Field(pattern=r"^([01]?\d|2[0-3]):[0-5]\d$")] = None
-    date: Annotated[str | None, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")] = None
-    duration_seconds: Annotated[int | None, Field(ge=5, le=86400)] = None
-    label: Annotated[str, Field(max_length=60)] = ""
-
-
-@router.get("/alarms")
-async def list_alarms(request: Request) -> dict[str, Any]:
-    service = _alarms(request)
-    return {"active": service.active(), "recent": service.recent(10)}
-
-
-@router.post("/alarms", status_code=201)
-async def create_alarm(request: Request, body: AlarmBody) -> dict[str, Any]:
-    service = _alarms(request)
-    try:
-        if body.kind == "alarm":
-            if not body.time:
-                raise HTTPException(status_code=422, detail="time is required")
-            return service.create_alarm(body.time, body.date, body.label)
-        if body.duration_seconds is None:
-            raise HTTPException(status_code=422, detail="durationSeconds is required")
-        return service.create_timer(body.duration_seconds, body.label)
-    except AlarmError as exc:
-        raise HTTPException(status_code=422, detail=exc.code) from exc
-
-
-@router.delete("/alarms/{alarm_id}")
-async def cancel_alarm(request: Request, alarm_id: str) -> dict[str, Any]:
-    done = await _alarms(request).cancel(alarm_id)
-    if done is None:
-        raise HTTPException(status_code=404, detail="no active alarm with this id")
-    return done
-
-
-@router.post("/alarms/stop")
-async def stop_ringing(request: Request) -> dict[str, int]:
-    """Silence whatever is ringing (the screen's 'Parar' button, a tap on the banner)."""
-    return {"stopped": await _alarms(request).stop_ringing()}
 
 
 # --- Memory ------------------------------------------------------------------------------

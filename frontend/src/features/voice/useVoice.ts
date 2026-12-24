@@ -107,10 +107,8 @@ export function useVoice(
   // settings or a shutdown, A belongs to them; the music mode talks on the triangle).
   const overlay = OVERLAY_MODES.has(state.mode);
   const gameOpen = state.gameId !== null || overlay;
-  // While an alarm rings, A silences it (on the backend) instead of opening the microphone.
-  const alarmRinging = state.ringing.length > 0;
   useEffect(() => {
-    if (!enabled || gameOpen || alarmRinging) {
+    if (!enabled || gameOpen) {
       controller.cancel();
       return;
     }
@@ -122,17 +120,16 @@ export function useVoice(
         controller.cancel(false);
       }
     });
-  }, [controller, enabled, gameOpen, alarmRinging]);
+  }, [controller, enabled, gameOpen]);
 
-  // "Hey BMO" only on the idle face: not in a game, not while an alarm rings, not during a
-  // conversation (BMO's own voice must not wake it), not asleep (push-to-talk only).
+  // "Hey BMO" only on the idle face: not in a game, not during a conversation (BMO's own
+  // voice must not wake it), not asleep (push-to-talk only).
   const assistantState = state.assistant.state;
   // In the music mode "Hey BMO" still works (ask for another song without a button).
   const wakeAllowed =
     enabled &&
     state.gameId === null &&
     (!overlay || state.mode === 'music') &&
-    !alarmRinging &&
     (assistantState === 'idle' || assistantState === 'offline');
   useEffect(() => {
     controller.wakeWord(wakeAllowed);

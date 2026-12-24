@@ -22,7 +22,6 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
-from app.assistant.alarms import AlarmService
 from app.assistant.camera import CameraBroker
 from app.assistant.context import MAX_USER_TEXT, AppContext, ContextBuilder, ConversationHistory
 from app.assistant.memory import MemoryStore
@@ -101,8 +100,7 @@ FRIENDLY: dict[str, str] = {
     "Vamos tentar de um jeito mais simples?",
     "no_speech": "Hmm, BMO não ouviu nada. Pode falar de novo?",
     "invalid_audio": "BMO não conseguiu entender essa gravação. Vamos tentar de novo?",
-    "local_unavailable": "BMO não consegue pensar sozinho agora. "
-    "Mas ainda dá para jogar, pôr alarmes e timers!",
+    "local_unavailable": "BMO não consegue pensar sozinho agora. Mas ainda dá para jogar!",
     "unknown": "BMO tentou fazer isso, mas alguma coisa deu errado. Podemos tentar de novo?",
 }
 EMPTY_REPLY = "BMO ficou sem palavras! Pode perguntar de outro jeito?"
@@ -160,7 +158,6 @@ class ToolServices:
     """Local services tools can use (absent ones make their tools unavailable)."""
 
     memory: MemoryStore | None = None
-    alarms: AlarmService | None = None
     game: GameControl | None = None
     camera: CameraBroker | None = None
     music: SpotifyService | None = None
@@ -644,7 +641,6 @@ class ConversationOrchestrator:
             now=self._now,
             user_text=user_text,
             memory=self.services.memory,
-            alarms=self.services.alarms,
             game=self.services.game,
             web_search=self.services.web_search,
             after_speech=lambda action: self._after_speech.setdefault(rid, []).append(action),

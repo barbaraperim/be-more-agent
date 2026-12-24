@@ -3,8 +3,6 @@ import { ConnectionBadge } from './components/ConnectionBadge';
 import { DevPanel } from './components/DevPanel';
 import { MessageBubble } from './components/MessageBubble';
 import { useFacePreview } from './dev/facePreview';
-import { AlarmOverlay } from './features/alarms/AlarmOverlay';
-import { localApi } from './features/assistant/api';
 import { CloudBadge } from './features/assistant/CloudBadge';
 import { CameraCapture, CameraIndicator } from './features/camera/CameraCapture';
 import { SpeechBubble } from './features/assistant/SpeechBubble';
@@ -36,7 +34,7 @@ export function App() {
   const preview = useFacePreview();
 
   useEffect(() => buttons.attachKeyboard(window), []);
-  // Spotify's seat in the audio focus: ducks under voices, pauses for alarms and rhythm songs.
+  // Spotify's seat in the audio focus: ducks under voices, pauses for rhythm songs.
   useEffect(
     () => (STANDALONE || status !== 'open' ? undefined : startMusicFocusBridge()),
     [status],
@@ -137,11 +135,6 @@ export function App() {
         />
       )}
       {!STANDALONE && <CloudBadge route={state.assistant.route} />}
-      <AlarmOverlay
-        ringing={state.ringing}
-        gameOpen={state.gameId !== null}
-        onStop={() => void localApi.stopRinging().catch(() => undefined)}
-      />
       {!speech && <MessageBubble message={state.message} onExpire={expireMessage} />}
       {!STANDALONE && <ConnectionBadge status={status} />}
       {import.meta.env.DEV && <DevPanel />}

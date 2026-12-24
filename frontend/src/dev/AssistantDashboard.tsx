@@ -14,7 +14,7 @@ import { facePreview, useFacePreview } from './facePreview';
 import { AiPanel } from './AiPanel';
 import { CameraPanel } from './CameraPanel';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
-import { AlarmsPanel, MemoryPanel } from './LocalPanels';
+import { MemoryPanel } from './LocalPanels';
 import { MusicPanel } from './MusicPanel';
 import { VoicePanel } from './VoicePanel';
 
@@ -41,7 +41,6 @@ const MODE_LABELS: Record<BmoState['mode'], string> = {
   companion: 'modo companhia',
   game: 'modo jogo',
   sleep: 'modo dormir',
-  alarm: 'alarme tocando',
   photos: 'galeria de fotos',
   music: 'modo música',
   settings: 'configurações',
@@ -108,7 +107,6 @@ export function AssistantDashboard({ state, status, send }: Props) {
 
       <Conversation state={state} send={send} act={act} />
       <VoicePanel open />
-      <AlarmsPanel state={state} />
       <MemoryPanel state={state} enabled={info?.memoryEnabled ?? true} />
       <MusicPanel />
       <CameraPanel camera={info?.camera} capturing={state.capture !== null} />

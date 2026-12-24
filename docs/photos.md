@@ -157,7 +157,7 @@ owns it and sends `app_mode`; the screen shows `PhotoGallery` over the face whil
   BMO's answer), or ▼ on the face. Not during a game; a game opening closes it.
 - **Buttons** belong to the screen while it is open (the backend ignores them, push-to-talk
   and "Hey BMO" are off). Leaving (B on the grid) sends `photos_closed`.
-- **Mode order**: alarm > game > sleep > photos > companion. Falling asleep over the gallery
+- **Mode order**: shutdown > game > sleep > photos > companion. Falling asleep over the gallery
   shows sleep; waking up returns to it.
 
 | Screen   | Buttons                                                                    |

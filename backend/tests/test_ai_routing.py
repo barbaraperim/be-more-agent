@@ -433,10 +433,6 @@ async def test_same_side_effect_twice_in_one_interaction_runs_once() -> None:
     ("text", "name", "args"),
     [
         ("BMO, que horas são?", "get_current_time", {}),
-        ("coloca um timer de cinco minutos", "create_timer", {"duration_seconds": 300}),
-        ("timer de 10 segundos por favor", "create_timer", {"duration_seconds": 10}),
-        ("alarme pra 21:30", "create_alarm", {"time": "21:30"}),
-        ("coloca um alarme para as 7 da manhã", "create_alarm", {"time": "07:00"}),
         ("BMO, vai dormir", "start_sleep_mode", {}),
         ("abre o jogo!", "open_game", {}),
     ],
@@ -450,9 +446,8 @@ def test_commands_match_whole_sentences(text: str, name: str, args: dict[str, An
     "text",
     [
         "que horas são em Tóquio?",
-        "coloca um alarme para as 8",
         "me conta uma piada",
-        "o que é um timer?",
+        "o que é um arco-íris?",
     ],
 )
 def test_uncertain_sentences_go_to_a_model(text: str) -> None:
@@ -908,7 +903,7 @@ def test_paid_usage_is_never_automatic() -> None:
     )  # type: ignore[call-arg]
 
 
-# --- live findings (Groq adds emoji; timers said "119 segundos") ----------------------------
+# --- live findings (Groq adds emoji) ------------------------------------------------------
 
 
 def test_emoji_never_reach_the_screen_or_the_voice() -> None:
@@ -922,24 +917,6 @@ def test_emoji_never_reach_the_screen_or_the_voice() -> None:
     assert strip_emoji("Agora são 15:30, às 8h, ação, coração.") == (
         "Agora são 15:30, às 8h, ação, coração."
     )
-
-
-@pytest.mark.parametrize(
-    ("data", "said"),
-    [
-        ({"durationSeconds": 120, "secondsLeft": 119}, "2 minutos"),
-        ({"durationSeconds": 60, "secondsLeft": 59}, "1 minuto"),
-        ({"durationSeconds": 3600, "secondsLeft": 3599}, "1 hora"),
-        ({"durationSeconds": 30, "secondsLeft": 29}, "30 segundos"),
-        ({"durationSeconds": 150, "secondsLeft": 149}, "2 minutos"),
-    ],
-)
-def test_timer_confirmation_uses_the_duration_asked(data: dict[str, Any], said: str) -> None:
-    from app.assistant.providers.mock import tool_reply
-    from app.assistant.types import ToolResult
-
-    reply = tool_reply(ToolResult("c1", "create_timer", True, data))
-    assert said in reply
 
 
 # --- small local models: compact personality, short answers --------------------------------

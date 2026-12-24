@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     )
     # Choose the provider per request (off: always the primary, fallback still applies).
     auto_routing: bool = Field(default=True, validation_alias=_alias("AUTO_ROUTING"))
-    # Simple device commands ("que horas são", "timer de 5 minutos") are handled by a
+    # Simple device commands ("que horas são", "vai dormir") are handled by a
     # deterministic local router, without any model.
     local_commands: bool = Field(default=True, validation_alias=_alias("LOCAL_COMMANDS"))
     # Nothing leaves the device: no cloud LLM, speech, or vision. Never overridden silently.
@@ -205,11 +205,9 @@ class Settings(BaseSettings):
     ai_history_turns: int = Field(default=8, ge=0, le=50)
     ai_max_model_iterations: int = Field(default=3, ge=1, le=6)
     ai_max_tool_calls: int = Field(default=4, ge=0, le=10)
-    # --- Memory, alarms (milestone 3) ---
+    # --- Memory (milestone 3) ---
     # Long-term memory: only what the user explicitly asks BMO to keep (assistant.db).
     assistant_memory_enabled: bool = True
-    # How long an alarm or timer rings before stopping by itself.
-    alarm_ring_seconds: float = Field(default=120.0, ge=5, le=1800)
     # --- Camera (milestone 4) ---
     # One photo when the person asks ("o que é isso?"); never video, never saved to disk.
     camera_enabled: bool = True

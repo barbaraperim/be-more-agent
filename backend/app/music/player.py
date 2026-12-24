@@ -9,7 +9,7 @@ from the clock. Errors back off (5 s → 60 s, or Spotify's ``Retry-After``). No
 anything while the music mode is closed: the screen polls only while it is open.
 
 Audio focus. The screen's focus manager says what Spotify should be: ``active``, ``ducked``
-(BMO or the person is talking) or ``suspended`` (an alarm, the rhythm minigame). Only BMO's
+(BMO or the person is talking) or ``suspended`` (the rhythm minigame). Only BMO's
 own receiver is touched, through its local API: another device's volume is the person's
 business, never changed behind their back. What focus did is remembered so it can be
 undone, and forgotten as soon as the person acts: a song they paused during an interruption

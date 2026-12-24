@@ -113,16 +113,16 @@ describe('audio focus', () => {
     expect(focus.owners()).toEqual(['music', 'microphone']);
     expect(focus.canPlay('speech')).toBe(false);
     speech.release(); // already gone: harmless
-    expect(focus.canPlay('alarm')).toBe(true); // an alarm outranks everything
+    expect(focus.canPlay('microphone')).toBe(true); // a second turn may still listen
   });
 
   it('notifies listeners and frees on release', () => {
     const focus = new AudioFocus();
     const seen: string[][] = [];
     focus.subscribe((o) => seen.push(o));
-    const h = focus.request('alarm', () => undefined);
+    const h = focus.request('microphone', () => undefined);
     h.release();
-    expect(seen).toEqual([['alarm'], []]);
+    expect(seen).toEqual([['microphone'], []]);
     expect(focus.canPlay('effects')).toBe(true);
   });
 });
@@ -844,7 +844,7 @@ describe('wake word (controller)', () => {
     expect(h.wake.starts).toBe(2);
   });
 
-  it('stops when the screen no longer allows it (game, alarm, conversation)', async () => {
+  it('stops when the screen no longer allows it (game, conversation)', async () => {
     const h = makeWake();
     h.c.wakeWord(true);
     await settle();

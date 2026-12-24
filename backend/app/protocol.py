@@ -204,34 +204,18 @@ class AssistantErrorEvent(_Event):
     detail: Annotated[str, Field(max_length=500)] | None = None
 
 
-# --- Application modes, alarms, memory (assistant milestone 3) -----------------------
+# --- Application modes, memory (assistant milestone 3) -----------------------------
 
-AppMode = Literal["companion", "game", "sleep", "alarm", "photos", "music", "settings", "shutdown"]
+AppMode = Literal["companion", "game", "sleep", "photos", "music", "settings", "shutdown"]
 # Screens shown over BMO's face (one at a time); the screen owns the buttons there.
 Overlay = Literal["photos", "music", "settings"]
-AlarmId = Annotated[str, Field(min_length=1, max_length=16, pattern=r"^[0-9a-f]+$")]
 
 
 class AppModeEvent(_Event):
-    """What the device is doing (also sent once on connect). ``alarm`` while one rings: it
-    is shown over whatever runs (a game is never closed)."""
+    """What the device is doing (also sent once on connect)."""
 
     type: Literal["app_mode"] = "app_mode"
     mode: AppMode
-
-
-class AlarmRingingEvent(_Event):
-    type: Literal["alarm_ringing"] = "alarm_ringing"
-    alarm_id: AlarmId
-    kind: Literal["alarm", "timer"]
-    label: Annotated[str, Field(max_length=60)]
-    time: Annotated[str, Field(pattern=r"^\d{2}:\d{2}$")]
-
-
-class AlarmStoppedEvent(_Event):
-    type: Literal["alarm_stopped"] = "alarm_stopped"
-    alarm_id: AlarmId
-    reason: Literal["stopped", "timeout", "cancelled"]
 
 
 class MemoryChangedEvent(_Event):
@@ -359,8 +343,6 @@ ServerEvent = Annotated[
     | AssistantErrorEvent
     | AppModeEvent
     | PowerConfirmEvent
-    | AlarmRingingEvent
-    | AlarmStoppedEvent
     | MemoryChangedEvent
     | PhotosChangedEvent
     | CameraCaptureEvent

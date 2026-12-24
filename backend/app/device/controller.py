@@ -61,12 +61,6 @@ class AssistantInputs(Protocol):
     def state(self) -> str: ...
 
 
-class AlarmControl(Protocol):
-    def ringing(self) -> list[dict[str, object]]: ...
-
-    async def stop_ringing(self, alarm_id: str | None = None) -> int: ...
-
-
 @dataclass
 class DeviceState:
     expression: Expression = "neutral"
@@ -85,19 +79,16 @@ class DeviceState:
 def app_mode(
     *,
     game_open: bool,
-    ringing: bool,
     sleeping: bool,
     overlay: Overlay | None = None,
     shutting_down: bool = False,
 ) -> AppMode:
     """The application mode (docs/assistant.md §4c, docs/music-mode.md "Modes"). Shutting
-    down wins over everything; a ringing alarm shows over anything else (the game keeps
-    running underneath). Sleep is the assistant's ``sleeping`` state; the gallery, the music
-    mode and the settings show over BMO's face, never over the game."""
+    down wins over everything, then the game. Sleep is the assistant's ``sleeping`` state;
+    the gallery, the music mode and the settings show over BMO's face, never over the
+    game."""
     if shutting_down:
         return "shutdown"
-    if ringing:
-        return "alarm"
     if game_open:
         return "game"
     if sleeping:
@@ -110,7 +101,6 @@ class DeviceController:
         self._emit = emit
         self.state = DeviceState()
         self.assistant: AssistantInputs | None = None  # set by the runtime
-        self.alarms: AlarmControl | None = None  # set by the runtime
         self.on_fps: Callable[[float], None] | None = None  # resource monitor (runtime)
         self._mode: AppMode = "companion"
 
@@ -118,7 +108,6 @@ class DeviceController:
     def mode(self) -> AppMode:
         return app_mode(
             game_open=self.state.game_id is not None,
-            ringing=bool(self.alarms and self.alarms.ringing()),
             sleeping=self.assistant is not None and self.assistant.state == "sleeping",
             overlay=self.state.overlay,
             shutting_down=self.state.shutting_down,
@@ -128,7 +117,7 @@ class DeviceController:
         return AppModeEvent(mode=self.mode)
 
     async def sync_mode(self) -> None:
-        """Announce the mode if it changed (after game, alarm or assistant changes)."""
+        """Announce the mode if it changed (after game, overlay or assistant changes)."""
         mode = self.mode
         if mode != self._mode:
             self._mode = mode
@@ -217,10 +206,8 @@ class DeviceController:
         elif isinstance(event, OverlayClosedEvent):
             await self.close_overlay(event.overlay)
         elif isinstance(event, TouchEvent):
-            # A tap stops a ringing alarm, or wakes BMO up, before anything else.
-            if self.alarms and self.alarms.ringing():
-                await self.alarms.stop_ringing()
-            elif self.assistant is not None and await self.assistant.wake():
+            # A tap wakes BMO up before anything else.
+            if self.assistant is not None and await self.assistant.wake():
                 pass
             else:
                 await self.set_expression("surprised")
@@ -237,9 +224,6 @@ class DeviceController:
         """Same entry point for keyboard-simulated and physical buttons."""
         if action != "press" or self.state.game_id is not None or self.state.shutting_down:
             return  # while a game runs, the game owns the buttons (handled on the screen)
-        if self.alarms and self.alarms.ringing():
-            await self.alarms.stop_ringing()  # any button silences the alarm
-            return
         # Asleep: any button wakes BMO up (A also starts listening, on the screen).
         if self.assistant is not None and await self.assistant.wake():
             return
