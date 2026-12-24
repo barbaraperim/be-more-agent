@@ -1,5 +1,5 @@
 import type { SaveData } from '../state/save';
-import { stationById, trainById } from './model';
+import { entranceOf, stationById, trainById } from './model';
 import {
   at,
   buildTrack,
@@ -31,10 +31,17 @@ export interface MapLine {
   track: Track;
 }
 
-const tileCentre = (id: string): Pt => {
+/**
+ * Where a station is on the overworld, in pixels: right above its entrance's stairs (the trem
+ * climbs them to its platform), else the station's tile. The same point for the journey's
+ * view from outside, so both show the station in one place.
+ */
+export function platformPoint(id: string): Pt {
+  const e = entranceOf(id);
+  if (e?.scene === 'overworld') return { x: e.tile.x * TILE + 32, y: e.tile.y * TILE - 2 };
   const s = stationById(id);
   return s ? { x: s.x * TILE + TILE / 2, y: s.y * TILE + TILE / 2 } : { x: 0, y: 0 };
-};
+}
 
 /** Which lines show on the map: active trem lines with two stations or more. */
 export function mapLines(lines: readonly LineSave[]): MapLine[] {
@@ -44,7 +51,7 @@ export function mapLines(lines: readonly LineSave[]): MapLine[] {
   return shown.map((line) => {
     const stretches = linePairs(line).map(([a, b]) => {
       const key = a < b ? `${a}|${b}` : `${b}|${a}`;
-      return stretchPath(a, b, tileCentre, offsets.get(`${line.id}|${key}`) ?? 0);
+      return stretchPath(a, b, platformPoint, offsets.get(`${line.id}|${key}`) ?? 0);
     });
     return { line, stretches, track: buildTrack(stretches) };
   });

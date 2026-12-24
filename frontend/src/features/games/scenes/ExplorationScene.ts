@@ -108,6 +108,7 @@ import {
 import { TRANSIT_EVENT_IDS, TRANSIT_TEXT } from '../transit/content';
 import {
   entranceOf,
+  entranceKind,
   entrancesIn,
   introDue,
   newParts,
@@ -117,7 +118,7 @@ import {
   stationName,
   unlockTransit,
 } from '../transit/model';
-import { ENTRANCE_SIZE, ENTRANCE_TEXTURE, ensureEntranceTexture } from '../transit/entranceArt';
+import { ENTRANCE_SIZE, entranceTexture } from '../transit/entranceArt';
 import type { StationEntrance } from '../transit/content';
 import { TAB } from '../transit/ui/tabs';
 import { planJourney, recordJourney } from '../transit/journey';
@@ -476,7 +477,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private visitStartedAt = '';
   private baseNav: NavGrid | null = null;
   /** BMO Transit's metro entrances placed on this map (station ids). */
-  private readonly placedEntrances = new Set<string>();
+  private readonly placedEntrances = new Map<string, Phaser.GameObjects.Image>();
   private saveIndicator: SaveIndicator | null = null;
 
   private banner!: LocationBanner;
@@ -2627,6 +2628,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     }
     // a line built, changed or paused shows on the map at once
     this.overworldTrains?.refresh();
+    this.syncStationEntrances();
     if (result.kind !== 'board') return false;
     await this.rideTransit(result.from, result.to);
     return true;
@@ -2706,24 +2708,27 @@ export abstract class ExplorationScene extends Phaser.Scene {
     const layer = this.collisionLayer;
     if (!layer) return;
     for (const e of entrancesIn(this.save.data, this.config.key)) {
-      if (!this.placedEntrances.has(e.station)) this.placeEntrance(e, layer);
+      const placed = this.placedEntrances.get(e.station);
+      if (!placed) this.placeEntrance(e, layer);
+      // stairs down to the metro or up to a trem: follows the lines through the station
+      else placed.setTexture(entranceTexture(this, entranceKind(this.save.data, e.station)));
     }
   }
 
   private placeEntrance(e: StationEntrance, layer: TileLayer): void {
     const solid = layer.findTile((t) => t.index > 0);
     if (!solid) return;
-    this.placedEntrances.add(e.station);
-    ensureEntranceTexture(this);
     const tile = this.tiled.map.tileWidth;
     const x = e.tile.x * tile;
     const y = e.tile.y * tile;
     const bottom = y + 2 * tile;
-    this.add
-      .image(x, bottom, ENTRANCE_TEXTURE)
+    const texture = entranceTexture(this, entranceKind(this.save.data, e.station));
+    const image = this.add
+      .image(x, bottom, texture)
       .setOrigin(0, 1)
       .setDisplaySize((ENTRANCE_SIZE.w * tile) / 16, (ENTRANCE_SIZE.h * tile) / 16)
       .setDepth(this.characterDepth + bottom / 100_000 - 0.000001);
+    this.placedEntrances.set(e.station, image);
     for (let ty = e.tile.y; ty < e.tile.y + 2; ty++) {
       for (let tx = e.tile.x; tx < e.tile.x + 3; tx++) {
         layer.putTileAt(solid.index, tx, ty)?.setCollision(true, true, true, true);

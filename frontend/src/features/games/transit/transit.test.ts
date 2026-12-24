@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isUnderTrack, MAP_TRAIN, mapKey, mapLines } from './mapLines';
+import { isUnderTrack, MAP_TRAIN, mapKey, mapLines, platformPoint } from './mapLines';
 import { activate } from '../cartography/model';
 import { emptySave, parseSave, SaveStore, type SaveData } from '../state/save';
 import { completeEvent } from '../state/actions';
@@ -25,6 +25,8 @@ import {
   defaultSpec,
   deleteLine,
   deleteTrain,
+  entranceKind,
+  entranceOf,
   duplicateTrain,
   interiorOf,
   introDue,
@@ -660,18 +662,36 @@ describe('trem lines on the outside map', () => {
     expect(mapLines(d.transit.lines)).toEqual([]);
   });
 
-  it('each stretch starts and ends at its stations, in map pixels', () => {
+  it('each stretch starts and ends at its stations, right above their entrances', () => {
     const d = base();
     createLine(d, { ...draft(['babi_apartment', 'villa_borghese', 'bar_uba']), kind: 'trem' });
     const [m] = mapLines(d.transit.lines);
     expect(m?.stretches).toHaveLength(2);
-    const centre = (id: string) => {
-      const s = STATIONS.find((x) => x.id === id)!;
-      return { x: s.x * 16 + 8, y: s.y * 16 + 8 };
-    };
-    expect(m?.stretches[0]?.[0]).toEqual(centre('babi_apartment'));
-    expect(m?.stretches[1]?.at(-1)).toEqual(centre('bar_uba'));
+    expect(m?.stretches[0]?.[0]).toEqual(platformPoint('babi_apartment'));
+    expect(m?.stretches[1]?.at(-1)).toEqual(platformPoint('bar_uba'));
     expect(m?.track.stops).toHaveLength(3);
+    // the platform is over the top of the stairs: centred on them, just above the 3×2 block
+    for (const s of STATIONS) {
+      const e = entranceOf(s.id)!;
+      const p = platformPoint(s.id);
+      expect(p.x, s.id).toBe(e.tile.x * 16 + 32);
+      expect(p.y, s.id).toBeLessThan(e.tile.y * 16 + 8);
+      expect(p.y, s.id).toBeGreaterThan(e.tile.y * 16 - 16);
+    }
+  });
+
+  it('the entrance follows the lines: stairs down (metro), up (trem), or both marks', () => {
+    const d = base();
+    expect(entranceKind(d, 'villa_borghese')).toBe('metro');
+    const trem = createLine(d, { ...draft(['babi_apartment', 'villa_borghese']), kind: 'trem' })!;
+    expect(entranceKind(d, 'villa_borghese')).toBe('trem');
+    expect(entranceKind(d, 'bar_uba')).toBe('metro');
+    createLine(d, draft(['villa_borghese', 'bar_uba']));
+    expect(entranceKind(d, 'villa_borghese')).toBe('both');
+    expect(entranceKind(d, 'babi_apartment')).toBe('trem');
+    updateLine(d, trem, { active: false });
+    expect(entranceKind(d, 'villa_borghese')).toBe('metro');
+    expect(entranceKind(d, 'babi_apartment')).toBe('metro');
   });
 
   it('two trem lines on the same stretch run side by side', () => {
