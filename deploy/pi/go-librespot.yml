@@ -1,0 +1,30 @@
+# go-librespot: BMO as a Spotify Connect speaker (docs/music-mode.md §4). Installed by
+# scripts/pi/install.sh into ~/.config/go-librespot/config.yml (only if there is none yet:
+# your edits are kept).
+#
+# First time: a phone on the same Wi-Fi opens Spotify → devices → "BMO". The account is
+# remembered (persist_credentials), so later BMO plays from the backend without the phone.
+# Music is streamed by Spotify's own protocol and never stored outside the authorized cache
+# (which stays off).
+device_name: BMO
+device_type: speaker
+# PipeWire's PulseAudio layer: follows the default output chosen by scripts/pi/audio.sh.
+audio_backend: pulseaudio
+volume_steps: 100
+initial_volume: 60
+# BMO's own volume, applied by go-librespot (the backend lowers it while BMO talks).
+external_volume: false
+zeroconf_enabled: true
+credentials:
+  type: zeroconf
+  zeroconf:
+    persist_credentials: true
+# Local API for the backend only: loopback, no CORS.
+server:
+  enabled: true
+  address: localhost
+  port: 3678
+  allow_origin: ''
+  image_size: default
+cache:
+  enabled: false

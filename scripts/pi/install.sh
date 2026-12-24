@@ -163,6 +163,53 @@ if ! $UPDATE; then
 fi
 systemctl --user restart bmo-backend.service || true
 
+# --- 5b. Spotify Connect receiver (go-librespot) ---------------------------------------
+say "5b Spotify Connect receiver (go-librespot)"
+LIBRESPOT_VERSION="${LIBRESPOT_VERSION:-v0.10.8}"
+LIBRESPOT_BIN="$HOME/.local/bin/go-librespot"
+LIBRESPOT_DIR="$HOME/.config/go-librespot"
+case "$(uname -m)" in
+  aarch64) LIBRESPOT_ASSET=go-librespot_linux_arm64.tar.gz ;;
+  x86_64) LIBRESPOT_ASSET=go-librespot_linux_x86_64.tar.gz ;;
+  *) LIBRESPOT_ASSET="" ;;
+esac
+if [[ "${BMO_SKIP_LIBRESPOT:-0}" == "1" ]]; then
+  optional "receptor Spotify Connect não instalado (BMO_SKIP_LIBRESPOT=1)"
+elif [[ -z "$LIBRESPOT_ASSET" ]]; then
+  optional "receptor Spotify Connect: arquitetura $(uname -m) sem binário"
+else
+  mkdir -p "$(dirname "$LIBRESPOT_BIN")" "$LIBRESPOT_DIR"
+  STAMP="$LIBRESPOT_DIR/.installed-version"
+  if [[ ! -x "$LIBRESPOT_BIN" || "$(cat "$STAMP" 2>/dev/null)" != "$LIBRESPOT_VERSION" ]]; then
+    TMP="$(mktemp -d)"
+    if curl -fsSL --max-time 120 -o "$TMP/l.tgz" \
+      "https://github.com/devgianlu/go-librespot/releases/download/$LIBRESPOT_VERSION/$LIBRESPOT_ASSET" &&
+      tar -xzf "$TMP/l.tgz" -C "$TMP" && [[ -f "$TMP/go-librespot" ]]; then
+      install -m 755 "$TMP/go-librespot" "$LIBRESPOT_BIN"
+      echo "$LIBRESPOT_VERSION" >"$STAMP"
+    else
+      warn "não consegui baixar o go-librespot $LIBRESPOT_VERSION"
+    fi
+    rm -rf "$TMP"
+  fi
+  # The config is copied once: later edits on the Pi are kept.
+  [[ -f "$LIBRESPOT_DIR/config.yml" ]] || cp deploy/pi/go-librespot.yml "$LIBRESPOT_DIR/config.yml"
+  if [[ -x "$LIBRESPOT_BIN" ]]; then
+    cp deploy/pi/bmo-librespot.service "$UNIT_DIR/bmo-librespot.service"
+    systemctl --user daemon-reload
+    systemctl --user enable bmo-librespot.service >/dev/null 2>&1
+    systemctl --user restart bmo-librespot.service || true
+    sleep 2
+    if systemctl --user is-active --quiet bmo-librespot.service; then
+      ok "receptor Spotify Connect 'BMO' ($LIBRESPOT_VERSION): associe pelo app do Spotify no celular"
+    else
+      optional "receptor Spotify Connect não iniciou (journalctl --user -u bmo-librespot)"
+    fi
+  else
+    optional "receptor Spotify Connect ausente: a música toca em outro aparelho"
+  fi
+fi
+
 # --- 6. kiosk -----------------------------------------------------------------------------
 if $UPDATE; then
   say "6/7 kiosk (skipped: --update)"
