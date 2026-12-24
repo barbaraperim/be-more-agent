@@ -6,6 +6,7 @@ import { FLOOR_Y } from './journeyArt';
 import { progressAt } from './journey';
 import { paintHex, stationById, stationName } from './model';
 import { at, buildTrack, octiPath, pointAt, type Track } from './network';
+import { platformPoint } from './mapLines';
 import { CAR_GAP, CAR_L, drawCar, drawViaduct, drawXray } from './trackArt';
 
 /**
@@ -19,7 +20,6 @@ import { CAR_GAP, CAR_L, drawCar, drawViaduct, drawXray } from './trackArt';
  * It follows the same clock as the view from inside (`progressAt`), so switching is seamless.
  */
 
-const TILE = 16;
 const INK = 0x2e2a33;
 const CREAM = 0xf6f0e2;
 const MAX_CARS = 4;
@@ -39,11 +39,6 @@ export function preloadOutside(scene: Phaser.Scene): void {
   }
   preloadTiledMap(scene, OVERWORLD_MAP);
 }
-
-const px = (p: { x: number; y: number }) => ({
-  x: p.x * TILE + TILE / 2,
-  y: p.y * TILE + TILE / 2,
-});
 
 export class OutsideView {
   private built = false;
@@ -73,7 +68,7 @@ export class OutsideView {
         const a = stationById(at(leg.stations, i));
         const b = stationById(at(leg.stations, i + 1));
         if (!a || !b) continue;
-        pieces.push({ leg: li, points: octiPath(a, b).map(px) });
+        pieces.push({ leg: li, points: octiPath(platformPoint(a.id), platformPoint(b.id)) });
       }
     });
     this.pieces = pieces;
@@ -183,7 +178,7 @@ export class OutsideView {
     seq.forEach((id, i) => {
       const s = stationById(id);
       if (!s) return;
-      const p = px(s);
+      const p = platformPoint(s.id);
       const piece = this.pieces[Math.min(i, this.pieces.length - 1)];
       const color = this.plan.legs[piece?.leg ?? 0]?.color ?? 0xffffff;
       const transfer = i > 0 && this.plan.stops[i - 1]?.transferTo !== null;
