@@ -27,6 +27,13 @@ export type StationIcon = 'home' | 'heart' | 'tree' | 'pot' | 'mug' | 'cap' | 'b
  */
 export interface StationDefinition {
   id: string;
+  /**
+   * The place it belongs to, when it is not its own id: a big place can have more than one
+   * station (the Villa Borghese, north and south of the park). Its discovery shows them all.
+   */
+  place?: string;
+  /** Its own full name, when the place has several stations (else the place's name). */
+  name?: string;
   /** Short label for the map (≤ 12 characters). */
   label: string;
   icon: StationIcon;
@@ -39,7 +46,27 @@ export interface StationDefinition {
 export const STATIONS: readonly StationDefinition[] = [
   { id: 'luis_apartment', label: 'Up Club', icon: 'home', x: 20, y: 52, scenery: 'city' },
   { id: 'babi_apartment', label: 'Golden Park', icon: 'heart', x: 131, y: 92, scenery: 'city' },
-  { id: 'villa_borghese', label: 'V. Borghese', icon: 'tree', x: 90, y: 86, scenery: 'europe' },
+  // The Villa has two: the south gate (the fast-travel arrival) and the north, by the Rua do Norte.
+  {
+    id: 'villa_borghese_norte',
+    place: 'villa_borghese',
+    name: 'Villa Borghese Norte',
+    label: 'Villa Norte',
+    icon: 'tree',
+    x: 76,
+    y: 42,
+    scenery: 'europe',
+  },
+  {
+    id: 'villa_borghese',
+    name: 'Villa Borghese Sul',
+    label: 'Villa Sul',
+    icon: 'tree',
+    // a little above the gate on the schematic map, so its name clears the UBA's
+    x: 80,
+    y: 138,
+    scenery: 'europe',
+  },
   { id: 'peruvian_restaurant', label: 'Peruano', icon: 'pot', x: 17, y: 16, scenery: 'fields' },
   { id: 'bar_uba', label: 'UBA', icon: 'mug', x: 78, y: 174, scenery: 'city' },
   { id: 'unesp', label: 'UNESP', icon: 'cap', x: 96, y: 210, scenery: 'campus' },
@@ -131,6 +158,13 @@ export const STATION_ENTRANCES: readonly StationEntrance[] = [
     tile: { x: 74, y: 156 },
     spawn: 'villa_borghese_gate',
   },
+  // On the grass just inside the park's north edge, west of the path in from the Rua do Norte.
+  {
+    station: 'villa_borghese_norte',
+    scene: 'overworld',
+    tile: { x: 73, y: 40 },
+    spawn: 'villa_borghese_north',
+  },
   {
     station: 'peruvian_restaurant',
     scene: 'overworld',
@@ -210,7 +244,6 @@ export const ROUTE_KINDS: readonly { id: RouteKind; name: string; hint: string }
 
 /** Names BMO suggests (A on "Sugerir" in the name editor). */
 export const LINE_NAME_SUGGESTIONS = [
-  'Linha do Afeto',
   'Expresso Gato',
   'Linha Lilás',
   'Circular do Chá',
@@ -233,6 +266,7 @@ export const TRAIN_NAME_SUGGESTIONS = [
   'Cometa',
   'Pequeno Grande Trem',
   'Sereno',
+  'Toyota Yaris',
 ];
 
 export const MAX_LINES = 12;

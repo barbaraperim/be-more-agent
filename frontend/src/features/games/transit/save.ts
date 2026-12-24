@@ -84,11 +84,12 @@ export interface TransitSave {
   distance: number;
   /** The railway anomaly was shown (it never plays twice). */
   anomalySeen: boolean;
-  /** The journey's view last chosen: inside the carriage, or the train seen over the map. */
+  /** The journey's view last chosen: inside the carriage, the train over the map, or the street. */
   journeyView: JourneyView;
 }
 
-export type JourneyView = 'inside' | 'outside';
+export type JourneyView = 'inside' | 'outside' | 'street';
+export const JOURNEY_VIEWS: readonly JourneyView[] = ['inside', 'outside', 'street'];
 
 export function emptyTransit(): TransitSave {
   return {
@@ -259,6 +260,6 @@ export function parseTransit(raw: unknown): TransitSave {
     trips: nat(e.trips),
     distance: km(e.distance),
     anomalySeen: e.anomalySeen === true,
-    journeyView: e.journeyView === 'outside' ? 'outside' : 'inside',
+    journeyView: JOURNEY_VIEWS.find((v) => v === e.journeyView) ?? 'inside',
   };
 }

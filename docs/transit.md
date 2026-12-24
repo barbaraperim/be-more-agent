@@ -20,6 +20,7 @@ there are new stations or new parts.
 | Train sprites (modular, procedural) | `transit/trainArt.ts`                                                            |
 | Carriage interiors and scenery      | `transit/journeyArt.ts`                                                          |
 | Ways and trains seen from above     | `transit/trackArt.ts` (viaduct, X-ray, carriage), `outsideView.ts`               |
+| Ways along the town's streets       | `transit/streets.ts` (pure: grid from the overworld map, A\*, centring)          |
 | Trem lines on the overworld         | `transit/mapLines.ts` (pure), `transit/overworldTrains.ts`                       |
 | The app (four tabs)                 | `transit/ui/TransitApp.ts`, `networkTab`, `workshopTab`, `fleetTab`, `boardTab`  |
 | UI kit, widgets, map                | `transit/ui/kit.ts`, `widgets.ts`, `NetworkMap.ts`, `trainStage.ts`              |
@@ -92,7 +93,13 @@ the entrance's `spawn` becomes the checkpoint.
 ## Rules
 
 - **Stations** are the discovered places with a scene (`STATIONS`, one per location id, no
-  duplicates). A secret place appears only once discovered.
+  duplicates). A secret place appears only once discovered. A big place can have more than
+  one: a station with `place` belongs to that place (`placeOf`) and has its own `name`. The
+  **Villa Borghese** has two, _Villa Borghese Sul_ (`villa_borghese`, by the south gate, the
+  fast-travel arrival) and _Villa Borghese Norte_ (`villa_borghese_norte`, on the lawn just
+  inside the park's north edge, by the Rua do Norte, spawn `villa_borghese_north`); the
+  Villa's discovery opens both. Boarding from BMO's menu picks the station of the place whose
+  entrance is closest to Luís (`boardingStation(scene, location, pos)`).
 - **Lines**: up to 12 (`MAX_LINES`), 2 to 12 stations (3 for a circuit), no station twice (a circuit closes by
   the route type, not by repeating the first station). A train serves one line at a time; a
   line without a train runs a "Trem reserva".
@@ -113,18 +120,35 @@ the entrance's `spawn` becomes the checkpoint.
   device's clock for day/sunset/night, rain sometimes, chimes and announcements at each stop
   and transfer, a progress bar with the stations. Babi sits across when she is with him.
   Arrival is a normal fast-travel arrival (fade) at the station's place.
-- **The view from outside** (SELECT, the triangle tap, switches; `transit/outsideView.ts`): the
-  real overworld, the camera following the train along the line's path (the same octilinear
-  shape as Minha Rede, `JourneyLeg.path`), station discs with their names. A **trem** stretch
+- **The ways follow the streets** (`transit/streets.ts`): on the overworld (the trem lines on
+  the map, the journey's views from outside and the street, the journey's length and km) a
+  stretch runs along the town's streets, never across houses, squares or parks. The overworld
+  map's `Roads` layer is where it runs; `Buildings` and `Collisions` are never crossed; grass
+  and paving only on the way out of a station to the nearest street. The search (weighted A\*
+  over tile and heading) prefers long straights, then each straight piece is moved to the
+  middle of its street (unless that would put it over a wall). Paths are cached (the town never
+  changes). The grid is read from the overworld map once it is loaded (`loadStreetGrid`); until
+  then (tests) everything falls back to the octilinear shape. **Minha Rede stays schematic**
+  (octilinear, like a real metro map).
+- **The journey's views** (SELECT, the triangle tap, cycles _inside → outside → street_).
+- **The view from outside** (`transit/outsideView.ts`): the
+  real overworld, the camera following the train along the line's way through the streets,
+  station discs with their names. A **trem** stretch
   is a viaduct (shadow, pillars, a grey deck with sleepers and rails, edges in the line's
   colour) and the train, seen from above in its own paints, casts a shadow. A **metro** stretch
   is BMO's X-ray: the town dims and the route glows in the line's colour, with little pulses
   running along it, the train glowing through. Both views follow one clock (`progressAt`,
   `arrivalTime`), so switching mid-way keeps the announcements in step. The overworld's layers
   are built the first time the view is shown; the view last chosen is remembered
-  (`transit.journeyView`).
+  (`transit.journeyView`: `inside`, `outside` or `street`).
+- **The street view** (same class, `show('street')`): the same map seen simply. No viaduct, no
+  X-ray: two thin rails in the line's colour along the streets and, instead of the train,
+  Luís's head (the `head` pose of `Character`: the top 13 rows of his sprite, in his outfit and
+  accessories) on a little cart in the line's colour with two turning wheels; Babi's head on a
+  second cart behind him when she travels with him. They face the way they go and bob a little
+  while moving (not with reduced motion).
 - **Trem lines on the map** (`transit/overworldTrains.ts`, `mapLines.ts`): while Luís walks the
-  outside map, every active trem line is there, a viaduct over the town (above the roofs,
+  outside map, every active trem line is there, a viaduct over the town's streets (above the roofs,
   below the prompts) with a round platform at each station, lines sharing a stretch side by
   side. Its train goes round on its own (`MAP_TRAIN`: speed, the stop at each station), in the
   train's paints (the line's colour with none assigned), on the device's clock, each line out

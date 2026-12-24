@@ -242,12 +242,19 @@ export function sharedOffsets(
 
 /**
  * The drawn path of one stretch a→b, offset sideways. The offset is computed in a fixed
- * direction (by station id) so two lines sharing a stretch never swap sides.
+ * direction (by station id) so two lines sharing a stretch never swap sides. `route` draws
+ * the bare way (octilinear on Minha Rede, along the streets on the overworld).
  */
-export function stretchPath(a: string, b: string, pos: (id: string) => Pt, offset: number): Pt[] {
+export function stretchPath(
+  a: string,
+  b: string,
+  pos: (id: string) => Pt,
+  offset: number,
+  route: (p: Pt, q: Pt) => Pt[] = octiPath,
+): Pt[] {
   const forward = a < b;
   const [p, q] = forward ? [pos(a), pos(b)] : [pos(b), pos(a)];
-  const path = offsetPath(octiPath(p, q), offset);
+  const path = offsetPath(route(p, q), offset);
   return forward ? path : path.reverse();
 }
 
@@ -421,18 +428,6 @@ export function stationInDirection<T extends { id: string; x: number; y: number 
     if (best) return best;
   }
   return null;
-}
-
-/** Schematic length of a route (grid cells along the drawn paths, without offsets). */
-export function legLength(stations: readonly string[], cell: (id: string) => Pt): number {
-  let total = 0;
-  for (let i = 0; i + 1 < stations.length; i++) {
-    const path = octiPath(cell(at(stations, i)), cell(at(stations, i + 1)));
-    for (let j = 0; j + 1 < path.length; j++) {
-      total += Math.hypot(at(path, j + 1).x - at(path, j).x, at(path, j + 1).y - at(path, j).y);
-    }
-  }
-  return total;
 }
 
 /** `list[i]`, for indices known to be in range (throws instead of returning undefined). */

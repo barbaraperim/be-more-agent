@@ -114,6 +114,7 @@ import {
   newParts,
   newStations,
   boardingStation,
+  placeOf,
   isOutdoors,
   stationName,
   unlockTransit,
@@ -124,6 +125,7 @@ import { TAB } from '../transit/ui/tabs';
 import { planJourney, recordJourney } from '../transit/journey';
 import { TransitApp } from '../transit/ui/TransitApp';
 import { OverworldTrains } from '../transit/overworldTrains';
+import { loadStreetGrid } from '../transit/outsideView';
 import type { TransitHost } from '../transit/ui/kit';
 import {
   TRANSIT_JOURNEY_SCENE,
@@ -2601,10 +2603,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
       update: (change, reason, important) =>
         this.save.update(change, { priority: important ? 'important' : 'normal', reason }),
       // Only on the outside map: no trains inside the apartments, the UBA, the library...
-      here: () => boardingStation(this.config.key, this.currentLocationId()),
+      here: () => boardingStation(this.config.key, this.currentLocationId(), this.hero?.feet),
       indoors: () => !isOutdoors(this.config.key),
       canArrive: (id) => {
-        const location = getLocation(id);
+        const location = getLocation(placeOf(id));
         return location !== undefined && this.canTravel(location).ok;
       },
       playSound: (key, volume) => this.gameAudio.playEffect(key, volume),
@@ -2640,9 +2642,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
    * along and sits across from Luís). Statistics are recorded once, skipped or not.
    */
   private async rideTransit(from: string, to: string): Promise<void> {
-    const location = getLocation(to);
+    const location = getLocation(placeOf(to));
     const companion = this.companions.companion;
     const babiWithLuis = Boolean(companion && !companion.isWaiting && this.babi);
+    // the journey's length follows the streets (the overworld is loaded: boarding is outside)
+    loadStreetGrid(this);
     const plan = planJourney(this.save.data, from, to, {
       now: new Date(),
       rng: Math.random,

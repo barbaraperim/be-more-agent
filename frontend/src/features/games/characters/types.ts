@@ -60,7 +60,8 @@ export type CharacterKind = 'human' | 'cat';
 export type AnimationName = 'idle' | 'walk';
 
 /** Standing, sitting (legs hidden by the seat) or lying down (only the head shows). */
-export type Pose = 'stand' | 'sit' | 'lie';
+/** `head`: only the head shows (BMO Transit's street view: Luís's head on a little cart). */
+export type Pose = 'stand' | 'sit' | 'lie' | 'head';
 
 export interface SheetDefinition {
   /** Phaser texture key, unique per sheet. */

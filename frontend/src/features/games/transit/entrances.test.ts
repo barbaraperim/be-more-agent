@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { emptySave, type SaveData } from '../state/save';
 import { CITY, STATION_ENTRANCES, STATIONS } from './content';
-import { boardingStation, entranceOf, entrancesIn, isOutdoors } from './model';
+import { boardingStation, entranceOf, entrancesIn, isOutdoors, placeOf } from './model';
 import { allLocations } from '../worldmap/locations';
 
 /** The metro entrances in the town (content.ts `STATION_ENTRANCES`) against the real map. */
@@ -77,6 +77,11 @@ describe('metro entrances', () => {
       'bar_uba',
     ]);
     expect(entrancesIn(d, 'uba_taverna')).toEqual([]);
+    // The Villa's discovery opens both its stations, north and south of the park.
+    const v = withPlaces('villa_borghese');
+    v.transit.unlocked = true;
+    const villa = entrancesIn(v, 'overworld').map((e) => e.station);
+    expect(villa.sort()).toEqual(['villa_borghese', 'villa_borghese_norte']);
     // The secret theatre stays hidden until found.
     expect(entrancesIn(d, 'overworld').some((e) => e.station === 'theatre_vampires')).toBe(false);
   });
@@ -99,7 +104,10 @@ describe('metro entrances', () => {
 
   it('trains run only on the outside map: boarding there, never inside a place', () => {
     for (const s of STATIONS) {
-      expect(boardingStation('overworld', s.id), s.id).toBe(s.id);
+      // standing in front of its stairs (a place with two stations: the closer one)
+      const e = entranceOf(s.id)!;
+      const front = { x: e.tile.x * 16 + 24, y: e.tile.y * 16 + 40 };
+      expect(boardingStation('overworld', placeOf(s.id), front), s.id).toBe(s.id);
       // every station's entrance (where Luís boards and arrives) is outdoors
       expect(isOutdoors(entranceOf(s.id)!.scene), s.id).toBe(true);
     }
