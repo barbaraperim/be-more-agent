@@ -258,6 +258,13 @@ class Settings(BaseSettings):
     music_poll_s: float = Field(default=5.0, ge=2.0, le=60.0)
     # Spotify on BMO while someone talks: its volume drops to this share of the original.
     music_duck_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
+    # --- Wi-Fi from the screen (docs/network.md) ---
+    # "auto": NetworkManager (nmcli) in device mode when present, a simulation otherwise.
+    network_adapter: Literal["auto", "nmcli", "simulated"] = "auto"
+    # --- Power (docs/power.md) ---
+    # "auto": systemd/logind in device mode, a simulation otherwise (never turns off the
+    # development computer). "systemd" forces the real one.
+    power_adapter: Literal["auto", "systemd", "simulated"] = "auto"
     # --- Photo album ("BMO, tira uma foto"; docs/photos.md) ---
     # Photos the person asked BMO to keep: stored only here, never sent to an AI provider.
     photos_dir: Path = REPO_ROOT / "data" / "photos"

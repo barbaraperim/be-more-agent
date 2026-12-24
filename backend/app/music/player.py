@@ -153,6 +153,12 @@ class MusicPlayer:
             return {**self._estimated(), "stale": True, "error": exc.code}
         return self._view("offline", None, error=exc.code)
 
+    def network_changed(self) -> None:
+        """A new network: ask again right away instead of waiting out a backoff."""
+        self._cached_at = 0.0
+        self._retry_at = 0.0
+        self._backoff_s = 0.0
+
     # --- buttons (the person's own intent) -------------------------------------------------
 
     async def control(self, action: Action) -> dict[str, Any]:

@@ -30,6 +30,8 @@ from app.device.controller import DeviceController
 from app.hardware import Hardware, MockHardware, create_hardware
 from app.music.librespot import LibrespotClient
 from app.music.player import MusicPlayer
+from app.network.manager import NetworkStatus, create_network
+from app.network.service import NetworkService
 from app.photos import PhotoAlbum, PhotoStore
 from app.photos.share import PhotoShares, probe
 from app.protocol import (
@@ -156,6 +158,7 @@ class Runtime:
     spotify: SpotifyService = field(init=False)
     spotify_pairing: SpotifyPairing = field(init=False)
     music: MusicPlayer = field(init=False)
+    network: NetworkService = field(init=False)
     photos: PhotoAlbum = field(init=False)
     shares: PhotoShares = field(init=False)
     # Does the QR code's address answer? (tests replace it; app/photos/share.py)
@@ -212,6 +215,9 @@ class Runtime:
             LibrespotClient(s.librespot_url) if s.librespot_url else None,
             poll_s=s.music_poll_s,
             duck_ratio=s.music_duck_ratio,
+        )
+        self.network = NetworkService(
+            create_network(s.network_adapter, s.device_mode), on_change=self._network_changed
         )
         self.spotify_pairing = SpotifyPairing(
             self.spotify,
@@ -364,6 +370,15 @@ class Runtime:
             return False
         return await self.controller.open_music()
 
+    async def _network_changed(self, old: NetworkStatus, new: NetworkStatus) -> None:
+        """BMO changed networks (or lost/regained internet): what was tied to the old address
+        stops, what needs the internet is asked again. Saves and photos are untouched."""
+        if (old.connected, old.ssid) != (new.connected, new.ssid):
+            log.info("network changed: connected=%s", new.connected)
+            self.shares.revoke_all()  # their QR codes point at the old address
+            await self.spotify_pairing.cancel()  # same for the Spotify QR code
+        self.music.network_changed()
+
     async def _pairing_status(self, status: PairingStatus, data: dict[str, Any]) -> None:
         await self.emit(
             SpotifyPairingEvent(
@@ -407,8 +422,26 @@ class Runtime:
         self.alarms.start()
         if self.settings.ollama_enabled:
             self.local_models.start()
+        if self.network.adapter == "nmcli":
+            # Notice a network change made outside the settings (a router reboot, a move).
+            self._spawn(self._watch_network())
+
+    def _spawn(self, coro: Any) -> None:
+        task = asyncio.create_task(coro)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    async def _watch_network(self, every_s: float = 20.0) -> None:
+        while True:
+            try:
+                await self.network.status()
+            except Exception:  # pragma: no cover - never let the watcher die
+                log.debug("network watch failed", exc_info=True)
+            await asyncio.sleep(every_s)
 
     async def stop(self) -> None:
+        for task in list(self._background):
+            task.cancel()
         await self.spotify_pairing.cancel()
         await self.local_models.stop()
         await self.alarms.stop()
