@@ -111,7 +111,8 @@ import {
   introDue,
   newParts,
   newStations,
-  stationForLocation,
+  boardingStation,
+  isOutdoors,
   stationName,
   unlockTransit,
 } from '../transit/model';
@@ -2585,7 +2586,9 @@ export abstract class ExplorationScene extends Phaser.Scene {
       data: () => this.save.data,
       update: (change, reason, important) =>
         this.save.update(change, { priority: important ? 'important' : 'normal', reason }),
-      here: () => stationForLocation(this.currentLocationId()),
+      // Only on the outside map: no trains inside the apartments, the UBA, the library...
+      here: () => boardingStation(this.config.key, this.currentLocationId()),
+      indoors: () => !isOutdoors(this.config.key),
       canArrive: (id) => {
         const location = getLocation(id);
         return location !== undefined && this.canTravel(location).ok;

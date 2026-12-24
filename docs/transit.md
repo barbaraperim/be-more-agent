@@ -88,6 +88,11 @@ the entrance's `spawn` becomes the checkpoint.
   BMO's friendly message (`TRANSIT_TEXT.noPath`).
 - **Boarding** follows the fast-travel rules (`canTravel` / `checkTravel`): not during a
   dialogue or another transition, and never into or out of the theatre while it is busy.
+- **Only outside.** Trains run on the outside map only (`isOutdoors` / `boardingStation`). Inside
+  a place (the apartments, the Peruvian restaurant, the vampire theatre, the UBA taverna, the
+  library and its dungeon) the app lets Luís look at the network but not board; A on
+  _Embarcar_ says `TRANSIT_TEXT.indoors` (leave and find the station entrance). Every station
+  entrance, and so every arrival, is on the overworld.
 - **The journey** (5–24 s, B or START skips; each stretch takes `msPerStop` or `msPerTile` per tile of
   track, whichever is longer, so long stretches take longer): Luís by the window in an interior that matches the
   train (classic wood, metro, bullet, library car, restaurant car, gothic, music, cats, BMO...),

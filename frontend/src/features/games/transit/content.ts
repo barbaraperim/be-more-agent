@@ -797,6 +797,11 @@ export const TRANSIT_TEXT = {
     'BMO detectou uma pequena deficiência na infraestrutura ferroviária.',
     'Não existe um caminho até esse destino. Talvez seja uma oportunidade para construir outra linha!',
   ],
+  /** Opening Embarcar inside a place: trains only run outside. */
+  indoors: [
+    'Os trens do BMO Transit passam só do lado de fora.',
+    'Saia e procure a entrada da estação para embarcar.',
+  ],
   notAtStation: [
     'Você não está em nenhuma estação agora.',
     'Caminhe até um dos lugares da sua rede e chame o BMO Transit de lá.',

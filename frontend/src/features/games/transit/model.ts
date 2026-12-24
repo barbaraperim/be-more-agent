@@ -102,6 +102,19 @@ export function stationForLocation(locationId: string | null): string | null {
   return parent && stationIndex.has(parent) ? parent : null;
 }
 
+/**
+ * Trains run only on the outside map (the maps with metro entrances): inside a place (the
+ * apartments, the restaurant, the theatre, the UBA, the library) there is no station to board.
+ */
+export function isOutdoors(sceneKey: string): boolean {
+  return STATION_ENTRANCES.some((e) => e.scene === sceneKey);
+}
+
+/** The station Luís can board from here: only outdoors, in a place of the network. */
+export function boardingStation(sceneKey: string, locationId: string | null): string | null {
+  return isOutdoors(sceneKey) ? stationForLocation(locationId) : null;
+}
+
 // --- unlocking the app ----------------------------------------------------------------------------
 
 /** BMO introduces the app: the Cartografia exists and enough places are stations. */
