@@ -327,7 +327,8 @@ holders; music ducks under speech instead. M3 connects music, alarms and the RPG
 ## 4c. Application modes (M3)
 
 `companion` (BMO's face) · `game` (the RPG) · `sleep` (calm face; the assistant's `sleeping`
-state) · `alarm` (something rings; shown over anything, a game keeps running underneath).
+state) · `alarm` (something rings; shown over anything, a game keeps running underneath) ·
+`photos` (the photo gallery over the face, [photos.md](photos.md); ▼ on the face opens it).
 The backend's `DeviceController` derives the mode and sends `app_mode` events; the screen
 shows it, the dashboard labels it. `music` and `settings` arrive with their features; a camera
 capture (M4) is a short overlay, not a mode.
@@ -381,11 +382,17 @@ turns it all off (tools hidden, nothing retrieved). `memory_changed` events carr
 | `get_game_status`                                              | none        | open? save exists? last saved: metadata only, no content |
 | `open_game`, `resume_game`, `start_sleep_mode`                 | device      | run after BMO finishes the answer                        |
 | `capture_image`                                                | device      | M4: one photo, explicit request only (checked in code)   |
+| `take_photo`                                                   | persistent  | photo album, explicit request only; never sent to a model ([photos.md](photos.md)) |
+| `open_photos`                                                  | device      | the gallery, after the answer; the model only gets the count |
 
 ## 4f. Camera (M4)
 
 One photo when the person asks BMO to look at something ("o que é isso?", "que cor é essa?").
 Never video, never continuous, never saved, no face recognition.
+
+Keeping a photo ("BMO, tira uma foto") is a separate path through the same broker
+(`purpose: "keep"`): the photo goes to the album on disk and never to a model. See
+[photos.md](photos.md). Everything below is about `look` captures.
 
 1. The model calls `capture_image`. The handler refuses (`not_requested`) unless the user's own
    message asks BMO to look (`VISION_INTENT`, checked in code), so the model cannot decide
@@ -495,6 +502,7 @@ events, latency. Limits are local policy, **not** claims about Gemini's quota:
 | Assistant memories                                                                   | Stored only locally (`data/assistant/assistant.db`). The preferred name and up to 3 entries related to the message go with each request to the answering provider.                                                                                                                                                                                                         |
 | Camera frames                                                                        | One resized frame (≤ 768 px JPEG) per explicit request, sent to the vision provider (Gemini) with that answer only. Never stored, logged or kept in history. Mock: nothing leaves.                                                                                                                                                                                         |
 | Microphone audio                                                                     | Never streamed, never stored. Only while push-to-talk is active, or, with the wake word on, analyzed on the screen itself (nothing recorded or sent) until "Hey BMO". Default `STT_PROVIDER=groq` uploads each clip once to Groq (Gemini on fallback); browser recognition uses the browser vendor's servers; whisper.cpp / mock keep it local. The dashboard shows which. |
+| Album photos ("tira uma foto", `data/photos/`)                                       | Never to an AI provider; the assistant only gets the album count. Only to a phone on the home network, through a short-lived QR code link someone asked for ([photos.md](photos.md)). |
 | Game saves, personal photos, recordings, the final message, hidden narrative content | **Never.** The assistant only knows whether a save exists and when it was saved.                                                                                                                                                                                                                                                                                           |
 | API key                                                                              | Stays in the backend `.env` (git-ignored), never in `VITE_*` variables or the bundle.                                                                                                                                                                                                                                                                                      |
 | Logs                                                                                 | Message text is not logged; errors are logged with keys redacted.                                                                                                                                                                                                                                                                                                          |
@@ -714,6 +722,7 @@ latency, memory and temperature) are still pending: the dashboard marks every nu
 - **Time zone / clock**: alarms use `BMO_TIMEZONE`; a Pi without network time may have a wrong
   clock (M6: check NTP status in diagnostics).
 - **Camera in the browser** needs `localhost` or HTTPS; opening the kiosk from another
-  machine over plain HTTP gives `insecure`. Two open screens: the first to upload wins, the
-  other gets a 404 and closes its camera.
+  machine (needs `BMO_LAN_ACCESS=all`, see [photos.md](photos.md)) over plain HTTP gives
+  `insecure`. Two open screens: the first to upload wins, the other gets a 404 and closes
+  its camera.
 - **Browser voices** vary by OS; some pt-BR voices are online (the dashboard marks them).

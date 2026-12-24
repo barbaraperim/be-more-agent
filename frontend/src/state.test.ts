@@ -75,12 +75,37 @@ describe('bmoReducer', () => {
       maxSize: 768,
       countdownMs: 2000,
     });
-    expect(s.capture).toEqual({ captureId: 'abc1', maxSize: 768, countdownMs: 2000 });
+    expect(s.capture).toEqual({
+      captureId: 'abc1',
+      maxSize: 768,
+      countdownMs: 2000,
+      purpose: 'look',
+      thumbSize: null,
+    });
     // An older capture ending does not close the current one.
     s = bmoReducer(s, { type: 'camera_capture_ended', captureId: 'ffff', reason: 'timeout' });
     expect(s.capture?.captureId).toBe('abc1');
     s = bmoReducer(s, { type: 'camera_capture_ended', captureId: 'abc1', reason: 'done' });
     expect(s.capture).toBeNull();
+  });
+
+  it('remembers a keep capture and counts album changes', () => {
+    const s = bmoReducer(initialState, {
+      type: 'camera_capture',
+      captureId: 'abc2',
+      maxSize: 1280,
+      countdownMs: 3000,
+      purpose: 'keep',
+      thumbSize: 192,
+    });
+    expect(s.capture).toMatchObject({ purpose: 'keep', thumbSize: 192 });
+    const after = bmoReducer(s, {
+      type: 'photos_changed',
+      action: 'added',
+      photoId: '20261224-153012-ab12',
+      count: 1,
+    });
+    expect(after.photosRev).toBe(initialState.photosRev + 1);
   });
 
   it('titles alarms in pt-BR', () => {

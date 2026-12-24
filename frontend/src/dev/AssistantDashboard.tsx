@@ -40,6 +40,7 @@ const MODE_LABELS: Record<BmoState['mode'], string> = {
   game: 'modo jogo',
   sleep: 'modo dormir',
   alarm: 'alarme tocando',
+  photos: 'galeria de fotos',
 };
 
 type SimulationFlag = Exclude<keyof Simulation, 'failingProviders'>;

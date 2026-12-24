@@ -5,9 +5,11 @@ emits ``camera_capture``; the screen opens the camera with a visible preview and
 takes one frame (resized, JPEG), uploads it to ``POST /api/camera/frames/{id}`` and closes the
 camera. Picamera2 on the device (milestone 6) will implement the same ``capture()``.
 
-Nothing is stored: the frame lives in memory for the one model request that needs it and is
-never written to disk, logged, or kept in the conversation history. No continuous video, no
-face recognition.
+A capture has a ``purpose``. ``look`` (the assistant's ``capture_image``): nothing is stored,
+the frame lives in memory for the one model request that needs it and is never written to disk,
+logged, or kept in the conversation history. ``keep`` ("BMO, tira uma foto"): the frame goes to
+the photo album (``app/photos``) and never to a model; the screen may upload a small thumbnail
+first (``/api/camera/frames/{id}/thumb``). No continuous video, no face recognition.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from app.protocol import CameraCaptureEndedEvent, CameraCaptureEvent
 log = logging.getLogger(__name__)
 
 MAX_FRAME_BYTES = 2_000_000
+MAX_THUMB_BYTES = 200_000
 _MAGIC = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png"}
 
 # Reasons the screen (or the broker) may give. The model receives the code.
@@ -41,11 +44,15 @@ class CameraError(Exception):
         self.detail = detail
 
 
+Purpose = Literal["look", "keep"]
+
+
 @dataclass(frozen=True)
 class Frame:
     image: ImageAttachment
     width: int
     height: int
+    thumb: bytes | None = None  # keep captures only, JPEG, when the screen sent one
 
 
 def sniff_image(data: bytes) -> str | None:
@@ -73,12 +80,20 @@ class CameraBroker:
         self.countdown_ms = countdown_ms
         self.timeout_s = timeout_s
         self._pending: dict[str, asyncio.Future[Frame]] = {}
+        self._thumbs: dict[str, bytes] = {}
 
     @property
     def pending(self) -> frozenset[str]:
         return frozenset(self._pending)
 
-    async def capture(self) -> Frame:
+    async def capture(
+        self,
+        *,
+        purpose: Purpose = "look",
+        max_size: int | None = None,
+        thumb_size: int | None = None,
+        countdown_ms: int | None = None,
+    ) -> Frame:
         """Ask the screen for one frame. Raises ``CameraError``."""
         if not self._available():
             raise CameraError("missing", "camera unavailable")
@@ -93,7 +108,11 @@ class CameraBroker:
         try:
             await self._emit(
                 CameraCaptureEvent(
-                    capture_id=cid, max_size=self.max_size, countdown_ms=self.countdown_ms
+                    capture_id=cid,
+                    max_size=max_size or self.max_size,
+                    countdown_ms=self.countdown_ms if countdown_ms is None else countdown_ms,
+                    purpose=purpose,
+                    thumb_size=thumb_size if purpose == "keep" else None,
                 )
             )
             frame = await asyncio.wait_for(future, self.timeout_s)
@@ -107,6 +126,7 @@ class CameraBroker:
             raise
         finally:
             self._pending.pop(cid, None)
+            self._thumbs.pop(cid, None)
             # Always tell the screen to close the camera, whatever happened.
             with contextlib.suppress(Exception):
                 await self._emit(CameraCaptureEndedEvent(capture_id=cid, reason=reason))
@@ -122,7 +142,19 @@ class CameraBroker:
         if not (0 < width <= 4096 and 0 < height <= 4096):
             raise ValueError("invalid dimensions")
         if not future.done():
-            future.set_result(Frame(ImageAttachment(mime, data), width, height))
+            thumb = self._thumbs.pop(capture_id, None)
+            future.set_result(Frame(ImageAttachment(mime, data), width, height, thumb))
+
+    def deliver_thumb(self, capture_id: str, data: bytes) -> None:
+        """The small copy of a ``keep`` capture, uploaded before the frame. Raises ``KeyError``
+        (unknown id) or ``ValueError``."""
+        if capture_id not in self._pending:
+            raise KeyError(capture_id)
+        if len(data) > MAX_THUMB_BYTES:
+            raise ValueError("thumbnail too large")
+        if sniff_image(data) != "image/jpeg":
+            raise ValueError("thumbnail must be JPEG")
+        self._thumbs[capture_id] = data
 
     def fail(self, capture_id: str, code: str) -> None:
         future = self._pending[capture_id]
