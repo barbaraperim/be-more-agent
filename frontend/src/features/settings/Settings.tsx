@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buttons } from '../../services/input';
-import { currentKey, keyLabel, keysFor, shownText } from './keyboard';
+import { keyLabel, keysFor, shownText } from './keyboard';
 import {
   ACTION_LABELS,
   MENU,
@@ -373,7 +373,9 @@ function KeyboardScreen({ view }: { view: Extract<View, { screen: 'keyboard' }> 
   const secret = view.purpose !== 'hidden_ssid';
   const kb = view.keyboard;
   const rows = keysFor(kb.layer, secret);
-  const selected = currentKey(kb, secret);
+  // The selected key, clamped like `currentKey` does.
+  const selRow = Math.min(kb.row, rows.length - 1);
+  const selCol = Math.min(kb.col, (rows[selRow]?.length ?? 1) - 1);
   const title =
     view.purpose === 'hidden_ssid'
       ? 'Nome da rede oculta'
@@ -393,7 +395,7 @@ function KeyboardScreen({ view }: { view: Extract<View, { screen: 'keyboard' }> 
             {row.map((key, c) => (
               <span
                 key={c}
-                className={`kb-key kb-${key.kind}${key === selected ? ' selected' : ''}`}
+                className={`kb-key kb-${key.kind}${r === selRow && c === selCol ? ' selected' : ''}`}
               >
                 {keyLabel(key, kb.reveal)}
               </span>
