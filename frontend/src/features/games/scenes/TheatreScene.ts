@@ -474,6 +474,11 @@ export class TheatreScene extends HomeScene {
     if (cue === 'silence') this.setMusic(0.3);
   }
 
+  /** The cast, so A in front of one of them talks (`this.actors` only moves them). */
+  protected override interactiveActors(): Actor[] {
+    return this.mode === 'explore' ? ([...this.cast.values()] as Actor[]) : [];
+  }
+
   protected override async interactWithActor(actor: Actor): Promise<void> {
     if (this.mode !== 'explore') return;
     const entry = [...this.cast.entries()].find(([, p]) => p === actor);
