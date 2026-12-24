@@ -102,7 +102,8 @@ export const CITY = {
  * The metro entrances in the town (one per station, once BMO Transit exists and the place is
  * discovered): `tile` is the top-left of a 3×2 block (sign post + stairs), with a free row in
  * front where Luís stands; `spawn` is the scene's spawn that becomes the checkpoint when he
- * comes up the stairs. Picked on grass or patios next to each arrival, never on a path.
+ * comes up the stairs. On the grass beside each place (never inside its patio, courtyard or
+ * campus), never on a path.
  */
 export interface StationEntrance {
   station: string;
@@ -133,11 +134,14 @@ export const STATION_ENTRANCES: readonly StationEntrance[] = [
   {
     station: 'peruvian_restaurant',
     scene: 'overworld',
-    tile: { x: 13, y: 18 },
+    // On the grass beside the restaurant (east), outside the hedged patio.
+    tile: { x: 24, y: 13 },
     spawn: 'peruvian_restaurant',
   },
-  { station: 'bar_uba', scene: 'overworld', tile: { x: 75, y: 175 }, spawn: 'bar_uba' },
-  { station: 'unesp', scene: 'overworld', tile: { x: 95, y: 210 }, spawn: 'unesp' },
+  // On the grass west of the bar, by the sidewalk (not on its paved courtyard).
+  { station: 'bar_uba', scene: 'overworld', tile: { x: 63, y: 168 }, spawn: 'bar_uba' },
+  // On the grass just outside the campus fence, west of the gate.
+  { station: 'unesp', scene: 'overworld', tile: { x: 77, y: 208 }, spawn: 'unesp' },
   // Across the street from the library (its side of the road has no room).
   {
     station: 'unesp_library',
@@ -182,6 +186,21 @@ export const LINE_COLORS: readonly LineColor[] = [
  * - loop_both: circular, both directions.
  */
 export type RouteKind = 'shuttle' | 'loop' | 'loop_both';
+
+/**
+ * How a line runs: under the town (metro, seen from outside as BMO's X-ray of the route) or on
+ * an elevated track over it (trem, seen from outside as the real train crossing the map).
+ */
+export type LineKind = 'metro' | 'trem';
+
+export const LINE_KINDS: readonly { id: LineKind; name: string; hint: string }[] = [
+  {
+    id: 'metro',
+    name: 'Metrô',
+    hint: 'Corre por baixo da cidade. De fora, BMO mostra o caminho em raio-X.',
+  },
+  { id: 'trem', name: 'Trem', hint: 'Corre em trilhos elevados, por cima da cidade.' },
+];
 
 export const ROUTE_KINDS: readonly { id: RouteKind; name: string; hint: string }[] = [
   { id: 'shuttle', name: 'Ida e volta', hint: 'O trem vai até o fim e volta.' },
@@ -528,9 +547,17 @@ export const RESERVE_TRAIN_NAME = 'Trem reserva do BMO';
 
 /** Seconds per stop, and the journey's limits (it is short on purpose, and skippable). */
 export const JOURNEY = {
+  /** The shortest stretch between two stations. */
   msPerStop: 2200,
+  /**
+   * Per overworld tile of track: long stretches take longer, so the view from outside (the
+   * train crossing the map) never rushes. Both views share the same timing.
+   */
+  msPerTile: 32,
   minMs: 5000,
-  maxMs: 13000,
+  maxMs: 24000,
+  /** Of each stretch, the part spent arriving and waiting at the station (the rest moves). */
+  dwell: 0.12,
   /** Chance of one little event on a journey. */
   eventChance: 0.4,
   /** Night outside the window between these hours (the device's clock). */
@@ -773,6 +800,11 @@ export const TRANSIT_TEXT = {
   noPath: [
     'BMO detectou uma pequena deficiência na infraestrutura ferroviária.',
     'Não existe um caminho até esse destino. Talvez seja uma oportunidade para construir outra linha!',
+  ],
+  /** Opening Embarcar inside a place: trains only run outside. */
+  indoors: [
+    'Os trens do BMO Transit passam só do lado de fora.',
+    'Saia e procure a entrada da estação para embarcar.',
   ],
   notAtStation: [
     'Você não está em nenhuma estação agora.',

@@ -6,8 +6,10 @@ import {
   LINE_NAME_SUGGESTIONS,
   MAX_NAME,
   MAX_STATIONS_PER_LINE,
+  LINE_KINDS,
   ROUTE_KINDS,
   TRANSIT_TEXT,
+  type LineKind,
   type RouteKind,
 } from '../content';
 import {
@@ -337,6 +339,24 @@ async function editPath(
   }
 }
 
+/** Metro (under the town) or trem (elevated, over it). Null = cancelled. */
+async function chooseKind(ctx: AppContext, current: LineKind): Promise<LineKind | null> {
+  const pick = await menu(
+    ctx,
+    'Tipo de linha',
+    LINE_KINDS.map((k) => ({ id: k.id, label: k.name, hint: k.hint })),
+    {
+      cursor: Math.max(
+        0,
+        LINE_KINDS.findIndex((k) => k.id === current),
+      ),
+    },
+  );
+  return (pick as LineKind | null) ?? null;
+}
+
+const kindName = (kind: LineKind) => LINE_KINDS.find((k) => k.id === kind)?.name ?? '';
+
 async function chooseRoute(
   ctx: AppContext,
   closed: boolean,
@@ -417,6 +437,8 @@ async function newLine(ctx: AppContext, map: NetworkMap): Promise<boolean> {
     MAX_NAME,
   );
   if (!name) return false;
+  const kind = await chooseKind(ctx, 'metro');
+  if (!kind) return false;
   let path: PathResult | null = { stations: [], closed: false };
   for (;;) {
     path = await editPath(ctx, map, `Linha ${number} · ${name}`, lineColorHex(color), path);
@@ -425,7 +447,14 @@ async function newLine(ctx: AppContext, map: NetworkMap): Promise<boolean> {
     if (!route) continue;
     const train = await chooseTrain(ctx, null, null);
     if (train === undefined) continue;
-    const draft: LineDraft = { name, color, stations: path.stations, route, trainId: train };
+    const draft: LineDraft = {
+      name,
+      color,
+      stations: path.stations,
+      route,
+      trainId: train,
+      kind,
+    };
     const error = validateLine(ctx.data(), draft);
     if (error) {
       await say(ctx, BMO, [LINE_ERRORS[error]]);
@@ -438,7 +467,7 @@ async function newLine(ctx: AppContext, map: NetworkMap): Promise<boolean> {
       focusDraft: true,
     });
     const summary = [
-      `${path.stations.length} estações · ${ROUTE_KINDS.find((r) => r.id === route)?.name}`,
+      `${kindName(kind)} · ${path.stations.length} estações · ${ROUTE_KINDS.find((r) => r.id === route)?.name}`,
       `Trem: ${trainById(ctx.data(), train)?.name ?? 'trem reserva'}`,
     ].join('\n');
     const pick = await menu(ctx, `Linha ${number} · ${name}`, [
@@ -481,6 +510,11 @@ async function lineMenu(ctx: AppContext, map: NetworkMap, initial: LineSave): Pr
       { id: 'order', label: 'Reordenar estações' },
       { id: 'name', label: 'Renomear' },
       { id: 'color', label: `Cor: ${lineColorName(line.color)}`, color },
+      {
+        id: 'kind',
+        label: `Tipo: ${kindName(line.kind)}`,
+        hint: LINE_KINDS.find((k) => k.id === line.kind)?.hint,
+      },
       {
         id: 'route',
         label: `Percurso: ${ROUTE_KINDS.find((r) => r.id === line.route)?.name}`,
@@ -530,6 +564,9 @@ async function lineMenu(ctx: AppContext, map: NetworkMap, initial: LineSave): Pr
         new Set(ctx.data().transit.lines.map((l) => l.color)),
       );
       if (c) await apply(ctx, line.id, { color: c });
+    } else if (pick === 'kind') {
+      const k = await chooseKind(ctx, line.kind);
+      if (k) await apply(ctx, line.id, { kind: k });
     } else if (pick === 'route') {
       const kinds = ROUTE_KINDS.filter((r) => r.id === 'shuttle' || line.stations.length >= 3);
       const r = await menu(

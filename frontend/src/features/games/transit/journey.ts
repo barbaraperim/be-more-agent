@@ -5,6 +5,7 @@ import {
   KM_PER_TILE,
   TRANSIT_EVENTS,
   type InteriorId,
+  type LineKind,
   type SceneryId,
   type TransitEventDefinition,
 } from './content';
@@ -19,7 +20,13 @@ import {
   trainById,
   type TrainSpec,
 } from './model';
-import { findRoute, legLength, type Route } from './network';
+import { at, findRoute, legLength, octiPath, type Route } from './network';
+
+/** A point in overworld tiles. */
+export interface TilePt {
+  x: number;
+  y: number;
+}
 
 /**
  * A journey, planned before it starts (pure; the scene only plays it): the legs with their
@@ -37,6 +44,10 @@ export interface JourneyLeg {
   train: TrainSpec;
   stations: string[];
   km: number;
+  /** Under the town (metro) or over it (trem): how the view from outside draws it. */
+  kind: LineKind;
+  /** The leg's path over the overworld, in tiles (the same octilinear shape as Minha Rede). */
+  path: TilePt[];
 }
 
 export interface JourneyStop {
@@ -53,6 +64,13 @@ export interface JourneyPlan {
   /** Every station after the first, in order, with the transfers marked. */
   stops: JourneyStop[];
   durationMs: number;
+  /**
+   * When the train reaches each stop (ms from the start, same order as `stops`): longer
+   * stretches take longer. Both views (inside and outside) follow it.
+   */
+  stopTimes: number[];
+  /** Length of each stretch in tiles (same order as `stops`). */
+  stretches: number[];
   km: number;
   scenery: SceneryId;
   night: boolean;
@@ -124,6 +142,78 @@ export function lightAt(now: Date): JourneyPlan['light'] {
   return now.getHours() >= JOURNEY.nightFrom - 2 ? 'sunset' : 'day';
 }
 
+/** The octilinear path through some stations, in tiles (consecutive pieces joined once). */
+export function pathThrough(stations: readonly string[]): TilePt[] {
+  const out: TilePt[] = [];
+  for (let i = 0; i + 1 < stations.length; i++) {
+    const piece = octiPath(cellOf(at(stations, i)), cellOf(at(stations, i + 1)));
+    out.push(...(out.length ? piece.slice(1) : piece));
+  }
+  if (out.length === 0 && stations[0]) out.push(cellOf(stations[0]));
+  return out;
+}
+
+export function pathLength(points: readonly TilePt[]): number {
+  let n = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = at(points, i - 1);
+    const b = at(points, i);
+    n += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  return n;
+}
+
+/**
+ * The journey's clock: each stretch lasts `msPerStop` or `msPerTile` per tile, whichever is
+ * longer, plus a little per transfer; the whole is kept within min/max by scaling.
+ */
+export function timing(
+  stretches: readonly number[],
+  legs: number,
+): { durationMs: number; stopTimes: number[] } {
+  const transfer = 600;
+  const raw = stretches.map((len) => Math.max(JOURNEY.msPerStop, len * JOURNEY.msPerTile));
+  const total = raw.reduce((n, v) => n + v, 0) + Math.max(0, legs - 1) * transfer;
+  const durationMs = Math.round(Math.min(JOURNEY.maxMs, Math.max(JOURNEY.minMs, total)));
+  const k = total > 0 ? durationMs / total : 1;
+  const stopTimes: number[] = [];
+  let t = 0;
+  raw.forEach((v, i) => {
+    t += v * k;
+    stopTimes.push(Math.round(i === raw.length - 1 ? durationMs : t));
+  });
+  return { durationMs, stopTimes };
+}
+
+/**
+ * Where the train is along its way at `elapsed` ms: the stretch index (into `stops`) and how
+ * far along that stretch (0 at the station before, 1 at the station). It eases out of each
+ * station, eases into the next and waits there for the stretch's last `JOURNEY.dwell`.
+ */
+export function progressAt(
+  plan: Pick<JourneyPlan, 'stopTimes'>,
+  elapsed: number,
+): { stretch: number; t: number; speed: number } {
+  const times = plan.stopTimes;
+  if (times.length === 0) return { stretch: 0, t: 1, speed: 0 };
+  let i = 0;
+  while (i < times.length - 1 && elapsed >= at(times, i)) i++;
+  const start = i === 0 ? 0 : at(times, i - 1);
+  const end = at(times, i);
+  const u = Math.min(1, Math.max(0, (elapsed - start) / Math.max(1, end - start)));
+  const move = Math.min(1, u / (1 - JOURNEY.dwell));
+  const t = move * move * (3 - 2 * move);
+  const speed = move >= 1 ? 0 : 6 * move * (1 - move);
+  return { stretch: i, t, speed: Math.min(1, speed / 1.5) };
+}
+
+/** When the train pulls into stop `i` (before waiting there): the moment to announce it. */
+export function arrivalTime(plan: Pick<JourneyPlan, 'stopTimes'>, i: number): number {
+  const end = plan.stopTimes[i] ?? 0;
+  const start = i === 0 ? 0 : (plan.stopTimes[i - 1] ?? 0);
+  return start + (end - start) * (1 - JOURNEY.dwell);
+}
+
 export function planJourney(
   d: Readonly<SaveData>,
   from: string,
@@ -147,6 +237,8 @@ export function planJourney(
       train,
       stations: [...leg.stations],
       km: Math.round(legLength(leg.stations, cellOf) * KM_PER_TILE * 10) / 10,
+      kind: line.kind,
+      path: pathThrough(leg.stations),
     };
   });
   const first = legs[0];
@@ -162,10 +254,12 @@ export function planJourney(
       });
     });
   });
-  const durationMs = Math.min(
-    JOURNEY.maxMs,
-    Math.max(JOURNEY.minMs, stops.length * JOURNEY.msPerStop + legs.length * 600),
+  const stretches = legs.flatMap((leg) =>
+    leg.stations
+      .slice(1)
+      .map((s, i) => pathLength(octiPath(cellOf(at(leg.stations, i)), cellOf(s)))),
   );
+  const { durationMs, stopTimes } = timing(stretches, legs.length);
   const event = pickEvent(d, { babiWithLuis: options.babiWithLuis ?? false }, options.rng);
   const rain = event?.visual === 'rain' || options.rng() < JOURNEY.rainChance;
   return {
@@ -174,6 +268,8 @@ export function planJourney(
     legs,
     stops,
     durationMs,
+    stopTimes,
+    stretches,
     km: Math.round(legs.reduce((n, l) => n + l.km, 0) * 10) / 10,
     scenery: stationById(to)?.scenery ?? 'city',
     night: isNight(options.now),

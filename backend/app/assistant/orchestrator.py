@@ -48,6 +48,7 @@ from app.assistant.types import (
     ToolResult,
 )
 from app.assistant.usage import AIUsageManager
+from app.assistant.web_search import WebSearchService
 from app.photos import PhotoAlbum
 from app.protocol import (
     AssistantErrorEvent,
@@ -103,6 +104,8 @@ FRIENDLY: dict[str, str] = {
     "unknown": "BMO tentou fazer isso, mas alguma coisa deu errado. Podemos tentar de novo?",
 }
 EMPTY_REPLY = "BMO ficou sem palavras! Pode perguntar de outro jeito?"
+# Said (and spoken at once) while a web search runs, if BMO has not said anything yet.
+SEARCHING_LINE = "Deixa eu dar uma olhadinha… "
 # Resting state after the line is shown, and the state while it is shown.
 OFFLINE_KINDS = {"offline", "not_configured", "local_unavailable"}
 # Said with a normal face (not the puzzled error face).
@@ -144,6 +147,7 @@ class ToolServices:
     game: GameControl | None = None
     camera: CameraBroker | None = None
     photos: PhotoAlbum | None = None
+    web_search: WebSearchService | None = None
 
 
 MEMORY_TOOLS = {"remember_information": "created", "forget_information": "deleted"}
@@ -536,11 +540,19 @@ class ConversationOrchestrator:
                 app_mode=str(self.device.device_status().get("appMode", "companion")),
                 voice=voice,
             )
+            shown_before = len(shown)
             message = await self._call_model(rid, request, shown)
             if not message.tool_calls:
-                return "".join(shown).strip() or strip_emoji(message.text).strip()
+                final = strip_emoji(message.text).strip()
+                if len(shown) == shown_before and final and shown:
+                    # A provider that did not stream after BMO already said something
+                    # (the searching line): the answer still has to be shown and said.
+                    await self._show(rid, " " + final, shown)
+                return "".join(shown).strip() or final
 
             turn.append(message)
+            if not shown and any(c.name == "web_search" for c in message.tool_calls):
+                await self._show(rid, SEARCHING_LINE, shown)
             await self._set_state(rid, "executing_tool")
             results: list[ToolResult] = []
             # Photos taken by tools in this round go to the model with the results, only
@@ -603,6 +615,7 @@ class ConversationOrchestrator:
             memory=self.services.memory,
             alarms=self.services.alarms,
             game=self.services.game,
+            web_search=self.services.web_search,
             after_speech=lambda action: self._after_speech.setdefault(rid, []).append(action),
             sleep=self.sleep,
             camera=self.services.camera,
@@ -680,6 +693,18 @@ class ConversationOrchestrator:
                 continue
             raise err
 
+    async def _show(self, rid: str, text: str, shown: list[str]) -> None:
+        """Stream a piece of BMO's answer to the screen (which speaks it sentence by
+        sentence)."""
+        await self._set_state(rid, "speaking")
+        if not shown:
+            await self._emit_for(rid, AssistantResponseStartedEvent(request_id=rid))
+        shown.append(text)
+        for i in range(0, len(text), 2000):
+            await self._emit_for(
+                rid, AssistantResponseChunkEvent(request_id=rid, text=text[i : i + 2000])
+            )
+
     async def _consume(self, rid: str, request: LLMRequest, shown: list[str]) -> Completed:
         """Read one model stream in this task (SDK streams must stay in one task)."""
         stream = self.provider.stream(request)
@@ -689,18 +714,7 @@ class ConversationOrchestrator:
                     piece = strip_emoji(event.text)
                     if not piece:
                         continue
-                    event = TextDelta(piece)
-                    if not shown:
-                        await self._set_state(rid, "speaking")
-                        await self._emit_for(rid, AssistantResponseStartedEvent(request_id=rid))
-                    shown.append(event.text)
-                    for i in range(0, len(event.text), 2000):
-                        await self._emit_for(
-                            rid,
-                            AssistantResponseChunkEvent(
-                                request_id=rid, text=event.text[i : i + 2000]
-                            ),
-                        )
+                    await self._show(rid, piece, shown)
                 elif isinstance(event, Completed):
                     return event
         finally:

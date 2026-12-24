@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="36" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="20" nextobjectid="99">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="36" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="20" nextobjectid="98">
  <editorsettings>
   <export target="../../../public/assets/games/tilemaps/unesp_library.json" format="json"/>
  </editorsettings>
@@ -540,8 +540,8 @@
    <properties>
     <property name="interactionId" value="library_archive_door"/>
     <property name="locationId" value="unesp_library"/>
-    <property name="displayName" value="Porta trancada"/>
-    <property name="dialogue" value="Uma porta trancada."/>
+    <property name="displayName" value="Porta do depósito"/>
+    <property name="dialogue" value="A porta do depósito."/>
    </properties>
   </object>
   <object id="35" name="unesp_secret_shelf" type="interactable" x="528" y="96" width="32" height="16">
@@ -789,23 +789,16 @@
     <property name="targetSpawn" value="entrance"/>
    </properties>
   </object>
-  <object id="59" name="archive_storage" type="locked_door" x="448" y="16" width="32" height="32">
-   <properties>
-    <property name="doorId" value="archive_storage"/>
-    <property name="requires" value="key:chave_deposito"/>
-    <property name="interactionId" value="library_archive_door"/>
-   </properties>
-  </object>
  </objectgroup>
  <objectgroup id="17" name="PuzzleObjects">
-  <object id="60" name="catalogo" type="puzzle_object" x="16" y="288" width="48" height="16">
+  <object id="59" name="catalogo" type="puzzle_object" x="16" y="288" width="48" height="16">
    <properties>
     <property name="puzzleId" value="catalogo"/>
     <property name="kind" value="catalog_clue"/>
     <property name="enabled" type="bool" value="false"/>
    </properties>
   </object>
-  <object id="61" name="livro_misterioso" type="puzzle_object" x="464" y="112" width="32" height="16">
+  <object id="60" name="livro_misterioso" type="puzzle_object" x="464" y="112" width="32" height="16">
    <properties>
     <property name="puzzleId" value="passagem_secreta"/>
     <property name="kind" value="key_item"/>
@@ -813,7 +806,7 @@
     <property name="enabled" type="bool" value="false"/>
    </properties>
   </object>
-  <object id="62" name="estante_estranha" type="puzzle_object" x="528" y="80" width="32" height="32">
+  <object id="61" name="estante_estranha" type="puzzle_object" x="528" y="80" width="32" height="32">
    <properties>
     <property name="puzzleId" value="passagem_secreta"/>
     <property name="kind" value="movable_shelf"/>
@@ -823,7 +816,7 @@
   </object>
  </objectgroup>
  <objectgroup id="18" name="Collectibles">
-  <object id="63" name="ficha_antiga" type="collectible" x="432" y="128" width="16" height="16">
+  <object id="62" name="ficha_antiga" type="collectible" x="432" y="128" width="16" height="16">
    <properties>
     <property name="collectibleType" value="clue"/>
     <property name="itemId" value="ficha_antiga"/>
@@ -832,211 +825,211 @@
   </object>
  </objectgroup>
  <objectgroup id="19" name="Lighting">
-  <object id="64" name="fluorescent_0" type="light" x="56" y="104">
+  <object id="63" name="fluorescent_0" type="light" x="56" y="104">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="65" name="fluorescent_1" type="light" x="152" y="104">
+  <object id="64" name="fluorescent_1" type="light" x="152" y="104">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="66" name="fluorescent_2" type="light" x="248" y="104">
+  <object id="65" name="fluorescent_2" type="light" x="248" y="104">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="67" name="fluorescent_3" type="light" x="344" y="104">
+  <object id="66" name="fluorescent_3" type="light" x="344" y="104">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="68" name="fluorescent_4" type="light" x="56" y="184">
+  <object id="67" name="fluorescent_4" type="light" x="56" y="184">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="69" name="fluorescent_5" type="light" x="152" y="184">
+  <object id="68" name="fluorescent_5" type="light" x="152" y="184">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="70" name="fluorescent_6" type="light" x="248" y="184">
+  <object id="69" name="fluorescent_6" type="light" x="248" y="184">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="71" name="fluorescent_7" type="light" x="344" y="184">
+  <object id="70" name="fluorescent_7" type="light" x="344" y="184">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="72" name="fluorescent_8" type="light" x="56" y="264">
+  <object id="71" name="fluorescent_8" type="light" x="56" y="264">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="73" name="fluorescent_9" type="light" x="152" y="264">
+  <object id="72" name="fluorescent_9" type="light" x="152" y="264">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="74" name="fluorescent_10" type="light" x="248" y="264">
+  <object id="73" name="fluorescent_10" type="light" x="248" y="264">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="75" name="fluorescent_11" type="light" x="344" y="264">
+  <object id="74" name="fluorescent_11" type="light" x="344" y="264">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="76" name="fluorescent_12" type="light" x="56" y="328">
+  <object id="75" name="fluorescent_12" type="light" x="56" y="328">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="77" name="fluorescent_13" type="light" x="152" y="328">
+  <object id="76" name="fluorescent_13" type="light" x="152" y="328">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="78" name="fluorescent_14" type="light" x="248" y="328">
+  <object id="77" name="fluorescent_14" type="light" x="248" y="328">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="79" name="fluorescent_15" type="light" x="344" y="328">
+  <object id="78" name="fluorescent_15" type="light" x="344" y="328">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="80" name="fluorescent_16" type="light" x="56" y="392">
+  <object id="79" name="fluorescent_16" type="light" x="56" y="392">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="81" name="fluorescent_17" type="light" x="152" y="392">
+  <object id="80" name="fluorescent_17" type="light" x="152" y="392">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="82" name="fluorescent_18" type="light" x="248" y="392">
+  <object id="81" name="fluorescent_18" type="light" x="248" y="392">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="83" name="fluorescent_19" type="light" x="344" y="392">
+  <object id="82" name="fluorescent_19" type="light" x="344" y="392">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="84" name="fluorescent_20" type="light" x="440" y="264">
+  <object id="83" name="fluorescent_20" type="light" x="440" y="264">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="85" name="fluorescent_21" type="light" x="536" y="264">
+  <object id="84" name="fluorescent_21" type="light" x="536" y="264">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="86" name="fluorescent_22" type="light" x="440" y="328">
+  <object id="85" name="fluorescent_22" type="light" x="440" y="328">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="87" name="fluorescent_23" type="light" x="536" y="328">
+  <object id="86" name="fluorescent_23" type="light" x="536" y="328">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="88" name="fluorescent_24" type="light" x="440" y="392">
+  <object id="87" name="fluorescent_24" type="light" x="440" y="392">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="89" name="fluorescent_25" type="light" x="536" y="392">
+  <object id="88" name="fluorescent_25" type="light" x="536" y="392">
    <properties>
     <property name="kind" value="fluorescent"/>
    </properties>
    <point/>
   </object>
-  <object id="90" name="window_26" type="light" x="56" y="48">
+  <object id="89" name="window_26" type="light" x="56" y="48">
    <properties>
     <property name="kind" value="window"/>
    </properties>
    <point/>
   </object>
-  <object id="91" name="window_27" type="light" x="120" y="48">
+  <object id="90" name="window_27" type="light" x="120" y="48">
    <properties>
     <property name="kind" value="window"/>
    </properties>
    <point/>
   </object>
-  <object id="92" name="monitor_28" type="light" x="32" y="280">
+  <object id="91" name="monitor_28" type="light" x="32" y="280">
    <properties>
     <property name="kind" value="monitor"/>
    </properties>
    <point/>
   </object>
-  <object id="93" name="monitor_29" type="light" x="96" y="280">
+  <object id="92" name="monitor_29" type="light" x="96" y="280">
    <properties>
     <property name="kind" value="monitor"/>
    </properties>
    <point/>
   </object>
-  <object id="94" name="lamp_30" type="light" x="64" y="56">
+  <object id="93" name="lamp_30" type="light" x="64" y="56">
    <properties>
     <property name="kind" value="lamp"/>
    </properties>
    <point/>
   </object>
-  <object id="95" name="bulb_31" type="light" x="472" y="96">
+  <object id="94" name="bulb_31" type="light" x="472" y="96">
    <properties>
     <property name="kind" value="bulb"/>
    </properties>
    <point/>
   </object>
-  <object id="96" name="bulb_32" type="light" x="432" y="152">
+  <object id="95" name="bulb_32" type="light" x="432" y="152">
    <properties>
     <property name="kind" value="bulb"/>
    </properties>
    <point/>
   </object>
-  <object id="97" name="eerie_33" type="light" x="544" y="112">
+  <object id="96" name="eerie_33" type="light" x="544" y="112">
    <properties>
     <property name="kind" value="eerie"/>
    </properties>
    <point/>
   </object>
-  <object id="98" name="eerie_34" type="light" x="480" y="120">
+  <object id="97" name="eerie_34" type="light" x="480" y="120">
    <properties>
     <property name="kind" value="eerie"/>
    </properties>

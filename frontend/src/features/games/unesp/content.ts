@@ -610,9 +610,8 @@ export const ARCHIVE = {
     ],
   },
   door: {
-    title: 'Porta trancada',
-    text: 'Uma porta gradeada com cadeado. A placa diz "Depósito — acesso restrito".',
-    open: 'A porta está destrancada.',
+    title: 'Porta do depósito',
+    text: 'Uma porta gradeada. A placa diz "Depósito". Pela grade, só caixas de papelão e cadeiras empilhadas.',
   },
 } as const;
 

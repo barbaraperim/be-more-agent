@@ -7,7 +7,9 @@ import { Character } from '../entities/Character';
 import { UI_FONT } from '../overworld/config';
 import { HORNS } from '../transit/content';
 import { interiorOf } from '../transit/model';
-import type { JourneyPlan } from '../transit/journey';
+import { arrivalTime, progressAt, type JourneyPlan } from '../transit/journey';
+import { OutsideView, preloadOutside } from '../transit/outsideView';
+import type { JourneyView } from '../transit/save';
 import {
   FLOOR_Y,
   LAYER_W,
@@ -34,10 +36,14 @@ export interface JourneyInput {
   babiStyle: { outfit: OutfitId; crown: boolean };
   /** Babi travels with Luís: she sits across from him. */
   babiWithLuis: boolean;
+  /** The view it starts in (the last one chosen). */
+  view: JourneyView;
 }
 
 export interface JourneyOutcome {
   skipped: boolean;
+  /** The view it ended in (remembered for the next journey). */
+  view: JourneyView;
 }
 
 const INK = 0x2e2a33;
@@ -54,7 +60,8 @@ const SPEED = 0.32;
  * hills, campus, a gothic night...), day, sunset or night by the device's clock, sometimes
  * with rain. The speaker announces each stop and transfer; a progress bar shows the way; a
  * little event may happen without ever asking for anything. Short, and B/START skip it.
- * A plays the train's horn.
+ * A plays the train's horn. SELECT switches to the view from outside (transit/outsideView.ts):
+ * the train crossing the real map, on its viaduct (trem) or in BMO's X-ray (metro).
  *
  * Runs on top of the paused map (MinigameManager), which changes map once it finishes.
  */
@@ -84,6 +91,9 @@ export class TransitJourneyScene extends Phaser.Scene {
   private reduced = false;
   private eventFx: Phaser.GameObjects.Graphics | null = null;
   private babiVisited = false;
+  private outside: OutsideView | null = null;
+  /** What only the view from inside shows (hidden from outside). */
+  private insideObjects: Phaser.GameObjects.GameObject[] = [];
 
   constructor() {
     super(TRANSIT_JOURNEY_SCENE);
@@ -107,12 +117,15 @@ export class TransitJourneyScene extends Phaser.Scene {
     this.eventFx = null;
     this.progress = null;
     this.babiVisited = false;
+    this.outside = null;
+    this.insideObjects = [];
   }
 
   preload(): void {
     if (!this.cache.bitmapFont.exists(UI_FONT.key))
       this.load.bitmapFont(UI_FONT.key, UI_FONT.png, UI_FONT.xml);
     loadTransitSounds(this);
+    preloadOutside(this);
   }
 
   create(): void {
@@ -121,7 +134,7 @@ export class TransitJourneyScene extends Phaser.Scene {
     this.audio = GameAudio.get(this, settings);
     this.audio.attach(this);
     const { width, height } = this.scale;
-    this.cameras.main.setBackgroundColor(0x000000);
+    this.cameras.main.setBackgroundColor(0x000000).removeBounds().setScroll(0, 0);
     this.eventAt = this.plan.durationMs * 0.3;
 
     // the landscape, then the carriage around the window, then people and the HUD
@@ -141,19 +154,32 @@ export class TransitJourneyScene extends Phaser.Scene {
     this.interiorId = this.plan.interior;
     drawInterior(this.interior, this.interiorId, width, height);
     this.seatPeople();
-    this.hud = this.add.container(0, 0).setDepth(50);
-    this.subtitle = this.add.container(0, 0).setDepth(60);
+    this.insideObjects = [
+      sky,
+      ...this.layers.map((l) => l.c),
+      this.fx,
+      this.interior,
+      ...(this.luis ? [this.luis] : []),
+      ...(this.babi ? [this.babi] : []),
+    ];
+    this.hud = this.add.container(0, 0).setDepth(50).setScrollFactor(0);
+    this.subtitle = this.add.container(0, 0).setDepth(60).setScrollFactor(0);
     this.drawHud();
+    this.outside = new OutsideView(this, this.plan, this.reduced);
+    if (this.launch.input.view === 'outside') this.setView('outside');
 
     const unsubscribe = getBridge(this).input.subscribe((button, action) => {
       if (action !== 'press' || this.finished) return;
       if (button === 'b' || button === 'start') this.end(true);
       else if (button === 'a') this.horn();
+      else if (button === 'select') this.setView(this.outside?.isVisible ? 'inside' : 'outside');
     });
     const cleanup = () => {
       unsubscribe();
       this.rails?.stop();
       this.rails = null;
+      this.outside?.destroy();
+      this.outside = null;
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
     this.events.once(Phaser.Scenes.Events.DESTROY, cleanup);
@@ -192,16 +218,27 @@ export class TransitJourneyScene extends Phaser.Scene {
     }
   }
 
+  /** Inside the carriage, or the train seen over the map. A quick blink between them. */
+  private setView(view: JourneyView): void {
+    const out = view === 'outside';
+    if (!this.outside || this.outside.isVisible === out) return;
+    if (!this.reduced) this.cameras.main.flash(180, 0, 0, 0);
+    for (const o of this.insideObjects)
+      (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(!out);
+    this.eventFx?.setVisible(!out);
+    this.outside.setVisible(out);
+    this.outside.update(this.elapsed);
+  }
+
   update(_time: number, delta: number): void {
     if (this.finished) return;
     const dt = Math.min(delta, 100);
     this.elapsed += dt;
     const plan = this.plan;
     const stops = plan.stops.length;
-    const seg = plan.durationMs / Math.max(1, stops);
-    const u = (this.elapsed % seg) / seg;
-    // Slow down into each station and pick up speed after it.
-    const speed = u < 0.12 ? u / 0.12 : u > 0.82 ? Math.max(0, (0.94 - u) / 0.12) : 1;
+    // Slow down into each station and pick up speed after it (the same clock outside).
+    const { speed } = progressAt(plan, this.elapsed);
+    this.outside?.update(this.elapsed);
     this.offset += dt * SPEED * speed * (this.reduced ? 0.5 : 1);
     for (const l of this.layers) l.c.x = -((this.offset * l.factor) % LAYER_W);
     const shake = this.reduced || speed < 0.2 ? 0 : Math.round(Math.sin(this.elapsed / 90) * 0.6);
@@ -209,8 +246,8 @@ export class TransitJourneyScene extends Phaser.Scene {
     if (this.luis) this.luis.y = SEAT_Y + shake;
     if (this.babi) this.babi.y = SEAT_Y + shake;
 
-    const reached = Math.min(stops, Math.floor(this.elapsed / seg + 0.06));
-    while (this.stopIndex < reached) this.arrive(this.stopIndex++);
+    while (this.stopIndex < stops && this.elapsed >= arrivalTime(plan, this.stopIndex))
+      this.arrive(this.stopIndex++);
     if (!this.eventStarted && this.elapsed >= this.eventAt) this.startEvent();
     this.drawFx();
     this.drawProgress();
@@ -290,7 +327,7 @@ export class TransitJourneyScene extends Phaser.Scene {
     }
     // the event's visual sits in the carriage, over the interior
     const v = this.visual;
-    this.eventFx ??= this.add.graphics().setDepth(30);
+    this.eventFx ??= this.add.graphics().setDepth(30).setVisible(!this.outside?.isVisible);
     const top = this.eventFx;
     top.clear();
     if (!v || t > v.until) return;
@@ -331,6 +368,8 @@ export class TransitJourneyScene extends Phaser.Scene {
             babi.setAccessoryVisible('crown', style.crown);
             babi.setPose('sit', 'left');
             babi.setScale(SCALE).setDepth(20);
+            babi.setVisible(!this.outside?.isVisible);
+            this.insideObjects.push(babi);
             this.babi = babi;
             this.time.delayedCall(Math.max(3000, v.until - t), () => {
               this.tweens.add({
@@ -381,14 +420,14 @@ export class TransitJourneyScene extends Phaser.Scene {
     });
     mini.setAlpha(0.9);
     this.hud.add(mini);
-    this.hud.add(this.text('A: buzina   B: pular viagem', 120, FLOOR_Y + 19, CREAM));
+    this.hud.add(this.text('A: buzina  SELECT: vista  B: pular', 120, FLOOR_Y + 19, CREAM));
   }
 
   private progress: Phaser.GameObjects.Graphics | null = null;
 
   private drawProgress(): void {
     const { width } = this.scale;
-    this.progress ??= this.add.graphics().setDepth(55);
+    this.progress ??= this.add.graphics().setDepth(55).setScrollFactor(0);
     const g = this.progress;
     g.clear();
     const x0 = 120;
@@ -402,8 +441,10 @@ export class TransitJourneyScene extends Phaser.Scene {
     const frac = Math.min(1, this.elapsed / this.plan.durationMs);
     g.fillStyle(at(this.plan.legs, this.legIndex).color, 1);
     g.fillRect(x0, y - 1, (x1 - x0) * frac, 2);
+    const total = Math.max(1, this.plan.durationMs);
     for (let i = 0; i <= stops; i++) {
-      const sx = x0 + ((x1 - x0) * i) / Math.max(1, stops);
+      const when = i === 0 ? 0 : arrivalTime(this.plan, i - 1);
+      const sx = x0 + (x1 - x0) * Math.min(1, when / total);
       const transfer = i > 0 && this.plan.stops[i - 1]?.transferTo !== null;
       g.fillStyle(INK, 1);
       g.fillCircle(sx, y, transfer ? 4 : 3);
@@ -455,7 +496,11 @@ export class TransitJourneyScene extends Phaser.Scene {
     this.rails = null;
     this.cameras.main.fadeOut(skipped ? 200 : 450, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      this.launch.finish({ status: 'completed', value: { skipped } satisfies JourneyOutcome });
+      const view: JourneyView = this.outside?.isVisible ? 'outside' : 'inside';
+      this.launch.finish({
+        status: 'completed',
+        value: { skipped, view } satisfies JourneyOutcome,
+      });
     });
   }
 }

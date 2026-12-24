@@ -21,6 +21,7 @@ from app.assistant.simulation import Simulation
 from app.assistant.speech import PiperTTS, SpeechRouter, create_stt
 from app.assistant.tools import ToolRegistry, default_tools
 from app.assistant.usage import AIUsageManager
+from app.assistant.web_search import WebSearchService, create_web_search
 from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
@@ -75,6 +76,9 @@ class RuntimeDevice:
             caps.add("photos")
         if not sim.internet_loss:
             caps.add("internet")
+            # Searching sends the search words out: never in local-only mode.
+            if self._rt.web_search is not None and not self._rt.provider.prefs.local_only:
+                caps.add("web_search")
         if not isinstance(self._rt.hardware, MockHardware) and not sim.gpio_unavailable:
             caps.add("gpio")
         return caps
@@ -133,6 +137,7 @@ class Runtime:
     usage: AIUsageManager = field(init=False)
     assistant: ConversationOrchestrator = field(init=False)
     stt: SpeechRouter = field(init=False)
+    web_search: WebSearchService | None = field(init=False, default=None)
     tts: PiperTTS = field(init=False)
     device: RuntimeDevice = field(init=False)
     memory: MemoryStore | None = field(init=False)
@@ -223,10 +228,11 @@ class Runtime:
         self.provider.metered = self.usage
         self.stt = create_stt(s, lambda: self.simulation, lambda: self.provider.prefs.local_only)
         self.stt.on_event = self._route_event
+        self.web_search = create_web_search(s)
         self.tts = PiperTTS(s.piper_bin, s.piper_model, length_scale=s.piper_length_scale)
         self.assistant = ConversationOrchestrator(
             provider=self.provider,
-            tools=ToolRegistry(default_tools()),
+            tools=ToolRegistry(default_tools(s.web_search_timeout_s)),
             context=ContextBuilder(
                 load_personality(s.personality_file),
                 timezone=s.timezone,
@@ -244,6 +250,7 @@ class Runtime:
                 game=RuntimeGame(self),
                 camera=self.camera,
                 photos=self.photos,
+                web_search=self.web_search,
             ),
             stt=self.stt,
             config=OrchestratorConfig(

@@ -108,6 +108,35 @@ class Settings(BaseSettings):
         default=50, ge=0, validation_alias=_alias("GEMINI_DAILY_REQUEST_LIMIT")
     )
 
+    # --- Web search (the web_search tool; docs/assistant.md §3e) ---
+    # "tavily" with a key: BMO may look up current facts (weather, news, schedules). Only
+    # the search words leave the device. Off in local-only mode and without internet.
+    # (Groq's browser search and Gemini's Google Search were tried: see §3e.)
+    web_search_provider: Literal["tavily", "none"] = Field(
+        default="tavily", validation_alias=_alias("WEB_SEARCH_PROVIDER")
+    )
+    tavily_api_key: SecretStr | None = Field(
+        default=None, validation_alias=_alias("TAVILY_API_KEY")
+    )
+    tavily_base_url: str = Field(
+        default="https://api.tavily.com", validation_alias=_alias("TAVILY_BASE_URL")
+    )
+    # Past this, BMO gives up and answers with what it knows (saying it could not check).
+    web_search_timeout_s: float = Field(
+        default=5.0, gt=0, le=15, validation_alias=_alias("WEB_SEARCH_TIMEOUT_S")
+    )
+    web_search_max_results: int = Field(
+        default=3, ge=1, le=8, validation_alias=_alias("WEB_SEARCH_MAX_RESULTS")
+    )
+    # The same question within this many seconds reuses the last results (0: no cache).
+    web_search_cache_s: int = Field(
+        default=300, ge=0, le=86400, validation_alias=_alias("WEB_SEARCH_CACHE_S")
+    )
+    # Tavily's free plan has 1,000 searches a month: about 30 a day (0: no searches).
+    web_search_daily_limit: int = Field(
+        default=30, ge=0, validation_alias=_alias("WEB_SEARCH_DAILY_LIMIT")
+    )
+
     # Optional local model server. The app works the same without it.
     ollama_enabled: bool = Field(default=False, validation_alias=_alias("OLLAMA_ENABLED"))
     ollama_base_url: str = Field(
