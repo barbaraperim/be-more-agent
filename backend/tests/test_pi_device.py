@@ -360,3 +360,19 @@ def test_diagnostics_endpoint_is_available_in_production() -> None:
         assert {"board", "gpio", "camera", "audio_in", "screen"} <= {
             x["id"] for x in body["checks"]
         }
+
+
+def test_diagnostics_venv_must_see_system_packages() -> None:
+    import sys
+    from pathlib import Path
+
+    if sys.prefix == sys.base_prefix:
+        pytest.skip("tests not running in a venv")
+    cfg = str(Path(sys.prefix) / "pyvenv.cfg")
+    try:
+        PI_FILES[cfg] = "home = /usr/bin\ninclude-system-site-packages = false\n"
+        assert diag()["venv"]["status"] == "fail"
+        PI_FILES[cfg] = "home = /usr/bin\ninclude-system-site-packages = true\n"
+        assert diag()["venv"]["status"] == "ok"
+    finally:
+        PI_FILES.pop(cfg, None)

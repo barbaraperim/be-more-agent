@@ -101,6 +101,7 @@ class Diagnostics:
         for fn in (
             self.board,
             self.system,
+            self.venv,
             self.power,
             self.temperature,
             self.memory,
@@ -159,6 +160,36 @@ class Diagnostics:
         arch = os.uname().machine if hasattr(os, "uname") else "?"
         py = ".".join(map(str, sys.version_info[:3]))
         return Check("system", "Sistema", "info", f"{name} · {arch} · Python {py}")
+
+    def venv(self) -> Check:
+        """The backend's virtualenv must see apt's gpiozero/lgpio/Picamera2 on the Pi."""
+        if sys.prefix == sys.base_prefix:
+            return Check("venv", "Virtualenv", "info", "fora de uma venv")
+        cfg = self._read(str(Path(sys.prefix) / "pyvenv.cfg")) or ""
+        system_site = any(
+            line.replace(" ", "").lower() == "include-system-site-packages=true"
+            for line in cfg.splitlines()
+        )
+        if not self._is_pi():
+            return Check("venv", "Virtualenv", "info", f"Python {sys.version.split()[0]}")
+        if not system_site:
+            return Check(
+                "venv",
+                "Virtualenv",
+                "fail",
+                "criada sem --system-site-packages (não enxerga gpiozero/Picamera2 do apt)",
+                "rode scripts/pi/install.sh: ele reconstrói a venv sem apagar dados",
+            )
+        missing = [m for m in ("gpiozero", "lgpio") if not self._has(m)]
+        if missing:
+            return Check(
+                "venv",
+                "Virtualenv",
+                "warn",
+                f"não encontra {', '.join(missing)}",
+                "sudo apt install python3-gpiozero python3-lgpio; depois scripts/pi/install.sh",
+            )
+        return Check("venv", "Virtualenv", "ok", f"Python {sys.version.split()[0]} + sistema")
 
     def power(self) -> Check:
         out = self._run(["vcgencmd", "get_throttled"])
