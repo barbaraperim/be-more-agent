@@ -1,4 +1,4 @@
-.PHONY: install dev dev-mock test-gemini backend frontend test lint format build start map interior babi-interior uba-taverna peru-restaurant unesp-library worldmap cooking wakeword
+.PHONY: install dev dev-mock diag pi-deploy test-gemini backend frontend test lint format build start map interior babi-interior uba-taverna peru-restaurant unesp-library worldmap cooking wakeword
 
 PY := backend/.venv/bin/python
 
@@ -41,6 +41,12 @@ build: ## Build the frontend for production (served by the backend)
 
 start: build ## Production-style single process (http://localhost:8000)
 	cd backend && BMO_ENV=production .venv/bin/python -m app
+
+diag: ## Device diagnostics (is this Raspberry Pi ready to be BMO?)
+	cd backend && .venv/bin/python -m app.device.diagnostics
+
+pi-deploy: ## Build the screen and copy BMO to the Pi (PI=user@host; first time: make pi-deploy ARGS=--install)
+	./scripts/pi/deploy.sh $(ARGS)
 
 map: ## Regenerate the overworld tileset + Tiled map (refuses to overwrite hand edits; needs Pillow)
 	python3 frontend/game-design/generator/build_overworld.py

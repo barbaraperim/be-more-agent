@@ -13,6 +13,7 @@ import type { BmoState } from '../state';
 import { facePreview, useFacePreview } from './facePreview';
 import { AiPanel } from './AiPanel';
 import { CameraPanel } from './CameraPanel';
+import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { AlarmsPanel, MemoryPanel } from './LocalPanels';
 import { VoicePanel } from './VoicePanel';
 
@@ -107,15 +108,16 @@ export function AssistantDashboard({ state, status, send }: Props) {
       <CameraPanel camera={info?.camera} capturing={state.capture !== null} />
       <Provider info={info} lastError={assistant.lastError} />
       <AiPanel simulation={info?.simulation ?? null} Section={Section} />
+      <DiagnosticsPanel Section={Section} />
       <Tools info={info} state={state} />
       <Expressions />
       <Environment status={status} />
       {info?.simulation && <SimulationControls simulation={info.simulation} act={act} />}
       <Section title="Próximos marcos" open={false}>
         <ul className="dash-list">
-          <li>Palavra de ativação local: marco 5</li>
-          <li>Medições de IA local no Raspberry Pi (Ollama, whisper.cpp, Piper)</li>
-          <li>Raspberry Pi (GPIO, Picamera2, áudio USB): marco 6</li>
+          <li>Modelo próprio &quot;Hey Bimo&quot; e detecção de fim de fala: marco 5</li>
+          <li>Testar no Raspberry Pi de verdade (GPIO, câmera, áudio USB, kiosk): marco 6</li>
+          <li>Medições de IA local no Raspberry Pi (Ollama, whisper.cpp, Piper): marco 7</li>
         </ul>
       </Section>
     </aside>

@@ -55,13 +55,13 @@ flowchart LR
 
 **Boundaries**
 
-| Piece                  | Knows about                                    | Doesn't know about                           |
-| ---------------------- | ---------------------------------------------- | -------------------------------------------- |
-| Frontend               | The event protocol                             | AI providers, GPIO, API keys                 |
-| Games (Phaser scenes)  | `GameBridge` (buttons in, `end()` out)         | WebSocket, backend, agent                    |
-| `DeviceController`     | BMO state, protocol events, an `emit` function | WebSockets, GPIO, HTTP                       |
-| `Hardware` adapters    | gpiozero / mock                                | Everything else (they just call `on_button`) |
-| Assistant              | Provider interfaces, tools, `DeviceBridge`     | Screen, GPIO details, game content           |
+| Piece                 | Knows about                                    | Doesn't know about                           |
+| --------------------- | ---------------------------------------------- | -------------------------------------------- |
+| Frontend              | The event protocol                             | AI providers, GPIO, API keys                 |
+| Games (Phaser scenes) | `GameBridge` (buttons in, `end()` out)         | WebSocket, backend, agent                    |
+| `DeviceController`    | BMO state, protocol events, an `emit` function | WebSockets, GPIO, HTTP                       |
+| `Hardware` adapters   | gpiozero / mock                                | Everything else (they just call `on_button`) |
+| Assistant             | Provider interfaces, tools, `DeviceBridge`     | Screen, GPIO details, game content           |
 
 ## Technology choices
 
@@ -84,7 +84,7 @@ backend/
     api/               /api/health, /ws, dev-only /api/dev/*
     core/              settings (.env), connection hub, runtime wiring
     device/            DeviceController: BMO's state and offline behaviors
-    hardware/          Hardware protocol + MockHardware
+    hardware/          Hardware protocol, MockHardware, GpioHardware, Picamera2
   tests/
 frontend/
   public/assets/games/{tilemaps,tilesets,sprites,fonts,audio}/   bundled game assets
@@ -140,18 +140,18 @@ make dev           # backend :8000 (reload) + frontend http://localhost:5173
 Open http://localhost:5173. The dot in the top-right corner shows the connection
 (green = online, orange = connecting, red = offline and retrying).
 
-| Command        | What it does                                                                                                   |
-| -------------- | -------------------------------------------------------------------------------------------------------------- |
-| `make dev`     | Both apps with live reload (dev preview + assistant dashboard at http://localhost:5173)                        |
-| `make dev-mock` | Same, with the offline mock AI and speech-to-text (no key, no internet)                                       |
-| `make test-gemini` | Optional live test against Gemini (needs `GEMINI_API_KEY`)                                                 |
-| `make test`    | pytest + vitest                                                                                                |
-| `make lint`    | ruff, ESLint, Prettier check, `tsc`                                                                            |
-| `make format`  | Auto-format both sides                                                                                         |
-| `make build`   | Production frontend build → `frontend/dist`                                                                    |
-| `make map`     | Regenerate the overworld art + Tiled map ([docs/overworld.md](docs/overworld.md#the-generator-bootstrap-only)) |
-| `make cooking` | Regenerate the cooking minigame art and sounds ([docs/cooking.md](docs/cooking.md))                            |
-| `make start`   | Production-style single process at http://localhost:8000                                                       |
+| Command            | What it does                                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `make dev`         | Both apps with live reload (dev preview + assistant dashboard at http://localhost:5173)                        |
+| `make dev-mock`    | Same, with the offline mock AI and speech-to-text (no key, no internet)                                        |
+| `make test-gemini` | Optional live test against Gemini (needs `GEMINI_API_KEY`)                                                     |
+| `make test`        | pytest + vitest                                                                                                |
+| `make lint`        | ruff, ESLint, Prettier check, `tsc`                                                                            |
+| `make format`      | Auto-format both sides                                                                                         |
+| `make build`       | Production frontend build → `frontend/dist`                                                                    |
+| `make map`         | Regenerate the overworld art + Tiled map ([docs/overworld.md](docs/overworld.md#the-generator-bootstrap-only)) |
+| `make cooking`     | Regenerate the cooking minigame art and sounds ([docs/cooking.md](docs/cooking.md))                            |
+| `make start`       | Production-style single process at http://localhost:8000                                                       |
 
 ## Trying it out
 
@@ -160,7 +160,7 @@ Open http://localhost:5173. The dot in the top-right corner shows the connection
 | Key           | Button               | Face screen (handled by the backend) | In a game                     |
 | ------------- | -------------------- | ------------------------------------ | ----------------------------- |
 | Arrows / WASD | `up down left right` | –                                    | Move                          |
-| Z / Space     | `a`                  | Happy + "Oi, amigo!"                | Interact / next line          |
+| Z / Space     | `a`                  | Happy + "Oi, amigo!"                 | Interact / next line          |
 | X / Esc       | `b`                  | Interrupt BMO while it thinks/talks  | **Exit game** (works offline) |
 | Enter         | `start`              | Open the overworld                   | –                             |
 | Q             | `select`             | Toggle sleepy                        | Overworld: debug view         |
@@ -215,9 +215,8 @@ The backend only talks to hardware through a small `Hardware` protocol
 - Callbacks may arrive on any thread (gpiozero uses its own); `Runtime` moves them onto the
   asyncio loop.
 
-**Adding GPIO later**: implement `GpioHardware` with `gpiozero.Button(pin).when_pressed`,
-add `"gpio"` to `Settings.hardware` and `create_hardware()`, and install with
-`pip install -e ".[pi]"`. gpiozero's `MockFactory` allows testing it without a Pi.
+- `GpioHardware` (`BMO_HARDWARE=gpio`) reads the seven physical buttons through gpiozero.
+  Pin map, wiring and installation: [docs/raspberry-pi.md](docs/raspberry-pi.md).
 
 ## Adding a Phaser game
 
@@ -259,31 +258,26 @@ B always exits.
 - **Privacy**: nothing is persisted today. Conversation memory and audio will be in-memory
   by default. Storing anything (SQLite) will be explicitly opt-in.
 
-## Raspberry Pi deployment (planned)
+## Raspberry Pi deployment
 
-- **OS**: Raspberry Pi OS Lite (64-bit) + a minimal X/Wayland session (e.g. `cage` or
-  `labwc`) running Chromium in kiosk mode. No full desktop, which saves RAM.
-- **One backend process**: `make build` (or build on a dev machine and copy `frontend/dist`),
-  then run `BMO_ENV=production python -m app` from `backend/` under **systemd**
-  (`Restart=always`).
-- **Kiosk**: `chromium --kiosk --noerrdialogs --disable-infobars --check-for-update-interval=31536000 http://localhost:8000`.
-  Chromium is the largest RAM user, so keep a single tab and consider `--renderer-process-limit=1`.
+[docs/raspberry-pi.md](docs/raspberry-pi.md): parts, button wiring, `make pi-deploy` (builds the
+screen and installs everything on the Pi: apt packages, systemd user service, Chromium kiosk,
+USB audio), the camera module and the diagnostics (`make diag`). Written and tested with fakes;
+not run on a real Pi yet.
+
 - **Screen**: the game renders at 400×240 and scales by 2× on an 800×480 panel. For other
   panels, `Scale.FIT` keeps the aspect ratio (adjust `GAME_WIDTH/HEIGHT` in
   `features/games/core/createGame.ts` to match the panel's ratio for crisp integer scaling).
 - **GPU**: make sure Chromium has hardware acceleration (`chrome://gpu`) so Phaser uses WebGL.
-- **Memory**: watch `free -h` while a game runs and the assistant talks.
 - **Offline**: all assets are bundled, and games and button behaviors don't need the internet.
-  Only the AI agent will.
 
 ## Limitations & next steps
 
 Not done yet, roughly in suggested order:
 
-1. **Real buttons**: `GpioHardware` + pin map, tested with gpiozero's `MockFactory`.
-2. **Assistant milestones 5–8** (local speech, Pi hardware,
-   offline intelligence, polish): see the roadmap in [docs/assistant.md](docs/assistant.md).
-3. **Pi deployment**: systemd unit, kiosk session, and RAM measurements on the board.
+1. **First boot on a real Pi** ([checklist](docs/raspberry-pi.md#7-first-boot-checklist)).
+2. **Assistant milestones 5, 7, 8** (the "Hey Bimo" model, measurements on the Pi, polish):
+   see the roadmap in [docs/assistant.md](docs/assistant.md).
 
 Known limitations: the face and game art are placeholders. Multiple screens are supported
 but untested beyond tests. Reconnection is unit-tested but has not been tested against a

@@ -189,6 +189,8 @@ export const serverEventSchema = z.discriminatedUnion('type', [
     captureId,
     maxSize: z.number().int().min(64).max(4096),
     countdownMs: z.number().int().min(0).max(10000).optional(),
+    /** "device": the backend reads the Pi's camera module; the screen only counts down. */
+    source: z.enum(['screen', 'device']).optional(),
   }),
   /** The capture is over, whatever happened: close the camera now. */
   z.strictObject({

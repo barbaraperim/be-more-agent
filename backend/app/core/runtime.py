@@ -63,11 +63,9 @@ class RuntimeDevice:
         # The screen's camera (Browser Mode). A missing or refused camera is found out when
         # BMO tries, and explained in its own words.
         # ... and only if some provider can look at a photo now (not in local-only mode).
-        if (
-            self._rt.settings.camera_enabled
-            and self._rt.hub.client_count > 0
-            and self._rt.provider.can_see()
-        ):
+        # The Pi's camera module (Picamera2) needs no screen to take the still.
+        has_camera = self._rt.camera.device is not None or self._rt.hub.client_count > 0
+        if self._rt.settings.camera_enabled and has_camera and self._rt.provider.can_see():
             caps.add("camera")
         if not sim.internet_loss:
             caps.add("internet")
@@ -138,6 +136,7 @@ class Runtime:
     memory: MemoryStore | None = field(init=False)
     alarms: AlarmService = field(init=False)
     camera: CameraBroker = field(init=False)
+    hardware_error: str | None = field(default=None, init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
     _background: set[asyncio.Task[None]] = field(default_factory=set, init=False)
 
@@ -163,6 +162,7 @@ class Runtime:
             available=lambda: s.camera_enabled and not self.simulation.missing_camera,
             max_size=s.camera_max_size,
             countdown_ms=s.camera_countdown_ms,
+            device=self._device_camera(),
         )
 
         self.local_models = LocalModelManager(
@@ -310,9 +310,24 @@ class Runtime:
         await self.emit(AlarmStoppedEvent(alarm_id=alarm["id"], reason=reason))  # type: ignore[arg-type]
         await self.controller.sync_mode()
 
+    def _device_camera(self) -> Any:
+        if self.settings.camera_source != "picamera2":
+            return None
+        from app.hardware.picamera import Picamera2Camera
+
+        return Picamera2Camera()
+
     def start(self) -> None:
         self._loop = asyncio.get_running_loop()
-        self.hardware.start(self._on_hardware_button)
+        try:
+            self.hardware.start(self._on_hardware_button)
+        except Exception as exc:
+            # The screen must still come up (touch, keyboard, dev API): fall back to the mock
+            # and say why in the logs and in the diagnostics.
+            log.error("hardware %s failed to start: %s", self.settings.hardware, exc)
+            self.hardware_error = str(exc)[:300]
+            self.hardware = MockHardware()
+            self.hardware.start(self._on_hardware_button)
         self.alarms.start()
         if self.settings.ollama_enabled:
             self.local_models.start()

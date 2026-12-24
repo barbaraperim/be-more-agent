@@ -25,7 +25,12 @@ export interface BmoState {
   /** Increments when the assistant memory changes (the dashboard refetches). */
   memoryRev: number;
   /** BMO asked for one photo (the camera is open while this is set). */
-  capture: { captureId: string; maxSize: number; countdownMs: number } | null;
+  capture: {
+    captureId: string;
+    maxSize: number;
+    countdownMs: number;
+    source: 'screen' | 'device';
+  } | null;
   /** `id` changes on every new message/animation so the UI can re-trigger effects. */
   message: { text: string; id: number } | null;
   animation: { name: string; id: number } | null;
@@ -93,6 +98,7 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
           captureId: action.captureId,
           maxSize: action.maxSize,
           countdownMs: action.countdownMs ?? 0,
+          source: action.source ?? 'screen',
         },
       };
     case 'camera_capture_ended':

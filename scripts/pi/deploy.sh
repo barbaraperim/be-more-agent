@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# From the development computer: build the screen and copy the project to the Pi.
+#
+#   PI=bmo@bmo.local ./scripts/pi/deploy.sh            # copy, then restart BMO
+#   PI=bmo@bmo.local ./scripts/pi/deploy.sh --install  # first time: also run install.sh
+#
+# The Pi needs no Node: the built frontend/dist goes with the code. Never copied: .env (API
+# keys stay where you put them), data/ (saves, memories), venvs, node_modules, git history.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+PI="${PI:?set PI=user@host (e.g. PI=bmo@bmo.local)}"
+DEST="${PI_DIR:-be-more-agent}"
+INSTALL=false
+[[ "${1:-}" == "--install" ]] && INSTALL=true
+
+cd "$ROOT"
+echo "== building the screen"
+(cd frontend && npm run build)
+
+echo "== copying to $PI:~/$DEST"
+ssh "$PI" "mkdir -p ~/$DEST"
+rsync -az --delete \
+  --exclude .git/ --exclude .env --exclude 'data/' \
+  --exclude 'backend/.venv/' --exclude 'frontend/node_modules/' \
+  --exclude '__pycache__/' --exclude '.pytest_cache/' --exclude '.ruff_cache/' \
+  ./ "$PI:$DEST/"
+
+if $INSTALL; then
+  echo "== installing (asks for the Pi's sudo password)"
+  ssh -t "$PI" "cd ~/$DEST && ./scripts/pi/install.sh"
+else
+  echo "== restarting BMO (the kiosk reopens the screen by itself)"
+  ssh "$PI" "cd ~/$DEST && backend/.venv/bin/pip install -q -e 'backend[gemini]' && systemctl --user restart bmo-backend && { pkill -f 'user-data-dir=.*[b]mo-kiosk' || true; }"
+fi
+echo "Done. Diagnostics: ssh $PI 'cd ~/$DEST/backend && .venv/bin/python -m app.device.diagnostics'"

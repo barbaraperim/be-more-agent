@@ -3,7 +3,9 @@
 In Browser Mode the webcam belongs to the screen, so a capture is a round trip: the backend
 emits ``camera_capture``; the screen opens the camera with a visible preview and countdown,
 takes one frame (resized, JPEG), uploads it to ``POST /api/camera/frames/{id}`` and closes the
-camera. Picamera2 on the device (milestone 6) will implement the same ``capture()``.
+camera. On the device the camera module may belong to the backend instead (``DeviceCamera``,
+Picamera2): the screen then only shows the countdown and the "camera on" light, and the
+backend takes the still itself.
 
 Nothing is stored: the frame lives in memory for the one model request that needs it and is
 never written to disk, logged, or kept in the conversation history. No continuous video, no
@@ -18,7 +20,7 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Protocol
 
 from pydantic import BaseModel
 
@@ -55,6 +57,12 @@ def sniff_image(data: bytes) -> str | None:
     return None
 
 
+class DeviceCamera(Protocol):
+    """A camera the backend reads itself (the Pi's camera module)."""
+
+    async def capture(self, max_size: int) -> Frame: ...
+
+
 class CameraBroker:
     def __init__(
         self,
@@ -65,7 +73,11 @@ class CameraBroker:
         max_size: int = 768,
         countdown_ms: int = 2000,
         timeout_s: float = 25.0,
+        device: DeviceCamera | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
+        self.device = device
+        self._sleep = sleep
         self._emit = emit
         self._screens = screens
         self._available = available
@@ -82,7 +94,7 @@ class CameraBroker:
         """Ask the screen for one frame. Raises ``CameraError``."""
         if not self._available():
             raise CameraError("missing", "camera unavailable")
-        if self._screens() == 0:
+        if self.device is None and self._screens() == 0:
             raise CameraError("no_screen", "no screen connected")
         if self._pending:
             raise CameraError("busy", "another capture is running")
@@ -93,15 +105,26 @@ class CameraBroker:
         try:
             await self._emit(
                 CameraCaptureEvent(
-                    capture_id=cid, max_size=self.max_size, countdown_ms=self.countdown_ms
+                    capture_id=cid,
+                    max_size=self.max_size,
+                    countdown_ms=self.countdown_ms,
+                    source="screen" if self.device is None else "device",
                 )
             )
-            frame = await asyncio.wait_for(future, self.timeout_s)
+            if self.device is None:
+                frame = await asyncio.wait_for(future, self.timeout_s)
+            else:
+                # The screen shows the same countdown; then the backend takes the still.
+                await self._sleep(self.countdown_ms / 1000)
+                frame = await asyncio.wait_for(self.device.capture(self.max_size), self.timeout_s)
             reason = "done"
             return frame
         except asyncio.TimeoutError as exc:
             reason = "timeout"
             raise CameraError("timeout", f"no frame in {self.timeout_s:g}s") from exc
+        except CameraError:
+            reason = "failed"
+            raise
         except asyncio.CancelledError:
             reason = "cancelled"  # the request was interrupted
             raise

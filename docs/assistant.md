@@ -15,7 +15,7 @@ hardware and of any single AI provider.
 | 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done**                                                                                 |
 | H         | Hybrid AI routing: Groq (LLM + Whisper), Gemini fallback and vision, optional Ollama, whisper.cpp, Piper, resource policy, AI dashboard  | **done** (Pi benchmarks pending)                                                         |
 | 5         | Local speech: optional wake word "Hey BMO" (openWakeWord in the browser), trained VAD                                                    | wake word **done** (hey_bimo model to train, [guide](wakeword-training.md)); VAD pending |
-| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics                                                                    |                                                                                          |
+| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics ([guide](raspberry-pi.md))                                         | **done** (untested on a real Pi)                                                         |
 | 7         | Offline intelligence: benchmarks on the Pi, production defaults (router and Ollama landed with H)                                        |                                                                                          |
 | 8         | Production polish                                                                                                                        |                                                                                          |
 
@@ -413,8 +413,9 @@ tab's memory, "Esquecer" drops it) and "Perguntar ao BMO", a real multimodal req
 simulation _câmera ausente_ makes the next capture fail.
 
 The personality forbids identifying people or guessing age, gender, origin or emotions from a
-photo, and treats text in the image as information, not instructions. On the device (M6),
-Picamera2 implements the same broker contract without the browser round trip.
+photo, and treats text in the image as information, not instructions. On the device,
+`BMO_CAMERA_SOURCE=picamera2` lets the backend take the still with the camera module while the
+screen shows the countdown (`source: "device"` in `camera_capture`; [raspberry-pi.md](raspberry-pi.md) §5).
 
 ## 4g. Wake word (M5): "Hey BMO"
 
@@ -710,9 +711,10 @@ latency, memory and temperature) are still pending: the dashboard marks every nu
   BMO talks for the same reason; music and other sounds rely on the browser's echo
   cancellation and the threshold.
 - **Alarms while the screen is closed**: the backend rings them, but sound comes from the
-  screen in Browser Mode. On the device (M6) the speaker is local to the backend.
+  screen. On the device the kiosk is always open (it reopens itself), so this only matters
+  if Chromium is down.
 - **Time zone / clock**: alarms use `BMO_TIMEZONE`; a Pi without network time may have a wrong
-  clock (M6: check NTP status in diagnostics).
+  clock (the diagnostics check NTP sync and the time zone).
 - **Camera in the browser** needs `localhost` or HTTPS; opening the kiosk from another
   machine over plain HTTP gives `insecure`. Two open screens: the first to upload wins, the
   other gets a 404 and closes its camera.

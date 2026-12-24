@@ -320,6 +320,19 @@ button[aria-pressed='true'] {
   border-bottom: 1px solid rgb(127 127 127 / 25%);
   vertical-align: top;
 }
+.diag-table td:first-child {
+  width: 1.2em;
+  font-weight: 700;
+}
+.diag-ok td:first-child {
+  color: #2e9e5b;
+}
+.diag-warn td:first-child {
+  color: #c98a00;
+}
+.diag-fail td:first-child {
+  color: #d64545;
+}
 .dash-section textarea {
   width: 100%;
   box-sizing: border-box;

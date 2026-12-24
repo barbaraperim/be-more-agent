@@ -320,6 +320,10 @@ body,
   font-size: clamp(14px, 6cqh, 30px);
   font-weight: 700;
 }
+/* The Pi's camera module: no preview, the countdown sits in the middle of the screen. */
+.camera-device {
+  align-items: center;
+}
 .camera-count {
   display: inline-block;
   min-width: 1.2em;

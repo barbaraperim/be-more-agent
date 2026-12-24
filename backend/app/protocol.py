@@ -253,6 +253,9 @@ class CameraCaptureEvent(_Event):
     capture_id: CaptureId
     max_size: Annotated[int, Field(ge=64, le=4096)]
     countdown_ms: Annotated[int, Field(ge=0, le=10000)] = 0
+    # "device": the backend reads the Pi's camera module itself; the screen only shows the
+    # countdown and the "camera on" light (no webcam, no upload).
+    source: Literal["screen", "device"] = "screen"
 
 
 class CameraCaptureEndedEvent(_Event):
