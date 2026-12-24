@@ -187,6 +187,21 @@ export const LINE_COLORS: readonly LineColor[] = [
  */
 export type RouteKind = 'shuttle' | 'loop' | 'loop_both';
 
+/**
+ * How a line runs: under the town (metro, seen from outside as BMO's X-ray of the route) or on
+ * an elevated track over it (trem, seen from outside as the real train crossing the map).
+ */
+export type LineKind = 'metro' | 'trem';
+
+export const LINE_KINDS: readonly { id: LineKind; name: string; hint: string }[] = [
+  {
+    id: 'metro',
+    name: 'Metrô',
+    hint: 'Corre por baixo da cidade. De fora, BMO mostra o caminho em raio-X.',
+  },
+  { id: 'trem', name: 'Trem', hint: 'Corre em trilhos elevados, por cima da cidade.' },
+];
+
 export const ROUTE_KINDS: readonly { id: RouteKind; name: string; hint: string }[] = [
   { id: 'shuttle', name: 'Ida e volta', hint: 'O trem vai até o fim e volta.' },
   { id: 'loop', name: 'Circular', hint: 'Dá a volta, sempre no mesmo sentido.' },
@@ -532,9 +547,17 @@ export const RESERVE_TRAIN_NAME = 'Trem reserva do BMO';
 
 /** Seconds per stop, and the journey's limits (it is short on purpose, and skippable). */
 export const JOURNEY = {
+  /** The shortest stretch between two stations. */
   msPerStop: 2200,
+  /**
+   * Per overworld tile of track: long stretches take longer, so the view from outside (the
+   * train crossing the map) never rushes. Both views share the same timing.
+   */
+  msPerTile: 32,
   minMs: 5000,
-  maxMs: 13000,
+  maxMs: 24000,
+  /** Of each stretch, the part spent arriving and waiting at the station (the rest moves). */
+  dwell: 0.12,
   /** Chance of one little event on a journey. */
   eventChance: 0.4,
   /** Night outside the window between these hours (the device's clock). */
@@ -777,6 +800,11 @@ export const TRANSIT_TEXT = {
   noPath: [
     'BMO detectou uma pequena deficiência na infraestrutura ferroviária.',
     'Não existe um caminho até esse destino. Talvez seja uma oportunidade para construir outra linha!',
+  ],
+  /** Opening Embarcar inside a place: trains only run outside. */
+  indoors: [
+    'Os trens do BMO Transit passam só do lado de fora.',
+    'Saia e procure a entrada da estação para embarcar.',
   ],
   notAtStation: [
     'Você não está em nenhuma estação agora.',

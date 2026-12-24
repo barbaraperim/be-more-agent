@@ -37,12 +37,14 @@ line always shows the controls for the current screen.
   vertically by `CITY.squashY` to fit the wide screen). Octilinear lines, lines that share a
   stretch drawn side by side, transfer stations bigger, new stations with a red dot. The sidebar: _Observar
   rede_ (full-screen map; ◀ ▶ highlights each line), _+ Nova linha_ and the lines.
-  - New line: colour → name (on-screen keyboard, with _Sugerir_) → stations → route → train →
-    preview (_Inaugurar_ / _Voltar ao percurso_ / _Descartar_).
+  - New line: colour → name (on-screen keyboard, with _Sugerir_) → type (_Metrô_ or _Trem_,
+    `LINE_KINDS`) → stations → route → train → preview (_Inaugurar_ / _Voltar ao percurso_ /
+    _Descartar_). A metro runs under the town; a trem runs on an elevated track over it. Lines
+    from before this choice are metros.
   - Choosing stations: the D-pad jumps to the nearest station in that direction, A adds it (or
     opens _Concluir / Fechar circuito / Abrir circuito / Desfazer / Remover / Continuar_), B
     undoes, START finishes.
-  - A line's menu: edit the path, reorder stations, rename, colour, route type (_Ida e volta_,
+  - A line's menu: edit the path, reorder stations, rename, colour, type (metro or trem), route type (_Ida e volta_,
     _Circular_, _Circular dupla_), train, pause/resume, delete (with confirmation). Nothing
     costs anything.
   - Trains glide along every active line, stop at each station and turn back or loop.
@@ -88,12 +90,28 @@ the entrance's `spawn` becomes the checkpoint.
   BMO's friendly message (`TRANSIT_TEXT.noPath`).
 - **Boarding** follows the fast-travel rules (`canTravel` / `checkTravel`): not during a
   dialogue or another transition, and never into or out of the theatre while it is busy.
-- **The journey** (5–13 s, B or START skips): Luís by the window in an interior that matches the
+- **Only outside.** Trains run on the outside map only (`isOutdoors` / `boardingStation`). Inside
+  a place (the apartments, the Peruvian restaurant, the vampire theatre, the UBA taverna, the
+  library and its dungeon) the app lets Luís look at the network but not board; A on
+  _Embarcar_ says `TRANSIT_TEXT.indoors` (leave and find the station entrance). Every station
+  entrance, and so every arrival, is on the overworld.
+- **The journey** (5–24 s, B or START skips; each stretch takes `msPerStop` or `msPerTile` per tile of
+  track, whichever is longer, so long stretches take longer): Luís by the window in an interior that matches the
   train (classic wood, metro, bullet, library car, restaurant car, gothic, music, cats, BMO...),
   parallax scenery from the station (city, fields, forest, campus, Europe, gothic, tunnels), the
   device's clock for day/sunset/night, rain sometimes, chimes and announcements at each stop
   and transfer, a progress bar with the stations. Babi sits across when she is with him.
   Arrival is a normal fast-travel arrival (fade) at the station's place.
+- **The view from outside** (SELECT, the triangle tap, switches; `transit/outsideView.ts`): the
+  real overworld, the camera following the train along the line's path (the same octilinear
+  shape as Minha Rede, `JourneyLeg.path`), station discs with their names. A **trem** stretch
+  is a viaduct (shadow, pillars, a grey deck with sleepers and rails, edges in the line's
+  colour) and the train, seen from above in its own paints, casts a shadow. A **metro** stretch
+  is BMO's X-ray: the town dims and the route glows in the line's colour, with little pulses
+  running along it, the train glowing through. Both views follow one clock (`progressAt`,
+  `arrivalTime`), so switching mid-way keeps the announcements in step. The overworld's layers
+  are built the first time the view is shown; the view last chosen is remembered
+  (`transit.journeyView`).
 - **Events** (`TRANSIT_EVENTS`): about 4 journeys in 10 have one, never blocking (subtitles
   only). Some happen once; two leave a collectible (`sparkles`, the BMO sticker).
 - **The railway anomaly** (optional): after the anomalies have started and while the Lich is
@@ -126,7 +144,9 @@ announced once ("Nova peça na Oficina") when the app opens.
 progress: lines, trains, parts found and announced, stations seen, events seen, totals. Which
 parts are unlocked and which stations exist are **derived** (from locations, memories, cats,
 trips). Old saves load with an empty section. `parseTransit` repairs dangling train ids,
-duplicate line numbers and a train on two lines.
+duplicate line numbers and a train on two lines. Each line has a `kind` (`metro` for lines
+saved before the choice existed), and `journeyView` remembers the journey's view (`inside` by
+default).
 
 ## Sounds
 
