@@ -64,8 +64,12 @@ export const CARTOGRAPHY_TEXT = {
   empty: 'Nenhum registro ainda. BMO está esperando o primeiro fenômeno.',
   unnamed: (n: number) => `Registro ${String(n).padStart(2, '0')}`,
   newNode: 'Novo fenômeno registrado!',
+  newNodes: 'Novos fenômenos registrados!',
   newConnection: 'Nova conexão identificada!',
-  more: (n: number) => `E mais ${n} registro${n === 1 ? '' : 's'}.`,
+  /** "3 fenômenos" (several new at once, in one notification). */
+  nodeCount: (n: number) => `${n} fenômenos`,
+  /** "+ 2 conexões" (new connections alongside new phenomena). */
+  linkCount: (n: number) => `+ ${n} ${n === 1 ? 'conexão' : 'conexões'}`,
   newObservation: 'BMO fez uma observação',
   observationsTitle: 'Hipóteses de BMO',
   observationsEmpty: 'BMO ainda não formulou nenhuma hipótese.',

@@ -2737,19 +2737,20 @@ export abstract class ExplorationScene extends Phaser.Scene {
         reason: 'chapter_started',
       });
       this.emitEvent({ type: 'quest_started', id: ch.id });
-      this.toast.show(CARTOGRAPHY_TEXT.newMission, ch.title);
-      const mission = chapterMission(this.save.data);
-      if (mission) this.toast.show(CARTOGRAPHY_TEXT.mission, mission);
+      // One notification: the title card already showed the chapter's name.
+      this.toast.show(CARTOGRAPHY_TEXT.newMission, chapterMission(this.save.data) ?? ch.title);
     } else if (step.kind === 'objective') {
       this.save.update((d) => void completeChapterObjective(d, ch, step.objective), {
         priority: 'important',
         reason: 'chapter_objective',
       });
-      this.toast.show(CHAPTER_TEXT.objectiveDone, step.objective.text);
+      // One notification: what comes next (the chapter's end has its own).
       const mission = chapterMission(this.save.data);
-      if (mission && nextChapterStep(this.save.data)?.kind !== 'end') {
-        this.toast.show(CARTOGRAPHY_TEXT.mission, mission);
-      }
+      const next = mission && nextChapterStep(this.save.data)?.kind !== 'end' ? mission : null;
+      this.toast.show(
+        CHAPTER_TEXT.objectiveDone,
+        next ? CHAPTER_TEXT.next(next) : step.objective.text,
+      );
     } else {
       await this.wait(600);
       await this.bmoSay(ch.outro);
@@ -3185,12 +3186,20 @@ export abstract class ExplorationScene extends Phaser.Scene {
       this.save.update((draft) => void markPostgameRemark(draft), { reason: 'postgame_remark' });
       this.run(() => this.bmoSay(ENDING_TEXT.postgameRemark));
     }
-    for (const a of nodes.slice(0, 2)) {
-      const node = nodeById(a.id);
-      if (node) this.toast.show(CARTOGRAPHY_TEXT.newNode, nodeLabel(this.save.data, node));
+    // Everything new in one notification, however much it is.
+    if (nodes.length) {
+      const only = nodes.length === 1 && nodes[0] ? nodeById(nodes[0].id) : undefined;
+      const what = only
+        ? nodeLabel(this.save.data, only)
+        : nodes.length > 1
+          ? CARTOGRAPHY_TEXT.nodeCount(nodes.length)
+          : '';
+      this.toast.show(
+        nodes.length === 1 ? CARTOGRAPHY_TEXT.newNode : CARTOGRAPHY_TEXT.newNodes,
+        links.length ? `${what} ${CARTOGRAPHY_TEXT.linkCount(links.length)}` : what,
+      );
+      return;
     }
-    if (nodes.length > 2)
-      this.toast.show(CARTOGRAPHY_TEXT.newNode, CARTOGRAPHY_TEXT.more(nodes.length - 2));
     const firstId = links[0]?.id;
     const first = firstId ? CONNECTIONS.find((c) => c.id === firstId) : undefined;
     const link = first ? CONNECTION_LABELS[first.label] : null;
@@ -3452,15 +3461,20 @@ export abstract class ExplorationScene extends Phaser.Scene {
     return true;
   }
 
-  /** New knowledge about a cat: a small notification per new fact. */
+  /** New knowledge about a cat: one small notification, however many facts. */
   protected noteCatKnowledge(catId: string, ids: readonly string[]): void {
     const def = catById(catId);
     if (!def) return;
+    const facts: string[] = [];
     for (const id of ids) {
       this.emitEvent({ type: 'catedex.knowledgeUnlocked', catId, knowledgeId: id });
       const text = def.knowledge.find((k) => k.id === id)?.text;
-      if (text) this.toast.show(CATEDEX_TEXT.updated, `${def.name}: ${text}`);
+      if (text) facts.push(text);
     }
+    // One notification per cat, however many facts.
+    if (facts.length === 1) this.toast.show(CATEDEX_TEXT.updated, `${def.name}: ${facts[0]}`);
+    else if (facts.length > 1)
+      this.toast.show(CATEDEX_TEXT.updated, CATEDEX_TEXT.facts(def.name, facts.length));
   }
 
   /** The Catedex (adventure menu, or "Ver no Catedex" on a cat). */

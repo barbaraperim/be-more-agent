@@ -179,6 +179,7 @@ export function orderById(id: string | null): OrderDefinition | undefined {
 /**
  * Side quest "Cerveja com a Babi" (Capítulo V; the owner's lines): sitting at a table with
  * Babi and ordering a drink, once. Recorded as a narrative event; the mission log derives it.
+ * It opens the memory "Uma noite no UBA" (UBA_MEMORY_HOOKS.beer_with_babi).
  */
 export const BEER_WITH_BABI = {
   event: 'cerveja_com_babi',
@@ -330,10 +331,6 @@ export const POSTERS: Readonly<Record<string, { title: string; text: string }>> 
     text: 'Gato preto visto rondando a sinuca. Não é azar: ele só gosta de feltro verde.',
   },
 };
-
-export const TREES = {
-  title: 'Sob as árvores',
-} as const;
 
 export const SEATING = {
   title: 'Mesa',
@@ -549,7 +546,13 @@ export const CHATTER = [
 // --- memories, minigames, rumors ----------------------------------------------------------------
 
 export type UbaMemoryHook =
-  'table' | 'counter_drink' | 'courtyard' | 'babi_conversation' | 'song' | 'pool_match';
+  | 'table'
+  | 'counter_drink'
+  | 'courtyard'
+  | 'babi_conversation'
+  | 'beer_with_babi'
+  | 'song'
+  | 'pool_match';
 
 /**
  * Where the tavern's memories plug in. A hook with `memoryId: null` records nothing: the game
@@ -562,8 +565,10 @@ export const UBA_MEMORY_HOOKS: Readonly<
 > = {
   table: { interactionId: 'uba_seating', memoryId: null },
   counter_drink: { interactionId: 'uba_counter', memoryId: null },
-  courtyard: { interactionId: 'uba_outdoor_trees', memoryId: 'uba_night' },
+  courtyard: { interactionId: 'uba_outdoor_trees', memoryId: null },
   babi_conversation: { interactionId: 'babi', memoryId: null },
+  // The first drink at a table with Babi (BEER_WITH_BABI) opens the UBA night photo.
+  beer_with_babi: { interactionId: 'uba_seating', memoryId: 'uba_night' },
   song: { interactionId: 'uba_speaker', memoryId: null },
   pool_match: { interactionId: 'uba_pool_table', memoryId: null },
 };

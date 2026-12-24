@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { RECIPE_PAGE_PLACEMENTS } from '../cooking/pages';
 import { trackById } from '../rhythm/tracks';
+import { CHAPTERS } from '../cartography/chapters';
+import { SIDE_QUESTS } from '../cartography/missions';
 import { describe, expect, it } from 'vitest';
 import { APARTMENT_LAYERS, parseCatSpots, parseSeats, seatFor } from '../apartment/model';
 import { NavGrid } from '../apartment/nav';
@@ -22,6 +24,7 @@ import {
   GI,
   GI_QUEST,
   GI_TALK,
+  drawGiQuiz,
   RECORDS,
   ROOM_ACCESS,
   isRoomPrivate,
@@ -337,11 +340,54 @@ describe('Conquistar a Gi', () => {
     expect(Object.keys(GI_QUEST.objectives)).toEqual(['conversa']);
   });
 
-  it('asks who plays the drums, with one right answer (Josh Dun)', () => {
+  it("quizzes him with the owner's questions: each has one right answer, never the first", () => {
     const q = GI_TALK.music.quiz;
-    const right = q.options.filter((o) => o.id === q.answer);
-    expect(right.map((o) => o.label)).toEqual(['Josh Dun']);
-    expect(q.options[0]?.id).not.toBe(q.answer);
+    expect(q.questions).toHaveLength(7);
+    for (const question of q.questions) {
+      const ids = question.options.map((o) => o.id);
+      expect(
+        ids.filter((id) => id === question.answer),
+        question.id,
+      ).toHaveLength(1);
+      expect(new Set(ids).size, question.id).toBe(ids.length);
+      expect(ids[0], question.id).not.toBe(question.answer);
+    }
+    const answer = (id: string) => {
+      const question = q.questions.find((x) => x.id === id);
+      return question?.options.find((o) => o.id === question.answer)?.label;
+    };
+    expect(answer('album')).toBe('Vessel');
+    expect(answer('ao_vivo')).toBe('The Line, no The Game Awards');
+    expect(answer('pior')).toBe('The Craving');
+    expect(answer('mais_ouvida')).toBe('Snap Back');
+    expect(answer('coworkers')).toBe('Verdadeiro');
+    expect(answer('tattoos')).toBe('Falso');
+    expect(answer('grade')).toBe('Falso');
+    expect([q.ask, q.pass]).toEqual([3, 2]);
+  });
+
+  it('draws three different questions for each try', () => {
+    let seed = 1;
+    const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const seen = new Set<string>();
+    for (let i = 0; i < 30; i++) {
+      const ids = drawGiQuiz(random).map((x) => x.id);
+      expect(ids).toHaveLength(3);
+      expect(new Set(ids).size).toBe(3);
+      ids.forEach((id) => seen.add(id));
+    }
+    expect(seen.size).toBe(7);
+    expect(drawGiQuiz(() => 0)).toHaveLength(3);
+    expect(drawGiQuiz(() => 0.9999)).toHaveLength(3);
+  });
+
+  it('is a Capítulo II objective, not a side quest', () => {
+    const ii = CHAPTERS.find((c) => c.id === 'pequenas_coisas');
+    expect(ii?.objectives.find((o) => o.id === 'gi')?.when).toEqual({
+      kind: 'event',
+      id: GI_QUEST.events.won,
+    });
+    expect(SIDE_QUESTS.some((s) => s.id === GI_QUEST.id)).toBe(false);
   });
 
   it('hints at the carbonara when they talk about food', () => {

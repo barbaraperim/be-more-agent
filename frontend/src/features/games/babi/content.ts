@@ -114,11 +114,12 @@ export const GI = {
 } as const;
 
 /**
- * Side quest "Conquistar a Gi" (the owner's idea): Luís walks up to Gi and picks a topic.
- * Music is the one: they end up talking about twenty one pilots, she asks him who plays the
- * drums, and the right answer wins her over. Food brings the hint about the carbonara (the
- * card hidden in the Tempietto di Diana, cooking/pages.ts). Nothing ever fails the quest; the
- * conversation just does not take off, and he can try again. No score.
+ * "Conquistar a Gi" (the owner's idea), an objective of Capítulo II (cartography/chapters.ts):
+ * Luís walks up to Gi and picks a topic. Music is the one: they end up talking about twenty one
+ * pilots and she quizzes him (three of the owner's questions, drawn at random; two right answers
+ * win her over). Food brings the hint about the carbonara (the card hidden in the Tempietto di
+ * Diana, cooking/pages.ts). Nothing ever fails it; the conversation just does not take off, and
+ * he can try again.
  */
 export const GI_QUEST = {
   id: 'conquistar_a_gi',
@@ -178,29 +179,136 @@ export const GI_TALK = {
     narration: 'O assunto chega em twenty one pilots.',
     gi: 'Você também curte twenty one pilots?!',
     luis: 'Curto! Dá pra passar a tarde inteira falando deles.',
+    /**
+     * The owner's questions and answers (the right ones are hers; the other options are the
+     * band's real albums, songs and TV performances). Gi asks `ask` of them, drawn at random;
+     * `pass` right answers win her over.
+     */
     quiz: {
-      question: 'Então me diz: quem toca bateria na banda?',
-      title: 'Quem toca bateria?',
-      options: [
-        { id: 'tyler', label: 'Tyler Joseph', reply: 'Quase! O Tyler é o vocalista.' },
-        { id: 'travis', label: 'Travis Barker', reply: 'Esse aí é de outra banda!' },
-        { id: 'josh', label: 'Josh Dun', reply: 'Josh Dun! Isso aí!' },
-        { id: 'grohl', label: 'Dave Grohl', reply: 'Esse aí é de outra banda!' },
+      intro: 'Então vou te testar. Três perguntas!',
+      ask: 3,
+      pass: 2,
+      questions: [
+        {
+          id: 'album',
+          question: 'Qual o melhor álbum de twenty one pilots?',
+          title: 'Melhor álbum',
+          options: [
+            { id: 'blurryface', label: 'Blurryface' },
+            { id: 'vessel', label: 'Vessel' },
+            { id: 'trench', label: 'Trench' },
+            { id: 'clancy', label: 'Clancy' },
+          ],
+          answer: 'vessel',
+          right: 'Vessel! Você entende.',
+          wrong: 'Nada disso. O melhor é Vessel.',
+        },
+        {
+          id: 'ao_vivo',
+          question: 'Qual é a minha performance ao vivo favorita deles?',
+          title: 'Performance favorita',
+          options: [
+            { id: 'saturday', label: 'Saturday, no VMA' },
+            { id: 'jumpsuit', label: 'Jumpsuit, no AMA' },
+            { id: 'the_line', label: 'The Line, no The Game Awards' },
+            { id: 'car_radio', label: 'Car Radio, na Bandito Tour' },
+          ],
+          answer: 'the_line',
+          right: 'Isso! The Line, no The Game Awards.',
+          wrong: 'Não! É The Line, no The Game Awards.',
+        },
+        {
+          id: 'pior',
+          question: 'E qual é a pior música deles?',
+          title: 'Pior música',
+          options: [
+            { id: 'stressed_out', label: 'Stressed Out' },
+            { id: 'heathens', label: 'Heathens' },
+            { id: 'ride', label: 'Ride' },
+            { id: 'the_craving', label: 'The Craving' },
+          ],
+          answer: 'the_craving',
+          right: 'The Craving! Mas ela é linda, tá?',
+          wrong: 'Jamais! A pior é The Craving. Mas ela é linda, tá?',
+        },
+        {
+          id: 'mais_ouvida',
+          question: 'Qual música deles eu mais ouvi?',
+          title: 'A mais ouvida',
+          options: [
+            { id: 'heathens', label: 'Heathens' },
+            { id: 'snap_back', label: 'Snap Back' },
+            { id: 'chlorine', label: 'Chlorine' },
+            { id: 'stressed_out', label: 'Stressed Out' },
+          ],
+          answer: 'snap_back',
+          right: 'Snap Back! Acertou.',
+          wrong: 'Não! É Snap Back.',
+        },
+        {
+          id: 'coworkers',
+          question: 'Verdadeiro ou falso: tenho dois coworkers que também amam twenty one pilots.',
+          title: 'Verdadeiro ou falso?',
+          options: [
+            { id: 'falso', label: 'Falso' },
+            { id: 'verdadeiro', label: 'Verdadeiro' },
+          ],
+          answer: 'verdadeiro',
+          right: 'Verdadeiro! São dois.',
+          wrong: 'É verdade! São dois.',
+        },
+        {
+          id: 'tattoos',
+          question: 'Verdadeiro ou falso: tenho duas tattoos de twenty one pilots.',
+          title: 'Verdadeiro ou falso?',
+          options: [
+            { id: 'verdadeiro', label: 'Verdadeiro' },
+            { id: 'falso', label: 'Falso' },
+          ],
+          answer: 'falso',
+          right: 'Falso! É só uma.',
+          wrong: 'Falso! É só uma.',
+        },
+        {
+          id: 'grade',
+          question:
+            'Verdadeiro ou falso: obriguei a Babi a pegar grade no show deles no Rock in Rio.',
+          title: 'Verdadeiro ou falso?',
+          options: [
+            { id: 'verdadeiro', label: 'Verdadeiro' },
+            { id: 'falso', label: 'Falso' },
+          ],
+          answer: 'falso',
+          right: 'Falso! Eu nunca faria isso, a Babi passaria mal. Mas ficamos perto!',
+          wrong: 'Nada disso! Eu nunca faria isso, a Babi passaria mal. Mas ficamos perto!',
+        },
       ],
-      answer: 'josh',
+      score: (right: number, total: number) => `${right} de ${total}.`,
       wrong: 'A conversa esfria um pouco.',
       retry: 'Melhor ouvir mais twenty one pilots antes de tentar de novo.',
     },
     after: 'Os dois falam da banda sem ver a hora passar.',
     won: 'Gi foi conquistada!',
   },
-  /** Toast title when the quest is done. */
-  done: 'Missão concluída',
   /** A wrong topic: a nudge for the next try. */
   retry: 'Talvez outro assunto funcione melhor.',
   /** Talking to her once she has been won over. */
   afterWon: ['Gi acena para Luís.', 'Ainda dá para falar de twenty one pilots por horas.'],
 } as const;
+
+export type GiQuestion = (typeof GI_TALK.music.quiz.questions)[number];
+
+/** Gi's questions for one try: `ask` of them, drawn at random, in random order. */
+export function drawGiQuiz(random: () => number = Math.random): GiQuestion[] {
+  const pool: GiQuestion[] = [...GI_TALK.music.quiz.questions];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const k = Math.floor(random() * (i + 1));
+    const a = pool[i];
+    const b = pool[k];
+    if (a && b) [pool[i], pool[k]] = [b, a];
+  }
+  return pool.slice(0, GI_TALK.music.quiz.ask);
+}
 
 export function isRoomPrivate(roomId: string): boolean {
   return ROOM_ACCESS[roomId]?.private ?? false;
