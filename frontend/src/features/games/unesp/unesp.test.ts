@@ -651,6 +651,39 @@ describe('escape room (dungeon)', () => {
     expect(e.ESCAPE.dial).toEqual(expect.arrayContaining([...e.ESCAPE.safe.code]));
   });
 
+  it('each item leaves the inventory once used: books in the slots, the key in the padlock', async () => {
+    const e = await import('./escape');
+    const d = emptySave();
+    for (const b of e.MARKED_BOOKS) e.takeBook(d, b.id);
+    expect(e.placeBooks(d, ['livro_verde', 'livro_vermelho', 'livro_azul'])).toBe('solved');
+    expect(e.booksHeld(d)).toEqual([]);
+    expect(d.inventory.items).toEqual(['chave_bronze']);
+    // In their slots, they are neither on the floor again nor taken twice, and still recalled.
+    for (const b of e.MARKED_BOOKS) {
+      expect(e.bookTaken(d, b.id)).toBe(true);
+      expect(e.takeBook(d, b.id)).toBe(false);
+    }
+    expect(e.booksRead(d)).toHaveLength(3);
+    expect(e.unlockSafe(d)).toBe(true);
+    expect(d.inventory.items).not.toContain('chave_bronze');
+    expect(e.safeState(d)).toBe('unlocked');
+    expect(e.tryCode(d, ['ampulheta', 'lua', 'olho'])).toBe('solved');
+    expect(d.inventory.items).toEqual(['chave_camara']);
+  });
+
+  it('drops the used items of an older save, and nothing else', async () => {
+    const e = await import('./escape');
+    const d = emptySave();
+    d.inventory.items = ['livro_verde', 'livro_vermelho', 'livro_azul', 'chave_bronze', 'x'];
+    expect(e.dropUsedEscapeItems(d)).toBe(false);
+    d.dungeon.puzzlesSolved.push(e.ESCAPE.shelfPuzzle);
+    expect(e.dropUsedEscapeItems(d)).toBe(true);
+    expect(d.inventory.items).toEqual(['chave_bronze', 'x']);
+    d.dungeon.flags.push(e.ESCAPE.safe.unlockedFlag);
+    expect(e.dropUsedEscapeItems(d)).toBe(true);
+    expect(d.inventory.items).toEqual(['x']);
+  });
+
   it('puts every book on reachable floor in its room, and the safe blocks no way through', async () => {
     const { ESCAPE, MARKED_BOOKS } = await import('./escape');
     const json = JSON.parse(
@@ -758,6 +791,23 @@ describe("the dungeon's secrets", () => {
     expect(doorOpen(gate, save)).toBe(false);
     save.dungeon.bossesDefeated.push('lich');
     expect(doorOpen(gate, save)).toBe(true);
+  });
+});
+
+describe('dungeon keys', () => {
+  it('leave the inventory once their gate is recorded open, and the gate stays open', async () => {
+    const { dropUsedKeys, markDoorOpen } = await import('./dungeon');
+    const doors = parseLockedDoors(dungeon.objects('LockedDoors'));
+    const gate = doors.find((g) => g.requires.kind === 'key' && g.requires.id === 'chave_arquivo')!;
+    const d = emptySave();
+    d.inventory.items = ['chave_arquivo', 'chave_camara'];
+    expect(dropUsedKeys(d, doors)).toBe(false);
+    expect(doorOpen(gate, d)).toBe(true);
+    markDoorOpen(d, gate.id);
+    expect(dropUsedKeys(d, doors)).toBe(true);
+    expect(d.inventory.items).toEqual(['chave_camara']);
+    expect(doorOpen(gate, d)).toBe(true);
+    expect(doorOpen(gate, parseSave(JSON.parse(JSON.stringify(d))))).toBe(true);
   });
 });
 

@@ -22,7 +22,7 @@ import {
   unespFxFrame,
   type SymbolId,
 } from '../unesp/content';
-import { keyFor, markDoorOpen, touchSymbol } from '../unesp/dungeon';
+import { dropUsedKeys, keyFor, markDoorOpen, touchSymbol } from '../unesp/dungeon';
 import {
   LEAF_SWORD,
   LEAF_SWORD_TEXT,
@@ -39,7 +39,10 @@ import {
   MARKED_BOOKS,
   SYMBOL_NAMES,
   bookById,
+  bookTaken,
   booksHeld,
+  booksRead,
+  dropUsedEscapeItems,
   placeBooks,
   safeState,
   slotsState,
@@ -304,6 +307,7 @@ export class LibraryDungeonScene extends HomeScene {
     this.rooms = parseRooms(this.tiled.objects(DUNGEON_LAYERS.rooms));
     this.pieces = parsePuzzleObjects(this.tiled.objects(DUNGEON_LAYERS.puzzles));
     this.doors = parseLockedDoors(this.tiled.objects(DUNGEON_LAYERS.lockedDoors));
+    this.dropUsedItems();
     this.pickups = new Map();
     this.symbols = new Map();
     this.symbolSequence = [];
@@ -428,6 +432,19 @@ export class LibraryDungeonScene extends HomeScene {
         repeat: -1,
       });
     }
+  }
+
+  /** Saves from before used keys and books left the inventory: drop them now (once). */
+  private dropUsedItems(): void {
+    const probe = structuredClone(this.save.data);
+    if (!dropUsedKeys(probe, this.doors) && !dropUsedEscapeItems(probe)) return;
+    this.save.update(
+      (d) => {
+        dropUsedKeys(d, this.doors);
+        dropUsedEscapeItems(d);
+      },
+      { reason: 'dungeon_used_items' },
+    );
   }
 
   /** Bars over every closed gate; their tiles block the hero until the requirement is met. */
@@ -576,7 +593,14 @@ export class LibraryDungeonScene extends HomeScene {
     if (!door) return this.describe('gate');
     if (doorOpen(door, this.save.data)) {
       const key = keyFor(door);
-      this.save.update((d) => markDoorOpen(d, door.id), { reason: 'dungeon_gate' });
+      // The key stays in the lock: it leaves the inventory (the gate is in doorsOpen now).
+      this.save.update(
+        (d) => {
+          markDoorOpen(d, door.id);
+          dropUsedKeys(d, this.doors);
+        },
+        { reason: 'dungeon_gate' },
+      );
       if (this.gates.has(door.id)) {
         this.openGate(door.id);
         if (key) await this.say(DUNGEON_TEXT.gate.title, DUNGEON_PATH_TEXT.gateOpens(keyName(key)));
@@ -844,7 +868,7 @@ export class LibraryDungeonScene extends HomeScene {
     const ts = TILE;
     const d = this.save.data;
     for (const book of MARKED_BOOKS) {
-      if (d.inventory.items.includes(book.id)) continue;
+      if (bookTaken(d, book.id)) continue;
       const x = book.tile.x * ts + ts / 2;
       const y = book.tile.y * ts + ts / 2;
       const g = this.drawBook(x, y + 3, book.color).setDepth(this.characterDepth - 1);
@@ -1037,7 +1061,7 @@ export class LibraryDungeonScene extends HomeScene {
 
   /** The books Luís carries, one page at a time (nothing to write down). */
   private async rereadBooks(title: string): Promise<void> {
-    const held = booksHeld(this.save.data);
+    const held = booksRead(this.save.data);
     if (held.length === 0) return;
     const pick = await this.choose(
       [...held.map((b) => ({ id: b.id, label: b.title })), { id: 'back', label: 'Voltar' }],
@@ -1071,8 +1095,15 @@ export class LibraryDungeonScene extends HomeScene {
         [
           { id: 'turn', label: t.menu.turn },
           { id: 'read', label: t.menu.read },
-          ...(booksHeld(this.save.data).length
-            ? [{ id: 'books', label: ESCAPE_TEXT.book.reread }]
+          ...(booksRead(this.save.data).length
+            ? [
+                {
+                  id: 'books',
+                  label: booksHeld(this.save.data).length
+                    ? ESCAPE_TEXT.book.reread
+                    : ESCAPE_TEXT.book.recall,
+                },
+              ]
             : []),
           { id: 'leave', label: t.menu.leave },
         ],
