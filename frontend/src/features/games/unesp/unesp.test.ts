@@ -651,6 +651,39 @@ describe('escape room (dungeon)', () => {
     expect(e.ESCAPE.dial).toEqual(expect.arrayContaining([...e.ESCAPE.safe.code]));
   });
 
+  it('each item leaves the inventory once used: books in the slots, the key in the padlock', async () => {
+    const e = await import('./escape');
+    const d = emptySave();
+    for (const b of e.MARKED_BOOKS) e.takeBook(d, b.id);
+    expect(e.placeBooks(d, ['livro_verde', 'livro_vermelho', 'livro_azul'])).toBe('solved');
+    expect(e.booksHeld(d)).toEqual([]);
+    expect(d.inventory.items).toEqual(['chave_bronze']);
+    // In their slots, they are neither on the floor again nor taken twice, and still recalled.
+    for (const b of e.MARKED_BOOKS) {
+      expect(e.bookTaken(d, b.id)).toBe(true);
+      expect(e.takeBook(d, b.id)).toBe(false);
+    }
+    expect(e.booksRead(d)).toHaveLength(3);
+    expect(e.unlockSafe(d)).toBe(true);
+    expect(d.inventory.items).not.toContain('chave_bronze');
+    expect(e.safeState(d)).toBe('unlocked');
+    expect(e.tryCode(d, ['ampulheta', 'lua', 'olho'])).toBe('solved');
+    expect(d.inventory.items).toEqual(['chave_camara']);
+  });
+
+  it('drops the used items of an older save, and nothing else', async () => {
+    const e = await import('./escape');
+    const d = emptySave();
+    d.inventory.items = ['livro_verde', 'livro_vermelho', 'livro_azul', 'chave_bronze', 'x'];
+    expect(e.dropUsedEscapeItems(d)).toBe(false);
+    d.dungeon.puzzlesSolved.push(e.ESCAPE.shelfPuzzle);
+    expect(e.dropUsedEscapeItems(d)).toBe(true);
+    expect(d.inventory.items).toEqual(['chave_bronze', 'x']);
+    d.dungeon.flags.push(e.ESCAPE.safe.unlockedFlag);
+    expect(e.dropUsedEscapeItems(d)).toBe(true);
+    expect(d.inventory.items).toEqual(['x']);
+  });
+
   it('puts every book on reachable floor in its room, and the safe blocks no way through', async () => {
     const { ESCAPE, MARKED_BOOKS } = await import('./escape');
     const json = JSON.parse(
@@ -758,5 +791,131 @@ describe("the dungeon's secrets", () => {
     expect(doorOpen(gate, save)).toBe(false);
     save.dungeon.bossesDefeated.push('lich');
     expect(doorOpen(gate, save)).toBe(true);
+  });
+});
+
+describe('dungeon keys', () => {
+  it('leave the inventory once their gate is recorded open, and the gate stays open', async () => {
+    const { dropUsedKeys, markDoorOpen } = await import('./dungeon');
+    const doors = parseLockedDoors(dungeon.objects('LockedDoors'));
+    const gate = doors.find((g) => g.requires.kind === 'key' && g.requires.id === 'chave_arquivo')!;
+    const d = emptySave();
+    d.inventory.items = ['chave_arquivo', 'chave_camara'];
+    expect(dropUsedKeys(d, doors)).toBe(false);
+    expect(doorOpen(gate, d)).toBe(true);
+    markDoorOpen(d, gate.id);
+    expect(dropUsedKeys(d, doors)).toBe(true);
+    expect(d.inventory.items).toEqual(['chave_camara']);
+    expect(doorOpen(gate, d)).toBe(true);
+    expect(doorOpen(gate, parseSave(JSON.parse(JSON.stringify(d))))).toBe(true);
+  });
+});
+
+describe('the dungeon, played in order (gates closed until their requirement is met)', () => {
+  it('reaches every puzzle, clue and key at the stage that needs it, by either route', async () => {
+    const { ESCAPE, MARKED_BOOKS } = await import('./escape');
+    const { LEAF_SWORD } = await import('./leafSword');
+    const T = dungeon.json.tilewidth;
+    const W = dungeon.json.width;
+    const H = dungeon.json.height;
+    const collisions = dungeon.json.layers.find((l) => l.name === 'Collisions')?.data ?? [];
+    const doors = parseLockedDoors(dungeon.objects('LockedDoors'));
+    const spawn = dungeon.world.spawns.find((s) => s.id === 'entrance')!;
+    const start = { tx: Math.floor(spawn.x / T), ty: Math.floor(spawn.y / T) };
+    /** What Luís can walk to with only these gates open (the safe is solid, as in the scene). */
+    const reach = (open: readonly string[]) => {
+      const solid = collisions.map((g) => g !== 0);
+      solid[ESCAPE.safe.tile.y * W + ESCAPE.safe.tile.x] = true;
+      for (const door of doors) {
+        if (open.includes(door.id)) continue;
+        for (const t of doorTiles(door, T)) {
+          const [x = 0, y = 0] = t.split(',').map(Number);
+          solid[y * W + x] = true;
+        }
+      }
+      return reachableTiles(solid, W, H, start);
+    };
+    const objects = [
+      ...dungeon.objects('Interactive'),
+      ...dungeon.objects('PuzzleObjects'),
+      ...dungeon.objects('Collectibles'),
+    ];
+    /** Tiles of each thing Luís has to touch: Tiled objects, plus the runtime books and safe. */
+    const things = new Map<string, { x: number; y: number; w: number; h: number }>();
+    for (const o of objects) {
+      things.set(o.name ?? '', {
+        x: Math.floor((o.x ?? 0) / T),
+        y: Math.floor((o.y ?? 0) / T),
+        w: Math.max(1, Math.round((o.width ?? 0) / T)),
+        h: Math.max(1, Math.round((o.height ?? 0) / T)),
+      });
+    }
+    for (const b of MARKED_BOOKS) things.set(b.id, { ...b.tile, w: 1, h: 1 });
+    things.set('cofre', { ...ESCAPE.safe.tile, w: 1, h: 1 });
+    things.set('espadinha', { ...LEAF_SWORD.tile, w: 1, h: 1 });
+    const usable = (r: Set<number>, name: string) => {
+      const t = things.get(name);
+      if (!t) throw new Error(name);
+      for (let x = t.x; x < t.x + t.w; x++) {
+        for (let y = t.y; y < t.y + t.h; y++) {
+          const c = y * W + x;
+          if ([c, c - 1, c + 1, c - W, c + W].some((n) => r.has(n))) return true;
+        }
+      }
+      return false;
+    };
+    const all = (r: Set<number>, names: readonly string[]) => names.filter((n) => !usable(r, n));
+
+    // Arriving: the maze (its key), the puzzle room (symbols, slots, moon plates), two of the
+    // three marked books, the creaky shelf, the leaf sword, and the gallery's seal as a teaser.
+    const first = [
+      'chave_arquivo',
+      'simbolo_1',
+      'simbolo_2',
+      'simbolo_3',
+      'simbolo_4',
+      'dungeon_inscription_enigmas',
+      'dungeon_book_slots',
+      'interruptor_1',
+      'interruptor_2',
+      'interruptor_3',
+      'estante_movel',
+      'livro_azul',
+      'livro_verde',
+      'espadinha',
+      'dungeon_gate_gate_labirinto',
+      'dungeon_gate_gate_enigmas',
+      'dungeon_gate_gate_significado',
+    ];
+    const archive = [
+      'livro_vermelho',
+      'cofre',
+      'disciplinas',
+      'inscricao_oculta',
+      'dungeon_statue',
+      'meaning_pedestal',
+      'meaning_shelf_casa',
+      'meaning_shelf_promessa',
+      'meaning_object_chave',
+      'meaning_object_fotografia',
+      'meaning_object_disco',
+      'meaning_records',
+      'dungeon_gate_gate_camara',
+    ];
+    const none = reach([]);
+    expect(all(none, first)).toEqual([]);
+    expect(archive.filter((n) => usable(none, n))).toEqual([]);
+    // Either way into the archive is enough for everything there (and the gallery).
+    for (const route of ['gate_labirinto', 'gate_enigmas']) {
+      const r = reach([route]);
+      expect(all(r, archive), route).toEqual([]);
+      expect(usable(r, 'dungeon_throne'), route).toBe(false);
+      const chamber = reach([route, 'gate_camara']);
+      expect(
+        all(chamber, ['dungeon_throne', 'dungeon_banner', 'dungeon_gate_gate_tesouro']),
+      ).toEqual([]);
+      expect(usable(chamber, 'dungeon_chest')).toBe(false);
+      expect(usable(reach([route, 'gate_camara', 'gate_tesouro']), 'dungeon_chest')).toBe(true);
+    }
   });
 });

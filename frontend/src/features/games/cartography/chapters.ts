@@ -1,4 +1,5 @@
 import { MILESTONES, STORY, type NodeUnlock } from './content';
+import { GI_QUEST } from '../babi/content';
 import { RECIPES } from '../peru/recipes';
 import { DUNGEON_PATH } from '../unesp/content';
 import { DATE_NIGHT, WINE_QUEST } from './stories';
@@ -57,6 +58,8 @@ export const CHAPTER_TEXT = {
     `${title} (${n}/${total}): ${left.join(', ')}.`,
   cardHint: 'A: continuar',
   objectiveDone: 'Objetivo concluído',
+  /** After an objective: the next one, in the same notification. */
+  next: (mission: string) => `Agora: ${mission}`,
   chapterDone: 'Capítulo concluído',
 } as const;
 
@@ -114,6 +117,13 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
           kind: 'any',
           of: [activity('dance_together_uba'), activity('dance_together_golden_park')],
         },
+      },
+      {
+        // The owner's quiz (babi/content.ts GI_QUEST); it used to be a side quest.
+        id: 'gi',
+        text: 'Conquiste a Gi, que divide o apartamento com a Princesa Babi.',
+        short: 'conquistar a Gi',
+        when: { kind: 'event', id: GI_QUEST.events.won },
       },
     ],
     anyOrder: true,

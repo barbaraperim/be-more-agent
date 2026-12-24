@@ -51,7 +51,7 @@ All text is in pt-BR, in `uba/content.ts`. Interaction ids are stable (`Interact
 | `uba_speaker`       | Escolher música (three original loops, plus the owner's funk and forró when their files exist: `OWNER_SONGS`; choosing one also turns the speaker on) / Dançar (with Babi there, then "Com quem?": Com a Babi / Sozinho) / Alterar volume (Baixo, Médio, Alto) / Desligar música (only while playing). The rhythm challenges have no entry of their own: any song danced completes the ones it meets. LED animation and notes while it plays. The rhythm game: [rhythm.md](rhythm.md) |
 | `uba_seating`       | One zone per table, `variant` = table id. Luís sits down. If Babi is here, she sits beside or across. Drinks appear on the table and the music keeps playing. A: Conversar / Pedir uma bebida / Levantar; B: stand up.                                                                                                                                                                                                                                                                |
 | `uba_posters`       | Six fictional posters (`variant`: `guerreiro`, `festa`, `cultural`, `assembleia`, `banda`, `gato`), e.g. "Procura-se guerreiro para sobreviver ao último semestre."                                                                                                                                                                                                                                                                                                                   |
-| `uba_outdoor_trees` | "Sob as árvores": only Relembrar um momento (the UBA night photo).                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `uba_outdoor_trees` | "Sob as árvores": a bench under the big trees (just its line). The UBA night photo opens with "Cerveja com a Babi" instead.                                                                                                                                                                                                                                                                                                                                                           |
 
 Sitting reuses the apartments' system (`Seats` layer, `HomeScene.seat` / `standUp`). Each
 table has `<table>:luis` and `<table>:babi` seats. Chairs already taken by a patron are never
@@ -212,7 +212,8 @@ Like the patrons, he loads only inside the tavern (`UBA_PATRON_IDS`, id `uba_les
   sitting at a table with Babi, "Pedir uma bebida" the first time plays Babi: "Você não achou
   que aqui seria diferente, né?" / Luís: "Aqui talvez eu consiga gostar de cerveja!" / Babi:
   "Continue tentando, guerreiro, mas sempre vou pegar uma bebida docinha pra você." The event
-  `cerveja_com_babi` completes it ("Missão concluída").
+  `cerveja_com_babi` completes it ("Missão concluída"). Right after the lines, the memory "Uma
+  noite no UBA" (the cheek-to-cheek photo) opens; later visits are from the memories collection.
 - **Funk no pátio** (side quest of Capítulo V, `uba/funk.ts`): 80.000 points dancing "Ela É
   Profissional" or "Bolhas Makiavélicas" (any difficulty; Tranquilo tops out around 60–70 mil,
   so it takes Animado or Insano). Derived from the rhythm bests, never stored; "Missão

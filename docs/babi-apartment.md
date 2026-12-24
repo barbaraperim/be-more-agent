@@ -103,11 +103,12 @@ nav grid keeps her out of the private rooms. Each spot tile is snapped to the ne
 tile. Her sprite (`cast.GI`, `characters/gi/walk.png`) follows a photo the owner shared: dark
 brown hair with curtain bangs, a black halter crop top, dark wide jeans and red shoes.
 
-### Side quest "Conquistar a Gi"
+### "Conquistar a Gi" (Capítulo II objective)
 
-The quest (`GI_QUEST`, id `conquistar_a_gi`) was the owner's idea. It starts the first time Luís
-enters the apartment, with a "Nova missão!" toast. It is listed in BMO's Missões as a "Missão
-extra" of Capítulo II (only in that phase) and in the HUD objective: "Puxe assunto com a Gi.".
+The quest (`GI_QUEST`, id `conquistar_a_gi`) was the owner's idea. Since 2026-12-24 it is a
+required objective of Capítulo II ("Conquiste a Gi, que divide o apartamento com a Princesa
+Babi.", `cartography/chapters.ts`), met by the event `gi_conquistada`; it is no longer a side
+quest. The quest itself still starts, silently, the first time Luís enters the apartment.
 
 1. Pressing A by Gi makes her stop and turn to Luís, then shows the narration `GI.lines` and a
    "Puxar assunto" menu (`GI_TALK.topics`): "Falar sobre o tempo", "Falar sobre comida",
@@ -119,11 +120,17 @@ extra" of Capítulo II (only in that phase) and in the HUD objective: "Puxe assu
    Diana, `cooking/pages.ts`). Once the card is found she says "agora é só cozinhar!" instead.
    It does not win her over ("ainda falta alguma coisa").
 4. The music topic takes them to twenty one pilots: notes float, Gi asks "Você também curte
-   twenty one pilots?!", then "Então me diz: quem toca bateria na banda?" (Tyler Joseph /
-   Travis Barker / Josh Dun / Dave Grohl, `GI_TALK.music.quiz`). Josh Dun: hearts appear and
-   "Gi foi conquistada!" shows. This completes the objective, the event `gi_conquistada` and
-   the quest ("Missão concluída"). A wrong name: "A conversa esfria um pouco.", and he can try
-   again.
+   twenty one pilots?!", then "Então vou te testar. Três perguntas!" and asks three of the
+   owner's seven questions, drawn at random (`GI_TALK.music.quiz`, `drawGiQuiz`): the best
+   album (Vessel), her favourite live performance (The Line, at The Game Awards), their worst
+   song (The Craving, "mas ela é linda"), the one she listened to most (Snap Back), and three
+   true-or-false ones (two coworkers who love the band: true; two tattoos: false, only one;
+   she made Babi stand at the barrier at Rock in Rio: false). The right answers are the
+   owner's; the wrong options are the band's real albums, songs and TV performances. Gi
+   answers each one, then the score shows ("2 de 3."). Two right answers: hearts appear and
+   "Gi foi conquistada!" shows, completing the event `gi_conquistada` (and so the chapter's
+   "Objetivo concluído"). Fewer: "A conversa esfria um pouco.", and he can try again with
+   another draw.
 5. After that, A by Gi shows `GI_TALK.afterWon`, and the carbonara hint while the card is still
    missing.
 

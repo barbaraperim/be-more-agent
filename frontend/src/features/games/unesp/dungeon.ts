@@ -70,6 +70,22 @@ export function markDoorOpen(d: SaveData, doorId: string): boolean {
   return true;
 }
 
+/**
+ * The keys of gates already recorded as open leave the inventory: the gate stays open through
+ * `dungeon.doorsOpen` (doorOpen), and the key stays in its lock. True if any key left.
+ */
+export function dropUsedKeys(d: SaveData, doors: readonly LockedDoor[]): boolean {
+  const used = new Set(
+    doors
+      .filter((door) => d.dungeon.doorsOpen.includes(door.id))
+      .map(keyFor)
+      .filter((k): k is string => k !== null),
+  );
+  if (!d.inventory.items.some((i) => used.has(i))) return false;
+  d.inventory.items = d.inventory.items.filter((i) => !used.has(i));
+  return true;
+}
+
 export type SymbolStep = 'lit' | 'wrong' | 'solved';
 
 /**

@@ -89,7 +89,8 @@ export const MEMORIES: Readonly<Record<MemoryId, MemoryDefinition>> = {
     title: 'Uma noite no UBA',
     description: 'Babi e Luís, bochecha com bochecha, no UBA.',
     locationId: 'bar_uba',
-    interactionId: 'uba_outdoor_trees',
+    // Opens with the "Cerveja com a Babi" mission, at a table (uba/content.ts BEER_WITH_BABI).
+    interactionId: 'uba_seating',
     category: 'Memórias afetivas',
     media: { kind: 'photo', urls: ['personal/memories/uba-night.jpg'], aspect: 4 / 3 },
   },

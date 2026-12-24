@@ -271,7 +271,8 @@ describe('UBA Taverna content', () => {
       expect(MEMORIES[id].locationId).toBe('bar_uba');
       expect(MEMORIES[id].media?.urls.every((u) => u.startsWith('personal/'))).toBe(true);
     }
-    expect(memoryForHook('courtyard')).toBe('uba_night');
+    expect(memoryForHook('beer_with_babi')).toBe('uba_night');
+    expect(memoryForHook('courtyard')).toBeNull();
     expect(memoryForHook('babi_conversation')).toBeNull();
   });
 
