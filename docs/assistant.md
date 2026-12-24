@@ -197,6 +197,40 @@ computer or a Raspberry Pi.
 | whisper.cpp       | voice input needs the internet (Groq or Gemini); typing still works                                            |
 | Piper             | the browser's voice (local voices only in local-only mode), or text on screen                                  |
 
+## 3e. Web search (`web_search` tool)
+
+The models only know what they learned in training, so for things that change (weather,
+news, scores, opening hours, prices, recent events) BMO can call `web_search`
+(`assistant/web_search.py`). The backend is [Tavily](https://docs.tavily.com) (`basic`
+depth: 1 credit per search; the free plan has 1,000 credits a month).
+
+- **Offered only when it can run**: a `TAVILY_API_KEY` is set, `WEB_SEARCH_PROVIDER=tavily`,
+  there is internet, and local-only mode is off (capability `web_search`).
+- **Fast by design**: one search per question (the personality and the tool description say
+  when not to search), `WEB_SEARCH_MAX_RESULTS` (3) snippets of ≤ 300 characters plus
+  Tavily's short summary, and a `WEB_SEARCH_TIMEOUT_S` (5 s) limit. Expect about 1.5–3 s more
+  than an ordinary answer, only for questions that search.
+- **The waiting line**: if BMO has not said anything yet, the screen gets "Deixa eu dar uma
+  olhadinha…" as soon as the search starts. It is spoken at once (sentence by sentence) and
+  stays at the start of the answer.
+- **Failure**: timeout, no internet, rate limit or the daily limit → the tool fails with
+  `search_unavailable` and a reason; BMO says it could not check and never guesses things
+  that change (weather, scores, news). Never an error face for this.
+- **Cache and limit**: the same question (same words, same topic) within
+  `WEB_SEARCH_CACHE_S` (300 s) reuses the results. `WEB_SEARCH_DAILY_LIMIT` (30 a day, about
+  the free plan) is counted in `data/assistant/web_search.json`, so it survives restarts.
+- **No sources in the answer**: results reach the model without addresses or site names, and
+  the personality says to give only the information.
+- **Why not the providers' own search** (tried on 2026-12-24 with the free plans):
+  Gemini's Google Search grounding returns 429 on the free tier for `gemini-3.5-flash-lite`
+  (the same request without the tool works). Groq's `browser_search` on `gpt-oss-20b` works
+  alone, but next to BMO's 15 function tools the model often calls its browser by an
+  invented name (`web_search`, `browser_search`, `search_browser`), which Groq rejects, or
+  ends with no answer. It also costs ~6k tokens per search against the free plan's 8,000
+  tokens a minute and 100 requests a day. Tavily worked every time.
+- **Dashboard data**: `GET /api/dev/ai/status` → `webSearch` (configured, available now,
+  searches today, limit). The tool call and its result show in the event log like any tool.
+
 ## 4. Assistant state machine
 
 `state.py` declares every allowed transition. Each request has an id; a transition or event
@@ -456,6 +490,7 @@ events, latency. Limits are local policy, **not** claims about Gemini's quota:
 | Data                                                                                 | Leaves the device?                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Typed messages and recent conversation turns                                         | Yes, to the provider that answers: Groq by default, Gemini on fallback. Nothing with Ollama, local commands, the mock, or in local-only mode. The screen shows **☁ provider · texto** while it happens.                                                                                                                                                                    |
+| Web search words                                                                     | Yes, to Tavily: only the short query the model wrote (the tool and the personality forbid names and personal data in it). Never the conversation, memories or photos. Off in local-only mode and without a key.                                                                                                                                                            |
 | Tool results (time, device status, alarms, game save date)                           | Yes, to the answering cloud provider, as part of the turn.                                                                                                                                                                                                                                                                                                                 |
 | Assistant memories                                                                   | Stored only locally (`data/assistant/assistant.db`). The preferred name and up to 3 entries related to the message go with each request to the answering provider.                                                                                                                                                                                                         |
 | Camera frames                                                                        | One resized frame (≤ 768 px JPEG) per explicit request, sent to the vision provider (Gemini) with that answer only. Never stored, logged or kept in history. Mock: nothing leaves.                                                                                                                                                                                         |
@@ -467,6 +502,10 @@ events, latency. Limits are local policy, **not** claims about Gemini's quota:
 **Local-only mode** (`LOCAL_ONLY_MODE=true` or the dashboard toggle): no text, audio or image
 goes to any cloud provider, including Web Speech and online browser voices. The wake word
 (§4g) is local in every mode: its audio never leaves the screen.
+
+**Tavily.** Queries are processed under Tavily's terms and privacy policy; read them before
+relying on it. Search results are untrusted text: the tool marks them as information, not
+orders, and the personality says the same.
 
 **Groq.** Text and audio clips sent to Groq are processed under GroqCloud's terms; read its
 current data-retention policy (in the GroqCloud console documentation) before relying on it.

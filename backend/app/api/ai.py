@@ -48,6 +48,11 @@ async def ai_status(request: Request) -> dict[str, Any]:
                 "lastMs": rt.tts.last_latency_ms,
             },
         },
+        "webSearch": {
+            "configured": rt.web_search is not None,
+            "available": "web_search" in rt.device.capabilities(),
+            **(rt.web_search.status() if rt.web_search is not None else {}),
+        },
         "allowPaidUsage": rt.settings.allow_paid_ai_usage,
     }
 
