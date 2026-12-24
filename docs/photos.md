@@ -104,7 +104,8 @@ the photos and a **Baixar** button for each (`BMO-2026-12-24-15h30.jpg`).
   answer 403. `all` opens everything (to open the kiosk from another computer in development).
 - **Reachability**: the backend listens on `BMO_HOST=127.0.0.1` by default, and then no phone
   can open the link: the response says `reachable: false` and the screen should explain it.
-  On the Pi (and to try it on the computer) set `BMO_HOST=0.0.0.0`. The address in the link
+  On the Pi (and to try it on the computer) set `BMO_HOST=0.0.0.0` in `.env`, or run
+  `BMO_HOST=0.0.0.0 make dev` (the command line wins over `.env`). The address in the link
   is detected from the outgoing interface; `BMO_PHOTOS_SHARE_BASE_URL` overrides it
   (e.g. `http://bmo.local:8000`).
 - Plain HTTP on the home network: anyone on the same Wi-Fi who sees the QR code within those
