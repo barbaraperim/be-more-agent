@@ -86,12 +86,13 @@ describe('metro entrances', () => {
       expect(s.x).toBeLessThan(CITY.width);
       expect(s.y).toBeGreaterThanOrEqual(0);
       expect(s.y).toBeLessThan(CITY.height);
-      // The entrance is a short walk from where fast travel lands (the Villa's gate...).
+      // The entrance is a short walk from where fast travel lands (the Villa's gate...): beside
+      // the place, so a few steps more for the UBA, whose courtyard is all paving.
       const e = entranceOf(s.id);
       const sp = spawns.find((o) => o.name === e?.spawn);
       if (!e || !sp) continue;
       const d = Math.hypot(e.tile.x + 1.5 - sp.x / 16, e.tile.y + 1 - sp.y / 16);
-      expect(d, s.id).toBeLessThan(10);
+      expect(d, s.id).toBeLessThan(18);
     }
   });
 });

@@ -39,7 +39,6 @@ import {
   SONGS,
   type OwnerSong,
   SPEAKER,
-  TREES,
   UBA_AUDIO,
   UBA_LAYERS,
   UBA_LIGHT,
@@ -175,7 +174,7 @@ export class UbaTavernaScene extends HomeScene {
         ? this.impostorTable()
         : this.sitAt(i.variant ?? ''),
     uba_posters: (i) => this.poster(i),
-    uba_outdoor_trees: () => this.trees(),
+    uba_outdoor_trees: (i) => this.say(i.name, i.pages),
   };
 
   constructor() {
@@ -1085,10 +1084,15 @@ export class UbaTavernaScene extends HomeScene {
     await this.say('BMO', UBA_MEAL.after);
   }
 
-  /** "Cerveja com a Babi" (side quest, the owner's lines): the first drink at a table with her. */
+  /**
+   * "Cerveja com a Babi" (side quest, the owner's lines): the first drink at a table with her,
+   * then the memory of that night (the UBA night photo; revisits from the collection).
+   */
   private async beerWithBabi(): Promise<void> {
     if (isEventDone(this.save.data, BEER_WITH_BABI.event)) return;
     for (const line of BEER_WITH_BABI.lines) await this.say(line.speaker, line.text);
+    const memory = memoryForHook('beer_with_babi');
+    if (memory && !this.save.isMemoryDiscovered(memory)) await this.rememberMoment(memory);
     let first = false;
     this.save.update(
       (d) => {
@@ -1108,14 +1112,6 @@ export class UbaTavernaScene extends HomeScene {
       return;
     }
     await this.say(poster.title, poster.text);
-  }
-
-  /** The courtyard's trees: only the memory of that night (the UBA night photo). */
-  private async trees(): Promise<void> {
-    const choice = await this.choose([{ id: 'remember', label: 'Relembrar um momento' }], {
-      title: TREES.title,
-    });
-    if (choice === 'remember') await this.rememberMoment('uba_night');
   }
 
   // --- people --------------------------------------------------------------------------------

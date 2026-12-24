@@ -102,7 +102,8 @@ export const CITY = {
  * The metro entrances in the town (one per station, once BMO Transit exists and the place is
  * discovered): `tile` is the top-left of a 3×2 block (sign post + stairs), with a free row in
  * front where Luís stands; `spawn` is the scene's spawn that becomes the checkpoint when he
- * comes up the stairs. Picked on grass or patios next to each arrival, never on a path.
+ * comes up the stairs. On the grass beside each place (never inside its patio, courtyard or
+ * campus), never on a path.
  */
 export interface StationEntrance {
   station: string;
@@ -133,11 +134,14 @@ export const STATION_ENTRANCES: readonly StationEntrance[] = [
   {
     station: 'peruvian_restaurant',
     scene: 'overworld',
-    tile: { x: 13, y: 18 },
+    // On the grass beside the restaurant (east), outside the hedged patio.
+    tile: { x: 24, y: 13 },
     spawn: 'peruvian_restaurant',
   },
-  { station: 'bar_uba', scene: 'overworld', tile: { x: 75, y: 175 }, spawn: 'bar_uba' },
-  { station: 'unesp', scene: 'overworld', tile: { x: 95, y: 210 }, spawn: 'unesp' },
+  // On the grass west of the bar, by the sidewalk (not on its paved courtyard).
+  { station: 'bar_uba', scene: 'overworld', tile: { x: 63, y: 168 }, spawn: 'bar_uba' },
+  // On the grass just outside the campus fence, west of the gate.
+  { station: 'unesp', scene: 'overworld', tile: { x: 77, y: 208 }, spawn: 'unesp' },
   // Across the street from the library (its side of the road has no room).
   {
     station: 'unesp_library',

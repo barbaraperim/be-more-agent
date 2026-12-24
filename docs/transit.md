@@ -69,7 +69,9 @@ the entrance's `spawn` becomes the checkpoint.
   runtime (`ExplorationScene.syncStationEntrances`), with a free row in front. They appear on
   arrival and as soon as BMO Transit is unlocked or a place is discovered, never before (the
   secret theatre's stays hidden until found).
-- The spots were picked next to each arrival, on grass or patios, never on a path. The
+- The spots are on the grass beside each place, never inside its patio, courtyard or campus,
+  and never on a path: the Peruano's east of the restaurant (outside the hedged patio), the
+  UBA's west of the bar by the sidewalk, the UNESP's just outside the campus fence. The
   library's is across the street (its side has no room). `entrances.test.ts` checks every spot
   against the real map: no wall, building, tree or decoration, no spawn covered.
 - Moving one: change its `tile` and run the tests.

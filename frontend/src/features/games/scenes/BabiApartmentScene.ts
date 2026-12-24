@@ -38,6 +38,7 @@ import {
   GI,
   GI_QUEST,
   GI_TALK,
+  drawGiQuiz,
   LITTER_LINE,
   LIVING_BALCONY_LINES,
   OFFICE_NOTES_LINE,
@@ -64,7 +65,6 @@ import { NPC_LAYER, parseNpcObjects, type NpcPlacement } from '../characters/npc
 import type { Cat } from '../entities/Cat';
 import type { Companionable } from '../entities/Companionable';
 import { Resident } from '../entities/Resident';
-import { CARTOGRAPHY_TEXT } from '../cartography/content';
 import { completeEvent, completeObjective, completeQuest, startQuest } from '../state/actions';
 import { shapeBounds, type Direction, type Interaction, type Point } from '../overworld/world';
 import type { AmbientLoop } from '../worldmap/audio';
@@ -248,7 +248,10 @@ export class BabiApartmentScene extends HomeScene {
     return this.save.data.quests[GI_QUEST.id]?.status;
   }
 
-  /** The first time Luís is here (or until it is done), the quest shows up. */
+  /**
+   * The first time Luís is here, the quest starts (silently: it is a Capítulo II objective now,
+   * announced with the chapter, cartography/chapters.ts).
+   */
   private offerGiQuest(): void {
     if (!this.gi || this.giQuestStatus() === 'active' || this.giQuestStatus() === 'completed')
       return;
@@ -259,9 +262,7 @@ export class BabiApartmentScene extends HomeScene {
       },
       { priority: 'important', reason: 'quest_started' },
     );
-    if (!started) return;
-    this.emitEvent({ type: 'quest_started', id: GI_QUEST.id });
-    this.toast.show(CARTOGRAPHY_TEXT.newMission, GI_QUEST.title);
+    if (started) this.emitEvent({ type: 'quest_started', id: GI_QUEST.id });
   }
 
   /** Gi stops and turns to Luís; he picks a topic (music wins her over). */
@@ -309,7 +310,10 @@ export class BabiApartmentScene extends HomeScene {
     return Boolean(this.save.data.restaurant.recipes['carbonara']?.pageRecovered);
   }
 
-  /** twenty one pilots: Gi asks who plays the drums. The right answer wins her over. */
+  /**
+   * twenty one pilots: Gi quizzes Luís (three of the owner's questions, at random). Two right
+   * answers win her over; backing out of a question ends the try.
+   */
   private async giWonOver(gi: Resident): Promise<void> {
     const m = GI_TALK.music;
     const q = m.quiz;
@@ -318,15 +322,22 @@ export class BabiApartmentScene extends HomeScene {
       await this.say('', m.narration);
       await this.say(GI.name, m.gi);
       await this.say('Luís', m.luis);
-      await this.say(GI.name, q.question);
-      const pick = await this.choose(
-        q.options.map((o) => ({ id: o.id, label: o.label })),
-        { title: q.title },
-      );
-      const option = q.options.find((o) => o.id === pick);
-      if (!option) return;
-      await this.say(GI.name, option.reply);
-      if (option.id !== q.answer) {
+      await this.say(GI.name, q.intro);
+      const questions = drawGiQuiz();
+      let right = 0;
+      for (const question of questions) {
+        await this.say(GI.name, question.question);
+        const pick = await this.choose(
+          question.options.map((o) => ({ id: o.id, label: o.label })),
+          { title: question.title },
+        );
+        if (!question.options.some((o) => o.id === pick)) return;
+        const ok = pick === question.answer;
+        if (ok) right++;
+        await this.say(GI.name, ok ? question.right : question.wrong);
+      }
+      await this.say('', q.score(right, questions.length));
+      if (right < q.pass) {
         await this.say('', q.wrong);
         await this.say('Luís', q.retry);
         return;
@@ -346,10 +357,8 @@ export class BabiApartmentScene extends HomeScene {
       { priority: 'important', reason: 'quest_completed' },
     );
     await this.say('', m.won);
-    if (done) {
-      this.emitEvent({ type: 'quest_completed', id: GI_QUEST.id });
-      this.toast.show(GI_TALK.done, GI_QUEST.title);
-    }
+    // No toast of its own: the chapter's "Objetivo concluído" announces it.
+    if (done) this.emitEvent({ type: 'quest_completed', id: GI_QUEST.id });
   }
 
   protected override async catIntro(cat: Cat): Promise<void> {

@@ -325,7 +325,7 @@ describe('chapters', () => {
     expect(play(d)).toBe('start:pequenas_coisas');
     expect(d.quests.pequenas_coisas?.completedObjectives).toEqual(['gato']);
     expect(m.chapterMission(d)).toBe(
-      'Pequenas coisas com a Princesa Babi (1/3): um disco, uma dança.',
+      'Pequenas coisas com a Princesa Babi (1/4): um disco, uma dança, conquistar a Gi.',
     );
     expect(play(d)).toBeNull();
     // No dinner in Chapter II any more: it needs a recipe (Chapter IV).
@@ -333,7 +333,7 @@ describe('chapters', () => {
     expect(play(d)).toBeNull();
     d.npcs.babi = { met: true, conversations: ['activity_dance_together_uba'], flags: [] } as never;
     expect(play(d)).toBe('objective:danca');
-    // Two of three: the chapter stays open until every objective is done.
+    // Two of four: the chapter stays open until every objective is done.
     expect(play(d)).toBeNull();
     expect(m.currentChapter(d)?.id).toBe('pequenas_coisas');
     d.npcs.babi = {
@@ -342,6 +342,10 @@ describe('chapters', () => {
       flags: [],
     } as never;
     expect(play(d)).toBe('objective:disco');
+    // Gi, won over (the owner's quiz): the last one.
+    expect(play(d)).toBeNull();
+    completeEvent(d, 'gi_conquistada');
+    expect(play(d)).toBe('objective:gi');
     expect(play(d)).toBe('end:pequenas_coisas');
     expect(d.narrative.milestones).toContain('capitulo_2');
     expect(stage(d)).toBeLessThan(3);
@@ -444,17 +448,16 @@ describe('mission log (BMO menu)', () => {
     completeQuest(d, MAIN_QUEST.id);
     expect(missionPhases(d).map((p) => p.status)).toEqual(['completed']);
 
-    // Chapter II unlocks: it is listed (and opened first), with only its side quest (Gi).
+    // Chapter II unlocks: it is listed (and opened first). Gi is one of its objectives now.
     activate(d);
     const ii = chapter('pequenas_coisas');
     m.startChapter(d, ii);
     let phases = missionPhases(d);
     expect(phases.map((p) => p.id)).toEqual([MAIN_QUEST.id, ii.id]);
     expect(currentPhaseIndex(phases)).toBe(1);
-    const gi = SIDE_QUESTS.find((q) => q.phase === ii.id);
-    // Its side quests: Gi, and the carbonara (a lost recipe, Gi has the clue).
+    expect(SIDE_QUESTS.find((q) => q.phase === ii.id)).toBeUndefined();
+    // Its side quest: the carbonara (a lost recipe, Gi has the clue).
     expect(phases[1]?.side.pending).toEqual([
-      { title: gi?.title, hint: gi?.hint },
       {
         title: 'Receita perdida: Spaghetti alla Carbonara',
         hint: 'A Gi entende de comida. Talvez ela saiba onde procurar.',

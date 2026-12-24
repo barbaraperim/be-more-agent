@@ -3,7 +3,6 @@ import { MAIN_QUEST } from './content';
 import { chapterObjectivesMet } from './model';
 import { WINE_QUEST } from './stories';
 import type { SaveData } from '../state/save';
-import { GI_QUEST } from '../babi/content';
 import { RECIPE_PAGE_PLACEMENTS } from '../cooking/pages';
 import { pageById, recipeById } from '../peru/recipes';
 import { FUNK_QUEST, formatPoints, funkBest, funkQuestStatus } from '../uba/funk';
@@ -91,8 +90,6 @@ interface QuestLike {
  * chapter's id): it is listed only under that phase, once the phase is unlocked.
  */
 export const SIDE_QUESTS: readonly (QuestLike & { hint: string; phase: string })[] = [
-  // Gi lives at Babi's apartment, first visited in Chapter II.
-  { ...GI_QUEST, phase: 'pequenas_coisas' },
   // "Consumir com cautela": the wine stand and Goethe, Chapter III.
   { ...WINE_QUEST, phase: 'cidade_dentro_de_outra' },
 ];
