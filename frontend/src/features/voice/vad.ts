@@ -53,13 +53,15 @@ export class EndOfSpeechDetector {
   }
 
   /**
-   * The trained VAD could not catch up before the recording ended: trust the level detector's
-   * verdict instead (never drop speech because a model was slow to load).
+   * The trained VAD failed, fell behind, or could not catch up before the recording ended:
+   * the level detector decides from now on. Speech either detector already heard is kept
+   * (never drop speech because a model was slow or broken).
    */
   fallBackToLevel(): void {
     if (!this.trained) return;
     this.trained = false;
-    this.lastVoice = this.energyVoice;
+    const heard = [this.lastVoice, this.energyVoice].filter((t): t is number => t !== null);
+    this.lastVoice = heard.length ? Math.max(...heard) : null;
   }
 
   /** The trained VAD's verdict for the audio up to time `t` (ms). */

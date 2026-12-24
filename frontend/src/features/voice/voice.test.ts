@@ -16,7 +16,7 @@ import {
 import { WakeModelMissing, type WakeListenerOptions } from './wakeword/listener';
 import { CHUNK, Resampler, WakeWordPipeline, type WakeModels } from './wakeword/pipeline';
 import { forSpeech } from './pronounce';
-import { MIC_ERROR_LINES, MicError, type RecorderOptions } from './recorder';
+import { MIC_ERROR_LINES, MicCancelled, MicError, type RecorderOptions } from './recorder';
 import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from './settings';
 import { SpeechQueue, takeSentences, type SpeechPlaybackEvent } from './speechQueue';
 import { BrowserTTSProvider, MockTTSProvider, PiperTTSProvider, TextOnlyTTSProvider } from './tts';
@@ -464,6 +464,26 @@ describe('voice controller', () => {
     await h.c.finish();
     expect(h.calls).toEqual(['ptt:start', 'ptt:cancel']);
     expect(h.lines).toEqual([VOICE_LINES.noSpeech]);
+  });
+
+  it('asks whether speech was heard only after the recorder finished judging', async () => {
+    const h = makeController();
+    h.recorder.heardSpeech = false; // the trained VAD is still behind...
+    const stop = h.recorder.stop.bind(h.recorder);
+    h.recorder.stop = async () => {
+      h.recorder.heardSpeech = true; // ...and catches up (or falls back) inside stop()
+      return stop();
+    };
+    await h.c.start(true);
+    await h.c.finish();
+    expect(h.calls).toEqual(['ptt:start', 'ptt:end', 'audio:44']);
+  });
+
+  it('a finish while the microphone opens is not reported as a microphone error', async () => {
+    const h = makeController();
+    h.recorder.fail = new MicCancelled();
+    await h.c.start(true);
+    expect(h.lines).toEqual([]);
   });
 
   it('browser recognition sends the transcript as a voice message', async () => {

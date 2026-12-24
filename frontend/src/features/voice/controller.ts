@@ -1,6 +1,6 @@
 import type { AudioFocus, FocusHandle } from '../audio/focus';
 import { BrowserRecognizer, RecognitionError, browserRecognitionAvailable } from './browserStt';
-import { MIC_ERROR_LINES, MicError, MicRecorder, micErrorFrom } from './recorder';
+import { MIC_ERROR_LINES, MicCancelled, MicError, MicRecorder, micErrorFrom } from './recorder';
 import { forSpeech } from './pronounce';
 import type { VoiceSettings } from './settings';
 import { SpeechQueue, type SpeechPlaybackEvent } from './speechQueue';
@@ -613,9 +613,10 @@ export class VoiceController {
         });
       }
       if (session !== this.session) return; // cancelled while opening
-      this.patch({ mic: 'recording' });
+      if (this.status.mic === 'opening') this.patch({ mic: 'recording' });
     } catch (err) {
-      if (session !== this.session) return;
+      // Cancelled or finished while the microphone was opening: nothing to report.
+      if (session !== this.session || err instanceof MicCancelled) return;
       this.close();
       this.deps.pushToTalk('cancel');
       this.deps.say(lineFor(err));
@@ -642,9 +643,11 @@ export class VoiceController {
         await this.deps.sendText(text);
       } else if (this.recorder) {
         const recorder = this.recorder;
-        const heard = recorder.heardSpeech;
         const wav = await recorder.stop();
         if (session !== this.session) return;
+        // Read after stop(): it lets the trained VAD judge the last frames (or hands the
+        // verdict back to the level detector), which can change the answer.
+        const heard = recorder.heardSpeech;
         // Silence is not uploaded: no cost and no point.
         if (!heard) return this.nothingHeard();
         this.deps.pushToTalk('end');

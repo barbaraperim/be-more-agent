@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadSharedVad, resetSharedVad, VAD_FRAME, VadFramer } from './sileroVad';
+import { loadSharedVad, resetSharedVad, VAD_FRAME, VAD_RETRY_MS, VadFramer } from './sileroVad';
 import { DEFAULT_VAD, EndOfSpeechDetector } from './vad';
 
 describe('VadFramer', () => {
@@ -42,6 +42,17 @@ describe('EndOfSpeechDetector with the trained VAD', () => {
     expect(d.pushSpeech(false, 1500)).toBe('end');
   });
 
+  it('keeps speech the trained VAD heard when it falls back to the level', () => {
+    const d = new EndOfSpeechDetector(DEFAULT_VAD);
+    for (let t = 0; t < 300; t += 10) d.push(0.001, t); // quiet room, quiet speaker
+    d.pushSpeech(true, 600); // Silero heard soft speech the level never crossed
+    d.fallBackToLevel(); // ...then Silero broke
+    expect(d.heardSpeech).toBe(true);
+    expect(d.usingTrainedVad).toBe(false);
+    expect(d.push(0.001, 1000)).toBe('continue');
+    expect(d.push(0.001, 1900)).toBe('end'); // silence after it still ends the recording
+  });
+
   it('falls back to the level verdict if the VAD could not catch up', () => {
     const d = new EndOfSpeechDetector(DEFAULT_VAD);
     for (let t = 0; t < 300; t += 10) d.push(0.001, t);
@@ -63,7 +74,7 @@ describe('loadSharedVad', () => {
 
   it('loads once and shares the model', async () => {
     let created = 0;
-    const fake = { prob: async () => 0, reset: () => undefined, dispose: async () => undefined };
+    const fake = { open: () => ({ prob: async () => 0 }), dispose: async () => undefined };
     const fetcher = async () => new Response(new Uint8Array([1, 2, 3]));
     const create = async () => {
       created += 1;
@@ -82,5 +93,26 @@ describe('loadSharedVad', () => {
       },
     );
     expect(vad).toBeNull();
+  });
+
+  it('retries a failed load once the cooldown has passed (not on every recording)', async () => {
+    let now = 0;
+    let fetches = 0;
+    let fail = true;
+    const fetcher = async () => {
+      fetches += 1;
+      if (fail) throw new TypeError('network');
+      return new Response(new Uint8Array([1]));
+    };
+    const model = { open: () => ({ prob: async () => 0 }), dispose: async () => undefined };
+    const create = async () => model;
+    expect(await loadSharedVad(fetcher, create, () => now)).toBeNull();
+    now = VAD_RETRY_MS - 1;
+    expect(await loadSharedVad(fetcher, create, () => now)).toBeNull();
+    expect(fetches).toBe(1); // still cooling down
+    fail = false;
+    now = VAD_RETRY_MS + 1;
+    expect(await loadSharedVad(fetcher, create, () => now)).toBe(model);
+    expect(fetches).toBe(2);
   });
 });

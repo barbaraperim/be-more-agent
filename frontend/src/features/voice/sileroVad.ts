@@ -16,11 +16,19 @@ export const VAD_MODEL_URL = 'models/wakeword/silero_vad.onnx';
 /** Speech probability above which a frame counts as speech (Silero's recommended 0.5). */
 export const SPEECH_PROB = 0.5;
 
-export interface SpeechProbability {
+/**
+ * One recording's view of the model: its own recurrent state, frames in order. Silero is a
+ * recurrent network, so a stream must never see another recording's frames, and a late
+ * inference of an old recording can only touch its own (discarded) stream.
+ */
+export interface VadStream {
   /** Speech probability (0..1) of one 512-sample frame at 16 kHz. Frames must be in order. */
   prob(frame: Float32Array): Promise<number>;
-  /** Forget the recurrent state (a new recording). */
-  reset(): void;
+}
+
+export interface VadModel {
+  /** A new stream with a fresh recurrent state (one per recording). */
+  open(): VadStream;
   dispose(): Promise<void>;
 }
 
@@ -29,7 +37,7 @@ type Ort = typeof import('onnxruntime-web');
 export async function createSileroVad(
   bytes: ArrayBuffer | Uint8Array,
   ort?: Ort,
-): Promise<SpeechProbability> {
+): Promise<VadModel> {
   let rt: Ort;
   if (ort) {
     rt = ort;
@@ -43,24 +51,32 @@ export async function createSileroVad(
   );
   const sr = new rt.Tensor('int64', BigInt64Array.from([BigInt(TARGET_RATE)]), []);
   const zeros = () => new rt.Tensor('float32', new Float32Array(2 * 64), [2, 1, 64]);
-  let h: Tensor = zeros();
-  let c: Tensor = zeros();
+  // One inference at a time across all streams: a session must not run concurrently.
+  let busy: Promise<unknown> = Promise.resolve();
+  const serialized = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = busy.then(fn, fn);
+    busy = next.catch(() => undefined);
+    return next;
+  };
 
   return {
-    async prob(frame) {
-      const out = await session.run({
-        input: new rt.Tensor('float32', frame, [1, frame.length]),
-        sr,
-        h,
-        c,
-      });
-      h = out.hn as Tensor;
-      c = out.cn as Tensor;
-      return ((out.output as Tensor).data as Float32Array)[0] ?? 0;
-    },
-    reset() {
-      h = zeros();
-      c = zeros();
+    open() {
+      let h: Tensor = zeros();
+      let c: Tensor = zeros();
+      return {
+        prob: (frame) =>
+          serialized(async () => {
+            const out = await session.run({
+              input: new rt.Tensor('float32', frame, [1, frame.length]),
+              sr,
+              h,
+              c,
+            });
+            h = out.hn as Tensor;
+            c = out.cn as Tensor;
+            return ((out.output as Tensor).data as Float32Array)[0] ?? 0;
+          }),
+      };
     },
     dispose: () => session.release(),
   };
@@ -109,23 +125,31 @@ export class VadFramer {
   }
 }
 
-let shared: Promise<SpeechProbability | null> | null = null;
+/** After a failed load, wait this long before trying again (a missing file, a hiccup). */
+export const VAD_RETRY_MS = 30_000;
+
+let shared: Promise<VadModel | null> | null = null;
+let failedAt = -Infinity;
 
 /**
  * The VAD, loaded once and kept (a 1.8 MB model). Resolves to null when the model file or
- * WebAssembly is missing; the caller then keeps the energy detector. Each recording gets
- * `reset()` before use.
+ * WebAssembly is missing; the caller then keeps the energy detector. A failed load is not
+ * remembered forever: after `VAD_RETRY_MS` the next recording tries again (once).
  */
 export function loadSharedVad(
   fetcher: (url: string) => Promise<Response> = (url) => fetch(url),
-  create: (bytes: ArrayBuffer) => Promise<SpeechProbability> = createSileroVad,
-): Promise<SpeechProbability | null> {
+  create: (bytes: ArrayBuffer) => Promise<VadModel> = createSileroVad,
+  now: () => number = () => performance.now(),
+): Promise<VadModel | null> {
+  if (!shared && now() - failedAt < VAD_RETRY_MS) return Promise.resolve(null);
   shared ??= (async () => {
     try {
       const res = await fetcher(VAD_MODEL_URL);
-      if (!res.ok) return null;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await create(await res.arrayBuffer());
     } catch {
+      failedAt = now();
+      shared = null; // retry later, not on every frame
       return null;
     }
   })();
@@ -135,4 +159,5 @@ export function loadSharedVad(
 /** Tests only. */
 export function resetSharedVad(): void {
   shared = null;
+  failedAt = -Infinity;
 }
