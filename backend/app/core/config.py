@@ -96,7 +96,10 @@ class Settings(BaseSettings):
         default="low", validation_alias=_alias("GROQ_REASONING_EFFORT")
     )
     groq_daily_request_limit: int = Field(
-        default=300, ge=0, validation_alias=_alias("GROQ_DAILY_REQUEST_LIMIT")
+        # Groq's free plan: 100 requests a day for gpt-oss-20b; 90 leaves a margin.
+        default=90,
+        ge=0,
+        validation_alias=_alias("GROQ_DAILY_REQUEST_LIMIT"),
     )
 
     gemini_api_key: SecretStr | None = Field(

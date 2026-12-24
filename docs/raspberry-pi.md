@@ -62,7 +62,7 @@ PI=bmo@bmo.local make pi-deploy ARGS=--install    # first time
 PI=bmo@bmo.local make pi-deploy                   # later: copy and restart
 ```
 
-`scripts/pi/deploy.sh` builds `frontend/dist`, copies the project with rsync (never `.env`,
+`scripts/pi/deploy.sh` fetches the wake word and VAD models, builds `frontend/dist`, copies the project with rsync (never `.env`,
 `data/`, venvs, `node_modules` or git history), and runs the installer. Then put the API keys
 in `~/be-more-agent/.env` on the Pi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `TAVILY_API_KEY`), and
 reboot.

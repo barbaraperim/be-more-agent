@@ -47,6 +47,7 @@ backend/.venv/bin/pip install -q -e "backend[gemini]"
 say "3/7 the screen (frontend/dist)"
 NODE_MAJOR="$(node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || echo 0)"
 if [[ "${NODE_MAJOR:-0}" -ge 22 ]]; then
+  ./scripts/fetch-wakeword-models.sh
   (cd frontend && npm ci --no-audit --no-fund && npm run build)
 elif [[ -f frontend/dist/index.html ]]; then
   echo "Using the frontend/dist that is already here (built by deploy.sh)."

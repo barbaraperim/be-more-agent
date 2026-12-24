@@ -15,6 +15,8 @@ INSTALL=false
 [[ "${1:-}" == "--install" ]] && INSTALL=true
 
 cd "$ROOT"
+echo "== wake word and VAD models (into the build)"
+./scripts/fetch-wakeword-models.sh
 echo "== building the screen"
 (cd frontend && npm run build)
 

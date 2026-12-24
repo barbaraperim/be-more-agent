@@ -7,17 +7,17 @@ decisions. Setup and testing are in [§9](#9-running-and-testing).
 **Guiding principle:** BMO's intelligence, personality and behavior are independent of the
 hardware and of any single AI provider.
 
-| Milestone | Scope                                                                                                                                    | Status                                                                                   |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done**                                                                                 |
-| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done**                                                                                 |
-| 3         | Tool registry growth, application modes, RPG tools, alarms/timers, local memory (SQLite)                                                 | **done**                                                                                 |
-| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done**                                                                                 |
-| H         | Hybrid AI routing: Groq (LLM + Whisper), Gemini fallback and vision, optional Ollama, whisper.cpp, Piper, resource policy, AI dashboard  | **done** (Pi benchmarks pending)                                                         |
-| 5         | Local speech: optional wake word "Hey BMO" (openWakeWord in the browser), trained VAD                                                    | wake word **done** (hey_bimo model to train, [guide](wakeword-training.md)); VAD pending |
-| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics ([guide](raspberry-pi.md))                                         | **done** (untested on a real Pi)                                                         |
-| 7         | Offline intelligence: benchmarks on the Pi, production defaults (router and Ollama landed with H)                                        |                                                                                          |
-| 8         | Production polish                                                                                                                        |                                                                                          |
+| Milestone | Scope                                                                                                                                    | Status                                                                                             |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done**                                                                                           |
+| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done**                                                                                           |
+| 3         | Tool registry growth, application modes, RPG tools, alarms/timers, local memory (SQLite)                                                 | **done**                                                                                           |
+| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done**                                                                                           |
+| H         | Hybrid AI routing: Groq (LLM + Whisper), Gemini fallback and vision, optional Ollama, whisper.cpp, Piper, resource policy, AI dashboard  | **done** (Pi benchmarks pending)                                                                   |
+| 5         | Local speech: optional wake word "Hey BMO" (openWakeWord in the browser), trained VAD                                                    | wake word and VAD **done**; the `hey_bimo` model is yours to train ([guide](wakeword-training.md)) |
+| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics ([guide](raspberry-pi.md))                                         | **done** (untested on a real Pi)                                                                   |
+| 7         | Offline intelligence: benchmarks on the Pi, production defaults (router and Ollama landed with H)                                        |                                                                                                    |
+| 8         | Production polish                                                                                                                        |                                                                                                    |
 
 ## 1. Assessment of the existing repository
 
@@ -439,6 +439,15 @@ hands-free recording, exactly like a tap on A (ends on silence, A finishes, B ca
   whole time; the red **Ouvindo** replaces it once BMO really records.
 - **Sensitivity.** The threshold slider (default 0.5) and a live score meter are in the same
   dashboard section; lower wakes more easily.
+- **End of speech (trained VAD).** Every recording (push-to-talk or wake word) asks the Silero
+  VAD v4 (`silero_vad.onnx`, MIT, fetched by `make wakeword`; `features/voice/sileroVad.ts`)
+  whether each 32 ms of audio is speech. The recording ends 1.2 s after the last speech, and a
+  recording with no speech is not uploaded. Loud noise (a fan, a door) no longer counts as
+  speech: on a test clip with pt-BR speech, hiss and a slam, the level detector "heard"
+  speech in the noise and the VAD did not. The model loads once (1.8 MB) on the first
+  recording; frames recorded before it is ready are replayed. Without the file, or if it
+  fails, the level detector (`vad.ts`) decides, as before. About 0.8 ms per 32 ms frame on
+  the development computer (not measured on the Pi yet).
 - **Failures.** Missing or broken models: _indisponível_ in the dashboard, BMO says nothing.
   Microphone denied or missing: BMO says so once. Neither retries in a loop; turning the
   setting off and on (or choosing another microphone) tries again.
@@ -475,7 +484,7 @@ is thinking or speaking) cancels the model stream, clears the partial answer, an
 requests, input and output tokens (when reported), image requests, errors, rate-limit
 events, latency. Limits are local policy, **not** claims about Gemini's quota:
 
-- Per provider: `GROQ_DAILY_REQUEST_LIMIT` (300) and `GEMINI_DAILY_REQUEST_LIMIT` (50), in
+- Per provider: `GROQ_DAILY_REQUEST_LIMIT` (90; Groq's free plan allows 100 a day for `gpt-oss-20b`) and `GEMINI_DAILY_REQUEST_LIMIT` (50), in
   `usage-groq.json` / `usage-gemini.json`. A provider over its budget is skipped by the router
   (so Gemini takes over from Groq); when none is left BMO says so in character.
 - `BMO_AI_DAILY_REQUEST_LIMIT` (default 400 model calls per day across the providers that use
