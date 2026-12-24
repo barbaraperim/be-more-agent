@@ -62,7 +62,8 @@ export async function boardTab(ctx: AppContext): Promise<TabOutcome> {
       else if (b === 'b' || b === 'start') return { kind: 'close' };
       else if (b === 'a') {
         if (!here) {
-          await say(ctx, BMO, [...TRANSIT_TEXT.notAtStation]);
+          const lines = ctx.host.indoors() ? TRANSIT_TEXT.indoors : TRANSIT_TEXT.notAtStation;
+          await say(ctx, BMO, [...lines]);
           continue;
         }
         if (!dest) continue;
@@ -128,7 +129,11 @@ function drawSide(
   );
   if (!here) {
     const t = text(scene, LIST_X + 8, CONTENT.y + 34, '', C.cream);
-    t.setMaxWidth(w).setText('Caminhe até um lugar da sua rede para embarcar.');
+    t.setMaxWidth(w).setText(
+      ctx.host.indoors()
+        ? 'Os trens passam só do lado de fora. Saia para embarcar.'
+        : 'Caminhe até um lugar da sua rede para embarcar.',
+    );
     c.add(t);
     return;
   }

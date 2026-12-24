@@ -4,7 +4,9 @@ import {
   cameraApi,
   cameraFailure,
   grabFrame,
+  KEEP_JPEG_QUALITY,
   openCamera,
+  playShutter,
   startVideo,
   stopStream,
 } from './camera';
@@ -14,6 +16,9 @@ export interface CaptureRequest {
   captureId: string;
   maxSize: number;
   countdownMs: number;
+  /** look: BMO looks at it now (never stored). keep: a photo for the album (docs/photos.md). */
+  purpose?: 'look' | 'keep';
+  thumbSize?: number | null;
 }
 
 type Phase = 'opening' | 'countdown' | 'snap' | 'error';
@@ -22,11 +27,16 @@ type Phase = 'opening' | 'countdown' | 'snap' | 'error';
  * BMO asked for a photo (docs/assistant.md §4f). Shows the live camera so the person sees
  * exactly what BMO will look at, counts down, takes one frame, uploads it and closes the
  * camera. The backend's `camera_capture_ended` unmounts this, which also closes the camera.
+ *
+ * A `keep` capture ("tira uma foto") says "Sorria!" instead, plays a shutter click (no flash)
+ * and uploads a thumbnail before the photo.
  */
 export function CameraCapture({ request }: { request: CaptureRequest }) {
   const video = useRef<HTMLVideoElement>(null);
   const [phase, setPhase] = useState<Phase>('opening');
   const [left, setLeft] = useState(0);
+  const keep = request.purpose === 'keep';
+  const thumbSize = keep ? (request.thumbSize ?? null) : null;
 
   useEffect(() => {
     const el = video.current;
@@ -58,10 +68,17 @@ export function CameraCapture({ request }: { request: CaptureRequest }) {
           await wait(Math.min(1000, ms));
         }
         if (!alive) return close();
-        const image = await grabFrame(el, request.maxSize);
+        const image = await grabFrame(el, request.maxSize, keep ? KEEP_JPEG_QUALITY : undefined);
+        const thumb = thumbSize ? await grabFrame(el, thumbSize).catch(() => null) : null;
         setPhase('snap');
         close(); // the camera goes off as soon as the frame exists
-        setLastFrame(image, 'bmo');
+        if (keep) {
+          playShutter();
+          // A missing thumbnail only makes the gallery load the photo itself.
+          if (thumb) await cameraApi.sendThumb(request.captureId, thumb).catch(() => undefined);
+        } else {
+          setLastFrame(image, 'bmo'); // the dashboard's last frame: BMO's looks only
+        }
         await cameraApi.sendFrame(request.captureId, image);
       } catch (err) {
         close();
@@ -76,16 +93,20 @@ export function CameraCapture({ request }: { request: CaptureRequest }) {
       timers.forEach(clearTimeout);
       close();
     };
-  }, [request.captureId, request.maxSize, request.countdownMs]);
+  }, [request.captureId, request.maxSize, request.countdownMs, keep, thumbSize]);
 
   return (
-    <div className={`camera-capture camera-${phase}`} role="dialog" aria-label="Câmera do BMO">
+    <div
+      className={`camera-capture camera-${phase}${keep ? ' camera-keep' : ''}`}
+      role="dialog"
+      aria-label="Câmera do BMO"
+    >
       <video ref={video} className="camera-video" muted playsInline aria-hidden="true" />
       <div className="camera-caption">
         {phase === 'opening' && 'Abrindo a câmera…'}
         {phase === 'countdown' && (
           <>
-            Mostre para o BMO! <span className="camera-count">{left}</span>
+            {keep ? 'Sorria!' : 'Mostre para o BMO!'} <span className="camera-count">{left}</span>
           </>
         )}
         {phase === 'snap' && 'Click!'}

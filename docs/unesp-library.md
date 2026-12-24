@@ -48,7 +48,7 @@ daylight from the windows.
 | A Reception (south)   | Glass doors (exit to the campus, spawn `entrance`), security gates, lockers, librarian's desk, return counter, rules board, water fountain |
 | B Reading room (west) | Study carrels, three study tables, a reading nook with a rug, two catalogue computers, sleeping and reading students                       |
 | C Collections         | Shelf rows signed Psicologia, Filosofia, Artes, Computação, Ciências, História and Literatura, plus a returns cart                         |
-| D Restricted archive  | Old shelves, boxes, file cabinet, locked storage door, a lectern with the mysterious book, the suspicious shelf                            |
+| D Restricted archive  | Old shelves, boxes, file cabinet, storage door (scenery: no lock, nothing behind it), a lectern with the mysterious book, the suspicious shelf                            |
 | E Hidden entrance     | Behind the suspicious shelf: the locked passage to the dungeon                                                                             |
 
 ### Interactions
@@ -179,14 +179,16 @@ data and every line in `DUNGEON_PATH` / `DUNGEON_PATH_TEXT` (`unesp/content.ts`)
      tempo. / Depois, o que só aparece à noite. / Por fim, o que tudo vê." Three rings (Lua,
      Olho, Ampulheta, Caveira, Vela, Livro) set to hourglass, moon, eye open it and give the
      chamber key (`puzzlesSolved: cofre`). A wrong code resets the rings.
-   - The books can be reread at the table and at the safe ("Reler os livros marcados"), so
-     nothing has to be written down.
+   - The books can be reread at the table and at the safe ("Reler os livros marcados"; at the
+     safe, once they are in their slots, "Lembrar dos livros marcados"), so nothing has to be
+     written down.
      The chamber key opens the gate to the Câmara do Lich, where the throne starts the
      encounter ([lich.md](lich.md)).
 4. **Clues along the way** (foreshadowing): the inscriptions, a giant book with its
    paragraphs erased, an album whose photos have no faces, sheet music without notes.
 
-Saved: keys and the marked books in `inventory.items` (keys also in `dungeon.collected`), gates in `dungeon.doorsOpen`, the
+Saved: keys and the marked books in `inventory.items` while carried (keys also in
+`dungeon.collected`), gates in `dungeon.doorsOpen`, the
 puzzle in `dungeon.puzzlesSolved`. Half a sequence of symbols is never saved: leaving the room
 starts it over. The treasure gate opens once the Lich is beaten (`flag:dungeon.bossDefeated`,
 which `requirementMet` also takes from `dungeon.bossesDefeated`).
@@ -348,7 +350,11 @@ of `sprites/theatre/icons.png`, is drawn from the same grid).
 
 The books and the keys (`livro_verde`, `livro_vermelho`, `livro_azul`, `chave_bronze`,
 `chave_arquivo`, `chave_camara`) are listed in BMO → Itens too (`theatre/items.ts`, icons
-10–15), each with a short card. They stay there once used, as keepsakes. The BMO icon is `sword`
+10–15), each with a short card, but only while Luís carries them: each one leaves the
+inventory once used. The books stay in their slots (`placeBooks`), the bronze key in the
+padlock (`unlockSafe`), and a key in its gate once the gate is recorded in `dungeon.doorsOpen`
+(`dropUsedKeys`). What happened is read from `puzzlesSolved`, `flags` and `doorsOpen`, never
+from the items. Saves from before this lose the used ones on entering the dungeon. The BMO icon is `sword`
 in `overworld/bmoMenuData.ts`; scenes add BMO menu entries with `extraBmoItems` /
 `bmoItemChosen`.
 

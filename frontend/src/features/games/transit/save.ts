@@ -5,6 +5,7 @@ import {
   EFFECTS,
   HORNS,
   LINE_COLORS,
+  LINE_KINDS,
   MAX_CARS,
   MAX_LINES,
   MAX_NAME,
@@ -13,6 +14,7 @@ import {
   PAINTS,
   ROUTE_KINDS,
   TRAIN_MODELS,
+  type LineKind,
   type ModelId,
   type RouteKind,
 } from './content';
@@ -58,6 +60,8 @@ export interface LineSave {
   /** Station ids, in order, no repeats (a loop closes from the last back to the first). */
   stations: string[];
   route: RouteKind;
+  /** Under the town or over it (older saves: metro, what every line was). */
+  kind: LineKind;
   /** The player's train on this line; null = BMO's reserve train. */
   trainId: string | null;
   active: boolean;
@@ -80,7 +84,11 @@ export interface TransitSave {
   distance: number;
   /** The railway anomaly was shown (it never plays twice). */
   anomalySeen: boolean;
+  /** The journey's view last chosen: inside the carriage, or the train seen over the map. */
+  journeyView: JourneyView;
 }
+
+export type JourneyView = 'inside' | 'outside';
 
 export function emptyTransit(): TransitSave {
   return {
@@ -94,6 +102,7 @@ export function emptyTransit(): TransitSave {
     trips: 0,
     distance: 0,
     anomalySeen: false,
+    journeyView: 'inside',
   };
 }
 
@@ -135,6 +144,7 @@ const CAR_IDS = CARS.map((c) => c.id);
 const PAINT_IDS = PAINTS.map((p) => p.id);
 const COLOR_IDS = LINE_COLORS.map((c) => c.id);
 const ROUTE_IDS = ROUTE_KINDS.map((r) => r.id);
+const KIND_IDS = LINE_KINDS.map((k) => k.id);
 
 function parseTrain(v: unknown): TrainSave | null {
   const e = obj(v);
@@ -191,6 +201,7 @@ function parseLine(v: unknown, trainIds: Set<string>): LineSave | null {
     color: oneOf(e.color, COLOR_IDS, at(COLOR_IDS, 0)),
     stations,
     route,
+    kind: oneOf(e.kind, KIND_IDS, 'metro'),
     trainId,
     active: e.active !== false,
   };
@@ -248,5 +259,6 @@ export function parseTransit(raw: unknown): TransitSave {
     trips: nat(e.trips),
     distance: km(e.distance),
     anomalySeen: e.anomalySeen === true,
+    journeyView: e.journeyView === 'outside' ? 'outside' : 'inside',
   };
 }

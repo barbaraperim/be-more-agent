@@ -108,6 +108,35 @@ class Settings(BaseSettings):
         default=50, ge=0, validation_alias=_alias("GEMINI_DAILY_REQUEST_LIMIT")
     )
 
+    # --- Web search (the web_search tool; docs/assistant.md §3e) ---
+    # "tavily" with a key: BMO may look up current facts (weather, news, schedules). Only
+    # the search words leave the device. Off in local-only mode and without internet.
+    # (Groq's browser search and Gemini's Google Search were tried: see §3e.)
+    web_search_provider: Literal["tavily", "none"] = Field(
+        default="tavily", validation_alias=_alias("WEB_SEARCH_PROVIDER")
+    )
+    tavily_api_key: SecretStr | None = Field(
+        default=None, validation_alias=_alias("TAVILY_API_KEY")
+    )
+    tavily_base_url: str = Field(
+        default="https://api.tavily.com", validation_alias=_alias("TAVILY_BASE_URL")
+    )
+    # Past this, BMO gives up and answers with what it knows (saying it could not check).
+    web_search_timeout_s: float = Field(
+        default=5.0, gt=0, le=15, validation_alias=_alias("WEB_SEARCH_TIMEOUT_S")
+    )
+    web_search_max_results: int = Field(
+        default=3, ge=1, le=8, validation_alias=_alias("WEB_SEARCH_MAX_RESULTS")
+    )
+    # The same question within this many seconds reuses the last results (0: no cache).
+    web_search_cache_s: int = Field(
+        default=300, ge=0, le=86400, validation_alias=_alias("WEB_SEARCH_CACHE_S")
+    )
+    # Tavily's free plan has 1,000 searches a month: about 30 a day (0: no searches).
+    web_search_daily_limit: int = Field(
+        default=30, ge=0, validation_alias=_alias("WEB_SEARCH_DAILY_LIMIT")
+    )
+
     # Optional local model server. The app works the same without it.
     ollama_enabled: bool = Field(default=False, validation_alias=_alias("OLLAMA_ENABLED"))
     ollama_base_url: str = Field(
@@ -208,6 +237,24 @@ class Settings(BaseSettings):
     spotify_pair_host: str | None = Field(
         default=None, validation_alias=_alias("SPOTIFY_PAIR_HOST")
     )
+    # --- Photo album ("BMO, tira uma foto"; docs/photos.md) ---
+    # Photos the person asked BMO to keep: stored only here, never sent to an AI provider.
+    photos_dir: Path = REPO_ROOT / "data" / "photos"
+    photos_max: int = Field(default=200, ge=1, le=5000)
+    # Longest side of a kept photo, and of its gallery thumbnail (both resized on the screen).
+    photos_max_size: int = Field(default=1280, ge=256, le=2048)
+    photos_thumb_size: int = Field(default=192, ge=32, le=512)
+    # "3, 2, 1... click!" on BMO's face before the photo.
+    photos_countdown_ms: int = Field(default=3000, ge=0, le=10000)
+    # Refuse a new photo when the disk (the Pi's microSD) would have less than this left.
+    photos_min_free_mb: int = Field(default=200, ge=0)
+    # "Mandar para o celular": a QR code on BMO's screen opens /share/<token> on a phone on the
+    # same network, for this many seconds. Needs BMO_HOST=0.0.0.0 (or the LAN address).
+    photos_share_ttl_s: int = Field(default=300, ge=30, le=3600)
+    # The link's base when the detected address is wrong (e.g. "http://bmo.local:8000").
+    photos_share_base_url: str | None = None
+    # What other machines on the network may reach: only the share pages, or everything.
+    lan_access: Literal["share_only", "all"] = "share_only"
 
     # --- Voice ---
     # groq:        the screen records the push-to-talk clip; Groq Whisper transcribes it

@@ -26,6 +26,8 @@ export const CATEDEX_TEXT = {
   registered: (name: string, feminine = false) =>
     `${name} foi registrad${feminine ? 'a' : 'o'} no Catedex!`,
   updated: 'Catedex atualizado',
+  /** Several facts learned at once: one notification. */
+  facts: (name: string, n: number) => `${name}: ${n} coisas novas`,
   unknownName: '???',
   unknownHabitat: '???',
   statusKnown: 'Descoberto',

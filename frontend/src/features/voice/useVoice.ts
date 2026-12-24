@@ -101,8 +101,8 @@ export function useVoice(
     controller.thinking(thinkingFor);
   }, [controller, thinkingFor]);
 
-  // Push-to-talk on A (companion mode only: in a game A belongs to the game).
-  const gameOpen = state.gameId !== null;
+  // Push-to-talk on A (companion mode only: in a game, or the photo gallery, A belongs to it).
+  const gameOpen = state.gameId !== null || state.mode === 'photos';
   // While an alarm rings, A silences it (on the backend) instead of opening the microphone.
   const alarmRinging = state.ringing.length > 0;
   useEffect(() => {

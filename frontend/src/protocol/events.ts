@@ -38,7 +38,7 @@ export const assistantErrorKinds = [
   'local_unavailable',
   'unknown',
 ] as const;
-export const appModes = ['companion', 'game', 'sleep', 'alarm'] as const;
+export const appModes = ['companion', 'game', 'sleep', 'alarm', 'photos'] as const;
 export const buttonNames = ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select'] as const;
 
 const expression = z.enum(expressions);
@@ -189,6 +189,17 @@ export const serverEventSchema = z.discriminatedUnion('type', [
     captureId,
     maxSize: z.number().int().min(64).max(4096),
     countdownMs: z.number().int().min(0).max(10000).optional(),
+    /** look: BMO looks at it now (never stored). keep: a photo for the album. */
+    purpose: z.enum(['look', 'keep']).optional(),
+    /** keep only: upload a JPEG this size to `/api/camera/frames/{captureId}/thumb` first. */
+    thumbSize: z.number().int().min(32).max(512).nullable().optional(),
+  }),
+  /** The photo album changed (a photo taken or deleted): the gallery reloads its list. */
+  z.strictObject({
+    type: z.literal('photos_changed'),
+    action: z.enum(['added', 'deleted']),
+    photoId: z.string().regex(/^\d{8}-\d{6}-[0-9a-f]{4}$/),
+    count: z.number().int().min(0),
   }),
   /** The capture is over, whatever happened: close the camera now. */
   z.strictObject({
@@ -252,6 +263,8 @@ export const clientEventSchema = z.discriminatedUnion('type', [
     reason: z.enum(['completed', 'exited']),
     score: z.number().int().min(0).nullish(),
   }),
+  /** The person left the photo gallery: BMO's face is back. */
+  z.strictObject({ type: z.literal('photos_closed') }),
   z.strictObject({ type: z.literal('touch'), target: z.literal('face') }),
   /** The screen presented BMO's answer: text shown (M1) or audio played (M2+). */
   z.strictObject({

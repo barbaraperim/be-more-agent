@@ -40,8 +40,8 @@ never later ones; a finished chapter shows all of them ticked), then "Missões e
 fase": only the side quests tagged with that phase in `SIDE_QUESTS` (going, "Por fazer" with
 where each one begins, "Concluídas"). Left/right go to the previous/next unlocked phase,
 up/down scroll a long one, B goes back to the list. START or SELECT close it anywhere.
-Today: "Conquistar a Gi" and "Receita perdida: Spaghetti alla Carbonara" belong to Capítulo
-II, "Consumir com cautela" to Capítulo III, "Cerveja com a Babi" (the event `cerveja_com_babi`) and "Funk no pátio" to Capítulo V (`uba/funk.ts`:
+Today: "Receita perdida: Spaghetti alla Carbonara" belongs to Capítulo II ("Conquistar a Gi"
+is one of that chapter's objectives), "Consumir com cautela" to Capítulo III, "Cerveja com a Babi" (the event `cerveja_com_babi`) and "Funk no pátio" to Capítulo V (`uba/funk.ts`:
 80.000 points on one of the UBA's two funk songs, derived from the rhythm bests; the step shows
 the best so far), and the six other "Receita perdida: …" quests (the
 chef's dishes) to Capítulo IV. The lost recipes are `RECIPE_QUESTS`, derived from the save: to

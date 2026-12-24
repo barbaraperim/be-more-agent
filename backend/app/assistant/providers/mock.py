@@ -58,6 +58,8 @@ _TOOL_RULES: list[tuple[tuple[str, ...], str, dict[str, object]]] = [
         "capture_image",
         {},
     ),
+    (("tira uma foto", "bate uma foto", "tira uma selfie"), "take_photo", {}),
+    (("mostra as fotos", "abre a galeria", "ver as fotos"), "open_photos", {}),
     (("vai dormir", "hora de dormir", "dorme", "modo descanso"), "start_sleep_mode", {}),
     (("status", "como voce esta funcionando", "bateria"), "get_device_status", {}),
 ]
@@ -162,12 +164,15 @@ _FAILURE_REPLIES = {
     "music_unavailable": "O Spotify não respondeu agora. Tenta de novo daqui a pouco?",
     "camera_unavailable": "BMO está sem conseguir enxergar agora. "
     "Você pode verificar se a câmera está conectada?",
+    "photos_full": "Minha memória de fotos está cheia! Apaga alguma na galeria e BMO tira outra.",
 }
 
 
 def _tool_reply(result: ToolResult) -> str:
     data = result.data
     if not result.ok:
+        if isinstance(data.get("say"), str) and data["say"]:
+            return data["say"]  # the tool's own in-character line
         return _FAILURE_REPLIES.get(
             str(data.get("error")),
             "BMO tentou fazer isso, mas alguma coisa deu errado. Podemos tentar de novo?",
@@ -247,6 +252,12 @@ def _tool_reply(result: ToolResult) -> str:
             return "Não tem nada tocando agora."
         by = f", de {data['by']}" if data.get("by") else ""
         return f"Está tocando {data['name']}{by}."
+    if name == "take_photo":
+        return "Click! Guardei na galeria do BMO."
+    if name == "open_photos":
+        if not data.get("count"):
+            return "Ainda não tem nenhuma foto! Pede para o BMO tirar uma."
+        return "Olha só as nossas fotos!"
     return "Pronto!"
 
 

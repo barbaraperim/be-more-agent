@@ -23,10 +23,13 @@ from app.assistant.spotify import SpotifyService
 from app.assistant.spotify_pairing import PairingStatus, SpotifyPairing
 from app.assistant.tools import ToolRegistry, default_tools
 from app.assistant.usage import AIUsageManager
+from app.assistant.web_search import WebSearchService, create_web_search
 from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
 from app.hardware import Hardware, MockHardware, create_hardware
+from app.photos import PhotoAlbum, PhotoStore
+from app.photos.share import PhotoShares
 from app.protocol import (
     AlarmRingingEvent,
     AlarmStoppedEvent,
@@ -71,8 +74,14 @@ class RuntimeDevice:
             and self._rt.provider.can_see()
         ):
             caps.add("camera")
+        # Keeping a photo needs the screen's camera but no model: works offline.
+        if self._rt.settings.camera_enabled and self._rt.hub.client_count > 0:
+            caps.add("photos")
         if not sim.internet_loss:
             caps.add("internet")
+            # Searching sends the search words out: never in local-only mode.
+            if self._rt.web_search is not None and not self._rt.provider.prefs.local_only:
+                caps.add("web_search")
         # Music tools exist once Spotify is set up, connected or not: "toca X" before
         # connecting gets an honest "connect first" instead of a model guessing.
         if self._rt.spotify.configured:
@@ -137,6 +146,7 @@ class Runtime:
     usage: AIUsageManager = field(init=False)
     assistant: ConversationOrchestrator = field(init=False)
     stt: SpeechRouter = field(init=False)
+    web_search: WebSearchService | None = field(init=False, default=None)
     tts: PiperTTS = field(init=False)
     device: RuntimeDevice = field(init=False)
     memory: MemoryStore | None = field(init=False)
@@ -144,6 +154,8 @@ class Runtime:
     camera: CameraBroker = field(init=False)
     spotify: SpotifyService = field(init=False)
     spotify_pairing: SpotifyPairing = field(init=False)
+    photos: PhotoAlbum = field(init=False)
+    shares: PhotoShares = field(init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
     _background: set[asyncio.Task[None]] = field(default_factory=set, init=False)
 
@@ -170,6 +182,17 @@ class Runtime:
             max_size=s.camera_max_size,
             countdown_ms=s.camera_countdown_ms,
         )
+        self.photos = PhotoAlbum(
+            PhotoStore(s.photos_dir, max_photos=s.photos_max, min_free_mb=s.photos_min_free_mb),
+            self.camera,
+            self.emit,
+            max_size=s.photos_max_size,
+            thumb_size=s.photos_thumb_size,
+            countdown_ms=s.photos_countdown_ms,
+        )
+        self.shares = PhotoShares(ttl_s=s.photos_share_ttl_s)
+        self.photos.show = self.controller.open_photos
+        self.photos.shown = lambda: self.controller.state.photos_open
 
         self.spotify = SpotifyService(
             client_id=s.spotify_client_id,
@@ -231,10 +254,11 @@ class Runtime:
         self.provider.metered = self.usage
         self.stt = create_stt(s, lambda: self.simulation, lambda: self.provider.prefs.local_only)
         self.stt.on_event = self._route_event
+        self.web_search = create_web_search(s)
         self.tts = PiperTTS(s.piper_bin, s.piper_model, length_scale=s.piper_length_scale)
         self.assistant = ConversationOrchestrator(
             provider=self.provider,
-            tools=ToolRegistry(default_tools()),
+            tools=ToolRegistry(default_tools(s.web_search_timeout_s)),
             context=ContextBuilder(
                 load_personality(s.personality_file),
                 timezone=s.timezone,
@@ -253,6 +277,8 @@ class Runtime:
                 camera=self.camera,
                 music=self.spotify,
                 music_pairing=self.spotify_pairing,
+                photos=self.photos,
+                web_search=self.web_search,
             ),
             stt=self.stt,
             config=OrchestratorConfig(

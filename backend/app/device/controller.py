@@ -26,6 +26,7 @@ from app.protocol import (
     GameEndedEvent,
     GameStartedEvent,
     OpenGameEvent,
+    PhotosClosedEvent,
     PushToTalkEvent,
     ScreenMetricsEvent,
     ShowMessageEvent,
@@ -68,16 +69,23 @@ class AlarmControl(Protocol):
 class DeviceState:
     expression: Expression = "neutral"
     game_id: str | None = None
+    # The photo gallery is on the screen (docs/photos.md); the screen owns the buttons.
+    photos_open: bool = False
 
 
-def app_mode(*, game_open: bool, ringing: bool, sleeping: bool) -> AppMode:
+def app_mode(
+    *, game_open: bool, ringing: bool, sleeping: bool, photos_open: bool = False
+) -> AppMode:
     """The application mode (docs/assistant.md §4c). A ringing alarm shows over anything;
-    the game keeps running underneath. Sleep is the assistant's ``sleeping`` state."""
+    the game keeps running underneath. Sleep is the assistant's ``sleeping`` state; the
+    photo gallery shows over BMO's face."""
     if ringing:
         return "alarm"
     if game_open:
         return "game"
-    return "sleep" if sleeping else "companion"
+    if sleeping:
+        return "sleep"
+    return "photos" if photos_open else "companion"
 
 
 class DeviceController:
@@ -95,6 +103,7 @@ class DeviceController:
             game_open=self.state.game_id is not None,
             ringing=bool(self.alarms and self.alarms.ringing()),
             sleeping=self.assistant is not None and self.assistant.state == "sleeping",
+            photos_open=self.state.photos_open,
         )
 
     def mode_event(self) -> AppModeEvent:
@@ -110,7 +119,18 @@ class DeviceController:
 
     async def open_game(self, game_id: str = START_GAME_ID, *, resume: bool = False) -> None:
         self.state.game_id = game_id
+        self.state.photos_open = False
         await self._emit(OpenGameEvent(game_id=game_id, resume=resume))
+        await self.sync_mode()
+
+    async def open_photos(self) -> None:
+        """Show the photo gallery over BMO's face (the screen follows ``app_mode``)."""
+        if self.state.game_id is None:
+            self.state.photos_open = True
+            await self.sync_mode()
+
+    async def close_photos(self) -> None:
+        self.state.photos_open = False
         await self.sync_mode()
 
     def snapshot(self) -> StateEvent:
@@ -143,6 +163,7 @@ class DeviceController:
             await self.handle_button(event.button, event.action)
         elif isinstance(event, GameStartedEvent):
             self.state.game_id = event.game_id
+            self.state.photos_open = False
             await self.sync_mode()
         elif isinstance(event, GameEndedEvent):
             self.state.game_id = None
@@ -150,6 +171,8 @@ class DeviceController:
             if event.reason == "completed":
                 await self.set_expression("happy")
                 await self._emit(ShowMessageEvent(text="Essa foi divertida!"))
+        elif isinstance(event, PhotosClosedEvent):
+            await self.close_photos()
         elif isinstance(event, TouchEvent):
             # A tap stops a ringing alarm, or wakes BMO up, before anything else.
             if self.alarms and self.alarms.ringing():
@@ -179,6 +202,8 @@ class DeviceController:
             return
         if self.assistant is not None and await self.assistant.handle_button(button):
             return  # e.g. B interrupted BMO
+        if self.state.photos_open:
+            return  # the gallery owns the buttons (handled on the screen)
 
         # A is push-to-talk on the face. It is handled where the microphone is: the screen in
         # Browser Mode (it sends push_to_talk), the backend in Device Mode (milestone 6).
@@ -186,6 +211,8 @@ class DeviceController:
         # to sleep or wakes him (services/input.ts, docs/assistant.md "Buttons").
         if button == "select":
             await self.open_game(START_GAME_ID)
+        elif button == "down":
+            await self.open_photos()  # ▼ on the face: BMO's photos
         elif button == "start":
             sleepy = self.state.expression == "sleepy"
             await self.set_expression("neutral" if sleepy else "sleepy")
