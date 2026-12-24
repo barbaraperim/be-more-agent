@@ -1,5 +1,5 @@
 # BMO's Spotify Connect speaker (go-librespot). Installed by scripts/pi/install.sh as a
-# systemd *user* service, next to bmo-backend (docs/music-mode.md §4). Restarts by itself
+# systemd *user* service, next to bmo-backend (docs/spotify.md §2). Restarts by itself
 # after a crash, a network change or an audio device that came back.
 [Unit]
 Description=BMO Spotify Connect receiver (go-librespot)

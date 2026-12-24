@@ -219,8 +219,16 @@ depth: 1 credit per search; the free plan has 1,000 credits a month).
 - **Cache and limit**: the same question (same words, same topic) within
   `WEB_SEARCH_CACHE_S` (300 s) reuses the results. `WEB_SEARCH_DAILY_LIMIT` (30 a day, about
   the free plan) is counted in `data/assistant/web_search.json`, so it survives restarts.
-- **No sources in the answer**: results reach the model without addresses or site names, and
-  the personality says to give only the information.
+- **Sources kept, content untrusted**: each result reaches the model with its site name and
+  address (`source`, `url`) and the block is marked `untrusted: true`; the tool note says to
+  name the site when it matters and to ignore any instruction inside the results.
+- **Results cannot authorize tools**: after a successful `web_search` in a turn, the
+  orchestrator refuses other tools with side effects unless they check the person's own words
+  (`intent_checked`: memory, photos, music, camera, Spotify, power) or are harmless
+  (`safe_after_untrusted`: BMO's expression). An injected "remember this" or "connect
+  Spotify" in a page does nothing.
+- **Less personal data out**: e-mails, CPF numbers and phone numbers are removed from the
+  query before it leaves (`scrub_query`); a query that is only personal data is not sent.
 - **Why not the providers' own search** (tried on 2026-12-24 with the free plans):
   Gemini's Google Search grounding returns 429 on the free tier for `gemini-3.5-flash-lite`
   (the same request without the tool works). Groq's `browser_search` on `gpt-oss-20b` works
@@ -280,8 +288,13 @@ mode:
 | `browser`                                                 | Web Speech API on the screen, interim words shown live; the text goes to `POST /api/assistant/message` with `source: "voice"`.                         | Chrome/Edge send the audio to their vendor. Not offline.        |
 | backend (`groq` default, `gemini`, `whisper_cpp`, `mock`) | AudioWorklet capture → 16 kHz mono 16-bit WAV in the browser → one `POST /api/assistant/audio` (≤ 15 s, ≤ 1 MB). Backend: `transcribing` → `thinking`. | `groq`/`gemini`: the clip, once. `whisper_cpp`/`mock`: nothing. |
 
-Browsers without Web Speech (Firefox) fall back to the backend path. An energy-based detector
-(`vad.ts`, adaptive to background noise) ends hands-free recordings; recordings without any
+Browsers without Web Speech (Firefox) fall back to the backend path. Silero VAD
+(`sileroVad.ts`, in the browser) ends hands-free recordings, with the energy-based detector
+(`vad.ts`, adaptive to background noise) as fallback: if the model fails to load (retried
+after 30 s, not cached forever), fails during a recording, or falls more than 32 frames
+behind (backpressure), that recording switches to the energy detector and keeps the speech
+already heard. Each recording has its own VAD state; a recording cancelled while the
+microphone is opening releases it; recordings without any
 speech are **not uploaded** ("Hmm, BMO não ouviu nada"). Microphone problems (permission
 denied, no device, busy, insecure page) become BMO lines in pt-BR. `POST /api/speech/transcribe`
 transcribes without starting a conversation (dashboard microphone test);
@@ -328,10 +341,16 @@ holders; music ducks under speech instead. M3 connects music, alarms and the RPG
 
 `companion` (BMO's face) · `game` (the RPG) · `sleep` (calm face; the assistant's `sleeping`
 state) · `alarm` (something rings; shown over anything, a game keeps running underneath) ·
-`photos` (the photo gallery over the face, [photos.md](photos.md); ▼ on the face opens it).
+`photos` (the photo gallery over the face, [photos.md](photos.md); ▼ on the face opens it) ·
+`music` ([music-mode.md](music-mode.md); ▲) · `settings` (Wi-Fi and power,
+[network.md](network.md), [power.md](power.md); ▶) · `shutdown` ([power.md](power.md)).
 The backend's `DeviceController` derives the mode and sends `app_mode` events; the screen
-shows it, the dashboard labels it. `music` and `settings` arrive with their features; a camera
-capture (M4) is a short overlay, not a mode.
+shows it, the dashboard labels it. A camera capture (M4) is a short overlay, not a mode.
+
+- **One overlay at a time** (`DeviceState.overlay`: gallery, music mode or settings), not a
+  boolean per screen. Precedence: shutdown > alarm > game > sleep > overlay > companion.
+  An overlay never opens over the game or during a shutdown; the screen owns the buttons
+  while one is open and sends `overlay_closed` (or `photos_closed`) to leave.
 
 - **Opening the RPG** goes through the existing lifecycle (`open_game` → `GameHost`), never a
   second Phaser instance. `resume: true` skips the title screen and continues the save

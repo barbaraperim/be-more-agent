@@ -1,4 +1,4 @@
-# go-librespot: BMO as a Spotify Connect speaker (docs/music-mode.md §4). Installed by
+# go-librespot: BMO as a Spotify Connect speaker (docs/spotify.md §2). Installed by
 # scripts/pi/install.sh into ~/.config/go-librespot/config.yml (only if there is none yet:
 # your edits are kept).
 #

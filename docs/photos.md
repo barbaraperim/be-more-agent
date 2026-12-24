@@ -57,6 +57,11 @@ never deletes a photo by itself.
 
 ## Storage (`backend/app/photos/store.py`)
 
+Deleting is crash-safe: the photo is first renamed into `.trash/` (and the directory
+fsynced), then its thumbnail goes, then the index is saved, then the trash is emptied. A
+power cut at any point leaves either the photo listed and intact, or gone; on start the trash
+is emptied and orphan thumbnails removed.
+
 ```
 data/photos/
   index.json                  {"version": 1, "photos": [{id, mime, width, height, bytes, thumb, createdAt}]}
@@ -90,7 +95,7 @@ In the gallery, "Mandar para o celular" (the open photo, or the whole album) ask
 and BMO's screen shows it as a QR code. The phone, on the same Wi-Fi, opens a small page with
 the photos and a **Baixar** button for each (`BMO-2026-12-24-15h30.jpg`).
 
-- `POST /api/photos/share {photoId | null}` → `{url, expiresAt, ttlSeconds, photos, reachable}`
+- `POST /api/photos/share {photoId | null}` → `{url, expiresAt, ttlSeconds, photos, reachable, problem}`
   (`404` unknown photo, `409` empty album). The link is `http://<BMO's LAN address>:<port>/share/<token>`;
   the token is random (128 bits), names a fixed set of photos, lives only in memory and
   expires after `BMO_PHOTOS_SHARE_TTL_S` (5 min). At most 8 are open; a restart revokes all.
@@ -102,13 +107,23 @@ the photos and a **Baixar** button for each (`BMO-2026-12-24-15h30.jpg`).
 - **Network guard** (`app/core/lan.py`): with `BMO_LAN_ACCESS=share_only` (default), a client
   that is not on this machine reaches only `/share/...`; the API, the WebSocket and the screen
   answer 403. `all` opens everything (to open the kiosk from another computer in development).
-- **Reachability**: the backend listens on `BMO_HOST=127.0.0.1` by default, and then no phone
-  can open the link: the response says `reachable: false` and the screen should explain it.
-  On the Pi (and to try it on the computer) set `BMO_HOST=0.0.0.0`. The address in the link
+- **Reachability**: before creating a token the backend checks that a phone could open the
+  link (`reachability()` in `photos/share.py`): not only listening on loopback
+  (`loopback_only`), a LAN address exists (`no_network`), and the address answers
+  (`not_listening`). If not, no token is created and the answer has `url: null`, `reachable: false` and the `problem`;
+  the gallery explains the problem on screen. The backend listens on `BMO_HOST=127.0.0.1` by
+  default (no phone can reach it); on the Pi the installer writes `BMO_HOST=0.0.0.0` with
+  `BMO_LAN_ACCESS=share_only` into a new `.env`. The address in the link
   is detected from the outgoing interface; `BMO_PHOTOS_SHARE_BASE_URL` overrides it
   (e.g. `http://bmo.local:8000`).
-- Plain HTTP on the home network: anyone on the same Wi-Fi who sees the QR code within those
-  minutes can open it. That is the trade-off for not needing an account or the cloud.
+- **Limits of plain HTTP on the home network** (the trade-off for no account and no cloud):
+  anyone on the same Wi-Fi who sees the QR code (or captures the traffic) within those minutes
+  can open the photos; the traffic is not encrypted, so a hostile network (a café, a guest
+  Wi-Fi with client isolation off) can read it; the browser shows "not secure". Share on your
+  own network, and close the QR code when done (links are revoked on close, on a network
+  change and on shutdown).
+- Photos and thumbnails are served `Cache-Control: no-store` and `nosniff`: a deleted photo
+  does not survive in a browser cache.
 
 ## Settings
 

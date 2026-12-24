@@ -76,19 +76,40 @@ Revogou o acesso? Na próxima chamada o backend apaga os tokens e o painel volta
 ## 2. O alto-falante do BMO: go-librespot (Pi)
 
 [go-librespot](https://github.com/devgianlu/go-librespot) faz o Pi aparecer no Spotify como
-um aparelho chamado "BMO". Esboço da configuração (`~/.config/go-librespot/config.yml`):
+um aparelho chamado "BMO". O `scripts/pi/install.sh` (passo 5b) instala tudo:
 
-```yaml
-device_name: BMO
-device_type: speaker
-audio_backend: pulseaudio # ou alsa
-zeroconf_enabled: true # aparece no app do Spotify na mesma rede
-credentials:
-  type: zeroconf
-```
+- o binário (release v0.10.8, `linux_arm64`) em `~/.local/bin/go-librespot`;
+- a configuração `deploy/pi/go-librespot.yml` → `~/.config/go-librespot/config.yml`
+  (copiada uma vez; suas mudanças não são sobrescritas): nome "BMO", `pulseaudio`
+  (PipeWire), zeroconf com credenciais guardadas, e a API local **só em 127.0.0.1:3678**;
+- o serviço de usuário `bmo-librespot` (`deploy/pi/bmo-librespot.service`), que reinicia
+  sozinho se cair e espera a rede.
 
-Rode como serviço `systemd --user`. A primeira conexão é pelo app do Spotify (celular na
-mesma rede → aparelho "BMO"). Depois o backend encontra o BMO pelo nome.
+**Parear**: na primeira vez, abra o Spotify no celular, na mesma rede, e escolha o
+aparelho **BMO**. As credenciais ficam guardadas pelo go-librespot: depois de reiniciar, o
+BMO reaparece sem parear de novo. Para trocar de conta, pare o serviço, apague as credenciais guardadas pelo go-librespot em
+`~/.config/go-librespot/` (o arquivo de estado; o `config.yml` fica) e pareie de novo.
+
+**Diagnóstico**: `make diag` mostra se o serviço está ativo e se a API local responde
+(nunca a conta). Logs: `journalctl --user -u bmo-librespot -f`.
+
+O backend usa a API local (`BMO_LIBRESPOT_URL`, padrão `http://127.0.0.1:3678`) para o
+estado instantâneo do modo música e para o foco de áudio ([audio-focus.md](audio-focus.md)).
+Sem o go-librespot, tudo funciona pela Web API, mas o volume nunca é abaixado (o BMO não
+mexe no volume de outro aparelho).
+
+A configuração e os nomes dos endpoints (`/status`, `/player/pause`, `/player/resume`,
+`/player/next`, `/player/prev`, `/player/volume`) seguem a documentação do go-librespot e
+**ainda não foram testados num Pi**.
+
+## 2b. Pareamento pelo QR code: ciclo de vida
+
+`SpotifyPairing` (`app/assistant/spotify_pairing.py`): uma sessão por vez, cada uma com um
+número de geração. Pedir de novo fecha a anterior. O servidor local fecha em todos os
+caminhos (sucesso, erro, expirado, cancelado, falha ao abrir, troca de rede, desligamento).
+Um callback repetido responde 409 e não troca o código duas vezes; um callback de uma sessão
+antiga é recusado (`superseded`). PKCE e `state` continuam obrigatórios. Tokens nunca vão
+para a tela nem para os logs.
 
 ## 3. O que o BMO entende
 
@@ -109,10 +130,11 @@ mesma rede → aparelho "BMO"). Depois o backend encontra o BMO pelo nome.
 - Falhas viram falas honestas: sem aparelho ligado, não achou, sem Premium, Spotify fora.
 - A busca do tier Personal devolve no máximo 10 resultados; BMO pede 5 e toca o primeiro.
 
+## Modo música
+
+Tela "tocando agora" com o BMO dançando: [music-mode.md](music-mode.md).
+
 ## Próximos passos
 
-- **Abaixar a música enquanto BMO fala** (foco de áudio: música 20 < fala 30). Com o
-  go-librespot dá para fazer pela API local dele, sem a latência da Web API.
-- Card de "tocando agora" na tela de 800 × 480 e expressão dançante.
 - Playlists da própria conta ("minha playlist X"): precisa do escopo `playlist-read-private`.
-- Instalar e testar o go-librespot no Pi.
+- go-librespot `device_auth`: mostrar o código de pareamento na tela do BMO, sem celular.

@@ -67,22 +67,39 @@ PI=bmo@bmo.local make pi-deploy                   # later: copy and restart
 in `~/be-more-agent/.env` on the Pi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `TAVILY_API_KEY`), and
 reboot.
 
-**Or on the Pi**, from a clone: `./scripts/pi/install.sh`. It builds the screen only if
-Node ≥ 22 is installed. The installer, safe to run again:
+**Or on the Pi**, from a clone: `./scripts/pi/install.sh` (first time) or
+`./scripts/pi/install.sh --update` (what `deploy.sh` runs later). It builds the screen only if
+Node ≥ 22 is installed. Safe to run again; it never deletes `data/` or credentials:
 
 1. apt: `python3-venv`, `python3-gpiozero`, `python3-lgpio`, `python3-picamera2`, Chromium,
-   `alsa-utils`;
+   `alsa-utils`, `network-manager`;
 2. `backend/.venv` with `--system-site-packages` (gpiozero and Picamera2 come from apt, not
-   pip: Picamera2 needs the system's libcamera);
-3. the screen (`frontend/dist`);
-4. `.env` from `.env.example` plus `BMO_DEVICE_MODE=device`, `BMO_HARDWARE=gpio` and
-   `BMO_CAMERA_SOURCE=picamera2` if a camera module answers (an existing `.env` is never
-   touched);
+   pip: Picamera2 needs the system's libcamera). An existing venv is checked (same Python as
+   the system, system packages visible, `gpiozero`/`lgpio`/`picamera2` importable); an
+   incompatible one is moved to `backend/.venv.old-<date>`, rebuilt, and put back if the
+   rebuild fails;
+3. the screen (`frontend/dist`, its assets checked) and the wake word/VAD models;
+4. `.env`: a new one from `.env.example` with `BMO_DEVICE_MODE=device`, `BMO_HARDWARE=gpio`,
+   `BMO_HOST=0.0.0.0`, `BMO_LAN_ACCESS=share_only` and `BMO_CAMERA_SOURCE=picamera2` if a
+   camera module answers. An **existing** `.env` is migrated by
+   `backend/app/device/envmigrate.py`: a backup `.env.bak-<date>` (mode 600) first, then only
+   browser defaults are changed to device values (`browser`→`device`, `mock`→`gpio`,
+   `screen`→`picamera2` when a module answers, `BMO_LAN_ACCESS` added as `share_only`). Your
+   own values, keys and tokens are kept, never printed, and `BMO_HOST` is never changed: a
+   `127.0.0.1` (photo QR codes will not open on phones) or `BMO_LAN_ACCESS=all` is reported
+   in the summary for you to decide;
 5. the systemd **user** service `bmo-backend` (`deploy/pi/bmo-backend.service`,
-   `BMO_ENV=production`, restarts on failure) and linger, so it starts at boot;
-6. the kiosk: `deploy/pi/kiosk.sh` in `~/.config/labwc/autostart`, desktop autologin and no
+   `BMO_ENV=production`, restarts on failure), linger, the `gpio` and `video` groups, and the
+   polkit rule `deploy/pi/50-bmo.rules` (Wi-Fi and power off/restart from the screen, for
+   this user only; [network.md](network.md), [power.md](power.md));
+6. the Spotify Connect receiver: go-librespot in `~/.local/bin`, its config
+   `~/.config/go-librespot/config.yml` (copied once, never overwritten) and the user service
+   `bmo-librespot` ([spotify.md](spotify.md) §2). Optional: `BMO_SKIP_LIBRESPOT=1` skips it;
+7. the kiosk: `deploy/pi/kiosk.sh` in `~/.config/labwc/autostart`, desktop autologin and no
    screen blanking (`raspi-config`);
-7. the diagnostics.
+8. checks: waits up to 45 s for `/api/health` (prints the service's journal if it does not
+   answer), runs the diagnostics, and ends with a **SUMMARY**: ✔ done, ! optional or needs
+   attention, ✘ critical. Any ✘ makes it exit with an error instead of "Pronto".
 
 Useful afterwards:
 
@@ -143,18 +160,55 @@ anywhere:
 | Tela, Tela compilada        | screens connected over the WebSocket, `frontend/dist`                     |
 | Inicialização               | the `bmo-backend` user service and linger                                 |
 | Voz local                   | whisper.cpp and Piper binaries and models                                 |
+| Virtualenv                  | same Python as the system, system packages visible                        |
+| Silero + wake word          | the screen's models in `frontend/dist/models/wakeword`                    |
+| Receptor Spotify            | the `bmo-librespot` service and its local API (never the account)         |
+| Foco de áudio               | what audio focus is doing to Spotify right now                            |
+| Wi-Fi                       | NetworkManager, the Wi-Fi interface, internet connectivity (no names)     |
+| Desligar pela tela          | logind's `CanPowerOff` for BMO's user (the polkit rule)                   |
 
-## 7. First boot checklist
+The GPIO check says plainly when the **simulated** adapter is in use (and why: not
+configured, or the real one failed to start), and when `/dev/gpiochip*` exists but this user
+may not open it (the `gpio` group). Pin maps with a repeated button or a GPIO used twice are
+refused at start.
 
-1. `make diag`: no ✘. Fix power first (a weak supply causes everything else).
-2. Press each button: the face reacts; in a game, the D-pad moves Luís, red is A, green B, a
-   tap on the triangle is SELECT and holding it is START.
-3. Hold red on the face (push-to-talk) and say "Oi, BMO": the answer is spoken by the USB
-   speaker.
-4. "BMO, o que é isso?": countdown, "Click!", BMO describes the object.
-5. Unplug the power, plug it back: the kiosk comes back by itself, the save is intact.
-6. Open the RPG for 10 minutes: note the FPS (dashboard, or `screen_metrics` in the logs),
-   the temperature and the free memory. These are the milestone 7 measurements.
+## 7. Physical checklist
+
+Nothing below has been verified on real hardware by the automated tests (they use fakes for
+GPIO, nmcli, systemd and go-librespot). Tick each one on the Pi:
+
+1. `./scripts/pi/install.sh`: SUMMARY without ✘; run it a second time: same result, no new
+   `.env.bak-*` changes beyond a backup, `data/` intact.
+2. `make diag`: no ✘. Fix power first (a weak supply causes everything else).
+3. Buttons: each one reacts on the face; ▲ opens the music mode, ▶ the settings, ▼ the
+   gallery; in a game the D-pad moves Luís, red is A, green B, a triangle tap is SELECT and
+   holding it START. Stop the service and check `/dev/gpiochip*` is released
+   (`gpioinfo` shows no `bmo` consumer).
+4. Voice: hold red on the face and say "Oi, BMO"; tap red and stay silent (no upload);
+   "Hey BMO" (or the stand-in wake word) wakes it. Delete `silero_vad.onnx` from `dist`
+   and check a recording still ends by itself (energy fallback).
+5. Spotify: the phone's Spotify app lists **BMO** as a device; play on it, then "BMO, modo
+   música": song, cover, progress, volume; ◀ ▶ ▲ ▼ and A work. While playing on BMO, talk
+   to BMO: the music ducks and comes back; set a timer and let it ring: the music pauses and
+   resumes. Pause it yourself during the alarm: it stays paused. Play on the **phone**
+   instead: talking to BMO never changes the phone's volume. Reboot the Pi: the receiver
+   reappears without pairing again.
+6. Spotify pairing: "conecta o Spotify", scan the QR code, log in; ask again and cancel;
+   start one and wait for it to expire: `ss -ltn` shows no listener on 8765 afterwards.
+7. Wi-Fi: ▶ → Wi-Fi: the list matches `nmcli device wifi list`; connect to a phone hotspot
+   with a wrong password (back to the keyboard, the previous network comes back, `nmcli
+connection show` has no leftover profile), then the right one; a hidden network; forget
+   it; disconnect. `journalctl --user -u bmo-backend` and `ps` never show the password.
+   Change networks with a photo QR code open: the link stops working.
+8. Power: ▶ → Energia → Desligar → **Ainda não** does nothing; **Boa noite, BMO** shows the
+   dozing face and the message, the Pi powers off, and after power returns the save, photos,
+   Spotify login and saved networks are intact. Same for Reiniciar. Say "desliga o BMO":
+   only the dialog opens.
+9. Photos: take one, delete it, pull the power right after deleting another: after boot the
+   album is consistent (each photo either intact or gone).
+10. Unplug the power, plug it back: the kiosk comes back by itself, the save is intact.
+11. Open the RPG for 10 minutes, then the music mode for 10 minutes: note the FPS, the
+    temperature (`vcgencmd measure_temp`) and the free memory.
 
 ## 8. Open points
 
@@ -162,5 +216,6 @@ anywhere:
   labwc autostart path, the `wpctl status` format in `audio.sh`, the camera's colour or focus.
 - **Raspberry Pi OS Lite** (no desktop) would save RAM, with `cage` or `labwc` started by a
   systemd unit; the desktop image was chosen because it brings autologin and PipeWire.
-- **Shutdown button**: holding a button to power off safely is not there yet.
+- **Shutdown** is in the settings (▶ → Energia), not on a held button: the triangle's hold is
+  already START (sleep).
 - **Read-only root / SD wear**: not configured; saves use atomic writes with backups.
