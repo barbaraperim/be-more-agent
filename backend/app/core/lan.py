@@ -53,3 +53,31 @@ class LanGuard:
         ]
         await send({"type": "http.response.start", "status": 403, "headers": headers})
         await send({"type": "http.response.body", "body": body})
+
+
+LOCAL_HEADER = "x-bmo-local"
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1"}
+
+
+def screen_request_problem(
+    client: tuple[str, int] | None, headers: dict[str, str] | Any
+) -> str | None:
+    """Why a request is not from BMO's own screen, or None.
+
+    For actions that must never come from the network or from another web page (Wi-Fi,
+    power, audio focus): the client is this machine, the request carries the
+    ``X-BMO-Local: 1`` header (a cross-origin page cannot add it without a CORS preflight,
+    which this backend never grants), and an ``Origin``, if sent, is a loopback address.
+    """
+    if not is_local(client):
+        return "not_local"
+    if headers.get(LOCAL_HEADER) != "1":
+        return "missing_header"
+    origin = headers.get("origin")
+    if origin:
+        from urllib.parse import urlsplit
+
+        host = urlsplit(origin).hostname or ""
+        if host not in _LOOPBACK_HOSTS and f"[{host}]" not in _LOOPBACK_HOSTS:
+            return "cross_origin"
+    return None

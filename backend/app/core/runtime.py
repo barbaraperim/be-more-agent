@@ -28,6 +28,8 @@ from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
 from app.hardware import Hardware, MockHardware, create_hardware
+from app.music.librespot import LibrespotClient
+from app.music.player import MusicPlayer
 from app.photos import PhotoAlbum, PhotoStore
 from app.photos.share import PhotoShares, probe
 from app.protocol import (
@@ -153,6 +155,7 @@ class Runtime:
     hardware_error: str | None = field(default=None, init=False)
     spotify: SpotifyService = field(init=False)
     spotify_pairing: SpotifyPairing = field(init=False)
+    music: MusicPlayer = field(init=False)
     photos: PhotoAlbum = field(init=False)
     shares: PhotoShares = field(init=False)
     # Does the QR code's address answer? (tests replace it; app/photos/share.py)
@@ -203,6 +206,12 @@ class Runtime:
             or f"http://127.0.0.1:{s.port}/api/spotify/callback",
             token_file=s.assistant_data_dir / "spotify.json",
             device_name=s.spotify_device_name,
+        )
+        self.music = MusicPlayer(
+            self.spotify,
+            LibrespotClient(s.librespot_url) if s.librespot_url else None,
+            poll_s=s.music_poll_s,
+            duck_ratio=s.music_duck_ratio,
         )
         self.spotify_pairing = SpotifyPairing(
             self.spotify,

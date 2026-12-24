@@ -109,11 +109,11 @@ describe('audio focus', () => {
     expect(focus.owners()).toEqual(['music', 'speech']);
     focus.request('microphone', () => lost.push('mic'));
     expect(lost).toContain('speech:stop:microphone');
-    expect(lost).toContain('music:stop');
-    expect(focus.owners()).toEqual(['microphone']);
+    // Music stays ducked under the microphone (restored afterwards), BMO's voice stops.
+    expect(focus.owners()).toEqual(['music', 'microphone']);
     expect(focus.canPlay('speech')).toBe(false);
     speech.release(); // already gone: harmless
-    expect(focus.canPlay('alarm')).toBe(false);
+    expect(focus.canPlay('alarm')).toBe(true); // an alarm outranks everything
   });
 
   it('notifies listeners and frees on release', () => {

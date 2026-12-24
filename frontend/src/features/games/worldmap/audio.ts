@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { SettingsStore } from '../state/settings';
 import { soundKey } from './assets';
 import { DEFAULT_SOUND, SECRET_SOUND, type LocationDefinition } from './locations';
+import { audioFocus } from '../../audio/focus';
 
 const REGISTRY_KEY = 'bmo:audio';
 
@@ -80,13 +81,20 @@ export class GameAudio {
     return muted ? 0 : masterVolume * dialogueVolume;
   }
 
-  /** Claim the audio focus (personal recording playing). Returns the release function. */
-  claimFocus(): () => void {
+  /**
+   * Claim the audio focus (a personal recording or a rhythm song is playing): discovery
+   * jingles wait, and the device's focus manager hears about it too, so Spotify on BMO
+   * ducks (`game`) or pauses until it ends (`rhythm`, docs/audio-focus.md). Returns the
+   * release function.
+   */
+  claimFocus(owner: 'game' | 'rhythm' = 'game'): () => void {
     this.focus += 1;
+    const lease = audioFocus.request(owner);
     let released = false;
     return () => {
       if (released) return;
       released = true;
+      lease.release();
       this.focus = Math.max(0, this.focus - 1);
       this.next();
     };

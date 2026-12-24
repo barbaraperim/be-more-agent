@@ -44,10 +44,11 @@ class SpotifyError(Exception):
     """``code`` is what the tool reports: not_connected, no_device, not_found, premium_required,
     rate_limited, auth_failed, unavailable."""
 
-    def __init__(self, code: str, detail: str = "") -> None:
+    def __init__(self, code: str, detail: str = "", *, retry_after_s: float | None = None) -> None:
         super().__init__(f"{code}: {detail}" if detail else code)
         self.code = code
         self.detail = detail
+        self.retry_after_s = retry_after_s  # rate_limited: what Spotify asked (Retry-After)
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,13 @@ class SpotifyService:
         self._pending: dict[str, tuple[str, float, str]] = {}
         self._tokens: dict[str, Any] = self._load()
         self._lock = asyncio.Lock()
+        # Told about every playback change the person asked for (the music player forgets
+        # what audio focus would otherwise undo: app/music/player.py).
+        self.on_user_action: Callable[[str], None] | None = None
+
+    def _user_action(self, action: str) -> None:
+        if self.on_user_action is not None:
+            self.on_user_action(action)
 
     # --- state ------------------------------------------------------------------------
 
@@ -267,7 +275,10 @@ class SpotifyService:
         if r.status_code == 404 and reason == "NO_ACTIVE_DEVICE":
             raise SpotifyError("no_device")
         if r.status_code == 429:
-            raise SpotifyError("rate_limited")
+            retry = None
+            with contextlib.suppress(TypeError, ValueError):
+                retry = float(r.headers.get("retry-after"))
+            raise SpotifyError("rate_limited", retry_after_s=retry)
         raise SpotifyError("unavailable", f"{method} {path} -> {r.status_code} {reason}")
 
     async def device_id(self) -> str:
@@ -304,18 +315,27 @@ class SpotifyService:
     async def play(self, found: Found, device_id: str) -> None:
         body = {"uris": [found.uri]} if found.kind == "track" else {"context_uri": found.uri}
         await self._api("PUT", "/me/player/play", params={"device_id": device_id}, json_body=body)
+        self._user_action("play_music")
 
     async def pause(self) -> None:
         await self._api("PUT", "/me/player/pause")
+        self._user_action("pause")
 
     async def resume(self) -> None:
         await self._api("PUT", "/me/player/play", params={"device_id": await self.device_id()})
+        self._user_action("play")
 
     async def next(self) -> None:
         await self._api("POST", "/me/player/next")
+        self._user_action("next")
+
+    async def previous(self) -> None:
+        await self._api("POST", "/me/player/previous")
+        self._user_action("previous")
 
     async def set_volume(self, percent: int) -> None:
         await self._api("PUT", "/me/player/volume", params={"volume_percent": percent})
+        self._user_action("volume")
 
     async def now_playing(self) -> dict[str, Any]:
         data = await self._api("GET", "/me/player")  # 204 (None): nothing anywhere
@@ -330,3 +350,43 @@ class SpotifyService:
             "by": ", ".join(a.get("name", "") for a in item.get("artists", [])[:2]) or None,
             "album": (item.get("album") or {}).get("name"),
         }
+
+    async def playback(self) -> dict[str, Any]:
+        """The music mode's view of ``GET /me/player``: track, cover, progress, volume and
+        which device plays (never assumed to be BMO). No tokens in it."""
+        data = await self._api("GET", "/me/player") or {}
+        device = data.get("device") or {}
+        name = str(device.get("name") or "")
+        view: dict[str, Any] = {
+            "local": False,
+            "playing": bool(data.get("is_playing")),
+            "volume": device.get("volume_percent"),
+            "device": (
+                {
+                    "name": name,
+                    "type": device.get("type"),
+                    "isBmo": name.casefold() == self.device_name.casefold(),
+                }
+                if device
+                else None
+            ),
+            "item": None,
+        }
+        item = data.get("item")
+        if item:
+            images = (item.get("album") or {}).get("images") or []
+            # The smallest cover that is still sharp on an 800 × 480 screen (~300 px).
+            images = sorted(images, key=lambda i: int(i.get("width") or 0))
+            image = next((i for i in images if int(i.get("width") or 0) >= 250), None) or (
+                images[-1] if images else None
+            )
+            view["item"] = {
+                "name": item.get("name"),
+                "by": ", ".join(a.get("name", "") for a in item.get("artists", [])[:2]) or None,
+                "album": (item.get("album") or {}).get("name"),
+                "image": image.get("url") if image else None,
+                "durationMs": int(item.get("duration_ms") or 0),
+                "progressMs": int(data.get("progress_ms") or 0),
+                "uri": item.get("uri"),
+            }
+        return view

@@ -12,6 +12,7 @@ import { Face } from './features/face/Face';
 import { faceState } from './features/face/look';
 import { GameHost } from './features/games/core/GameHost';
 import type { GameEndReason } from './features/games/core/types';
+import { startMusicFocusBridge } from './features/music/focusBridge';
 import { SpotifyPairing } from './features/music/SpotifyPairing';
 import { PhotoGallery } from './features/photos/PhotoGallery';
 import { MicIndicator } from './features/voice/MicIndicator';
@@ -32,6 +33,11 @@ export function App() {
   const preview = useFacePreview();
 
   useEffect(() => buttons.attachKeyboard(window), []);
+  // Spotify's seat in the audio focus: ducks under voices, pauses for alarms and rhythm songs.
+  useEffect(
+    () => (STANDALONE || status !== 'open' ? undefined : startMusicFocusBridge()),
+    [status],
+  );
   // While a game is open: its frame rate, so the backend keeps local AI out of its way.
   useFpsReport(!STANDALONE && state.gameId !== null && status === 'open', send);
   const say = useCallback((text: string) => dispatch({ type: 'show_message', text }), [dispatch]);

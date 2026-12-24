@@ -247,6 +247,17 @@ class Settings(BaseSettings):
     spotify_pair_host: str | None = Field(
         default=None, validation_alias=_alias("SPOTIFY_PAIR_HOST")
     )
+    # go-librespot's local API on the Pi (BMO as a Spotify Connect speaker; docs/music-mode.md).
+    # Used to read the playback state without the Web API and to lower BMO's own volume
+    # while he talks. Empty: not used (Spotify on a phone or computer while developing).
+    librespot_url: str | None = Field(
+        default="http://127.0.0.1:3678", validation_alias=_alias("LIBRESPOT_URL")
+    )
+    # Music mode: how often the Web API may be asked for the playback state (seconds). The
+    # local receiver is asked more often (it costs nothing).
+    music_poll_s: float = Field(default=5.0, ge=2.0, le=60.0)
+    # Spotify on BMO while someone talks: its volume drops to this share of the original.
+    music_duck_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
     # --- Photo album ("BMO, tira uma foto"; docs/photos.md) ---
     # Photos the person asked BMO to keep: stored only here, never sent to an AI provider.
     photos_dir: Path = REPO_ROOT / "data" / "photos"
