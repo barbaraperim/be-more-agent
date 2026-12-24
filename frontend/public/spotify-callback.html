@@ -1,0 +1,97 @@
+<!doctype html>
+<!--
+  Spotify login relay (docs/spotify.md §1b). Spotify only redirects to HTTPS (or 127.0.0.1),
+  and a phone cannot reach BMO either way. This static page, on GitHub Pages, receives
+  ?code&state on the phone and sends them on to BMO on the local network. The address rides
+  in `state` (nonce.base64url(origin)); only private-network http origins are accepted, so
+  this page cannot be used to redirect anywhere else. The code alone is useless: the PKCE
+  verifier never leaves BMO. Nothing is stored or sent anywhere but BMO.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>BMO + Spotify</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        background: #7fd1b9;
+        color: #1d3b33;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        margin: 0;
+        text-align: center;
+      }
+      main {
+        padding: 24px;
+        max-width: 28em;
+      }
+      a.go {
+        display: inline-block;
+        margin-top: 12px;
+        padding: 12px 24px;
+        border-radius: 999px;
+        background: #1d3b33;
+        color: #fff;
+        text-decoration: none;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">Voltando para o BMO…</h1>
+      <p id="text">Só um instante.</p>
+      <a id="go" class="go" hidden>Abrir no BMO</a>
+    </main>
+    <script>
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var state = params.get('state') || '';
+        var title = document.getElementById('title');
+        var text = document.getElementById('text');
+        var go = document.getElementById('go');
+
+        function fail(t, msg) {
+          title.textContent = t;
+          text.textContent = msg;
+        }
+
+        var dot = state.indexOf('.');
+        var origin = '';
+        try {
+          var b64 = state
+            .slice(dot + 1)
+            .replace(/-/g, '+')
+            .replace(/_/g, '/');
+          origin = dot > 0 ? atob(b64) : '';
+        } catch (e) {
+          origin = '';
+        }
+        // BMO on the local network only: http://<private IPv4 or name.local>:<port>
+        var ok =
+          /^http:\/\/((10|127)(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|[a-z0-9-]+\.local):\d{2,5}$/i.test(
+            origin,
+          );
+        if (!ok) {
+          fail('Hmm', 'Esse link não veio de um BMO. Peça um QR code novo ao BMO.');
+          return;
+        }
+        var keep = new URLSearchParams();
+        ['code', 'state', 'error'].forEach(function (k) {
+          if (params.has(k)) keep.set(k, params.get(k));
+        });
+        var target = origin + '/spotify/callback?' + keep.toString();
+        // Clean the address bar (the code does not stay in this page's history).
+        history.replaceState(null, '', location.pathname);
+        go.href = target;
+        go.hidden = false;
+        text.textContent =
+          'Se nada acontecer, toque no botão. O celular precisa estar no mesmo Wi-Fi do BMO.';
+        location.replace(target);
+      })();
+    </script>
+  </body>
+</html>

@@ -148,6 +148,18 @@ _FAILURE_REPLIES = {
     "in_the_past": "Esse horário já passou! Quer outro?",
     "too_many": "BMO já tem alarmes demais para cuidar.",
     "unavailable": "BMO ainda não sabe fazer isso neste aparelho.",
+    "music_not_connected": "O Spotify ainda não está conectado. "
+    "Fala 'BMO, conecta o Spotify' que eu mostro um QR code!",
+    "music_no_network": "BMO precisa estar no Wi-Fi para mostrar o QR code do Spotify.",
+    "music_pairing_port_busy": "Alguma coisa está usando a porta do QR code. "
+    "Alguém precisa olhar as configurações.",
+    "music_not_configured": "O Spotify ainda não foi configurado neste BMO.",
+    "music_no_device": "BMO não achou nenhum aparelho do Spotify ligado. "
+    "Liga o alto-falante do BMO ou abre o Spotify em algum lugar?",
+    "music_premium_required": "O Spotify só deixa o BMO tocar música com conta Premium.",
+    "music_rate_limited": "O Spotify pediu para BMO esperar um pouquinho.",
+    "music_auth_failed": "O login do Spotify deu problema. Conecta de novo no painel?",
+    "music_unavailable": "O Spotify não respondeu agora. Tenta de novo daqui a pouco?",
     "camera_unavailable": "BMO está sem conseguir enxergar agora. "
     "Você pode verificar se a câmera está conectada?",
 }
@@ -211,6 +223,30 @@ def _tool_reply(result: ToolResult) -> str:
             f"BMO tirou uma foto de {data.get('width')} por {data.get('height')}! "
             "Mas no modo de teste BMO não consegue ver o que tem nela."
         )
+    if name == "play_music":
+        by = f", de {data['by']}" if data.get("by") else ""
+        what = {"artist": "músicas de", "album": "o álbum", "playlist": "a playlist"}.get(
+            str(data.get("kind")), ""
+        )
+        return f"Lá vai {what + ' ' if what else ''}{data.get('name')}{by}! Hora de dançar!"
+    if name == "connect_spotify":
+        return (
+            "Aponta a câmera do celular para o QR code e entra no Spotify! "
+            "O celular precisa estar no mesmo Wi-Fi que o BMO."
+        )
+    if name == "pause_music":
+        return "Música pausada."
+    if name == "resume_music":
+        return "E a música volta!"
+    if name == "next_track":
+        return "Próxima!"
+    if name == "set_music_volume":
+        return f"Volume em {data.get('volume')}."
+    if name == "get_now_playing":
+        if not data.get("name"):
+            return "Não tem nada tocando agora."
+        by = f", de {data['by']}" if data.get("by") else ""
+        return f"Está tocando {data['name']}{by}."
     return "Pronto!"
 
 
@@ -233,6 +269,17 @@ def default_reply(request: LLMRequest) -> Message:
         return Message(
             role="assistant",
             tool_calls=(ToolCall(id=f"mock-{name}", name=name, arguments=dict(args)),),
+        )
+    # Music: the same anchored commands as the local router (lazy: it imports this module).
+    from app.assistant.providers.commands import MUSIC_TOOLS, match_command
+
+    music = match_command(last.text, available & MUSIC_TOOLS)
+    if music is not None:
+        return Message(
+            role="assistant",
+            tool_calls=(
+                ToolCall(id=f"mock-{music.name}", name=music.name, arguments=music.arguments),
+            ),
         )
     for keywords, name, args in _TOOL_RULES:
         if name in available and any(k in text for k in keywords):

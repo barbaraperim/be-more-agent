@@ -26,6 +26,8 @@ export interface BmoState {
   memoryRev: number;
   /** BMO asked for one photo (the camera is open while this is set). */
   capture: { captureId: string; maxSize: number; countdownMs: number } | null;
+  /** Spotify login from a phone: the QR code on screen, then a short "connected!". */
+  pairing: { status: 'waiting' | 'connected' | 'failed'; url: string; expiresAt: number } | null;
   /** `id` changes on every new message/animation so the UI can re-trigger effects. */
   message: { text: string; id: number } | null;
   animation: { name: string; id: number } | null;
@@ -35,6 +37,8 @@ export interface BmoState {
 export type BmoAction =
   | ServerEvent
   | { type: 'message_expired'; id: number }
+  /** The "connected!" / "failed" card closed itself. */
+  | { type: 'pairing_dismissed' }
   /** The screen closed a game on its own (B button, game finished, or offline). */
   | { type: 'game_closed_locally' };
 
@@ -47,6 +51,7 @@ export const initialState: BmoState = {
   ringing: [],
   memoryRev: 0,
   capture: null,
+  pairing: null,
   message: null,
   animation: null,
   assistant: initialAssistant,
@@ -97,6 +102,22 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
       };
     case 'camera_capture_ended':
       return state.capture?.captureId === action.captureId ? { ...state, capture: null } : state;
+    case 'spotify_pairing':
+      if (action.status === 'waiting' && action.url) {
+        const ms = (action.expiresInS ?? 600) * 1000;
+        return {
+          ...state,
+          pairing: { status: 'waiting', url: action.url, expiresAt: Date.now() + ms },
+        };
+      }
+      if (action.status === 'connected' || action.status === 'failed') {
+        return state.pairing
+          ? { ...state, pairing: { ...state.pairing, status: action.status } }
+          : state;
+      }
+      return { ...state, pairing: null };
+    case 'pairing_dismissed':
+      return { ...state, pairing: null };
     case 'show_message':
       return { ...state, message: { text: action.text, id: ++seq } };
     case 'message_expired':

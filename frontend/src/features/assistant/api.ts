@@ -357,3 +357,30 @@ export const aiApi = {
       withTools,
     }),
 };
+
+export interface SpotifyStatus {
+  configured: boolean;
+  connected: boolean;
+  deviceName: string;
+  redirectUri: string;
+  /** Phone login (QR code) is set up: SPOTIFY_RELAY_URI. */
+  pairing: boolean;
+}
+
+/** Spotify connection (docs/spotify.md). Tokens stay on the backend. */
+export const spotifyApi = {
+  status: () => request<SpotifyStatus>('GET', '/api/spotify/status'),
+  /** Opened in a new tab: Spotify's login page, then back to the backend's callback. */
+  loginUrl: '/api/spotify/login',
+  /** Show the QR code on BMO's screen (login from a phone on the same Wi-Fi). */
+  startPairing: () =>
+    request<{ active: boolean; url?: string; expiresInS?: number }>('POST', '/api/spotify/pair'),
+  cancelPairing: async () => {
+    const res = await fetch('/api/spotify/pair/cancel', { method: 'POST' });
+    if (!res.ok) throw new ApiError(res.status, `${res.status} ${await res.text()}`);
+  },
+  disconnect: async () => {
+    const res = await fetch('/api/spotify/disconnect', { method: 'POST' });
+    if (!res.ok) throw new ApiError(res.status, `${res.status} ${await res.text()}`);
+  },
+};

@@ -12,6 +12,7 @@ import { Face } from './features/face/Face';
 import { faceState } from './features/face/look';
 import { GameHost } from './features/games/core/GameHost';
 import type { GameEndReason } from './features/games/core/types';
+import { SpotifyPairing } from './features/music/SpotifyPairing';
 import { MicIndicator } from './features/voice/MicIndicator';
 import { useVoice } from './features/voice/useVoice';
 import { useBmo } from './hooks/useBmo';
@@ -49,6 +50,7 @@ export function App() {
     });
   }, [state.gameId, openGame]);
 
+  const dismissPairing = useCallback(() => dispatch({ type: 'pairing_dismissed' }), [dispatch]);
   const expireMessage = useCallback(
     (id: number) => dispatch({ type: 'message_expired', id }),
     [dispatch],
@@ -92,6 +94,13 @@ export function App() {
       <MicIndicator voice={voice} />
       {state.capture && <CameraCapture key={state.capture.captureId} request={state.capture} />}
       <CameraIndicator />
+      {state.pairing && (
+        <SpotifyPairing
+          key={state.pairing.url}
+          pairing={state.pairing}
+          onDismiss={dismissPairing}
+        />
+      )}
       {!STANDALONE && <CloudBadge route={state.assistant.route} />}
       <AlarmOverlay
         ringing={state.ringing}

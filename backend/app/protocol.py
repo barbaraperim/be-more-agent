@@ -263,6 +263,19 @@ class CameraCaptureEndedEvent(_Event):
     reason: Literal["done", "timeout", "cancelled", "failed"]
 
 
+# --- Music ------------------------------------------------------------------------------
+
+
+class SpotifyPairingEvent(_Event):
+    """Connecting Spotify from a phone: while ``waiting``, the screen shows ``url`` as a QR
+    code (expires in ``expires_in_s``). Any other status hides it."""
+
+    type: Literal["spotify_pairing"] = "spotify_pairing"
+    status: Literal["waiting", "connected", "expired", "failed", "cancelled"]
+    url: Annotated[str, Field(min_length=1, max_length=2048)] | None = None
+    expires_in_s: Annotated[int, Field(ge=0, le=3600)] | None = None
+
+
 # --- AI routing (which provider answers, and what leaves the device) ------------------
 
 ProviderName = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[a-z_]+$")]
@@ -324,6 +337,7 @@ ServerEvent = Annotated[
     | MemoryChangedEvent
     | CameraCaptureEvent
     | CameraCaptureEndedEvent
+    | SpotifyPairingEvent
     | AssistantRouteEvent
     | AssistantModelCallEvent,
     Field(discriminator="type"),

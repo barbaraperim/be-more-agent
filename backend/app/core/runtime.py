@@ -19,6 +19,8 @@ from app.assistant.providers import AIProviderRouter, build_router
 from app.assistant.resources import ResourceMonitor, ResourcePolicy, ResourceThresholds
 from app.assistant.simulation import Simulation
 from app.assistant.speech import PiperTTS, SpeechRouter, create_stt
+from app.assistant.spotify import SpotifyService
+from app.assistant.spotify_pairing import PairingStatus, SpotifyPairing
 from app.assistant.tools import ToolRegistry, default_tools
 from app.assistant.usage import AIUsageManager
 from app.core.config import Settings
@@ -35,6 +37,7 @@ from app.protocol import (
     ButtonAction,
     ButtonName,
     HardwareButtonEvent,
+    SpotifyPairingEvent,
 )
 from app.saves import SaveFileStore
 
@@ -70,6 +73,12 @@ class RuntimeDevice:
             caps.add("camera")
         if not sim.internet_loss:
             caps.add("internet")
+        # Music tools exist once Spotify is set up, connected or not: "toca X" before
+        # connecting gets an honest "connect first" instead of a model guessing.
+        if self._rt.spotify.configured:
+            caps.add("music")
+        if self._rt.spotify_pairing.available:
+            caps.add("music_pairing")
         if not isinstance(self._rt.hardware, MockHardware) and not sim.gpio_unavailable:
             caps.add("gpio")
         return caps
@@ -133,6 +142,8 @@ class Runtime:
     memory: MemoryStore | None = field(init=False)
     alarms: AlarmService = field(init=False)
     camera: CameraBroker = field(init=False)
+    spotify: SpotifyService = field(init=False)
+    spotify_pairing: SpotifyPairing = field(init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
     _background: set[asyncio.Task[None]] = field(default_factory=set, init=False)
 
@@ -158,6 +169,21 @@ class Runtime:
             available=lambda: s.camera_enabled and not self.simulation.missing_camera,
             max_size=s.camera_max_size,
             countdown_ms=s.camera_countdown_ms,
+        )
+
+        self.spotify = SpotifyService(
+            client_id=s.spotify_client_id,
+            redirect_uri=s.spotify_redirect_uri
+            or f"http://127.0.0.1:{s.port}/api/spotify/callback",
+            token_file=s.assistant_data_dir / "spotify.json",
+            device_name=s.spotify_device_name,
+        )
+        self.spotify_pairing = SpotifyPairing(
+            self.spotify,
+            relay_uri=s.spotify_relay_uri,
+            port=s.spotify_pair_port,
+            host=s.spotify_pair_host,
+            on_status=self._pairing_status,
         )
 
         self.local_models = LocalModelManager(
@@ -225,6 +251,8 @@ class Runtime:
                 alarms=self.alarms,
                 game=RuntimeGame(self),
                 camera=self.camera,
+                music=self.spotify,
+                music_pairing=self.spotify_pairing,
             ),
             stt=self.stt,
             config=OrchestratorConfig(
@@ -290,6 +318,15 @@ class Runtime:
                 )
             )
 
+    async def _pairing_status(self, status: PairingStatus, data: dict[str, Any]) -> None:
+        await self.emit(
+            SpotifyPairingEvent(
+                status=status, url=data.get("url"), expires_in_s=data.get("expiresInS")
+            )
+        )
+        if status == "connected":
+            await self.controller.set_expression("happy")
+
     async def _alarm_ringing(self, alarm: dict[str, Any]) -> None:
         await self.assistant.wake()  # an alarm wakes BMO up
         await self.emit(
@@ -311,6 +348,7 @@ class Runtime:
             self.local_models.start()
 
     async def stop(self) -> None:
+        await self.spotify_pairing.cancel()
         await self.local_models.stop()
         await self.alarms.stop()
         await self.assistant.shutdown()

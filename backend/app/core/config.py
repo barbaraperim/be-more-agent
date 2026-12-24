@@ -181,6 +181,33 @@ class Settings(BaseSettings):
     camera_max_size: int = Field(default=768, ge=128, le=2048)
     # The visible countdown before the photo, so the person sees what BMO will look at.
     camera_countdown_ms: int = Field(default=2000, ge=0, le=5000)
+    # --- Music (docs/spotify.md) ---
+    # Client ID of your own Spotify app (developer.spotify.com, Personal tier, Premium).
+    # PKCE: no client secret. Without it the music tools simply do not exist.
+    spotify_client_id: str | None = Field(
+        default=None, validation_alias=_alias("SPOTIFY_CLIENT_ID")
+    )
+    # Must be registered in the Spotify app exactly. Spotify refuses "localhost": use
+    # 127.0.0.1. Empty: http://127.0.0.1:<port>/api/spotify/callback.
+    spotify_redirect_uri: str | None = Field(
+        default=None, validation_alias=_alias("SPOTIFY_REDIRECT_URI")
+    )
+    # The Spotify Connect device BMO prefers (go-librespot's name on the Pi). If it is not
+    # online, BMO uses whichever device is playing now.
+    spotify_device_name: str = Field(default="BMO", validation_alias=_alias("SPOTIFY_DEVICE_NAME"))
+    # Connect from a phone (QR code): the HTTPS page Spotify returns to, which hands the code
+    # to BMO on the local network. Register it in the Spotify app too. Empty: no QR login.
+    spotify_relay_uri: str | None = Field(
+        default=None, validation_alias=_alias("SPOTIFY_RELAY_URI")
+    )
+    # The port opened on the local network only while the QR code is on screen.
+    spotify_pair_port: int = Field(
+        default=8765, ge=1024, le=65535, validation_alias=_alias("SPOTIFY_PAIR_PORT")
+    )
+    # BMO's address on the Wi-Fi (empty: detected).
+    spotify_pair_host: str | None = Field(
+        default=None, validation_alias=_alias("SPOTIFY_PAIR_HOST")
+    )
 
     # --- Voice ---
     # groq:        the screen records the push-to-talk clip; Groq Whisper transcribes it
