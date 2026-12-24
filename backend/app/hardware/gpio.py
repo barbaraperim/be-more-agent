@@ -44,12 +44,15 @@ def parse_pins(spec: str) -> dict[PhysicalButton, int]:
             raise ValueError(f"not a pin number in BMO_GPIO_PINS: {item.strip()!r}") from None
         if not 2 <= pin <= 27:
             raise ValueError(f"BCM pin out of range (2-27): {item.strip()!r}")
+        if name in pins:
+            raise ValueError(f"BMO_GPIO_PINS declares {name!r} twice")
+        if pin in pins.values():
+            other = next(b for b, p in pins.items() if p == pin)
+            raise ValueError(f"BMO_GPIO_PINS uses GPIO{pin} for both {other!r} and {name!r}")
         pins[name] = pin  # type: ignore[index]
     missing = [b for b in PHYSICAL if b not in pins]
     if missing:
         raise ValueError(f"BMO_GPIO_PINS is missing: {', '.join(missing)}")
-    if len(set(pins.values())) != len(pins):
-        raise ValueError("BMO_GPIO_PINS uses the same pin twice")
     return pins
 
 

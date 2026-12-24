@@ -64,9 +64,18 @@ def test_pin_map_parsing() -> None:
         DEFAULT_PINS.replace("red=24", "red=40"),  # not a BCM GPIO
         DEFAULT_PINS + ",start=6",  # not a physical button
         DEFAULT_PINS.replace("red=24", "red=x"),
+        DEFAULT_PINS + ",up=6",  # the same button declared twice (last would silently win)
+        DEFAULT_PINS.replace("up=17", "up=17,up=17"),
     ):
         with pytest.raises(ValueError):
             parse_pins(bad)
+
+
+def test_pin_map_errors_name_the_conflict() -> None:
+    with pytest.raises(ValueError, match="'up' twice"):
+        parse_pins(DEFAULT_PINS + ",up=6")
+    with pytest.raises(ValueError, match="GPIO17 for both 'up' and 'red'"):
+        parse_pins(DEFAULT_PINS.replace("red=24", "red=17"))
 
 
 def test_gpio_buttons_become_game_buttons() -> None:
@@ -282,13 +291,17 @@ PI_COMMANDS = {
 }
 
 
-def diag(**settings: Any) -> dict[str, dict[str, Any]]:
+def diag(
+    chips: list[tuple[str, bool]] | None = None, runtime: Any = None, **settings: Any
+) -> dict[str, dict[str, Any]]:
     s = Settings(_env_file=None, **settings)  # type: ignore[call-arg]
     d = Diagnostics(
         s,
         run=lambda cmd: PI_COMMANDS.get(cmd[0]),
         read=PI_FILES.get,
         has_module=lambda name: True,
+        runtime=runtime,
+        gpio_chips=lambda: [("/dev/gpiochip4", True)] if chips is None else chips,
     )
     return {c["id"]: c for c in d.report()["checks"]}
 
@@ -324,6 +337,20 @@ def test_diagnostics_explain_what_is_missing() -> None:
     assert checks["audio_out"]["status"] == "warn"  # a Pi without a USB adapter
     assert checks["clock"]["status"] == "warn"
     assert checks["gpio"]["status"] == "warn" and "BMO_HARDWARE=gpio" in checks["gpio"]["hint"]
+
+
+def test_diagnostics_gpio_permissions_and_simulated_fallback() -> None:
+    checks = diag(chips=[("/dev/gpiochip4", False)], hardware="gpio")
+    assert checks["gpio"]["status"] == "fail" and "grupo gpio" in checks["gpio"]["hint"]
+
+    class Rt:
+        hardware_error = "could not open the GPIO pins: busy"
+        hardware = None
+
+    checks = diag(runtime=Rt(), hardware="gpio")
+    assert checks["gpio"]["status"] == "fail" and "SIMULADO" in checks["gpio"]["detail"]
+    checks = diag(hardware="gpio")
+    assert checks["gpio"]["detail"].startswith("hardware real")
 
 
 def test_diagnostics_endpoint_is_available_in_production() -> None:

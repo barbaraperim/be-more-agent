@@ -60,6 +60,13 @@ def _has_module(name: str) -> bool:
         return False
 
 
+def _gpio_chips() -> list[tuple[str, bool]]:
+    """``/dev/gpiochip*`` and whether this user may open them (the gpio group)."""
+    return [
+        (str(p), os.access(p, os.R_OK | os.W_OK)) for p in sorted(Path("/dev").glob("gpiochip*"))
+    ]
+
+
 THROTTLE_BITS = {
     0: "subtensão agora",
     1: "frequência limitada agora",
@@ -80,12 +87,14 @@ class Diagnostics:
         read: Read = read_file,
         has_module: Callable[[str], bool] = _has_module,
         runtime: Any = None,  # the running app, if any (hardware state, screens)
+        gpio_chips: Callable[[], list[tuple[str, bool]]] | None = None,
     ) -> None:
         self.s = settings
         self._run = run
         self._read = read
         self._has = has_module
         self._rt = runtime
+        self._gpio_chips = gpio_chips or _gpio_chips
 
     def collect(self) -> list[Check]:
         checks: list[Check] = []
@@ -259,24 +268,46 @@ class Diagnostics:
                 "gpio",
                 "Botões (GPIO)",
                 "info" if not self._is_pi() else "warn",
-                "adaptador mock (BMO_HARDWARE=mock)",
+                "adaptador simulado (BMO_HARDWARE=mock): botões físicos desligados",
                 "no Pi use BMO_HARDWARE=gpio" if self._is_pi() else None,
             )
         error = getattr(self._rt, "hardware_error", None) if self._rt else None
         if error:
-            return Check("gpio", "Botões (GPIO)", "fail", error)
+            return Check(
+                "gpio",
+                "Botões (GPIO)",
+                "fail",
+                f"usando o adaptador SIMULADO: o GPIO não abriu ({error})",
+                self._gpio_hint(),
+            )
         if not self._has("gpiozero"):
             return Check(
                 "gpio",
                 "Botões (GPIO)",
                 "fail",
                 "gpiozero não instalado",
-                "sudo apt install python3-gpiozero python3-lgpio",
+                "sudo apt install python3-gpiozero python3-lgpio (venv com "
+                "--system-site-packages: rode scripts/pi/install.sh)",
+            )
+        chips = self._gpio_chips()
+        if chips and not any(ok for _, ok in chips):
+            return Check(
+                "gpio",
+                "Botões (GPIO)",
+                "fail",
+                "sem permissão em " + ", ".join(path for path, _ in chips),
+                self._gpio_hint(),
             )
         describe = getattr(getattr(self._rt, "hardware", None), "describe", None)
         pins = describe()["pins"] if describe else None
         detail = ", ".join(f"{k}={v}" for k, v in pins.items()) if pins else self.s.gpio_pins
-        return Check("gpio", "Botões (GPIO)", "ok", detail)
+        return Check("gpio", "Botões (GPIO)", "ok", "hardware real · " + detail)
+
+    def _gpio_hint(self) -> str:
+        return (
+            "o usuário precisa estar no grupo gpio (sudo usermod -aG gpio $USER, depois "
+            "reinicie); confira BMO_GPIO_PINS"
+        )
 
     def camera(self) -> Check:
         if not self.s.camera_enabled:
