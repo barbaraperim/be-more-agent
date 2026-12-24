@@ -1,0 +1,458 @@
+"""Device diagnostics: is this Raspberry Pi ready to be BMO? (docs/raspberry-pi.md §6)
+
+Every check is read-only, quick (each command has a short timeout) and never guesses: what
+cannot be read is reported as such. Nothing is sent anywhere. Run it from the dashboard
+(``GET /api/device/diagnostics``) or on the Pi itself::
+
+    cd backend && .venv/bin/python -m app.device.diagnostics
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from app.core.config import Settings
+
+Status = Literal["ok", "warn", "fail", "info"]
+Run = Callable[[list[str]], "str | None"]
+Read = Callable[[str], "str | None"]
+
+
+@dataclass(frozen=True)
+class Check:
+    id: str
+    label: str
+    status: Status
+    detail: str
+    hint: str | None = None
+
+
+def run_command(cmd: list[str], timeout_s: float = 3.0) -> str | None:
+    """stdout of a command, or None if it is missing, fails or hangs."""
+    if shutil.which(cmd[0]) is None:
+        return None
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout if out.returncode == 0 else None
+
+
+def read_file(path: str) -> str | None:
+    try:
+        return Path(path).read_text(errors="replace")
+    except OSError:
+        return None
+
+
+def _has_module(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+THROTTLE_BITS = {
+    0: "subtensão agora",
+    1: "frequência limitada agora",
+    2: "CPU reduzida agora (throttling)",
+    3: "limite de temperatura agora",
+    16: "já houve subtensão",
+    18: "já houve throttling",
+    19: "já atingiu o limite de temperatura",
+}
+
+
+class Diagnostics:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        run: Run = run_command,
+        read: Read = read_file,
+        has_module: Callable[[str], bool] = _has_module,
+        runtime: Any = None,  # the running app, if any (hardware state, screens)
+    ) -> None:
+        self.s = settings
+        self._run = run
+        self._read = read
+        self._has = has_module
+        self._rt = runtime
+
+    def collect(self) -> list[Check]:
+        checks: list[Check] = []
+        for fn in (
+            self.board,
+            self.system,
+            self.power,
+            self.temperature,
+            self.memory,
+            self.disk,
+            self.clock,
+            self.network,
+            self.gpio,
+            self.camera,
+            self.audio_out,
+            self.audio_in,
+            self.screen,
+            self.frontend,
+            self.services,
+            self.voice,
+        ):
+            try:
+                checks.append(fn())
+            except Exception as exc:  # a broken check must not hide the others
+                checks.append(Check(fn.__name__, fn.__name__, "warn", f"erro ao verificar: {exc}"))
+        return checks
+
+    def report(self) -> dict[str, Any]:
+        checks = self.collect()
+        worst = "ok"
+        for c in checks:
+            if c.status == "fail":
+                worst = "fail"
+            elif c.status == "warn" and worst != "fail":
+                worst = "warn"
+        return {"status": worst, "checks": [asdict(c) for c in checks]}
+
+    # --- checks ---------------------------------------------------------------------------
+
+    def _is_pi(self) -> bool:
+        return "raspberry pi" in (self._read("/proc/device-tree/model") or "").lower()
+
+    def board(self) -> Check:
+        model = (self._read("/proc/device-tree/model") or "").strip("\x00\n ")
+        if not model:
+            return Check(
+                "board", "Placa", "info", "não é um Raspberry Pi (computador de desenvolvimento)"
+            )
+        mem = ""
+        meminfo = self._read("/proc/meminfo") or ""
+        for line in meminfo.splitlines():
+            if line.startswith("MemTotal:"):
+                mem = f", {round(int(line.split()[1]) / 1024 / 1024)} GB"
+        status: Status = "ok" if "raspberry pi 5" in model.lower() else "warn"
+        hint = None if status == "ok" else "o projeto mira o Raspberry Pi 5 (8 GB)"
+        return Check("board", "Placa", status, model + mem, hint)
+
+    def system(self) -> Check:
+        release = self._read("/etc/os-release") or ""
+        fields = dict(line.split("=", 1) for line in release.splitlines() if "=" in line)
+        name = fields.get("PRETTY_NAME", "").strip('"') or sys.platform
+        arch = os.uname().machine if hasattr(os, "uname") else "?"
+        py = ".".join(map(str, sys.version_info[:3]))
+        return Check("system", "Sistema", "info", f"{name} · {arch} · Python {py}")
+
+    def power(self) -> Check:
+        out = self._run(["vcgencmd", "get_throttled"])
+        if out is None:
+            if self._is_pi():
+                return Check("power", "Alimentação", "warn", "vcgencmd indisponível")
+            return Check("power", "Alimentação", "info", "só no Raspberry Pi")
+        try:
+            value = int(out.strip().split("=")[1], 16)
+        except (IndexError, ValueError):
+            return Check("power", "Alimentação", "warn", f"resposta inesperada: {out.strip()}")
+        problems = [text for bit, text in THROTTLE_BITS.items() if value & (1 << bit)]
+        if not problems:
+            return Check("power", "Alimentação", "ok", "sem subtensão nem throttling")
+        now = any(value & (1 << b) for b in (0, 1, 2, 3))
+        return Check(
+            "power",
+            "Alimentação",
+            "fail" if now else "warn",
+            "; ".join(problems),
+            "use a fonte oficial de 27 W (5 V / 5 A) do Pi 5",
+        )
+
+    def temperature(self) -> Check:
+        raw = self._read("/sys/class/thermal/thermal_zone0/temp")
+        if not raw or not raw.strip().lstrip("-").isdigit():
+            return Check("temperature", "Temperatura", "info", "sensor indisponível")
+        c = int(raw.strip()) / 1000
+        if c >= 80:
+            return Check("temperature", "Temperatura", "fail", f"{c:.0f} °C", "precisa de cooler")
+        if c >= 70:
+            return Check(
+                "temperature", "Temperatura", "warn", f"{c:.0f} °C", "considere o Active Cooler"
+            )
+        return Check("temperature", "Temperatura", "ok", f"{c:.0f} °C")
+
+    def memory(self) -> Check:
+        info: dict[str, int] = {}
+        for line in (self._read("/proc/meminfo") or "").splitlines():
+            key, _, rest = line.partition(":")
+            if rest.split() and rest.split()[0].isdigit():
+                info[key] = int(rest.split()[0]) // 1024
+        if "MemAvailable" not in info:
+            return Check("memory", "Memória", "info", "indisponível")
+        free, total = info["MemAvailable"], info.get("MemTotal", 0)
+        status: Status = "ok" if free >= 1200 else "warn"
+        return Check("memory", "Memória", status, f"{free} MB livres de {total} MB")
+
+    def disk(self) -> Check:
+        try:
+            usage = shutil.disk_usage(
+                self.s.assistant_data_dir.parent
+                if self.s.assistant_data_dir.parent.exists()
+                else "/"
+            )
+        except OSError:
+            return Check("disk", "Disco", "info", "indisponível")
+        free_gb = usage.free / 1024**3
+        pct = usage.used / usage.total * 100
+        status: Status = "fail" if free_gb < 1 else "warn" if free_gb < 4 else "ok"
+        hint = (
+            "modelos locais (Ollama, whisper, Piper) ocupam alguns GB" if status != "ok" else None
+        )
+        return Check("disk", "Disco", status, f"{free_gb:.1f} GB livres ({pct:.0f}% usado)", hint)
+
+    def clock(self) -> Check:
+        out = self._run(["timedatectl", "show", "-p", "NTPSynchronized", "-p", "Timezone"])
+        if out is None:
+            return Check("clock", "Relógio", "info", "timedatectl indisponível")
+        fields = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+        synced = fields.get("NTPSynchronized") == "yes"
+        tz = fields.get("Timezone", "?")
+        detail = f"{'sincronizado' if synced else 'NÃO sincronizado'} · fuso {tz}"
+        if not synced:
+            return Check(
+                "clock",
+                "Relógio",
+                "warn",
+                detail,
+                "sem hora certa os alarmes tocam na hora errada; conecte à internet",
+            )
+        if tz != self.s.timezone:
+            return Check(
+                "clock", "Relógio", "warn", detail, f"o BMO usa {self.s.timezone} (BMO_TIMEZONE)"
+            )
+        return Check("clock", "Relógio", "ok", detail)
+
+    def network(self) -> Check:
+        route = self._run(["ip", "route", "show", "default"])
+        if route is None:
+            return Check("network", "Rede", "info", "comando ip indisponível")
+        if not route.strip():
+            return Check(
+                "network",
+                "Rede",
+                "warn",
+                "sem rota padrão (offline)",
+                "jogos, alarmes e comandos locais seguem funcionando",
+            )
+        parts = route.split()
+        dev = parts[parts.index("dev") + 1] if "dev" in parts else "?"
+        return Check("network", "Rede", "ok", f"conectado via {dev}")
+
+    def gpio(self) -> Check:
+        if self.s.hardware != "gpio":
+            return Check(
+                "gpio",
+                "Botões (GPIO)",
+                "info" if not self._is_pi() else "warn",
+                "adaptador mock (BMO_HARDWARE=mock)",
+                "no Pi use BMO_HARDWARE=gpio" if self._is_pi() else None,
+            )
+        error = getattr(self._rt, "hardware_error", None) if self._rt else None
+        if error:
+            return Check("gpio", "Botões (GPIO)", "fail", error)
+        if not self._has("gpiozero"):
+            return Check(
+                "gpio",
+                "Botões (GPIO)",
+                "fail",
+                "gpiozero não instalado",
+                "sudo apt install python3-gpiozero python3-lgpio",
+            )
+        describe = getattr(getattr(self._rt, "hardware", None), "describe", None)
+        pins = describe()["pins"] if describe else None
+        detail = ", ".join(f"{k}={v}" for k, v in pins.items()) if pins else self.s.gpio_pins
+        return Check("gpio", "Botões (GPIO)", "ok", detail)
+
+    def camera(self) -> Check:
+        if not self.s.camera_enabled:
+            return Check("camera", "Câmera", "info", "desligada (BMO_CAMERA_ENABLED=false)")
+        if self.s.camera_source == "screen":
+            return Check(
+                "camera", "Câmera", "info", "webcam do navegador (BMO_CAMERA_SOURCE=screen)"
+            )
+        if not self._has("picamera2"):
+            return Check(
+                "camera",
+                "Câmera",
+                "fail",
+                "picamera2 não instalado",
+                "sudo apt install python3-picamera2",
+            )
+        out = self._run(["rpicam-hello", "--list-cameras"]) or self._run(
+            ["libcamera-hello", "--list-cameras"]
+        )
+        if out is None or "No cameras available" in out or not out.strip():
+            return Check(
+                "camera",
+                "Câmera",
+                "fail",
+                "nenhuma câmera encontrada",
+                "confira o cabo flat (lado dos contatos) e reinicie",
+            )
+        first = next(
+            (ln.strip() for ln in out.splitlines() if ln.strip()[:2].rstrip(":").isdigit()),
+            out.strip().splitlines()[-1],
+        )
+        return Check("camera", "Câmera", "ok", first[:120])
+
+    def audio_out(self) -> Check:
+        return self._audio("aplay", "audio_out", "Alto-falante", "nenhuma saída de som")
+
+    def audio_in(self) -> Check:
+        return self._audio("arecord", "audio_in", "Microfone", "nenhum microfone")
+
+    def _audio(self, cmd: str, cid: str, label: str, none: str) -> Check:
+        out = self._run([cmd, "-l"])
+        if out is None:
+            return Check(cid, label, "info", f"{cmd} indisponível")
+        cards = [ln for ln in out.splitlines() if ln.startswith("card ")]
+        if not cards:
+            return Check(
+                cid,
+                label,
+                "fail" if self._is_pi() else "warn",
+                none,
+                "conecte o adaptador USB e rode scripts/pi/audio.sh",
+            )
+        usb = [c for c in cards if "usb" in c.lower()]
+        pick = (usb or cards)[0]
+        name = pick.split(":", 1)[1].split("[")[1].split("]")[0] if "[" in pick else pick
+        default = self._run(
+            [
+                "wpctl",
+                "inspect",
+                "@DEFAULT_AUDIO_SINK@" if cid == "audio_out" else "@DEFAULT_AUDIO_SOURCE@",
+            ]
+        )
+        default_name = None
+        for ln in (default or "").splitlines():
+            if "node.description" in ln:
+                default_name = ln.split("=", 1)[1].strip().strip('"')
+        detail = f"{len(cards)} placa(s); USB: {name if usb else 'nenhuma'}"
+        if default_name:
+            detail += f" · padrão: {default_name}"
+        status: Status = "ok" if usb or not self._is_pi() else "warn"
+        return Check(
+            cid,
+            label,
+            status,
+            detail,
+            None if status == "ok" else "o BMO espera um adaptador de som USB",
+        )
+
+    def screen(self) -> Check:
+        clients = getattr(getattr(self._rt, "hub", None), "client_count", None)
+        if clients is None:
+            return Check("screen", "Tela", "info", "backend fora do ar (rode com o app ligado)")
+        if clients == 0:
+            return Check(
+                "screen",
+                "Tela",
+                "warn",
+                "nenhuma tela conectada",
+                "o kiosk (Chromium) ainda não abriu?",
+            )
+        return Check("screen", "Tela", "ok", f"{clients} tela(s) conectada(s)")
+
+    def frontend(self) -> Check:
+        index = self.s.frontend_dist / "index.html"
+        if index.is_file():
+            return Check("frontend", "Tela compilada", "ok", str(self.s.frontend_dist))
+        status: Status = "fail" if self.s.env == "production" else "info"
+        return Check(
+            "frontend",
+            "Tela compilada",
+            status,
+            "frontend/dist não existe",
+            "cd frontend && npm run build (ou scripts/pi/deploy.sh)",
+        )
+
+    def services(self) -> Check:
+        out = self._run(["systemctl", "--user", "is-active", "bmo-backend.service"])
+        if out is None:
+            enabled = self._run(["systemctl", "--user", "is-enabled", "bmo-backend.service"])
+            if enabled is None:
+                return Check(
+                    "services",
+                    "Inicialização",
+                    "info" if not self._is_pi() else "warn",
+                    "serviço bmo-backend não instalado",
+                    "scripts/pi/install.sh" if self._is_pi() else None,
+                )
+            return Check(
+                "services",
+                "Inicialização",
+                "warn",
+                f"bmo-backend: {enabled.strip()}, mas não está ativo",
+            )
+        linger = (
+            self._run(["loginctl", "show-user", os.environ.get("USER", ""), "-p", "Linger"]) or ""
+        )
+        detail = f"bmo-backend {out.strip()}"
+        if "Linger=yes" not in linger:
+            return Check(
+                "services",
+                "Inicialização",
+                "warn",
+                detail + " · linger desligado",
+                "loginctl enable-linger para iniciar sem login",
+            )
+        return Check("services", "Inicialização", "ok", detail)
+
+    def voice(self) -> Check:
+        parts = []
+        missing = []
+        if self.s.offline_stt_provider == "whisper_cpp":
+            model = self.s.whisper_cpp_model
+            ok = (
+                bool(shutil.which(self.s.whisper_cpp_bin))
+                and bool(model)
+                and Path(str(model)).is_file()
+            )
+            (parts if ok else missing).append("whisper.cpp")
+        if self.s.tts_provider == "piper":
+            model = self.s.piper_model
+            ok = bool(shutil.which(self.s.piper_bin)) and bool(model) and Path(str(model)).is_file()
+            (parts if ok else missing).append("Piper")
+        if not missing:
+            return Check("voice", "Voz local", "ok", ", ".join(parts) or "nada configurado")
+        return Check(
+            "voice",
+            "Voz local",
+            "warn",
+            f"falta: {', '.join(missing)}",
+            "sem eles a voz depende da internet (docs/assistant.md §4b)",
+        )
+
+
+def main() -> int:
+    from app.core.config import get_settings
+
+    report = Diagnostics(get_settings()).report()
+    marks = {"ok": "✔", "warn": "!", "fail": "✘", "info": "·"}
+    for c in report["checks"]:
+        line = f" {marks[c['status']]} {c['label']:<16} {c['detail']}"
+        print(line)
+        if c["hint"] and c["status"] in ("warn", "fail"):
+            print(f"   {'':<16} → {c['hint']}")
+    print(f"\nResultado: {report['status']}")
+    return 1 if report["status"] == "fail" else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

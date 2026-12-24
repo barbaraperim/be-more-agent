@@ -223,6 +223,14 @@ export interface AiStatus {
     piper: { available: boolean; note: string | null; lastMs: number | null };
   };
   allowPaidUsage: boolean;
+  /** The web_search tool (Tavily): configured, offered now, searches today. */
+  webSearch?: {
+    configured: boolean;
+    available: boolean;
+    provider?: string;
+    usedToday?: number;
+    dailyLimit?: number;
+  };
 }
 
 export interface CompareRow {

@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
 
@@ -22,6 +24,16 @@ async def health(request: Request) -> dict[str, object]:
         "hardware": runtime.settings.hardware,
         "clients": runtime.hub.client_count,
     }
+
+
+@router.get("/device/diagnostics")
+async def device_diagnostics(request: Request) -> dict[str, object]:
+    """Is this Raspberry Pi ready to be BMO? Read-only checks (docs/raspberry-pi.md §6)."""
+    from app.device.diagnostics import Diagnostics
+
+    runtime = _runtime(request)
+    # A few short commands (vcgencmd, aplay...): off the event loop.
+    return await asyncio.to_thread(Diagnostics(runtime.settings, runtime=runtime).report)
 
 
 # --- Development-only tools (router only mounted when BMO_ENV=development) -------------

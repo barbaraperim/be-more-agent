@@ -210,6 +210,7 @@ function Routing({
           ))}
         </tbody>
       </table>
+      <WebSearchLine info={ai.webSearch} />
 
       {plan && (
         <div className="muted">
@@ -575,5 +576,20 @@ function Compare({ act }: { act: Act }) {
         </>
       )}
     </>
+  );
+}
+
+/** Web search (docs/assistant.md §3e): on or off, and how much of today's limit is used. */
+function WebSearchLine({ info }: { info: AiStatus['webSearch'] }) {
+  if (!info) return null;
+  if (!info.configured) {
+    return <div className="muted">Busca na internet: desligada (sem TAVILY_API_KEY)</div>;
+  }
+  const used = `${info.usedToday ?? 0}/${info.dailyLimit ?? '?'} hoje`;
+  return (
+    <div className="muted">
+      Busca na internet ({info.provider ?? 'tavily'}): {used}
+      {info.available ? '' : ' · indisponível agora (sem internet ou modo só local)'}
+    </div>
   );
 }

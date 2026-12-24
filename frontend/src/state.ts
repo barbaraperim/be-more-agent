@@ -34,6 +34,7 @@ export interface BmoState {
     /** look: BMO looks at it now (never stored). keep: a photo for the album. */
     purpose: 'look' | 'keep';
     thumbSize: number | null;
+    source: 'screen' | 'device';
   } | null;
   /** Spotify login from a phone: the QR code on screen, then a short "connected!". */
   pairing: { status: 'waiting' | 'connected' | 'failed'; url: string; expiresAt: number } | null;
@@ -112,6 +113,7 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
           countdownMs: action.countdownMs ?? 0,
           purpose: action.purpose ?? 'look',
           thumbSize: action.thumbSize ?? null,
+          source: action.source ?? 'screen',
         },
       };
     case 'camera_capture_ended':

@@ -1,0 +1,21 @@
+# BMO's brain: the FastAPI backend, which also serves the built screen (one process).
+# Installed by scripts/pi/install.sh as a systemd *user* service (with linger, so it starts
+# at boot without a login). @REPO@ is replaced with the checkout's path.
+[Unit]
+Description=BMO backend (Be More Affection)
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@REPO@/backend
+Environment=BMO_ENV=production
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@REPO@/backend/.venv/bin/python -m app
+Restart=on-failure
+RestartSec=3
+# A Pi without network time starts in the past; alarms re-read the clock, so no wait here.
+Nice=-2
+
+[Install]
+WantedBy=default.target

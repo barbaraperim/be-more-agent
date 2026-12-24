@@ -193,6 +193,8 @@ export const serverEventSchema = z.discriminatedUnion('type', [
     purpose: z.enum(['look', 'keep']).optional(),
     /** keep only: upload a JPEG this size to `/api/camera/frames/{captureId}/thumb` first. */
     thumbSize: z.number().int().min(32).max(512).nullable().optional(),
+    /** "device": the backend reads the Pi's camera module; the screen only counts down. */
+    source: z.enum(['screen', 'device']).optional(),
   }),
   /** The photo album changed (a photo taken or deleted): the gallery reloads its list. */
   z.strictObject({

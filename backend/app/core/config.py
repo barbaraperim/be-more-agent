@@ -30,8 +30,12 @@ class Settings(BaseSettings):
     port: int = 8000
     log_level: str = "info"
 
-    # Which hardware adapter to use. Only "mock" exists for now; "gpio" comes later.
-    hardware: Literal["mock"] = "mock"
+    # Which hardware adapter to use: "mock" (no GPIO, dev API presses) or "gpio" (the Pi's
+    # buttons through gpiozero; docs/raspberry-pi.md).
+    hardware: Literal["mock", "gpio"] = "mock"
+    # BCM pin of each physical button (wired to ground; internal pull-up).
+    gpio_pins: str = "up=17,down=27,left=22,right=23,red=24,green=25,triangle=5"
+    gpio_bounce_ms: int = Field(default=30, ge=0, le=500)
 
     # Be More Affection saves and game settings (JSON files, atomic writes, backups).
     # Never inside the repository's tracked files: data/ is git-ignored.
@@ -92,7 +96,10 @@ class Settings(BaseSettings):
         default="low", validation_alias=_alias("GROQ_REASONING_EFFORT")
     )
     groq_daily_request_limit: int = Field(
-        default=300, ge=0, validation_alias=_alias("GROQ_DAILY_REQUEST_LIMIT")
+        # Groq's free plan: 100 requests a day for gpt-oss-20b; 90 leaves a margin.
+        default=90,
+        ge=0,
+        validation_alias=_alias("GROQ_DAILY_REQUEST_LIMIT"),
     )
 
     gemini_api_key: SecretStr | None = Field(
@@ -210,6 +217,9 @@ class Settings(BaseSettings):
     camera_max_size: int = Field(default=768, ge=128, le=2048)
     # The visible countdown before the photo, so the person sees what BMO will look at.
     camera_countdown_ms: int = Field(default=2000, ge=0, le=5000)
+    # Whose camera: "screen" (the browser's webcam, any USB webcam in the kiosk too) or
+    # "picamera2" (the Pi's camera module, read by the backend; docs/raspberry-pi.md).
+    camera_source: Literal["screen", "picamera2"] = "screen"
     # --- Music (docs/spotify.md) ---
     # Client ID of your own Spotify app (developer.spotify.com, Personal tier, Premium).
     # PKCE: no client secret. Without it the music tools simply do not exist.

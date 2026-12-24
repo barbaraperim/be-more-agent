@@ -81,12 +81,24 @@ describe('bmoReducer', () => {
       countdownMs: 2000,
       purpose: 'look',
       thumbSize: null,
+      source: 'screen',
     });
     // An older capture ending does not close the current one.
     s = bmoReducer(s, { type: 'camera_capture_ended', captureId: 'ffff', reason: 'timeout' });
     expect(s.capture?.captureId).toBe('abc1');
     s = bmoReducer(s, { type: 'camera_capture_ended', captureId: 'abc1', reason: 'done' });
     expect(s.capture).toBeNull();
+  });
+
+  it('keeps who takes the photo: the screen or the Pi camera module', () => {
+    const s = bmoReducer(initialState, {
+      type: 'camera_capture',
+      captureId: 'abc2',
+      maxSize: 640,
+      countdownMs: 1000,
+      source: 'device',
+    });
+    expect(s.capture?.source).toBe('device');
   });
 
   it('remembers a keep capture and counts album changes', () => {

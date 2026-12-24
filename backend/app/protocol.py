@@ -266,6 +266,9 @@ class CameraCaptureEvent(_Event):
     purpose: Literal["look", "keep"] = "look"
     # keep only: also upload a JPEG this size to /api/camera/frames/{captureId}/thumb first.
     thumb_size: Annotated[int, Field(ge=32, le=512)] | None = None
+    # "device": the backend reads the Pi's camera module itself; the screen only shows the
+    # countdown and the "camera on" light (no webcam, no upload).
+    source: Literal["screen", "device"] = "screen"
 
 
 class CameraCaptureEndedEvent(_Event):

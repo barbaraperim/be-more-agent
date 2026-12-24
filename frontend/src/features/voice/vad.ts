@@ -1,7 +1,10 @@
 /**
- * Energy-based end-of-speech detection for push-to-talk (a simple voice activity detector).
- * It only decides when a recording the user started should stop: nothing listens unless a
- * button was pressed. A trained VAD (e.g. Silero) can replace it in milestone 5.
+ * End-of-speech detection for push-to-talk. It only decides when a recording the user
+ * started should stop: nothing listens unless a button was pressed (or the wake word fired).
+ *
+ * Two sources of "is this speech?": the trained Silero VAD (sileroVad.ts) when its model is
+ * there, and otherwise the microphone level against a calibrated noise floor. Once the
+ * trained VAD reports, the level no longer counts as speech (a door slam is loud, not voice).
  */
 
 export interface VadOptions {
@@ -35,11 +38,40 @@ export class EndOfSpeechDetector {
   private lastVoice: number | null = null;
   private floor = 0;
   private frames = 0;
+  private trained = false;
+  private energyVoice: number | null = null;
 
   constructor(private readonly options: VadOptions = DEFAULT_VAD) {}
 
   get heardSpeech(): boolean {
     return this.lastVoice !== null;
+  }
+
+  /** True once the trained VAD decides (the level is then only a meter). */
+  get usingTrainedVad(): boolean {
+    return this.trained;
+  }
+
+  /**
+   * The trained VAD could not catch up before the recording ended: trust the level detector's
+   * verdict instead (never drop speech because a model was slow to load).
+   */
+  fallBackToLevel(): void {
+    if (!this.trained) return;
+    this.trained = false;
+    this.lastVoice = this.energyVoice;
+  }
+
+  /** The trained VAD's verdict for the audio up to time `t` (ms). */
+  pushSpeech(speech: boolean, t: number): VadDecision {
+    this.start ??= t;
+    if (!this.trained) {
+      // Speech the level detector thought it heard (noise, a click) is forgotten.
+      this.trained = true;
+      this.lastVoice = null;
+    }
+    if (speech) this.lastVoice = t;
+    return this.decide(t);
   }
 
   /** Feed one frame's level (RMS, 0..1) at time `t` (ms). */
@@ -53,8 +85,16 @@ export class EndOfSpeechDetector {
       this.frames += 1;
     }
     const threshold = Math.min(o.maxThreshold, Math.max(o.minThreshold, this.floor * 3));
-    if (level >= threshold) this.lastVoice = t;
+    if (level >= threshold) {
+      this.energyVoice = t;
+      if (!this.trained) this.lastVoice = t;
+    }
+    return this.decide(t);
+  }
 
+  private decide(t: number): VadDecision {
+    const o = this.options;
+    const elapsed = t - (this.start ?? t);
     if (elapsed >= o.maxMs) return 'max';
     if (this.lastVoice === null) return elapsed >= o.noSpeechMs ? 'no_speech' : 'continue';
     return t - this.lastVoice >= o.silenceMs ? 'end' : 'continue';

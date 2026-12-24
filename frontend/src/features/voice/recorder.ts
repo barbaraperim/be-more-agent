@@ -1,4 +1,11 @@
 import { DEFAULT_VAD, EndOfSpeechDetector, type VadDecision, type VadOptions } from './vad';
+import {
+  SPEECH_PROB,
+  VAD_FRAME,
+  VadFramer,
+  loadSharedVad,
+  type SpeechProbability,
+} from './sileroVad';
 import { TARGET_RATE, concat, downsample, encodeWav, rms } from './wav';
 
 /**
@@ -74,6 +81,8 @@ export interface RecorderOptions {
   onLevel?: (level: number) => void;
   /** End of speech, silence or the time limit was reached (the caller then stops). */
   onAutoStop?: (why: Exclude<VadDecision, 'continue'>) => void;
+  /** The trained VAD (Silero), or null to keep the level detector. Default: shared copy. */
+  loadVad?: () => Promise<SpeechProbability | null>;
 }
 
 export class MicRecorder {
@@ -83,6 +92,9 @@ export class MicRecorder {
   private chunks: Float32Array[] = [];
   private detector: EndOfSpeechDetector | null = null;
   private autoStopped = false;
+  private generation = 0;
+  /** Resolves when the trained VAD has judged every frame so far. */
+  private vadDrained: () => Promise<void> = () => Promise.resolve();
 
   get active(): boolean {
     return this.stream !== null;
@@ -90,6 +102,11 @@ export class MicRecorder {
 
   get heardSpeech(): boolean {
     return this.detector?.heardSpeech ?? false;
+  }
+
+  /** True once the trained VAD (Silero) decides when speech ends. */
+  get usingTrainedVad(): boolean {
+    return this.detector?.usingTrainedVad ?? false;
   }
 
   async start(options: RecorderOptions = {}): Promise<void> {
@@ -111,17 +128,58 @@ export class MicRecorder {
       this.node = new AudioWorkletNode(this.ctx, 'bmo-tap');
       this.chunks = [];
       this.autoStopped = false;
-      this.detector = new EndOfSpeechDetector({ ...DEFAULT_VAD, ...options.vad });
+      const detector = new EndOfSpeechDetector({ ...DEFAULT_VAD, ...options.vad });
+      this.detector = detector;
+      const generation = ++this.generation;
+      const live = () => this.generation === generation && this.detector === detector;
+      const decide = (decision: VadDecision) => {
+        if (decision !== 'continue' && !this.autoStopped && live()) {
+          this.autoStopped = true;
+          options.onAutoStop?.(decision);
+        }
+      };
+
+      // The trained VAD, once loaded, judges the audio in 32 ms frames, from the start of
+      // the recording (the chunks kept so far are replayed), in order, one at a time.
+      let vad: SpeechProbability | null = null;
+      let framer: VadFramer | null = null;
+      let vadFrames = 0;
+      let queue: Promise<void> = Promise.resolve();
+      const feedVad = (chunk: Float32Array) => {
+        if (!vad || !framer) return;
+        const model = vad;
+        for (const frame of framer.push(chunk)) {
+          queue = queue.then(async () => {
+            if (!live()) return;
+            const p = await model.prob(frame);
+            if (!live()) return;
+            vadFrames += 1;
+            decide(
+              detector.pushSpeech(p >= SPEECH_PROB, (vadFrames * VAD_FRAME * 1000) / TARGET_RATE),
+            );
+          });
+        }
+        queue = queue.catch(() => {
+          vad = null; // a broken model: back to the level detector for this recording
+        });
+      };
+      this.vadDrained = () => queue;
+      const rate = this.ctx.sampleRate;
+      void (options.loadVad ?? (() => loadSharedVad()))().then((model) => {
+        if (!model || !live()) return;
+        model.reset();
+        vad = model;
+        framer = new VadFramer(rate);
+        for (const chunk of this.chunks) feedVad(chunk);
+      });
+
       const started = performance.now();
       this.node.port.onmessage = (e: MessageEvent<Float32Array>) => {
         this.chunks.push(e.data);
         const level = rms(e.data);
         options.onLevel?.(level);
-        const decision = this.detector?.push(level, performance.now() - started) ?? 'continue';
-        if (decision !== 'continue' && !this.autoStopped) {
-          this.autoStopped = true;
-          options.onAutoStop?.(decision);
-        }
+        decide(detector.push(level, performance.now() - started));
+        feedVad(e.data);
       };
       source.connect(this.node);
       // Not connected to the speakers: BMO must not hear itself.
@@ -134,6 +192,15 @@ export class MicRecorder {
   /** Stop and return the recording as 16 kHz mono WAV. */
   async stop(): Promise<Blob> {
     const rate = this.ctx?.sampleRate ?? TARGET_RATE;
+    if (this.detector?.usingTrainedVad) {
+      // Let the VAD judge the last frames (a few ms); if it is still behind, the level
+      // detector decides whether anything was said.
+      const caughtUp = await Promise.race([
+        this.vadDrained().then(() => true),
+        new Promise<boolean>((r) => setTimeout(() => r(false), 400)),
+      ]);
+      if (!caughtUp) this.detector.fallBackToLevel();
+    }
     const samples = downsample(concat(this.chunks), rate, TARGET_RATE);
     this.release();
     return new Blob([encodeWav(samples, TARGET_RATE)], { type: 'audio/wav' });
@@ -144,6 +211,7 @@ export class MicRecorder {
   }
 
   private release(): void {
+    this.generation += 1; // pending VAD frames of this recording are dropped
     this.node?.port.close();
     this.node?.disconnect();
     this.node = null;
