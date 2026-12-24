@@ -52,6 +52,13 @@ _FIXED: list[tuple[re.Pattern[str], str]] = [
         ),
         "take_photo",
     ),
+    (
+        re.compile(
+            r"((mostra|mostrar|mostre|abre|abrir|abra|ver|ve) (as |a )?(minhas |nossas |suas )?"
+            r"(fotos|galeria)( do| de voce| da gente)?|quero ver (as )?fotos)"
+        ),
+        "open_photos",
+    ),
     (re.compile(r"(cancela|cancelar|desliga) o timer"), "cancel_timer"),
     (re.compile(r"(cancela|cancelar|desliga) o alarme"), "cancel_alarm"),
 ]

@@ -19,13 +19,14 @@ which looks at something once and stores nothing.
 | 1. This document                                                   | **done**    |
 | 2. Backend: `PhotoStore`, `PhotoAlbum`, `take_photo`, `/api/photos` | **done**    |
 | 3. Backend: send to a phone (QR code link, LAN guard)              | **done**    |
-| 4. Screen: `keep` capture UI (countdown, thumbnail upload)         |             |
-| 5. Screen: gallery ("Fotos" in the BMO menu) with the QR code      |             |
+| 4. Screen: `keep` capture UI (countdown, thumbnail upload)         | **done**    |
+| 5. Screen: gallery over BMO's face, with the QR code               | **done**    |
 | 6. Pi: Picamera2 implements the same `keep` contract (assistant M6) |             |
 
-Decided 2026-12-24: the gallery lives in the BMO menu only, not in the RPG (for now); the
-limit is 200 photos; no flash effect on capture; photos leave the BMO only through a QR code
-on its screen ("Mandar para o celular", below).
+Decided 2026-12-24: the gallery shows over BMO's face, outside the RPG (the game's BMO menu
+and the Rede de Afetos are untouched, for now); the limit is 200 photos; no flash effect on
+capture; photos leave the BMO only through a QR code on its screen ("Mandar para o
+celular", below).
 
 ## Flow
 
@@ -33,7 +34,8 @@ on its screen ("Mandar para o celular", below).
    nossa") is a deterministic local command (`providers/commands.py`): no model, works
    offline. A longer sentence may go to a model, which can call `take_photo`; the handler
    refuses (`not_requested`) unless the person's own message asks for a photo
-   (`PHOTO_INTENT`, checked in code). In the gallery, A takes one (`POST /api/photos/capture`).
+   (`PHOTO_INTENT`, checked in code). In the gallery, △ (triangle tap) takes one
+   (`POST /api/photos/capture`).
 2. **Before the camera opens**, `PhotoAlbum.take()` checks the album is not full, so a full
    album never opens the camera.
 3. **Capture.** `CameraBroker.capture(purpose="keep")` sends
@@ -131,17 +133,35 @@ the photos and a **Baixar** button for each (`BMO-2026-12-24-15h30.jpg`).
 - Later, maybe: "BMO, o que tem nessa foto?" with a photo open would send **that** photo to
   the vision provider, with the ☁ indicator. Not implemented.
 
-## Screen (steps 4 and 5, to do)
+## Gallery mode (screen)
 
-- `CameraCapture` with `purpose: "keep"`: BMO's face counts "3, 2, 1", shutter sound (no
-  flash), no "Mostre para o BMO!"; make the thumbnail on a canvas (`thumbSize`, JPEG 0.8) and
-  upload it before the photo (JPEG 0.85).
-- Gallery: "Fotos" in the BMO menu (`bmoMenu.ts`), three-column grid of thumbnails with the
-  menu's cursor and scrolling; D-pad moves, A opens full screen, ←/→ next/previous, B back.
-  Date in bitmap font (local time from `createdAt`), polaroid frame, optional 8-bit filter
-  applied only on display. Delete asks first ("Apagar essa foto? A: sim · B: não").
-  Reload the list when `photosRev` changes (`photos_changed`).
-- "Mandar para o celular" (a button in the photo view, and one for the whole album): QR code
-  of `url` drawn on the screen (a small QR library), "Aponte a câmera do celular" and the
-  minutes left; B closes it and calls `DELETE /api/photos/share`. With `reachable: false`,
-  say the BMO is not on the network instead of showing a QR code that cannot work.
+The gallery is an application mode, `photos` (like `game`): the backend's `DeviceController`
+owns it and sends `app_mode`; the screen shows `PhotoGallery` over the face while it is on.
+
+- **Opening**: "BMO, mostra as fotos" / "abre a galeria" (local command `open_photos`, after
+  BMO's answer), or ▼ on the face. Not during a game; a game opening closes it.
+- **Buttons** belong to the screen while it is open (the backend ignores them, push-to-talk
+  and "Hey BMO" are off). Leaving (B on the grid) sends `photos_closed`.
+- **Mode order**: alarm > game > sleep > photos > companion. Falling asleep over the gallery
+  shows sleep; waking up returns to it.
+
+| Screen   | Buttons                                                                    |
+| -------- | -------------------------------------------------------------------------- |
+| grid     | D-pad moves (3 columns), A opens, △ (triangle tap) takes a photo, B leaves; empty album: A takes one |
+| photo    | ◀ ▶ previous / next, A options, B back to the grid                          |
+| options  | ▲ ▼ choose "Mandar para o celular" / "Mandar todas" / "Apagar", A ok, B back |
+| confirm  | "Apagar essa foto?" A deletes, B keeps                                       |
+| QR code  | B closes (and revokes the links); expired: A makes another                  |
+
+Code: `frontend/src/features/photos/` (`model.ts` is the pure navigation, tested;
+`PhotoGallery.tsx`; `QrCode.tsx` draws the link as SVG with `uqr`, ECC M). A photo taken from
+the gallery uses `POST /api/photos/capture`, so the same `keep` capture overlay appears.
+
+`CameraCapture` with `purpose: "keep"`: "Sorria!" and the countdown over the live preview,
+a shutter click (Web Audio, no flash), the thumbnail (canvas, JPEG 0.8) uploaded before the
+photo (JPEG 0.85). The dashboard's "last frame" only keeps BMO's `look` frames.
+
+Verified 2026-12-24 in headless Chrome with a fake camera: face → ▼ → empty gallery → △
+(countdown, saved) → grid → photo → options → QR code → delete → leave. The share page and
+download worked from the LAN address; the API answered 403 there. Not yet verified: scanning
+the QR code with a real phone.

@@ -19,7 +19,7 @@ from app.assistant.types import Message, ToolCall
 from app.photos import PhotoAlbum, PhotoError, PhotoStore
 from app.photos.store import image_size
 from app.protocol import CameraCaptureEndedEvent, CameraCaptureEvent, PhotosChangedEvent
-from tests.assistant_helpers import make_orchestrator, run_to_completion
+from tests.assistant_helpers import finish_speech, make_orchestrator, run_to_completion
 from tests.test_api import make_client, skip_snapshot
 
 pytestmark = pytest.mark.anyio
@@ -230,7 +230,7 @@ def photo_orchestrator(tmp_path: Path, provider: Any, **kw: Any) -> Any:
     album, screen = make_album(tmp_path, **kw)
     orch, rec, device = make_orchestrator(provider)
     orch.services = ToolServices(camera=album.camera, photos=album)
-    device.extra_caps = {"camera"}
+    device.extra_caps = {"photos"}  # no "camera": keeping a photo needs no vision model
     return orch, rec, album
 
 
@@ -445,3 +445,61 @@ def test_the_network_sees_only_share_pages(tmp_path: Path) -> None:
             pass
     with phone(lan_access="all") as client:
         assert client.get("/api/health").status_code == 200
+
+
+# --- the gallery mode -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["BMO, mostra as fotos", "abre a galeria", "quero ver as fotos", "mostra as nossas fotos"],
+)
+def test_show_the_photos_is_a_local_command(text: str) -> None:
+    call = match_command(text)
+    assert call is not None and call.name == "open_photos"
+
+
+async def test_open_photos_after_the_answer(tmp_path: Path) -> None:
+    orch, rec, album = photo_orchestrator(tmp_path, MockLLMProvider(chunk_delay_s=0))
+    opened: list[bool] = []
+
+    async def show() -> None:
+        opened.append(True)
+
+    album.show = show
+    rid = await orch.submit_text("BMO, mostra as fotos")
+    await run_to_completion(orch)
+    assert rec.of("assistant_tool_completed")[0].name == "open_photos"
+    assert "nenhuma foto" in rec.of("assistant_response_completed")[0].text
+    assert opened == []  # BMO is still saying it
+    await finish_speech(orch, rid)
+    assert opened == [True]
+
+
+def test_gallery_mode_over_the_websocket(tmp_path: Path) -> None:
+    with (
+        make_client(env="development", photos_dir=str(tmp_path)) as client,
+        client.websocket_connect("/ws") as ws,
+    ):
+        skip_snapshot(ws)
+        ws.send_json({"type": "button", "button": "down", "action": "press"})
+        assert _wait(ws, "app_mode")["mode"] == "photos"
+        # The gallery owns the buttons: the triangle does not open the adventure.
+        ws.send_json({"type": "button", "button": "select", "action": "press"})
+        ws.send_json({"type": "photos_closed"})
+        assert _wait(ws, "app_mode")["mode"] == "companion"
+        runtime = client.app.state.runtime  # type: ignore[attr-defined]
+        assert runtime.controller.state.game_id is None
+        assert "photos" in runtime.device.capabilities()
+
+
+def test_photos_capability_needs_no_vision_provider(tmp_path: Path) -> None:
+    with (
+        make_client(env="development", photos_dir=str(tmp_path)) as client,
+        client.websocket_connect("/ws") as ws,
+    ):
+        skip_snapshot(ws)
+        runtime = client.app.state.runtime  # type: ignore[attr-defined]
+        runtime.provider.can_see = lambda: False
+        caps = runtime.device.capabilities()
+        assert "photos" in caps and "camera" not in caps

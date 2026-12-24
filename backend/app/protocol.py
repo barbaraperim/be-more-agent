@@ -206,7 +206,7 @@ class AssistantErrorEvent(_Event):
 
 # --- Application modes, alarms, memory (assistant milestone 3) -----------------------
 
-AppMode = Literal["companion", "game", "sleep", "alarm"]
+AppMode = Literal["companion", "game", "sleep", "alarm", "photos"]
 AlarmId = Annotated[str, Field(min_length=1, max_length=16, pattern=r"^[0-9a-f]+$")]
 
 
@@ -367,6 +367,12 @@ class GameEndedEvent(_Event):
     score: Annotated[int | None, Field(ge=0)] = None
 
 
+class PhotosClosedEvent(_Event):
+    """The person left the photo gallery (B on the grid). BMO's face is back."""
+
+    type: Literal["photos_closed"] = "photos_closed"
+
+
 class TouchEvent(_Event):
     type: Literal["touch"] = "touch"
     target: Literal["face"]
@@ -407,6 +413,7 @@ ClientEvent = Annotated[
     ButtonInputEvent
     | GameStartedEvent
     | GameEndedEvent
+    | PhotosClosedEvent
     | TouchEvent
     | SpeechEvent
     | AssistantListeningEvent

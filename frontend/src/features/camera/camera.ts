@@ -1,7 +1,9 @@
 /**
  * The browser webcam, one frame at a time (docs/assistant.md §4f). The camera is opened only
  * for a capture the person asked for (or a dashboard test), shown live while open, and closed
- * right after the frame is taken. Frames are resized and JPEG-encoded here; nothing is stored.
+ * right after the frame is taken. Frames are resized and JPEG-encoded here; nothing is stored
+ * on the screen. A `keep` capture ("tira uma foto", docs/photos.md) goes to BMO's album on the
+ * backend, with a small thumbnail made here too.
  */
 
 import type { CapturedImage } from '../../device/types';
@@ -30,6 +32,8 @@ export const CAMERA_FAILURE_LINES: Record<CameraFailure, string> = {
 };
 
 export const JPEG_QUALITY = 0.8;
+/** Album photos are kept, so a little more quality than a frame BMO only looks at. */
+export const KEEP_JPEG_QUALITY = 0.85;
 
 export interface MediaEnv {
   isSecureContext: boolean;
@@ -82,7 +86,11 @@ export function fitWithin(width: number, height: number, max: number) {
 }
 
 /** The current video frame, resized to fit `maxSize`, as a JPEG. */
-export async function grabFrame(video: HTMLVideoElement, maxSize: number): Promise<CapturedImage> {
+export async function grabFrame(
+  video: HTMLVideoElement,
+  maxSize: number,
+  quality = JPEG_QUALITY,
+): Promise<CapturedImage> {
   if (!video.videoWidth || !video.videoHeight) throw new CameraError('failed', 'no video yet');
   const { width, height } = fitWithin(video.videoWidth, video.videoHeight, maxSize);
   const canvas = document.createElement('canvas');
@@ -92,7 +100,7 @@ export async function grabFrame(video: HTMLVideoElement, maxSize: number): Promi
   if (!ctx) throw new CameraError('failed', 'no 2d canvas');
   ctx.drawImage(video, 0, 0, width, height);
   const data = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY),
+    canvas.toBlob(resolve, 'image/jpeg', quality),
   );
   if (!data) throw new CameraError('failed', 'encoding failed');
   return { mimeType: 'image/jpeg', width, height, data };
@@ -176,6 +184,15 @@ export const cameraApi = {
     });
     if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   },
+  /** The gallery thumbnail of a `keep` capture: sent before the frame. */
+  async sendThumb(captureId: string, image: CapturedImage): Promise<void> {
+    const res = await fetch(`/api/camera/frames/${captureId}/thumb`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: image.data,
+    });
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  },
   async sendFailure(captureId: string, reason: CameraFailure): Promise<void> {
     await fetch(`/api/camera/frames/${captureId}/error`, {
       method: 'POST',
@@ -184,3 +201,32 @@ export const cameraApi = {
     });
   },
 };
+
+// --- Shutter sound (keep captures) ------------------------------------------------------------
+
+/** A short mechanical "click" (Web Audio noise burst, no file to load). Silent if no audio. */
+export function playShutter(): void {
+  if (typeof AudioContext === 'undefined') return;
+  try {
+    const ctx = new AudioContext();
+    const length = Math.floor(ctx.sampleRate * 0.09);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      // Two quick clicks: the shutter opening and closing.
+      const t = i / length;
+      const env = Math.exp(-t * 30) + (t > 0.55 ? 0.6 * Math.exp(-(t - 0.55) * 40) : 0);
+      samples[i] = (Math.random() * 2 - 1) * env;
+    }
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    gain.gain.value = 0.35;
+    source.buffer = buffer;
+    source.connect(gain).connect(ctx.destination);
+    source.onended = () => void ctx.close().catch(() => undefined);
+    void ctx.resume().catch(() => undefined);
+    source.start();
+  } catch {
+    // No audio here: "Click!" is still on the screen.
+  }
+}

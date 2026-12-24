@@ -12,6 +12,7 @@ import { Face } from './features/face/Face';
 import { faceState } from './features/face/look';
 import { GameHost } from './features/games/core/GameHost';
 import type { GameEndReason } from './features/games/core/types';
+import { PhotoGallery } from './features/photos/PhotoGallery';
 import { MicIndicator } from './features/voice/MicIndicator';
 import { useVoice } from './features/voice/useVoice';
 import { useBmo } from './hooks/useBmo';
@@ -65,6 +66,9 @@ export function App() {
     [dispatch, send],
   );
 
+  const leavePhotos = useCallback(() => send({ type: 'photos_closed' }), [send]);
+  const photosOpen = !STANDALONE && status === 'open' && !state.gameId && state.mode === 'photos';
+
   const speech = state.gameId ? null : state.assistant.speech;
   const screen = (
     <main className="screen">
@@ -86,6 +90,14 @@ export function App() {
             faceState(state.assistant.state, voice.talking, voice.tts !== 'text')
           }
           onTouch={() => (STANDALONE ? openGame() : send({ type: 'touch', target: 'face' }))}
+        />
+      )}
+      {photosOpen && (
+        <PhotoGallery
+          rev={state.photosRev}
+          busy={state.capture !== null}
+          onLeave={leavePhotos}
+          say={say}
         />
       )}
       <SpeechBubble speech={speech} />

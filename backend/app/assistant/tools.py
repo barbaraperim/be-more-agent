@@ -554,6 +554,19 @@ async def _take_photo(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
     }
 
 
+async def _open_photos(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    album: PhotoAlbum = _service(ctx.photos)
+    show = _service(album.show)
+    if album.shown():
+        raise ToolError("already_open", say="A galeria já está aberta!")
+    count = album.store.count()
+    if ctx.after_speech is None:
+        await show()
+        return {"opened": True, "count": count}
+    ctx.after_speech(show)  # right after BMO's answer (cancelled if interrupted)
+    return {"opening": True, "count": count, "when": "after_this_answer"}
+
+
 def photo_tools() -> list[ToolDefinition]:
     return [
         ToolDefinition(
@@ -566,8 +579,19 @@ def photo_tools() -> list[ToolDefinition]:
             args=NoArgs,
             handler=_take_photo,
             side_effect="device",
-            required_capabilities=frozenset({"camera"}),
+            required_capabilities=frozenset({"photos"}),
             timeout_s=40.0,
+        ),
+        ToolDefinition(
+            name="open_photos",
+            description=(
+                "Abre a galeria de fotos do BMO na tela, logo depois desta resposta. Você não "
+                "vê as fotos; só sabe quantas são."
+            ),
+            args=NoArgs,
+            handler=_open_photos,
+            side_effect="device",
+            required_capabilities=frozenset({"screen"}),
         ),
     ]
 

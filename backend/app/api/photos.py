@@ -37,7 +37,7 @@ def list_photos(request: Request) -> dict[str, Any]:
 
 @router.post("/capture", status_code=201)
 async def take_photo(request: Request) -> dict[str, Any]:
-    """Take one photo now (the gallery's A button): countdown on the screen, then saved."""
+    """Take one photo now (the gallery's triangle): countdown on the screen, then saved."""
     try:
         photo = await _album(request).take()
     except PhotoError as exc:

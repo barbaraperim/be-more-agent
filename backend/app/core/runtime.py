@@ -70,6 +70,9 @@ class RuntimeDevice:
             and self._rt.provider.can_see()
         ):
             caps.add("camera")
+        # Keeping a photo needs the screen's camera but no model: works offline.
+        if self._rt.settings.camera_enabled and self._rt.hub.client_count > 0:
+            caps.add("photos")
         if not sim.internet_loss:
             caps.add("internet")
         if not isinstance(self._rt.hardware, MockHardware) and not sim.gpio_unavailable:
@@ -172,6 +175,8 @@ class Runtime:
             countdown_ms=s.photos_countdown_ms,
         )
         self.shares = PhotoShares(ttl_s=s.photos_share_ttl_s)
+        self.photos.show = self.controller.open_photos
+        self.photos.shown = lambda: self.controller.state.photos_open
 
         self.local_models = LocalModelManager(
             s.ollama_base_url,

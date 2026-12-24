@@ -59,6 +59,7 @@ _TOOL_RULES: list[tuple[tuple[str, ...], str, dict[str, object]]] = [
         {},
     ),
     (("tira uma foto", "bate uma foto", "tira uma selfie"), "take_photo", {}),
+    (("mostra as fotos", "abre a galeria", "ver as fotos"), "open_photos", {}),
     (("vai dormir", "hora de dormir", "dorme", "modo descanso"), "start_sleep_mode", {}),
     (("status", "como voce esta funcionando", "bateria"), "get_device_status", {}),
 ]
@@ -217,6 +218,10 @@ def _tool_reply(result: ToolResult) -> str:
         )
     if name == "take_photo":
         return "Click! Guardei na galeria do BMO."
+    if name == "open_photos":
+        if not data.get("count"):
+            return "Ainda não tem nenhuma foto! Pede para o BMO tirar uma."
+        return "Olha só as nossas fotos!"
     return "Pronto!"
 
 

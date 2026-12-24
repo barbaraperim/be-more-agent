@@ -1,6 +1,6 @@
 """Taking a photo for the album: one ``keep`` capture through the camera broker, saved by
 ``PhotoStore``, announced with ``photos_changed``. Used by the ``take_photo`` tool ("BMO, tira
-uma foto") and by the gallery's A button (``POST /api/photos/capture``). No model sees it."""
+uma foto") and by the gallery's triangle (``POST /api/photos/capture``). No model sees it."""
 
 from __future__ import annotations
 
@@ -31,6 +31,9 @@ class PhotoAlbum:
         self.max_size = max_size
         self.thumb_size = thumb_size
         self.countdown_ms = countdown_ms
+        # The gallery on the screen (set by the runtime: the device controller's photos mode).
+        self.show: Callable[[], Awaitable[None]] | None = None
+        self.shown: Callable[[], bool] = lambda: False
 
     async def take(self) -> Photo:
         """Raises ``PhotoError`` (album or disk full) before opening the camera, ``CameraError``

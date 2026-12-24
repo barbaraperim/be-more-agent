@@ -293,7 +293,8 @@ holders; music ducks under speech instead. M3 connects music, alarms and the RPG
 ## 4c. Application modes (M3)
 
 `companion` (BMO's face) · `game` (the RPG) · `sleep` (calm face; the assistant's `sleeping`
-state) · `alarm` (something rings; shown over anything, a game keeps running underneath).
+state) · `alarm` (something rings; shown over anything, a game keeps running underneath) ·
+`photos` (the photo gallery over the face, [photos.md](photos.md); ▼ on the face opens it).
 The backend's `DeviceController` derives the mode and sends `app_mode` events; the screen
 shows it, the dashboard labels it. `music` and `settings` arrive with their features; a camera
 capture (M4) is a short overlay, not a mode.
@@ -348,6 +349,7 @@ turns it all off (tools hidden, nothing retrieved). `memory_changed` events carr
 | `open_game`, `resume_game`, `start_sleep_mode`                 | device      | run after BMO finishes the answer                        |
 | `capture_image`                                                | device      | M4: one photo, explicit request only (checked in code)   |
 | `take_photo`                                                   | persistent  | photo album, explicit request only; never sent to a model ([photos.md](photos.md)) |
+| `open_photos`                                                  | device      | the gallery, after the answer; the model only gets the count |
 
 ## 4f. Camera (M4)
 
