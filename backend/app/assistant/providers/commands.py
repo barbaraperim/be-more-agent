@@ -114,6 +114,9 @@ _ALARM = re.compile(
 )
 
 
+_POWER = re.compile(r"(desliga|desligar|desligue|reinicia|reiniciar|reinicie) o( aparelho)?")
+
+
 def _clean(text: str) -> str:
     t = fold(text)
     t = re.sub(r"[^\w\s:]", " ", t)
@@ -155,6 +158,11 @@ def match_command(text: str, available: set[str] | None = None) -> ToolCall | No
         if not _VAGUE.search(query) and len(query) >= 2:
             return ToolCall(f"cmd-{NAME}", "play_music", {"query": query, "kind": kind})
         return None
+    m = _POWER.fullmatch(bare)
+    if m and ok("open_power_menu"):
+        # Only opens the confirmation dialog ("BMO" itself was cleaned out: "desliga o").
+        action = "reboot" if m.group(1).startswith("reinici") else "poweroff"
+        return ToolCall(f"cmd-{NAME}", "open_power_menu", {"action": action})
     for pattern, name in _FIXED:
         if pattern.fullmatch(bare) and ok(name):
             return ToolCall(f"cmd-{NAME}", name, {})

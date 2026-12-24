@@ -88,6 +88,7 @@ class ToolContext:
     # Show the music mode on the screen. ``auto``: only if nothing else is on the face
     # (after a song starts); never over the game. Returns whether it is open.
     show_music: Callable[[bool], Awaitable[bool]] | None = None
+    open_power: Callable[[str], Awaitable[bool]] | None = None
 
 
 Handler = Callable[[Any, ToolContext], Awaitable[dict[str, Any]]]
@@ -898,6 +899,54 @@ def web_search_tools(timeout_s: float = 5.0) -> list[ToolDefinition]:
     ]
 
 
+POWER_INTENT = re.compile(
+    r"\b(deslig\w*|reinici\w*)( (o|a|se))? (bmo|bimo|aparelho|voce|computador|tudo)\b"
+)
+
+
+class PowerArgs(ToolArgs):
+    action: Literal["poweroff", "reboot"] = Field(
+        description="poweroff para desligar, reboot para reiniciar."
+    )
+
+
+async def _open_power_menu(args: PowerArgs, ctx: ToolContext) -> dict[str, Any]:
+    # Only opens the confirmation dialog on the screen: turning off takes a button press.
+    _require(POWER_INTENT, ctx, "not_requested")
+    open_power = _service(ctx.open_power)
+
+    async def open_it() -> None:
+        await open_power(args.action)
+
+    if ctx.after_speech is None:
+        if not await open_power(args.action):
+            raise ToolError("unavailable", say="Diga que dá para fazer isso depois do jogo.")
+    else:
+        ctx.after_speech(open_it)
+    return {
+        "confirmation": "shown_on_screen",
+        "note": "Nada foi desligado: a pessoa confirma com um botão na tela. Diga isso.",
+    }
+
+
+def power_tools() -> list[ToolDefinition]:
+    return [
+        ToolDefinition(
+            name="open_power_menu",
+            intent_checked=True,
+            description=(
+                "Mostra na tela a pergunta de confirmação para desligar ou reiniciar o BMO, "
+                "quando a pessoa pede isso com as próprias palavras ('desliga o BMO'). "
+                "Não desliga nada: só a pessoa confirma, com um botão."
+            ),
+            args=PowerArgs,
+            handler=_open_power_menu,
+            side_effect="device",
+            required_capabilities=frozenset({"screen"}),
+        ),
+    ]
+
+
 def music_mode_tools() -> list[ToolDefinition]:
     return [
         ToolDefinition(
@@ -918,6 +967,7 @@ def music_mode_tools() -> list[ToolDefinition]:
 def default_tools(web_search_timeout_s: float = 5.0) -> list[ToolDefinition]:
     return [
         *music_mode_tools(),
+        *power_tools(),
         *core_tools(),
         *memory_tools(),
         *alarm_tools(),

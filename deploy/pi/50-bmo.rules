@@ -1,0 +1,23 @@
+// BMO's own user may manage Wi-Fi and turn the device off or restart it, nothing more
+// (docs/network.md, docs/power.md). Installed by scripts/pi/install.sh with @USER@ replaced.
+// The backend runs as this user (a systemd --user service, not root): without this rule,
+// polkit would refuse it because a lingering service is not an "active local session".
+polkit.addRule(function (action, subject) {
+  if (subject.user !== "@USER@") {
+    return polkit.Result.NOT_HANDLED;
+  }
+  var allowed = [
+    "org.freedesktop.NetworkManager.network-control",
+    "org.freedesktop.NetworkManager.wifi.scan",
+    "org.freedesktop.NetworkManager.settings.modify.system",
+    "org.freedesktop.NetworkManager.settings.modify.own",
+    "org.freedesktop.login1.power-off",
+    "org.freedesktop.login1.power-off-multiple-sessions",
+    "org.freedesktop.login1.reboot",
+    "org.freedesktop.login1.reboot-multiple-sessions",
+  ];
+  if (allowed.indexOf(action.id) >= 0) {
+    return polkit.Result.YES;
+  }
+  return polkit.Result.NOT_HANDLED;
+});

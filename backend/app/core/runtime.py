@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import os
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -34,6 +36,8 @@ from app.network.manager import NetworkStatus, create_network
 from app.network.service import NetworkService
 from app.photos import PhotoAlbum, PhotoStore
 from app.photos.share import PhotoShares, probe
+from app.power.adapter import PowerAction, create_power
+from app.power.coordinator import PowerService, Step
 from app.protocol import (
     AlarmRingingEvent,
     AlarmStoppedEvent,
@@ -44,11 +48,20 @@ from app.protocol import (
     ButtonAction,
     ButtonName,
     HardwareButtonEvent,
+    PowerConfirmEvent,
+    ShowMessageEvent,
     SpotifyPairingEvent,
 )
 from app.saves import SaveFileStore
 
 log = logging.getLogger(__name__)
+
+
+def _async(fn: Callable[[], Any]) -> Callable[[], Awaitable[None]]:
+    async def run() -> None:
+        fn()
+
+    return run
 
 
 class RuntimeDevice:
@@ -159,6 +172,7 @@ class Runtime:
     spotify_pairing: SpotifyPairing = field(init=False)
     music: MusicPlayer = field(init=False)
     network: NetworkService = field(init=False)
+    power: PowerService = field(init=False)
     photos: PhotoAlbum = field(init=False)
     shares: PhotoShares = field(init=False)
     # Does the QR code's address answer? (tests replace it; app/photos/share.py)
@@ -298,6 +312,7 @@ class Runtime:
                 photos=self.photos,
                 web_search=self.web_search,
                 show_music=self.show_music,
+                open_power=self.open_power_confirm,
             ),
             stt=self.stt,
             config=OrchestratorConfig(
@@ -313,6 +328,12 @@ class Runtime:
             ),
         )
         self.controller.assistant = self.assistant
+        self.power = PowerService(
+            create_power(s.power_adapter, s.device_mode),
+            self._shutdown_steps,
+            set_shutting_down=self.controller.set_shutting_down,
+            on_failed=self._power_failed,
+        )
         caps = self.provider.capabilities()
         log.info(
             "assistant: provider=%s model=%s configured=%s", caps.name, caps.model, caps.configured
@@ -378,6 +399,40 @@ class Runtime:
             self.shares.revoke_all()  # their QR codes point at the old address
             await self.spotify_pairing.cancel()  # same for the Spotify QR code
         self.music.network_changed()
+
+    async def open_power_confirm(self, action: PowerAction) -> bool:
+        """Voice or the assistant asked to turn BMO off: only the confirmation dialog opens.
+        Turning off still takes a button on the screen (docs/power.md)."""
+        if not await self.controller.open_overlay("settings"):
+            return False
+        await self.emit(PowerConfirmEvent(action=action))
+        return True
+
+    def _shutdown_steps(self, action: PowerAction) -> list[Step]:
+        """What happens before the power goes, in order (docs/power.md). The screen saw
+        ``app_mode: shutdown`` when new work was blocked and stops its microphone, wake word,
+        sounds and timers by itself; ``screen`` gives it a moment."""
+
+        async def cancel_captures() -> None:
+            for cid in self.camera.pending:
+                self.camera.fail(cid, "cancelled")
+
+        async def flush() -> None:
+            await asyncio.to_thread(os.sync)  # saves, photos and memory are already fsynced
+
+        return [
+            Step("screen", lambda: asyncio.sleep(1.5), 3.0),
+            Step("assistant", self.assistant.shutdown, 5.0),
+            Step("camera", cancel_captures, 2.0),
+            Step("shares", _async(self.shares.revoke_all), 1.0),
+            Step("pairing", self.spotify_pairing.cancel, 3.0),
+            Step("music", self.music.pause_local, 4.0),
+            Step("flush", flush, 15.0, critical=True),
+        ]
+
+    async def _power_failed(self, action: PowerAction) -> None:
+        verb = "desligar" if action == "poweroff" else "reiniciar"
+        await self.emit(ShowMessageEvent(text=f"BMO não conseguiu {verb}. Ele continua acordado."))
 
     async def _pairing_status(self, status: PairingStatus, data: dict[str, Any]) -> None:
         await self.emit(

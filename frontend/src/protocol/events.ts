@@ -219,6 +219,10 @@ export const serverEventSchema = z.discriminatedUnion('type', [
     reason: z.enum(['done', 'timeout', 'cancelled', 'failed']),
   }),
 
+  // --- Power ---
+  /** Voice asked to turn BMO off: the settings show the confirmation (a button confirms). */
+  z.strictObject({ type: z.literal('power_confirm'), action: z.enum(['poweroff', 'reboot']) }),
+
   // --- Music ---
   /**
    * Connecting Spotify from a phone: while `waiting`, the screen shows `url` as a QR code

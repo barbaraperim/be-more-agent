@@ -159,6 +159,18 @@ class MusicPlayer:
         self._retry_at = 0.0
         self._backoff_s = 0.0
 
+    async def pause_local(self) -> None:
+        """Shutting down: pause BMO's own receiver if it plays. Another device's music is
+        never touched (the person may be listening there)."""
+        if self.librespot is None:
+            return
+        try:
+            view = parse_status(await self.librespot.status())
+            if view is not None and view["playing"]:
+                await self.librespot.pause()
+        except LibrespotUnavailable:
+            return
+
     # --- buttons (the person's own intent) -------------------------------------------------
 
     async def control(self, action: Action) -> dict[str, Any]:

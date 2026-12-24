@@ -5,7 +5,20 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.api import ai, assistant, game, local, music, network, photos, player, routes, share, ws
+from app.api import (
+    ai,
+    assistant,
+    game,
+    local,
+    music,
+    network,
+    photos,
+    player,
+    power,
+    routes,
+    share,
+    ws,
+)
 from app.core.config import Settings, get_settings
 from app.core.lan import LanGuard
 from app.core.runtime import Runtime
@@ -36,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(music.router)
     app.include_router(player.router)
     app.include_router(network.router)
+    app.include_router(power.router)
     app.include_router(photos.router)
     app.include_router(share.router)
     if settings.dev_tools_enabled:

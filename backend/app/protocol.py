@@ -284,6 +284,14 @@ class CameraCaptureEndedEvent(_Event):
 # --- Music ------------------------------------------------------------------------------
 
 
+class PowerConfirmEvent(_Event):
+    """Voice asked to turn BMO off or restart: the settings show the confirmation dialog.
+    Only a button on the screen confirms (docs/power.md)."""
+
+    type: Literal["power_confirm"] = "power_confirm"
+    action: Literal["poweroff", "reboot"]
+
+
 class SpotifyPairingEvent(_Event):
     """Connecting Spotify from a phone: while ``waiting``, the screen shows ``url`` as a QR
     code (expires in ``expires_in_s``). Any other status hides it."""
@@ -350,6 +358,7 @@ ServerEvent = Annotated[
     | AssistantToolFailedEvent
     | AssistantErrorEvent
     | AppModeEvent
+    | PowerConfirmEvent
     | AlarmRingingEvent
     | AlarmStoppedEvent
     | MemoryChangedEvent

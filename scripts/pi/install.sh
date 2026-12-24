@@ -163,6 +163,16 @@ if ! $UPDATE; then
 fi
 systemctl --user restart bmo-backend.service || true
 
+# Wi-Fi and power from BMO's screen, without root or sudo: a polkit rule for this user only,
+# for exactly the NetworkManager and logind actions it needs (deploy/pi/50-bmo.rules).
+RULE=/etc/polkit-1/rules.d/50-bmo.rules
+if sed "s#@USER@#$USER#g" deploy/pi/50-bmo.rules | sudo tee "$RULE.tmp" >/dev/null \
+  && sudo chmod 644 "$RULE.tmp" && sudo mv "$RULE.tmp" "$RULE"; then
+  ok "polkit: Wi-Fi e desligar permitidos só para $USER"
+else
+  optional "regra do polkit não instalada: Wi-Fi e desligar pela tela podem ser recusados"
+fi
+
 # --- 5b. Spotify Connect receiver (go-librespot) ---------------------------------------
 say "5b Spotify Connect receiver (go-librespot)"
 LIBRESPOT_VERSION="${LIBRESPOT_VERSION:-v0.10.8}"

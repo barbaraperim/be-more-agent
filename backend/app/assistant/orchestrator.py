@@ -168,6 +168,7 @@ class ToolServices:
     photos: PhotoAlbum | None = None
     web_search: WebSearchService | None = None
     show_music: Callable[[bool], Awaitable[bool]] | None = None
+    open_power: Callable[[str], Awaitable[bool]] | None = None
 
 
 MEMORY_TOOLS = {"remember_information": "created", "forget_information": "deleted"}
@@ -654,6 +655,7 @@ class ConversationOrchestrator:
             music_pairing=self.services.music_pairing,
             photos=self.services.photos,
             show_music=self.services.show_music,
+            open_power=self.services.open_power,
         )
         outcome = await self.tools.execute(
             name,
