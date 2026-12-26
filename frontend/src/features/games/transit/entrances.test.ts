@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { emptySave, type SaveData } from '../state/save';
 import { CITY, STATION_ENTRANCES, STATIONS } from './content';
-import { boardingStation, entranceOf, entrancesIn, isOutdoors, placeOf } from './model';
+import { entranceOf, entrancesIn, isOutdoors } from './model';
 import { allLocations } from '../worldmap/locations';
 
 /** The metro entrances in the town (content.ts `STATION_ENTRANCES`) against the real map. */
@@ -104,19 +104,14 @@ describe('metro entrances', () => {
 
   it('trains run only on the outside map: boarding there, never inside a place', () => {
     for (const s of STATIONS) {
-      // standing in front of its stairs (a place with two stations: the closer one)
-      const e = entranceOf(s.id)!;
-      const front = { x: e.tile.x * 16 + 24, y: e.tile.y * 16 + 40 };
-      expect(boardingStation('overworld', placeOf(s.id), front), s.id).toBe(s.id);
       // every station's entrance (where Luís boards and arrives) is outdoors
       expect(isOutdoors(entranceOf(s.id)!.scene), s.id).toBe(true);
     }
-    const interiors = allLocations().flatMap((l) => l.interiors.map((scene) => ({ scene, l })));
+    const interiors = allLocations().flatMap((l) => l.interiors.map((scene) => ({ scene })));
     expect(interiors.length).toBeGreaterThan(5);
-    for (const { scene, l } of interiors) {
+    for (const { scene } of interiors) {
       if (scene === 'overworld') continue;
       expect(isOutdoors(scene), scene).toBe(false);
-      expect(boardingStation(scene, l.id), scene).toBe(null);
     }
   });
 });

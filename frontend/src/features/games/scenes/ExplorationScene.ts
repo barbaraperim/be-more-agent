@@ -38,7 +38,6 @@ import {
   LANDMARK_RADIUS,
   OVERWORLD_MAP,
   PLAYER_CHARACTER,
-  TILE_LAYERS,
   UI_FONT,
 } from '../overworld/config';
 import { DebugOverlay } from '../overworld/debug';
@@ -113,7 +112,8 @@ import {
   introDue,
   newParts,
   newStations,
-  boardingStation,
+  availableStations,
+  operatingLines,
   placeOf,
   isOutdoors,
   stationName,
@@ -121,11 +121,11 @@ import {
 } from '../transit/model';
 import { ENTRANCE_SIZE, entranceTexture } from '../transit/entranceArt';
 import type { StationEntrance } from '../transit/content';
-import { TAB } from '../transit/ui/tabs';
 import { planJourney, recordJourney } from '../transit/journey';
+import { reachableFrom } from '../transit/network';
 import { TransitApp } from '../transit/ui/TransitApp';
 import { OverworldTrains } from '../transit/overworldTrains';
-import { loadStreetGrid } from '../transit/outsideView';
+import { loadStreetGrid } from '../transit/streetView';
 import type { TransitHost } from '../transit/ui/kit';
 import {
   TRANSIT_JOURNEY_SCENE,
@@ -738,13 +738,14 @@ export abstract class ExplorationScene extends Phaser.Scene {
     );
 
     this.createContent();
-    // trem lines run over the town: on the outside map only, above the roofs, below prompts
+    // trem lines run along the streets: on the outside map only, rails on the ground and the
+    // little trains sorted with the characters
     this.overworldTrains = isOutdoors(this.config.key)
       ? new OverworldTrains(
           this,
           () => this.save.data,
-          (depthOf.get(TILE_LAYERS.abovePlayer) ?? this.characterDepth) + 5,
-          () => (this.hero ? { x: this.hero.x, y: this.hero.y } : undefined),
+          this.characterDepth - 1,
+          this.characterDepth,
         )
       : undefined;
     this.companions.companion?.useSpots(this.babiSpots());
@@ -831,7 +832,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     for (const actor of this.actors) actor.update(delta);
     this.babi?.update(delta);
     this.dressBabi();
-    this.overworldTrains?.update(delta);
+    this.overworldTrains?.update();
 
     if (this.busy > 0 || this.leaving) {
       this.prompt.hide();
@@ -1356,8 +1357,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
         continue;
       }
       if (choice === 'transit') {
-        // Boarding leaves the menu (the journey starts); closing the app returns to it.
-        if (await this.openTransit()) return;
+        await this.openTransit();
         continue;
       }
       if (choice === 'catedex') {
@@ -2602,38 +2602,55 @@ export abstract class ExplorationScene extends Phaser.Scene {
       data: () => this.save.data,
       update: (change, reason, important) =>
         this.save.update(change, { priority: important ? 'important' : 'normal', reason }),
-      // Only on the outside map: no trains inside the apartments, the UBA, the library...
-      here: () => boardingStation(this.config.key, this.currentLocationId(), this.hero?.feet),
-      indoors: () => !isOutdoors(this.config.key),
-      canArrive: (id) => {
-        const location = getLocation(placeOf(id));
-        return location !== undefined && this.canTravel(location).ok;
-      },
       playSound: (key, volume) => this.gameAudio.playEffect(key, volume),
       reducedMotion: () => this.settings.data.reducedMotion,
     };
   }
 
-  /** Opens the app. Resolves true when Luís boarded a train (the journey already ran). */
-  /** The app; from a metro entrance, straight on Embarcar with that station as "here". */
-  protected async openTransit(initialTab?: number, atStation?: string): Promise<boolean> {
-    const host = this.transitHost();
-    if (atStation) host.here = () => atStation;
-    const app = new TransitApp(this, host);
+  /** The app (BMO's menu): the network, the workshop and the fleet. Boarding is at stations. */
+  protected async openTransit(initialTab?: number): Promise<void> {
+    const app = new TransitApp(this, this.transitHost());
     const handler: ModalHandler = (button) => app.press(button);
     this.modal.push(handler);
-    let result: Awaited<ReturnType<TransitApp['run']>>;
     try {
-      result = await app.run(initialTab);
+      await app.run(initialTab);
     } finally {
       this.popModal(handler);
     }
     // a line built, changed or paused shows on the map at once
     this.overworldTrains?.refresh();
     this.syncStationEntrances();
-    if (result.kind !== 'board') return false;
-    await this.rideTransit(result.from, result.to);
-    return true;
+  }
+
+  /**
+   * A at a station's entrance: where its trains and metros go (every station reachable from
+   * here over the active lines, transfers included), and off he goes. BMO explains when the
+   * station has no line yet or nothing can be reached.
+   */
+  private async boardAtStation(station: string): Promise<void> {
+    const d = this.save.data;
+    const lines = operatingLines(d);
+    if (!lines.some((l) => l.stations.includes(station))) {
+      await this.bmoSay(TRANSIT_TEXT.noLinesHere);
+      return;
+    }
+    const reach = reachableFrom(lines, station);
+    const destinations = availableStations(d).filter((s) => s.id !== station && reach.has(s.id));
+    if (!destinations.length) {
+      await this.bmoSay(TRANSIT_TEXT.noPath);
+      return;
+    }
+    const pick = await this.choose(
+      destinations.map((s) => ({ id: s.id, label: stationName(s.id) })),
+      { title: TRANSIT_TEXT.boardTitle(stationName(station)) },
+    );
+    if (!pick) return;
+    const location = getLocation(placeOf(pick));
+    if (!location || !this.canTravel(location).ok) {
+      await this.bmoSay([TRANSIT_TEXT.cannotTravel]);
+      return;
+    }
+    await this.rideTransit(station, pick);
   }
 
   /**
@@ -3632,7 +3649,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
   /** Default: doors to existing maps open, everything else shows its Tiled dialogue. */
   protected async interact(interaction: Interaction): Promise<void> {
     if (interaction.id.startsWith(STATION_INTERACTION)) {
-      await this.openTransit(TAB.board, interaction.id.slice(STATION_INTERACTION.length));
+      await this.boardAtStation(interaction.id.slice(STATION_INTERACTION.length));
       return;
     }
     if (interaction.kind === 'entrance' && this.sceneExists(interaction.targetScene)) {

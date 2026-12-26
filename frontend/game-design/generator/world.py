@@ -931,6 +931,8 @@ def golden_park(w: World) -> None:
     )
     w.zone("Transitions", "to_babi_apartment", "scene_transition", 130, 94, 2, 1, locationId="babi_apartment", targetScene="babi_apartment_interior", targetSpawn="entrance", enabled=True)
     spawn(w, "babi_apartment", 130, 97, "down")
+    # BMO Transit's Golden Park stop, outside the condominium across the Rua Golden Park.
+    spawn(w, "golden_park_gate", 132, 136, "down")
 
 
 # --- UBA Taverna (location id `bar_uba`) --------------------------------------------------

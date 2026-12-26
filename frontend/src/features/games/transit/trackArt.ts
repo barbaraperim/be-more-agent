@@ -1,96 +1,99 @@
 import Phaser from 'phaser';
-import { buildTrack, offsetPath, pointAt } from './network';
+import { buildTrack, offsetPath, pointAt, type Pt } from './network';
 
 /**
- * How BMO Transit's ways and trains look from above, on the overworld: shared by the journey's
- * view from outside and by the trem lines drawn on the map while Luís walks (docs/transit.md).
+ * How BMO Transit looks on the overworld (docs/transit.md), shared by the trem lines drawn on
+ * the map while Luís walks and by the journey's street view: thin rails along the streets
+ * and little things on wheels, always upright (a toy town seen from above, nothing rotates).
  */
 
 const INK = 0x2e2a33;
-/** Top-down carriage size (px) and the gap between carriages. */
-export const CAR_L = 20;
-export const CAR_W = 9;
-export const CAR_GAP = 2;
+const WHEEL = 0x28282e;
+const SPOKE = 0xc8c8c8;
 
-const vec = (p: { x: number; y: number }) => new Phaser.Math.Vector2(p.x, p.y);
+/** A little train on the map: the gap between carriage centres along the rails (px). */
+export const MINI_GAP = 17;
 
-/** An elevated track: shadow, pillars, a grey deck with sleepers, two rails, coloured edges. */
-export function drawViaduct(
-  g: Phaser.GameObjects.Graphics,
-  points: { x: number; y: number }[],
-  color: number,
-): void {
-  const shadow = points.map((p) => ({ x: p.x + 3, y: p.y + 7 }));
-  g.lineStyle(10, 0x000000, 0.22);
-  g.strokePoints(shadow.map(vec));
-  // pillars every few tiles
+const vec = (p: Pt) => new Phaser.Math.Vector2(p.x, p.y);
+
+/** Two thin rails in the line's colour and faint sleepers, on the ground. */
+export function drawStreetRails(g: Phaser.GameObjects.Graphics, points: Pt[], color: number): void {
   const t = buildTrack([points]);
-  for (let d = 12; d < t.length; d += 44) {
-    const p = pointAt(t, d);
-    g.fillStyle(0x6c6670, 1);
-    g.fillRect(Math.round(p.x) - 2, Math.round(p.y), 4, 7);
-    g.fillStyle(0x4a4550, 1);
-    g.fillRect(Math.round(p.x) - 2, Math.round(p.y) + 6, 4, 1);
-  }
-  g.lineStyle(10, color, 1);
-  g.strokePoints(points.map(vec));
-  g.lineStyle(8, 0x9a949c, 1);
-  g.strokePoints(points.map(vec));
-  // sleepers
-  for (let d = 2; d < t.length; d += 5) {
+  for (let d = 2; d < t.length; d += 4) {
     const p = pointAt(t, d);
     const nx = -Math.sin(p.angle);
     const ny = Math.cos(p.angle);
-    g.lineStyle(1, 0x6b5a48, 1);
-    g.lineBetween(p.x - nx * 3, p.y - ny * 3, p.x + nx * 3, p.y + ny * 3);
+    g.lineStyle(1, 0x6b5a48, 0.35);
+    g.lineBetween(p.x - nx * 4, p.y - ny * 4, p.x + nx * 4, p.y + ny * 4);
   }
-  g.lineStyle(1, 0x3c3840, 1);
-  g.strokePoints(offsetPath(points, 2).map(vec));
-  g.strokePoints(offsetPath(points, -2).map(vec));
+  g.lineStyle(1, color, 0.55);
+  g.strokePoints(offsetPath(points, 3).map(vec));
+  g.strokePoints(offsetPath(points, -3).map(vec));
 }
 
-/** A metro line in BMO's X-ray: a soft wide glow and a bright core in the line's colour. */
-export function drawXray(
-  g: Phaser.GameObjects.Graphics,
-  points: { x: number; y: number }[],
-  color: number,
-): void {
-  g.lineStyle(11, color, 0.22);
-  g.strokePoints(points.map(vec));
-  g.lineStyle(6, color, 0.45);
-  g.strokePoints(points.map(vec));
-  g.lineStyle(2, 0xffffff, 0.9);
-  g.strokePoints(points.map(vec));
+/** A wheel at (x, y) with a light dot going round (`spin` 0–3): it turns as it rolls. */
+function wheel(g: Phaser.GameObjects.Graphics, x: number, y: number, spin: number): void {
+  g.fillStyle(WHEEL, 1);
+  g.fillCircle(x, y, 2);
+  const [sx, sy] = (
+    [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ] as const
+  )[spin % 4] ?? [0, 0];
+  g.fillStyle(SPOKE, 1);
+  g.fillRect(x + sx, y + sy, 1, 1);
 }
 
-/** One carriage from above, pointing right (+x), centred on (0, 0). */
-export function drawCar(
-  g: Phaser.GameObjects.Graphics,
-  c: { body: number; stripe: number; detail: number; front: boolean; elevated: boolean },
-): void {
-  const x = -CAR_L / 2;
-  const y = -CAR_W / 2;
-  if (c.elevated) {
-    g.fillStyle(0x000000, 0.25);
-    g.fillRoundedRect(x + 2, y + 5, CAR_L, CAR_W, 2);
-  } else {
-    g.fillStyle(0xffffff, 0.18);
-    g.fillRoundedRect(x - 2, y - 2, CAR_L + 4, CAR_W + 4, 4);
-  }
+/** The street view's cart (a head rides on it), centred on (0, 0), in the line's colour. */
+export function drawCart(g: Phaser.GameObjects.Graphics, color: number, spin: number): void {
+  g.clear();
+  g.fillStyle(0x000000, 0.28);
+  g.fillEllipse(0, 5, 15, 4);
   g.fillStyle(INK, 1);
-  g.fillRoundedRect(x - 1, y - 1, CAR_L + 2, CAR_W + 2, 3);
+  g.fillRoundedRect(-8, -4, 16, 7, 2);
+  g.fillStyle(color, 1);
+  g.fillRoundedRect(-7, -3, 14, 5, 2);
+  g.fillStyle(0xffffff, 0.35);
+  g.fillRect(-6, -3, 12, 1);
+  wheel(g, -4, 3, spin);
+  wheel(g, 4, 3, spin);
+}
+
+/**
+ * One carriage of the little train on the map, centred on (0, 0), seen from the side: the
+ * locomotive (a round nose, a headlight, a chimney) or a carriage with windows, on two wheels.
+ * `facing` 1 = the nose to the right, -1 = to the left.
+ */
+export function drawMiniCar(
+  g: Phaser.GameObjects.Graphics,
+  c: { body: number; stripe: number; detail: number; loco: boolean; facing: 1 | -1; spin: number },
+): void {
+  g.clear();
+  const f = c.facing;
+  g.fillStyle(0x000000, 0.25);
+  g.fillEllipse(0, 6, 15, 4);
+  g.fillStyle(INK, 1);
+  g.fillRoundedRect(-8, -6, 16, 10, 3);
   g.fillStyle(c.body, 1);
-  g.fillRoundedRect(x, y, CAR_L, CAR_W, 2);
+  g.fillRoundedRect(-7, -5, 14, 8, 2);
   g.fillStyle(c.stripe, 1);
-  g.fillRect(x + 2, -1, CAR_L - 4, 2);
-  g.fillStyle(c.detail, 1);
-  for (let wx = x + 3; wx < x + CAR_L - 3; wx += 4) {
-    g.fillRect(wx, y + 1, 2, 1);
-    g.fillRect(wx, y + CAR_W - 2, 2, 1);
-  }
-  if (c.front) {
+  g.fillRect(-7, 0, 14, 1);
+  if (c.loco) {
+    // the cab's window at the back, the chimney and the headlight at the front
+    g.fillStyle(0xf6f0e2, 1);
+    g.fillRect(-4 * f - 2, -4, 4, 3);
+    g.fillStyle(c.detail, 1);
+    g.fillRect(3 * f - 1, -8, 3, 3);
     g.fillStyle(0xfff3a0, 1);
-    g.fillRect(x + CAR_L - 2, y + 2, 1, 2);
-    g.fillRect(x + CAR_L - 2, y + CAR_W - 4, 1, 2);
+    g.fillRect(6 * f + (f > 0 ? 0 : -1), -2, 2, 2);
+  } else {
+    g.fillStyle(0xf6f0e2, 1);
+    g.fillRect(-5, -4, 4, 3);
+    g.fillRect(1, -4, 4, 3);
   }
+  wheel(g, -4, 4, c.spin);
+  wheel(g, 4, 4, c.spin);
 }

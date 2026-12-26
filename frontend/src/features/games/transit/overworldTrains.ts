@@ -1,30 +1,22 @@
 import Phaser from 'phaser';
 import type { SaveData } from '../state/save';
 import { lineColorHex, paintHex, trainById } from './model';
-import { facing, pointAt, schedule, trainProgress, type Pt } from './network';
-import {
-  isUnderTrack,
-  MAP_TRAIN,
-  mapKey,
-  mapLines,
-  phaseOf,
-  pointBeyond,
-  type MapLine,
-} from './mapLines';
-import { loadStreetGrid } from './outsideView';
-import { CAR_GAP, CAR_L, drawCar, drawViaduct } from './trackArt';
+import { facing, schedule, trainProgress, type Pt } from './network';
+import { MAP_TRAIN, mapKey, mapLines, phaseOf, pointBeyond, type MapLine } from './mapLines';
+import { loadStreetGrid } from './streetView';
+import { drawMiniCar, drawStreetRails, MINI_GAP } from './trackArt';
 
 /**
- * The trem lines Luís built, on the overworld while he walks (docs/transit.md): elevated
- * tracks over the town's streets (streets.ts), a platform at each station and the line's train going round on its
- * own. Metro lines run under the town, so the map shows nothing of them.
+ * The trem lines Luís built, on the overworld while he walks (docs/transit.md): thin rails
+ * along the town's streets (streets.ts) to each station's stop, and the line's train
+ * going round on its own, a little toy train with wheels (a locomotive and its carriages, in
+ * the train's paints). Metro lines run under the town, so the map shows nothing of them.
  *
- * The viaduct is drawn above the roofs and below the prompts. When Luís walks under it, it
- * turns see-through so he never disappears. Each stretch is its own Graphics, hidden when off
- * camera, so a long network costs little on the Pi.
+ * Rails are on the ground (under everyone); the train is sorted with the characters by its
+ * feet. Each stretch is its own Graphics, hidden when off camera, and trains far from the
+ * camera are not drawn, so a long network costs little on the Pi.
  */
 
-const SEE_THROUGH = 0.4;
 const MAX_CARS = 4;
 
 interface Piece {
@@ -35,9 +27,12 @@ interface Piece {
 interface Runner {
   map: MapLine;
   moves: ReturnType<typeof schedule>;
-  cars: Phaser.GameObjects.Container[];
+  cars: Phaser.GameObjects.Graphics[];
+  colors: { body: number; stripe: number; detail: number };
   phase: number;
   loop: boolean;
+  /** The way the noses point (kept while the train runs up or down). */
+  facing: 1 | -1;
 }
 
 export class OverworldTrains {
@@ -45,15 +40,14 @@ export class OverworldTrains {
   private lines: MapLine[] = [];
   private pieces: Piece[] = [];
   private runners: Runner[] = [];
-  private alpha = 1;
-  private sinceCheck = 0;
-  private under = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly data: () => Readonly<SaveData>,
-    private readonly depth: number,
-    private readonly hero: () => Pt | undefined,
+    /** Depth of the rails (on the ground, under the characters). */
+    private readonly groundDepth: number,
+    /** Depth band of the characters: the train sorts with them by its feet. */
+    private readonly characterDepth: number,
   ) {
     loadStreetGrid(scene);
     this.refresh();
@@ -69,23 +63,11 @@ export class OverworldTrains {
     for (const map of this.lines) this.build(map);
   }
 
-  update(delta: number): void {
+  update(): void {
     if (!this.lines.length) return;
     const view = this.scene.cameras.main.worldView;
     for (const p of this.pieces)
       p.g.setVisible(Phaser.Geom.Intersects.RectangleToRectangle(p.bounds, view));
-
-    // see-through while Luís is under a track (checked a few times a second)
-    this.sinceCheck += delta;
-    if (this.sinceCheck > 120) {
-      this.sinceCheck = 0;
-      const p = this.hero();
-      this.under = p !== undefined && isUnderTrack(this.lines, p);
-    }
-    const target = this.under ? SEE_THROUGH : 1;
-    this.alpha += (target - this.alpha) * Math.min(1, delta / 120);
-    for (const p of this.pieces) p.g.setAlpha(this.alpha);
-
     const now = Date.now();
     for (const r of this.runners) this.moveTrain(r, now, view);
   }
@@ -97,7 +79,7 @@ export class OverworldTrains {
 
   private clear(): void {
     for (const p of this.pieces) p.g.destroy();
-    for (const r of this.runners) for (const c of r.cars) c.destroy(true);
+    for (const r of this.runners) for (const c of r.cars) c.destroy();
     this.pieces = [];
     this.runners = [];
   }
@@ -106,74 +88,61 @@ export class OverworldTrains {
     const { line } = map;
     const color = lineColorHex(line.color);
     map.stretches.forEach((points) => {
-      const g = this.scene.add.graphics().setDepth(this.depth);
-      drawViaduct(g, points, color);
-      this.pieces.push({ g, bounds: boundsOf(points, 16) });
+      const g = this.scene.add.graphics().setDepth(this.groundDepth);
+      drawStreetRails(g, points, color);
+      this.pieces.push({ g, bounds: boundsOf(points, 8) });
     });
-    // a round platform at each station (round, so it sits well where the line turns)
-    const g = this.scene.add.graphics().setDepth(this.depth + 0.5);
-    const seen = new Set<string>();
-    for (const stop of map.track.stops) {
-      const p = pointAt(map.track, stop);
-      const k = `${Math.round(p.x)},${Math.round(p.y)}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      g.fillStyle(0x000000, 0.22);
-      g.fillCircle(p.x + 3, p.y + 7, 13);
-      g.fillStyle(0x2e2a33, 1);
-      g.fillCircle(p.x, p.y, 14);
-      g.fillStyle(color, 1);
-      g.fillCircle(p.x, p.y, 13);
-      g.fillStyle(0xe9e2d4, 1);
-      g.fillCircle(p.x, p.y, 10);
-      g.lineStyle(1, 0xc9c0b0, 1);
-      g.strokeCircle(p.x, p.y, 6);
-    }
-    const all = map.stretches.flat();
-    this.pieces.push({ g, bounds: boundsOf(all, 20) });
-
+    // no mark at the stations: each has its stop (the entrance, a canopy over a platform)
     const train = trainById(this.data(), line.trainId);
-    const body = train ? paintHex(train.colors.primary) : color;
-    const stripe = train ? paintHex(train.colors.secondary) : 0xffffff;
-    const detail = train ? paintHex(train.colors.detail) : 0x2e2a33;
+    const colors = {
+      body: train ? paintHex(train.colors.primary) : color,
+      stripe: train ? paintHex(train.colors.secondary) : 0xffffff,
+      detail: train ? paintHex(train.colors.detail) : 0x2e2a33,
+    };
     const count = Math.min(MAX_CARS, 1 + (train?.cars.length ?? 1));
-    const cars = Array.from({ length: count }, (_, i) => {
-      const cg = this.scene.add.graphics();
-      drawCar(cg, { body, stripe, detail, front: i === 0, elevated: true });
-      return this.scene.add.container(0, 0, [cg]).setDepth(this.depth + 1 - i * 0.01);
-    });
+    const cars = Array.from({ length: count }, () => this.scene.add.graphics());
     this.runners.push({
       map,
       moves: schedule(map.track, line.route, MAP_TRAIN.speed, MAP_TRAIN.dwell),
       cars,
+      colors,
       phase: phaseOf(line.id),
       // a loop's track closes on itself: carriages wrap round
       loop: line.route !== 'shuttle' && line.stations.length >= 3,
+      facing: 1,
     });
   }
 
   private moveTrain(r: Runner, now: number, view: Phaser.Geom.Rectangle): void {
     const { track } = r.map;
-    const { dist, dir } = trainProgress(r.moves, now + r.phase, MAP_TRAIN.dwell);
+    const { dist, dir, stopped } = trainProgress(r.moves, now + r.phase, MAP_TRAIN.dwell);
     const head = facing(track, dist, dir);
-    // far off camera: just park the carriages out of sight
+    // far off camera: just hide the carriages
     const near = Phaser.Geom.Rectangle.Contains(
-      Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(view), 120, 120),
+      Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(view), 80, 80),
       head.x,
       head.y,
     );
+    // noses point the way the train goes along the street (kept on vertical stretches)
+    const dx = Math.cos(head.angle);
+    if (Math.abs(dx) > 0.5) r.facing = dx > 0 ? 1 : -1;
+    // the locomotive leads: carriages follow behind it along the rails
     r.cars.forEach((car, i) => {
       car.setVisible(near);
       if (!near) return;
-      // centred on the stop when it waits, so no carriage hangs far past the end
-      const offset = ((r.cars.length - 1) / 2 - i) * (CAR_L + CAR_GAP);
-      let d = dist + dir * offset;
+      let d = dist - dir * i * MINI_GAP;
       if (r.loop) d = ((d % track.length) + track.length) % track.length;
       const p = pointBeyond(track, d);
-      const a = r.loop || (d >= 0 && d <= track.length) ? facing(track, d, dir).angle : head.angle;
-      car.setPosition(Math.round(p.x), Math.round(p.y));
-      car.setRotation(a);
-      car.setAlpha(this.alpha);
+      const x = Math.round(p.x);
+      const y = Math.round(p.y);
+      drawMiniCar(car, {
+        ...r.colors,
+        loco: i === 0,
+        facing: r.facing,
+        spin: stopped ? 0 : Math.floor(Math.abs(d) / 3),
+      });
+      car.setPosition(x, y);
+      car.setDepth(this.characterDepth + (y + 6) / 100_000);
     });
   }
 }

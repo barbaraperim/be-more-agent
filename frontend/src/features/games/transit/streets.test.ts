@@ -78,7 +78,8 @@ describe('streets', () => {
         expect(gaps, `${a.id} → ${b.id} leaves the streets midway`).toBeLessThanOrEqual(8);
       }
     }
-  });
+    // every pair of stations, searched on the whole town: slow when the suite runs in parallel
+  }, 30_000);
 
   it('falls back to the octilinear path until the town is known', () => {
     const p = platformPoint('luis_apartment');

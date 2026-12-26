@@ -171,12 +171,6 @@ export class ButtonQueue {
 export interface TransitHost {
   data(): Readonly<SaveData>;
   update(change: (d: SaveData) => void, reason: string, important?: boolean): void;
-  /** The station where Luís is now, or null (always null inside a place). */
-  here(): string | null;
-  /** Luís is inside a place (no trains there: they only run on the outside map). */
-  indoors(): boolean;
-  /** Fast-travel rules for arriving at this station's place (scene exists, not busy...). */
-  canArrive(stationId: string): boolean;
   playSound(key: string, volume?: number): void;
   reducedMotion(): boolean;
 }
