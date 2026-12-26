@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { preloadPortraits } from '../portraits/assets';
 import {
   CookingArt,
   CookingAudio,
@@ -95,6 +96,7 @@ export class CookingScene extends Phaser.Scene {
   }
 
   preload(): void {
+    preloadPortraits(this);
     if (!this.cache.bitmapFont.exists(UI_FONT.key)) {
       this.load.bitmapFont(UI_FONT.key, UI_FONT.png, UI_FONT.xml);
     }

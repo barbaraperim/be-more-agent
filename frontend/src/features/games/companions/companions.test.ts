@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_NPCS } from '../characters/npcs';
 import { addItem } from '../state/actions';
@@ -295,6 +296,32 @@ describe('shared activities', () => {
     expect(availableActivities(d, 'luis_apartment_interior', handled).map((a) => a.id)).toContain(
       'shared_meal',
     );
+  });
+
+  it('lying down together: on the beds of both apartments, where both have a seat', () => {
+    const d = emptySave();
+    const handled = ['lie_together'];
+    for (const scene of ['luis_apartment_interior', 'babi_apartment_interior']) {
+      expect(availableActivities(d, scene, handled).map((a) => a.id)).toEqual(['lie_together']);
+    }
+    expect(availableActivities(d, 'uba_taverna', handled)).toEqual([]);
+    // The beds' Seats: one for Luís and one for Babi (lieTogether needs both).
+    for (const map of ['luis_apartment_interior', 'babi_apartment_interior']) {
+      const json = JSON.parse(
+        readFileSync(
+          new URL(`../../../../public/assets/games/tilemaps/${map}.json`, import.meta.url),
+          'utf8',
+        ),
+      ) as {
+        layers: { name: string; objects?: { properties?: { name: string; value: unknown }[] }[] }[];
+      };
+      const seats = (json.layers.find((l) => l.name === 'Seats')?.objects ?? []).map((o) =>
+        Object.fromEntries((o.properties ?? []).map((p) => [p.name, p.value])),
+      );
+      const bed = map === 'luis_apartment_interior' ? 'luis_bed' : 'babi_bed';
+      const occupants = seats.filter((p) => p.interactionId === bed).map((p) => p.occupant);
+      expect(occupants.sort(), map).toEqual(['babi', 'luis']);
+    }
   });
 
   it('completion is recorded once (no score)', () => {

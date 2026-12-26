@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { KISS_BABI } from '../affection/content';
+import { preloadPortraits } from '../portraits/assets';
 import {
   ENDING_TEXT,
   FINAL_MESSAGE_SCENE,
@@ -508,6 +510,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private epilogueTried = false;
   /** The arrival hint was looked for in this visit (docs/discoveries.md). */
   private arrivalHintTried = false;
+  /** Kisses this visit: Babi's answers take turns (affection/content.ts). */
+  private kisses = 0;
   /** The Cartografia manifestation already due when Luís came in (BMO reminds only of that). */
   private reminderAtEntry: string | null = null;
 
@@ -522,6 +526,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
   preload(): void {
     preloadTiledMap(this, this.config.map);
     preloadCharacters(this);
+    preloadPortraits(this);
     this.load.bitmapFont(UI_FONT.key, UI_FONT.png, UI_FONT.xml);
     // The world map is drawn from the overworld's Tiled zones, from any map.
     if (!this.cache.tilemap.exists(OVERWORLD_MAP.key)) {
@@ -674,6 +679,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.hero, true, 0.2, 0.2);
 
     this.dialogue = new DialogueBox(this);
+    this.dialogue.luisOutfit = () => this.hero?.outfit.id ?? null;
     this.banner = new LocationBanner(this);
     this.prompt = new InteractPrompt(this, this.characterDepth + 100);
     this.menu = new ChoiceMenu(this);
@@ -2254,6 +2260,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     const items = [
       { id: 'talk', label: m.talk },
       { id: 'chat', label: BABI_CHAT.label },
+      { id: 'kiss', label: KISS_BABI.option },
       ...extras,
       follow,
       ...together,
@@ -2265,6 +2272,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
       await this.babiTalk();
     } else if (choice === 'chat') {
       await this.topicMenu(BABI_TOPICS, BABI_CHAT.label, BABI_CHAT.back);
+    } else if (choice === 'kiss') {
+      await this.kissBabi(babi);
     } else if (choice === 'invite') {
       await this.say(def.name, def.lines.accept);
       this.inviteBabi();
@@ -2290,6 +2299,52 @@ export abstract class ExplorationScene extends Phaser.Scene {
       return;
     }
     if (this.babi?.isHeld) this.babi.release();
+  }
+
+  /** "Beijar" (affection/content.ts): the kiss, a line of narration, and her answer. */
+  protected async kissBabi(babi: Companionable): Promise<void> {
+    await this.kiss(babi.sprite);
+    await this.say('', KISS_BABI.narration);
+    const lines = KISS_BABI.lines;
+    await this.say(this.companions.definition.name, lines[this.kisses++ % lines.length] ?? '');
+  }
+
+  /**
+   * A kiss: Luís turns to `other` and leans in (standing only: on a bed he stays put), with
+   * hearts rising between them.
+   */
+  protected async kiss(other: Character): Promise<void> {
+    const dx = other.x - this.hero.x;
+    const dy = other.y - this.hero.y;
+    const midX = (other.x + this.hero.x) / 2;
+    const midY = Math.min(other.y, this.hero.y) - 22;
+    this.kissHearts(midX, midY);
+    if (this.hero.pose !== 'stand') {
+      await this.wait(700);
+      return;
+    }
+    this.hero.stopAndFace(
+      Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up',
+    );
+    const len = Math.hypot(dx, dy) || 1;
+    await new Promise<void>((resolve) => {
+      this.tweens.add({
+        targets: this.hero,
+        x: this.hero.x + (dx / len) * 3,
+        y: this.hero.y + (dy / len) * 3,
+        duration: 180,
+        hold: 380,
+        yoyo: true,
+        onComplete: () => resolve(),
+      });
+    });
+  }
+
+  /** The hearts of a kiss (the apartments draw their own heart sprites). */
+  protected kissHearts(x: number, y: number): void {
+    for (let i = 0; i < 3; i++) {
+      this.time.delayedCall(i * 260, () => this.floatSymbol('♥', x + (i - 1) * 5, y));
+    }
   }
 
   /** Scene-specific options in Babi's menu (after "Conversar"). `following`: she is along. */

@@ -8,9 +8,11 @@ import {
   APARTMENT_LAYERS,
   parseCatSpots,
   parseSeats,
+  seatFor,
   type CatSpot,
   type Seat,
 } from '../apartment/model';
+import { LIE_TOGETHER } from '../affection/content';
 import { NavGrid } from '../apartment/nav';
 import type { NpcPlacement } from '../characters/npcs';
 import { Cat, STATE_OF, type CatTarget } from '../entities/Cat';
@@ -602,6 +604,58 @@ export abstract class HomeScene extends ExplorationScene {
         },
       });
     });
+  }
+
+  protected override kissHearts(x: number, y: number): void {
+    this.fx.hearts(x, y + 8, 4);
+  }
+
+  /**
+   * "Deitar juntinhos" (affection/content.ts): Luís and Babi on the bed `bedId` (its `Seats`
+   * for luis and babi). A: kiss, nap together or get up; B gets up.
+   */
+  protected async lieTogether(bedId: string): Promise<void> {
+    const babi = this.babi;
+    const seat = seatFor(this.seats, bedId, 'luis');
+    const babiSeat = seatFor(this.seats, bedId, 'babi');
+    if (!babi || !seat || !babiSeat) return;
+    const back = { x: this.hero.x, y: this.hero.y };
+    const facing = this.hero.facing;
+    babi.hold();
+    const babiBack = { x: babi.sprite.x, y: babi.sprite.y };
+    await this.seat(this.hero, seat);
+    await this.seat(babi.sprite, babiSeat);
+    const midX = (seat.x + babiSeat.x) / 2;
+    this.fx.hearts(midX, seat.y, 3);
+    await this.say('', LIE_TOGETHER.narration);
+    const o = LIE_TOGETHER.options;
+    for (;;) {
+      const button = await this.waitForButton(['a', 'b', 'start'], LIE_TOGETHER.hint);
+      if (button !== 'a') break;
+      const choice = await this.choose(
+        [
+          { id: 'kiss', label: o.kiss },
+          { id: 'nap', label: o.nap },
+          { id: 'up', label: o.up },
+        ],
+        { title: LIE_TOGETHER.title },
+      );
+      if (choice === 'kiss') {
+        await this.kissBabi(babi);
+      } else if (choice === 'nap') {
+        const stopLuis = this.fx.zzz(() => ({ x: this.hero.x, y: this.hero.y - 12 }), 1200);
+        const stopBabi = this.fx.zzz(() => ({ x: babi.sprite.x, y: babi.sprite.y - 12 }), 1500);
+        await this.waitForButtonOr(3500, ['a', 'b'], 'A: acordar');
+        stopLuis();
+        stopBabi();
+        await this.say('', LIE_TOGETHER.nap);
+      } else if (choice === 'up' || choice === null) {
+        break;
+      }
+    }
+    await this.standUp(babi.sprite, babiBack, 'down');
+    babi.release();
+    await this.standUp(this.hero, back, facing);
   }
 
   protected async standUp(

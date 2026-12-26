@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { preloadPortraits } from '../portraits/assets';
 import { getBridge } from '../core/createGame';
 import type { GameBridge } from '../core/types';
 import type { MinigameLaunch, MinigameResult } from '../core/minigame';
@@ -210,6 +211,7 @@ export class LichBossScene extends Phaser.Scene {
       this.load.bitmapFont(UI_FONT.key, UI_FONT.png, UI_FONT.xml);
     }
     preloadCharacters(this, ['luis', 'babi', ...CAT_SPRITES]);
+    preloadPortraits(this);
     for (const s of [...Object.values(SFX), ...Object.values(MUSIC)]) {
       if (!this.cache.audio.exists(s.key)) this.load.audio(s.key, s.url);
     }
@@ -228,6 +230,7 @@ export class LichBossScene extends Phaser.Scene {
     const reduced = this.settings.data.reducedMotion;
     this.view = new LichArenaView(this, reduced, this.launchData?.input?.leafSword === true);
     this.dialogue = new DialogueBox(this);
+    this.dialogue.luisOutfit = () => this.hero?.outfit.id ?? null;
     this.menu = new ChoiceMenu(this, UI_DEPTH + 2);
     const outfit = (this.launchData?.input?.outfit ?? 'default') as OutfitId;
     this.hero = new Character(this, 200, 200, 'luis', { outfit, facing: 'up' });

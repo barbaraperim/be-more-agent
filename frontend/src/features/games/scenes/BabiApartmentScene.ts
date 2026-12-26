@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { LIE_TOGETHER } from '../affection/content';
 import { SPOTS } from '../discoveries/content';
 import { CAT_MEOWS, PERSONAL_MEDIA, timeOfDay } from '../apartment/content';
 import { SHARED_MEAL } from '../cooking/content';
@@ -399,6 +400,7 @@ export class BabiApartmentScene extends HomeScene {
         return this.sitOnSofa(false, true);
       },
       keep_company: (babi) => this.keepCompany(babi, BABI_COMPANY),
+      lie_together: () => this.lieTogether('babi_bed'),
     };
   }
 
@@ -1204,10 +1206,15 @@ export class BabiApartmentScene extends HomeScene {
         { id: 'examine', label: 'Examinar' },
         { id: 'sit', label: 'Sentar' },
         { id: 'rest', label: 'Descansar' },
+        ...(this.babi ? [{ id: 'together', label: LIE_TOGETHER.bedOption }] : []),
         { id: 'leave', label: 'Sair' },
       ],
       { title: 'Cama' },
     );
+    if (choice === 'together') {
+      await this.lieTogether('babi_bed');
+      return;
+    }
     if (choice === 'examine') {
       await this.say('Cama', BED_LINES.examine);
       return;

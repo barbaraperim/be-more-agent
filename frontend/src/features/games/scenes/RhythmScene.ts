@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { preloadPortraits } from '../portraits/assets';
 import type { RhythmEffects } from '../state/settings';
 import { createCharacterAnimations, preloadCharacters } from '../characters/assets';
 import { CHARACTERS } from '../characters/registry';
@@ -251,6 +252,7 @@ export class RhythmScene extends Phaser.Scene {
     for (const s of Object.values(RHYTHM_SOUNDS))
       if (!this.cache.audio.exists(s.key)) this.load.audio(s.key, s.url);
     preloadCharacters(this, this.characterIds());
+    preloadPortraits(this);
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
       console.warn('[rhythm] missing asset', file.key);
     });
@@ -275,6 +277,7 @@ export class RhythmScene extends Phaser.Scene {
     createCharacterAnimations(this, this.characterIds());
     this.createStage();
     this.dialogue = new DialogueBox(this);
+    this.dialogue.luisOutfit = () => this.input0.outfit ?? null;
     this.dialogue.charsPerSecond = 80;
     this.menu = new ChoiceMenu(this, UI_DEPTH + 2);
     // Discovery jingles wait until the music is over (no two sounds on top of each other),
