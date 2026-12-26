@@ -296,7 +296,7 @@ const BABI_MOMENTS: readonly Moment[] = [
       {
         id: 'esquece',
         label: 'Esquece, já decidi.',
-        reply: ['Então você não queria uma opinião. Queria uma plateia.'],
+        reply: ['Então tar bom guerreiro, às ordens!'],
       },
     ],
     onCancel: 'cancel',
@@ -557,7 +557,7 @@ const SCENE_MOMENTS: readonly Moment[] = [
       },
       {
         id: 'psicanalise',
-        label: 'Sobre psicanálise.',
+        label: 'Sobre psicologia!',
         reply: ['Você vai se arrepender de ter perguntado.', 'Senta que lá vem Skinner.'],
       },
       {

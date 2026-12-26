@@ -13,6 +13,7 @@ import {
   RECIPE_TARGETS,
   SPACING_MS,
   anomalyEvent,
+  reminderEvent,
   type AnomalyDefinition,
   type AnomalyTrigger,
   type DescriptionVariant,
@@ -144,6 +145,20 @@ export function dueAnomaly(
     return a;
   }
   return null;
+}
+
+/**
+ * The Cartografia manifestation BMO should remind Luís of (open the Cartografia), or null:
+ * one is due on opening it and BMO has not asked yet. Once per manifestation; ignoring it can
+ * still let the chapter's window close.
+ */
+export function reminderDue(d: Readonly<SaveData>, ctx: AnomalyContext): AnomalyDefinition | null {
+  const a = dueAnomaly(d, { kind: 'cartography_opened' }, ctx);
+  return a && !isEventDone(d, reminderEvent(a.id)) ? a : null;
+}
+
+export function markReminded(d: SaveData, id: string): boolean {
+  return completeEvent(d, reminderEvent(id));
 }
 
 // --- the chamber -----------------------------------------------------------------------------

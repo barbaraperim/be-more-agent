@@ -502,7 +502,8 @@ called him to talk, and he said he was about to call her at that very moment.
   the story: she calls him, the way it really began.
 - **The first kiss** [real]. There is no memory of the game itself (no photo, no object).
   Instead, one of Babi's lines when Luís talks to her at Golden Park (`BABI_TALK` in
-  `babi/content.ts`): "Aqui foi nosso primeiro beijo, lembra? Depois do jogo da Copa."
+  `babi/content.ts`): "Aqui foi nosso primeiro beijo, lembra? Depois do jogo da Copa." Luís
+  answers "Acho que lembro mais que você! :D".
 
 ### 9.7 The UBA night photo [real]
 

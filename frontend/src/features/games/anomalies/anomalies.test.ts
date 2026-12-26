@@ -31,10 +31,12 @@ import {
   eroded,
   isPresented,
   markPresented,
+  markReminded,
   patternTargets,
   presentedIds,
   recallLines,
   recordCardLines,
+  reminderDue,
 } from './model';
 import { breakText, flickerOn } from './signature';
 
@@ -185,6 +187,18 @@ describe('availability along the campaign', () => {
     // Not the photo yet, not the meal, not the book.
     expect(dueAnomaly(d, TRIGGERS[3] as AnomalyTrigger, LATER)).toBeNull();
     expect(dueAnomaly(d, { kind: 'dungeon_object', object: BOOK_OBJECT }, LATER)).toBeNull();
+  });
+
+  it('BMO reminds Luís to open the Cartografia once per waiting manifestation', () => {
+    const d = saveAt('chapter2');
+    expect(reminderDue(d, LATER)?.id).toBe(ANOMALY_IDS.link);
+    markReminded(d, ANOMALY_IDS.link);
+    expect(reminderDue(d, LATER)).toBeNull();
+    // Shown: nothing to remind of; the prologue's record is never a reminder.
+    const e = saveAt('chapter2');
+    markPresented(e, ANOMALY_IDS.link, at);
+    expect(reminderDue(e, LATER)).toBeNull();
+    expect(reminderDue(saveAt('prologue'), LATER)).toBeNull();
   });
 
   it('chapter III: the photo, but Goethe never inside the Villa night itself', () => {

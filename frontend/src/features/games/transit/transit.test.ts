@@ -201,12 +201,14 @@ describe('stations', () => {
 });
 
 describe('unlocking', () => {
-  it('BMO introduces it once the Cartografia exists and two stations are known', () => {
+  it('BMO introduces it once the Cartografia exists and three stations are known', () => {
     const d = withPlaces('luis_apartment');
     expect(introDue(d)).toBe(false);
     activate(d);
     expect(introDue(d)).toBe(false);
     d.exploration.locations.babi_apartment = { at, order: 2, revealed: true };
+    expect(introDue(d)).toBe(false);
+    d.exploration.locations.villa_borghese = { at, order: 3, revealed: true };
     expect(introDue(d)).toBe(true);
     unlockTransit(d);
     expect(introDue(d)).toBe(false);

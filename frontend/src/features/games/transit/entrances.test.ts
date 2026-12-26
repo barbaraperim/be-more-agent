@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { emptySave, type SaveData } from '../state/save';
 import { CITY, STATION_ENTRANCES, STATIONS } from './content';
-import { entranceOf, entrancesIn, isOutdoors } from './model';
+import { entranceOf, entrancesIn, isOutdoors, stationClosed } from './model';
 import { allLocations } from '../worldmap/locations';
 
 /** The metro entrances in the town (content.ts `STATION_ENTRANCES`) against the real map. */
@@ -68,22 +68,29 @@ describe('metro entrances', () => {
     }
   });
 
-  it('appear only once BMO Transit exists, and only at discovered places', () => {
+  it('are drawn from the start, but only open with BMO Transit and the place known', () => {
     const d = withPlaces('luis_apartment', 'bar_uba');
-    expect(entrancesIn(d, 'overworld')).toEqual([]);
-    d.transit.unlocked = true;
-    expect(entrancesIn(d, 'overworld').map((e) => e.station)).toEqual([
-      'luis_apartment',
-      'bar_uba',
-    ]);
+    const all = STATION_ENTRANCES.filter((e) => e.station !== 'theatre_vampires').map(
+      (e) => e.station,
+    );
+    // Before BMO Transit exists: every entrance but the secret theatre's, all closed.
+    expect(entrancesIn(d, 'overworld').map((e) => e.station)).toEqual(all);
+    expect(stationClosed(d, 'luis_apartment')).toBe('no_transit');
     expect(entrancesIn(d, 'uba_taverna')).toEqual([]);
+    d.transit.unlocked = true;
+    expect(stationClosed(d, 'luis_apartment')).toBeNull();
+    expect(stationClosed(d, 'bar_uba')).toBeNull();
+    // A place not discovered yet: the entrance is there, the station is not.
+    expect(stationClosed(d, 'unesp')).toBe('unknown_place');
     // The Villa's discovery opens both its stations, north and south of the park.
     const v = withPlaces('villa_borghese');
     v.transit.unlocked = true;
-    const villa = entrancesIn(v, 'overworld').map((e) => e.station);
-    expect(villa.sort()).toEqual(['villa_borghese', 'villa_borghese_norte']);
+    expect(stationClosed(v, 'villa_borghese')).toBeNull();
+    expect(stationClosed(v, 'villa_borghese_norte')).toBeNull();
     // The secret theatre stays hidden until found.
     expect(entrancesIn(d, 'overworld').some((e) => e.station === 'theatre_vampires')).toBe(false);
+    d.exploration.locations.theatre_vampires = { at, order: 9, revealed: true };
+    expect(entrancesIn(d, 'overworld').some((e) => e.station === 'theatre_vampires')).toBe(true);
   });
 
   it('stations sit where their places are on the town map', () => {

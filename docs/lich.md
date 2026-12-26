@@ -432,6 +432,14 @@ Code in `frontend/src/features/games/anomalies/`:
 | `padrao`    | V              | `capitulo_impostor` → `passagem_secreta`, 2+ seen before | opening the Cartografia                                                       | the lines that went missing before blink together as green dashes; BMO compares; Luís picks a hypothesis (4)                                       | (it is the recognition itself) |
 | `livro`     | VI             | `capitulo_impostor` → `lich_resolvido`                   | the headless statue in the Arquivo proibido, "Ler o livro de pedra"           | the stone book's reductive page; BMO knows the method; the pedestal's relational words erode for 2 s, then return                                  | "O livro de pedra."            |
 
+**BMO's reminder.** The three that wait for the Cartografia to be opened (`ligacao`,
+`receita`, `padrao`) could pass unseen if Luís never opens it in that chapter. So when one of
+them is due and was already due when he came into the current place, BMO says, once per
+manifestation, "BMO teve a impressão de que alguma coisa mudou na Cartografia." / "Aperta o
+triângulo ▲ e dá uma olhada quando puder?" (`ANOMALY_TEXT.reminder`; `reminderDue` /
+`markReminded` in `model.ts`, saved as `lembrete_anomalia_<id>`; played by
+`ExplorationScene.cartographyReminder`, before the arrival hint). It never names what changed.
+
 The chamber (section 2.1), after "Tudo vira poeira.": the Lich, "Uma fotografia é apenas uma
 imagem. / Uma música é apenas som. / Um lugar é apenas matéria organizada. / Nada existe entre
 essas coisas.", the signature in full (the sound, fragments over the whole room), then BMO, "...

@@ -533,13 +533,19 @@ export const LITTER_LINE = 'O guerreiro sanitário agora atua em dois territóri
 // --- Babi ----------------------------------------------------------------------------------
 
 export const BABI_NAME = 'Princesa Babi';
-export const BABI_TALK = [
-  'Oi, guerreiro! Fica à vontade, a casa é sua também.',
+/** A line of hers at home; `luis` is his answer, when he has one. */
+export type BabiHomeLine = string | { readonly text: string; readonly luis: string };
+
+export const BABI_TALK: readonly BabiHomeLine[] = [
+  'Oi, guerreiro Lui! Fica à vontade.',
   // [real] They first kissed here, at Golden Park, after a Copa game (narrative-bible §9.6).
-  'Aqui foi nosso primeiro beijo, lembra? Depois do jogo da Copa.',
+  {
+    text: 'Aqui foi nosso primeiro beijo, lembra? Depois do jogo da Copa.',
+    luis: 'Acho que lembro mais que você! :D',
+  },
   'Já escolheu um disco? Hoje está com cara de Cabaret.',
-  'O Sirius finge que não liga, mas ele gosta de você.',
-  'Quer café? Sempre tem café.',
+  'O Sirius é difícil, mas tá amando a sua atenção.',
+  'Quer um leite sem lactose com chocolate?',
 ];
 export const BABI_MUSIC = 'Babi senta no sofá e encosta a cabeça no ombro de Luís.';
 export const BABI_COMPANY = 'Os dois ficam em silêncio, juntinhos. Não precisa de mais nada.';
