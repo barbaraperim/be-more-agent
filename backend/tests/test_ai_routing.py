@@ -334,6 +334,56 @@ async def test_complex_questions_may_use_the_reasoning_model() -> None:
     assert reasoning.calls == 1 and events[0][1]["reason"] == "pergunta complexa"
 
 
+def test_arithmetic_is_detected() -> None:
+    from app.assistant.providers.router import is_arithmetic, reasoning_reason
+
+    for text in (
+        "BMO, quanto é sete vezes oito?",
+        "quanto é 12 + 15",
+        "7x8",
+        "quanto dá cem dividido por quatro?",
+        "e vinte e cinco menos três?",
+        "quanto é 2,5 vezes 4",
+        "nove ao quadrado",
+        "qual é a raiz quadrada de 81?",
+        "quanto é 15% de 200?",
+        "dois elevado a dez",
+    ):
+        assert is_arithmetic(text), text
+    for text in (
+        "oi BMO",
+        "toca Os Mutantes",
+        "uma vez mais, BMO!",
+        "quero mais um abraço",
+        "que horas são?",
+        "me conta sete histórias",
+        "BMO 2",
+    ):
+        assert not is_arithmetic(text), text
+    assert reasoning_reason("quanto é sete vezes oito?") == "conta"
+    assert reasoning_reason("BMO, explica passo a passo como funciona um arco-íris") == (
+        "pergunta complexa"
+    )
+    assert reasoning_reason("oi BMO") is None
+
+
+async def test_arithmetic_goes_to_the_reasoning_model() -> None:
+    reasoning = Named("groq_reasoning")
+    groq = Named("groq")
+    router, events = make_router(groq=groq, prefs=RoutingPreferences(reasoning="groq_reasoning"))
+    router.entries["groq_reasoning"] = RouteEntry(reasoning, True, True)
+    await collect(router, req("BMO, quanto é sete vezes oito?"))
+    assert reasoning.calls == 1 and groq.calls == 0
+    assert events[0][1]["reason"] == "conta"
+
+
+async def test_arithmetic_without_a_reasoning_model_uses_the_primary() -> None:
+    groq = Named("groq")
+    router, events = make_router(groq=groq, prefs=RoutingPreferences(reasoning=None))
+    await collect(router, req("quanto é sete vezes oito?"))
+    assert groq.calls == 1 and events[0][1]["reason"] == "conversa normal"
+
+
 async def test_forced_provider_for_comparison_has_no_fallback() -> None:
     groq = Named("groq", fail=ProviderError("unavailable", "x"))
     gemini = Named("gemini")

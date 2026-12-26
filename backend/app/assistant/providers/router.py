@@ -4,7 +4,8 @@ Default policy (docs/assistant.md §3a):
 
 - a simple device command ("que horas são") -> the deterministic command router, no model;
 - a request carrying an image -> the vision provider (Gemini);
-- a long / "explain step by step" question -> the reasoning model, when configured;
+- a long / "explain step by step" question, or arithmetic ("quanto é sete vezes oito?") ->
+  the reasoning model, when configured;
 - ordinary conversation -> the primary provider (Groq);
 - primary unavailable, rate-limited or over its local budget -> the secondary (Gemini);
 - offline, or local-only mode -> Ollama, if enabled, installed and resources allow.
@@ -110,6 +111,40 @@ def is_complex(text: str) -> bool:
     from app.assistant.providers.mock import fold
 
     return words >= 6 and bool(COMPLEX.search(fold(text)))
+
+
+# A number, in digits or in words ("sete", "vinte", "trezentos"). Compounds ("vinte e cinco")
+# still match by their last word, which is enough to see that there is a sum.
+_NUM = (
+    r"(?:\d+(?:[.,]\d+)?|zero|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze"
+    r"|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta"
+    r"|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzent\w*|trezent\w*"
+    r"|quatrocent\w*|quinhent\w*|seiscent\w*|setecent\w*|oitocent\w*|novecent\w*|mil)"
+)
+# The fast model gets simple sums wrong ("sete vezes oito" -> 64, 60, 70), so they go to the
+# reasoning model like a complex question.
+_OP = r"(?:vezes|x|\*|×|mais|\+|menos|-|divididos? por|/|elevado a)"
+ARITHMETIC = re.compile(
+    rf"(?<![\w.,]){_NUM}\s*{_OP}\s*{_NUM}(?![\w])"
+    rf"|(?<![\w.,]){_NUM}\s+ao (?:quadrado|cubo)\b"
+    rf"|\braiz (?:quadrada |cubica )?de\s+{_NUM}(?![\w])"
+    rf"|(?<![\w.,]){_NUM}\s*(?:%|por cento) de\s+{_NUM}(?![\w])"
+)
+
+
+def is_arithmetic(text: str) -> bool:
+    from app.assistant.providers.mock import fold
+
+    return bool(ARITHMETIC.search(fold(text)))
+
+
+def reasoning_reason(text: str) -> str | None:
+    """Why ``text`` should go to the reasoning model, or ``None`` for ordinary conversation."""
+    if is_arithmetic(text):
+        return "conta"
+    if is_complex(text):
+        return "pergunta complexa"
+    return None
 
 
 RouteCallback = Callable[[str, dict[str, Any]], Awaitable[None]]
@@ -234,8 +269,9 @@ class AIProviderRouter:
             else:
                 if self.offline():
                     wanted.append(("ollama", "sem internet: modelo local"))
-                if p.auto_routing and p.reasoning and not images and is_complex(h.user_text):
-                    wanted.append((p.reasoning, "pergunta complexa"))
+                why = reasoning_reason(h.user_text) if p.auto_routing and not images else None
+                if p.reasoning and why:
+                    wanted.append((p.reasoning, why))
                 wanted.append((p.primary, "conversa normal"))
                 if p.secondary:
                     wanted.append((p.secondary, "reserva do principal"))
