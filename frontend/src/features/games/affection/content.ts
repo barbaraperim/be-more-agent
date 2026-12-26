@@ -3,8 +3,8 @@
  * together on a bed (both apartments), and Luís may kiss Lestat at the UBA. Nothing is scored
  * or required; nothing here frames affection as exclusive.
  *
- * Babi's and Lestat's lines are placeholders written for the owner to replace
- * (docs/dialogue-to-write.md §5).
+ * The lines were written by Claude (but "Eu podia te beijar por muito tempo...", the owner's) and
+ * approved by the owner as they are (docs/dialogue-to-write.md §5, 2026-12-26).
  */
 
 export const KISS_BABI = {

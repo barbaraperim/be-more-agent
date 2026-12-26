@@ -1,8 +1,8 @@
 # Affection: kisses and lying down together
 
 Small affectionate moments, always optional, never scored, nothing required. Nothing frames
-affection as exclusive (docs/narrative-bible.md). Text in `features/games/affection/content.ts`;
-Babi's and Lestat's lines there are placeholders for the owner (dialogue-to-write.md §5).
+affection as exclusive (docs/narrative-bible.md). Text in `features/games/affection/content.ts`,
+approved by the owner (dialogue-to-write.md §5, 2026-12-26).
 
 ## Kissing Babi
 
