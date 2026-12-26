@@ -448,6 +448,69 @@ turns it all off (tools hidden, nothing retrieved). `memory_changed` events carr
 | `connect_spotify`                                                                  | device      | QR code to log in from a phone ([spotify.md](spotify.md) §1b)                      |
 | `pause_music`, `resume_music`, `next_track`, `set_music_volume`, `get_now_playing` | device      | Spotify; only while it is connected                                                |
 
+### The calculator's limits
+
+`calculate` runs on the device, synchronously, on the backend's event loop, so no text from a
+person or a model may make it slow. Fractions keep sums exact but have no size limit: a
+_small value_ can hide a _huge fraction_. `((1+1/999999)**64)**64` is about 1.004 with an
+81 640-bit numerator; one more `**64` took longer than 30 s. So `calculator.py` checks the
+expression's shape before computing anything, estimates each power before it runs, and checks
+every value as soon as it is made. It never uses `eval`, `exec` or `compile`. The only name it
+accepts is `sqrt`, and it reaches no files and no network. A test parses the module's source to
+keep it that way.
+
+| Limit                  | Value | Checked                                        | Why                                                                                                                                                                             |
+| ---------------------- | ----- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MAX_EXPRESSION_CHARS` | 200   | before parsing                                 | The tool's own argument limit. "cento e vinte e três mais dois mil e dez" has 41 characters.                                                                                    |
+| `MAX_NODES`            | 64    | walking the tree, before any arithmetic        | Numbers and operations together, enough for a sum of 32 numbers. This bounds the total work.                                                                                    |
+| `MAX_OPERATIONS`       | 40    | walking the tree                               | Signs and `sqrt` add operations without adding numbers, so this limit is separate from the node limit.                                                                          |
+| `MAX_DEPTH`            | 32    | walking the tree                               | The evaluator recurses once per level. 32 levels allow a sum of 32 numbers and stay far from Python's recursion limit. The walk itself uses a list, so it never recurses.       |
+| `MAX_LITERAL_EXPONENT` | 100   | before building a written number               | Staying exact, `1e-999999999` would build 10\*\*999999999. With 100, no number that fits in 200 characters exceeds about 1 000 bits.                                            |
+| `MAX_EXPONENT`         | 64    | before a power                                 | Unchanged. 2\*\*64 is already above `MAX_ABS`, so a larger exponent only matters for 1, 0 or results that round to "0".                                                         |
+| `MAX_BITS`             | 4 096 | powers: estimated before; other results: after | Applies to a fraction's numerator and to its denominator, about 1 233 digits each. That keeps a multiplication or a gcd at microseconds and is far beyond any sum spoken aloud. |
+| `MAX_ABS`              | 10¹⁵  | every value, intermediate or final             | Unchanged. BMO says the result aloud. Below 2⁵³ (about 9×10¹⁵), a float still holds every integer exactly.                                                                      |
+| finite floats          | —     | every float result                             | `inf` and `nan` are never an answer.                                                                                                                                            |
+
+Only a power can grow without bound in one step, so it is the only operation checked _before_
+it runs:
+
+- an exact power is refused when the base's bit count times the exponent exceeds `MAX_BITS`;
+- a float power is refused when `exponent × log10|base|` passes `MAX_ABS`, so it never
+  overflows.
+
+The operands of + − × ÷ are already within the limits, so the result has at most about 8 200
+bits before it is checked: a few microseconds.
+
+Decimals are read from their text: "0.1234567890123456789" stays exact, while a float cut it to
+about 17 digits. Results that cannot be exact, such as `sqrt(2)` or `2**0.5`, are floats, and BMO
+says "mais ou menos".
+
+Every failure becomes a `CalcError`, which the `calculate` tool turns into BMO's sentence:
+
+| Code               | For example                                    | BMO says                                                        |
+| ------------------ | ---------------------------------------------- | --------------------------------------------------------------- |
+| `division_by_zero` | `1/0`, `0**-1`, `0**-0.5`                      | "BMO tentou dividir por zero. O universo não colaborou."        |
+| `too_big`          | any limit above                                | "Essa conta é grande demais para os pequenos circuitos de BMO." |
+| `not_real`         | `sqrt(-4)`, `(-8)**0.5`                        | "Essa conta não tem resposta nos números que o BMO conhece."    |
+| `not_arithmetic`   | `7 *`, names, calls other than `sqrt`, strings | "BMO não conseguiu interpretar essa operação."                  |
+
+A last-resort net remains in case a limit misses something:
+
+- `OverflowError`, `MemoryError` and `RecursionError` become `too_big`, logged as a warning;
+- `ZeroDivisionError` becomes `division_by_zero`;
+- `SyntaxError`, `ValueError` and `TypeError` become `not_arithmetic`.
+
+The tests check that hostile expressions are refused by the limits themselves, without reaching
+that net.
+
+Measured on the development machine:
+
+- each hostile case in `tests/test_calculator.py` is refused in under 1 ms;
+- 200 000 random expressions raised nothing but `CalcError`, the slowest taking 0.8 ms.
+
+Not yet measured on the Pi 5. The tests allow 0.5 s per hostile case, hundreds of times what
+the development machine needs.
+
 ## 4f. Camera (M4)
 
 One photo when the person asks BMO to look at something ("o que é isso?", "que cor é essa?").
