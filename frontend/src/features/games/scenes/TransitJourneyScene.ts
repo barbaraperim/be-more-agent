@@ -5,7 +5,7 @@ import { getBridge } from '../core/createGame';
 import type { MinigameLaunch } from '../core/minigame';
 import { Character } from '../entities/Character';
 import { UI_FONT } from '../overworld/config';
-import { HORNS } from '../transit/content';
+import { HORNS, TRANSIT_TEXT } from '../transit/content';
 import { interiorOf } from '../transit/model';
 import { arrivalTime, progressAt, type JourneyPlan } from '../transit/journey';
 import { StreetView, preloadStreetView } from '../transit/streetView';
@@ -62,7 +62,9 @@ const SPEED = 0.32;
  * little event may happen without ever asking for anything. Short, and B/START skip it.
  * A plays the train's horn. SELECT switches between the two views: inside, and the street
  * (transit/streetView.ts: Luís's head on a little cart, Babi's behind him, rolling down the
- * real town's streets).
+ * real town's streets). The street view is for trem legs only: a metro runs under the town,
+ * so on a metro leg the journey stays inside (and goes back out after a transfer to a trem,
+ * if that is the view the player chose).
  *
  * Runs on top of the paused map (MinigameManager), which changes map once it finishes.
  */
@@ -93,6 +95,8 @@ export class TransitJourneyScene extends Phaser.Scene {
   private eventFx: Phaser.GameObjects.Graphics | null = null;
   private babiVisited = false;
   private outside: StreetView | null = null;
+  /** The view the player chose (SELECT): the street one only shows on trem legs. */
+  private wantStreet = false;
   /** What only the view from inside shows (hidden in the street view). */
   private insideObjects: Phaser.GameObjects.GameObject[] = [];
 
@@ -119,6 +123,7 @@ export class TransitJourneyScene extends Phaser.Scene {
     this.progress = null;
     this.babiVisited = false;
     this.outside = null;
+    this.wantStreet = false;
     this.insideObjects = [];
   }
 
@@ -172,13 +177,14 @@ export class TransitJourneyScene extends Phaser.Scene {
       accessories: input.accessories,
       babi: input.babiWithLuis ? input.babiStyle : null,
     });
-    if (input.view !== 'inside') this.setView(input.view);
+    this.wantStreet = input.view === 'street';
+    this.applyView();
 
     const unsubscribe = getBridge(this).input.subscribe((button, action) => {
       if (action !== 'press' || this.finished) return;
       if (button === 'b' || button === 'start') this.end(true);
       else if (button === 'a') this.horn();
-      else if (button === 'select') this.setView(this.nextView());
+      else if (button === 'select') this.toggleView();
     });
     const cleanup = () => {
       unsubscribe();
@@ -228,8 +234,24 @@ export class TransitJourneyScene extends Phaser.Scene {
     return this.outside?.isVisible ? 'street' : 'inside';
   }
 
-  private nextView(): JourneyView {
-    return this.view === 'inside' ? 'street' : 'inside';
+  /** The current leg runs under the town (a metro): nothing to see from the street. */
+  private get underground(): boolean {
+    return this.plan.legs[this.legIndex]?.kind === 'metro';
+  }
+
+  /** SELECT: the other view, unless underground (BMO says why). */
+  private toggleView(): void {
+    if (this.underground) {
+      this.say('BMO', TRANSIT_TEXT.undergroundView, 2200);
+      return;
+    }
+    this.wantStreet = !this.wantStreet;
+    this.applyView();
+  }
+
+  /** The chosen view, if the current leg allows it (the street view is for trem legs). */
+  private applyView(): void {
+    this.setView(this.wantStreet && !this.underground ? 'street' : 'inside');
   }
 
   /** Inside the carriage, or the street. A quick blink between them. */
@@ -296,6 +318,8 @@ export class TransitJourneyScene extends Phaser.Scene {
   /** A transfer: a quick blink and the next train's carriage. */
   private changeTrain(leg: number): void {
     this.legIndex = leg;
+    // into the metro the street view goes; back on a trem it comes back
+    this.applyView();
     const next = interiorOf(at(this.plan.legs, leg).train);
     if (next === this.interiorId) return;
     this.interiorId = next;
@@ -434,7 +458,8 @@ export class TransitJourneyScene extends Phaser.Scene {
     });
     mini.setAlpha(0.9);
     this.hud.add(mini);
-    this.hud.add(this.text('A: buzina  SELECT: vista  B: pular', 120, FLOOR_Y + 19, CREAM));
+    const hint = this.underground ? 'A: buzina  B: pular' : 'A: buzina  SELECT: vista  B: pular';
+    this.hud.add(this.text(hint, 120, FLOOR_Y + 19, CREAM));
   }
 
   private progress: Phaser.GameObjects.Graphics | null = null;
@@ -510,7 +535,8 @@ export class TransitJourneyScene extends Phaser.Scene {
     this.rails = null;
     this.cameras.main.fadeOut(skipped ? 200 : 450, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      const view = this.view;
+      // the choice is remembered, even if the journey ended underground
+      const view: JourneyView = this.wantStreet ? 'street' : 'inside';
       this.launch.finish({
         status: 'completed',
         value: { skipped, view } satisfies JourneyOutcome,

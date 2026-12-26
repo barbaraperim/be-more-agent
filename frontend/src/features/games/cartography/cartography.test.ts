@@ -374,7 +374,7 @@ describe('chapters', () => {
     expect(play(d)).toBe('end:receita_para_dois');
     expect(d.narrative.milestones).toContain('capitulo_encontro');
 
-    // Chapter V: O Impostor do UBA (a whole match, then a match won).
+    // Chapter V: O Impostor do UBA (a whole match, a match won, then a beer with Babi).
     expect(play(d)).toBe('start:mesa_de_suspeitos');
     expect(m.chapterMission(d)).toBe(chImpostor.objectives[0]?.text);
     expect(play(d)).toBeNull();
@@ -383,6 +383,11 @@ describe('chapters', () => {
     expect(play(d)).toBeNull();
     completeEvent(d, 'impostor_vitoria');
     expect(play(d)).toBe('objective:vitoria');
+    // not closed without the beer with Babi (required)
+    expect(play(d)).toBeNull();
+    expect(m.chapterMission(d)).toBe(chImpostor.objectives[2]?.text);
+    completeEvent(d, 'cerveja_com_babi');
+    expect(play(d)).toBe('objective:cerveja');
     expect(play(d)).toBe('end:mesa_de_suspeitos');
     expect(d.narrative.milestones).toContain('capitulo_impostor');
 

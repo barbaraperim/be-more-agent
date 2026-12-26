@@ -7,7 +7,6 @@ import { RECIPE_PAGE_PLACEMENTS } from '../cooking/pages';
 import { pageById, recipeById } from '../peru/recipes';
 import { FUNK_QUEST, formatPoints, funkBest, funkQuestStatus } from '../uba/funk';
 import { IMPOSTOR_CHAPTER } from '../impostor/quest';
-import { BEER_WITH_BABI } from '../uba/content';
 
 /**
  * BMO's mission log ("Missões"), derived from the save: a menu of the phases unlocked so far,
@@ -186,9 +185,7 @@ function sideQuestsOf(d: Readonly<SaveData>, phase: string): MissionPhase['side'
     }
   }
   if (phase === IMPOSTOR_CHAPTER) {
-    // "Cerveja com a Babi" (uba/content.ts), a moment: to do, then done.
-    if (d.narrative.completed[BEER_WITH_BABI.event]) side.completed.push(BEER_WITH_BABI.title);
-    else side.pending.push({ title: BEER_WITH_BABI.title, hint: BEER_WITH_BABI.hint });
+    // ("Cerveja com a Babi" is one of the chapter's own objectives now: cartography/chapters.ts.)
     // "Funk no pátio" (uba/funk.ts), the UBA's phase.
     const status = funkQuestStatus(d);
     const best = funkBest(d);

@@ -76,7 +76,7 @@ const BUILTIN_LOCATIONS: LocationDefinition[] = [
     shortName: 'Villa Borghese',
     secret: false,
     fastTravel: true,
-    arrival: { scene: 'overworld', spawn: 'villa_borghese_gate' },
+    arrival: { scene: 'overworld', spawn: 'villa_borghese_wine' },
     art: 'villa_borghese',
     sound: 'villa_borghese',
     animation: 'golden',

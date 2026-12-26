@@ -177,14 +177,14 @@ export function orderById(id: string | null): OrderDefinition | undefined {
 }
 
 /**
- * Side quest "Cerveja com a Babi" (Capítulo V; the owner's lines): sitting at a table with
- * Babi and ordering a drink, once. Recorded as a narrative event; the mission log derives it.
+ * "Cerveja com a Babi" (the owner's lines), a required objective of Capítulo V
+ * (cartography/chapters.ts): sitting at a table with Babi and ordering a drink, once. Recorded
+ * as a narrative event; the chapter derives its objective from it.
  * It opens the memory "Uma noite no UBA" (UBA_MEMORY_HOOKS.beer_with_babi).
  */
 export const BEER_WITH_BABI = {
   event: 'cerveja_com_babi',
   title: 'Cerveja com a Babi',
-  hint: 'Imprescindível! Sente com a Princesa Babi a uma mesa do UBA e peça uma bebida.',
   lines: [
     { speaker: 'Princesa Babi', text: 'Você não achou que aqui seria diferente, né?' },
     { speaker: 'Luís', text: 'Aqui talvez eu consiga gostar de cerveja!' },

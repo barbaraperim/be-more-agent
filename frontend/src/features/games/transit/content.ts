@@ -839,6 +839,8 @@ export const TRANSIT_TEXT = {
   ],
   /** The menu at a station's entrance: where its trains and metros go. */
   boardTitle: (station: string) => `${station}: para onde?`,
+  /** SELECT on a metro leg: no street view underground. */
+  undergroundView: 'O metrô passa por baixo da cidade: daqui não dá para ver a rua!',
   noLinesHere: [
     'Esta estação ainda não tem nenhuma linha ativa.',
     'Na Minha Rede você pode criar uma linha que passe por aqui.',

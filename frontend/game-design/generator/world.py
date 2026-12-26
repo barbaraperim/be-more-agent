@@ -495,10 +495,13 @@ def discovery(w: World, heart: set[Cell]) -> None:
         d = math.hypot(cx - gx, cy - gy) or 1
         ix, iy = gx + (cx - gx) / d * 3, gy + (cy - gy) / d * 3
         discover_zone(w, f"discover_villa_gate_{i}", "villa_borghese", round(ix) - 3, round(iy) - 3, 7, 7)
-    # Fast travel to the park arrives at the south gate, by the fountain path.
+    # The south gate, by the fountain path (BMO Transit's Villa Sul station arrives here).
     spawn(w, "villa_borghese_gate", 78, 157, "up")
     # BMO Transit's second Villa station, north of the park (by the Rua do Norte).
     spawn(w, "villa_borghese_north", 74, 43, "down")
+    # Fast travel to the park arrives in the Piazza di Siena, in front of the wine stand
+    # (drawn at runtime on tiles 69-71 x 101-102, cartography/stories.ts WINE_STAND).
+    spawn(w, "villa_borghese_wine", 70, 104, "up")
 
 
 # --- roads ------------------------------------------------------------------------------

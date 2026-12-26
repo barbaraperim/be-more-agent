@@ -310,6 +310,26 @@ export function pointAt(track: Track, dist: number): { x: number; y: number; ang
   };
 }
 
+/** Where p is closest to the track: the distance along it and how far p is from it. */
+export function nearestAlong(track: Track, p: Pt): { along: number; off: number } {
+  const { points, cum } = track;
+  let best = { along: 0, off: Infinity };
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (!a || !b) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+    const off = Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
+    if (off < best.off) best = { along: (cum[i - 1] ?? 0) + Math.sqrt(len2) * t, off };
+  }
+  if (points.length === 1 && points[0])
+    best = { along: 0, off: Math.hypot(points[0].x - p.x, points[0].y - p.y) };
+  return best;
+}
+
 interface Move {
   from: number;
   to: number;

@@ -17,7 +17,8 @@ import { drawCart, drawStreetRails } from './trackArt';
  * The journey's street view (docs/transit.md): the real overworld seen simply, thin rails in
  * the line's colour along the streets and, instead of the train, Luís's head on a little cart
  * with wheels (Babi's on a second cart behind him when she travels with him), facing the way
- * they go, the camera following. Metro and trem look the same here: it is a toy town.
+ * they go, the camera following. Only trem legs are seen from the street: a metro runs under
+ * the town (its rails are not drawn, and the journey stays inside on its legs).
  *
  * Everything lives in the journey scene (which runs over the paused map), so it never depends
  * on the map underneath. The overworld's layers are built the first time this view is shown.
@@ -172,7 +173,8 @@ export class StreetView {
     const rails = scene.add.graphics().setDepth(-80);
     for (const piece of this.pieces) {
       const leg = this.plan.legs[piece.leg];
-      if (leg) drawStreetRails(rails, piece.points, leg.color);
+      // a metro leg runs under the town: no rails on the street (the view is off there anyway)
+      if (leg && leg.kind !== 'metro') drawStreetRails(rails, piece.points, leg.color);
     }
     this.objects.push(rails);
     this.drawStations();

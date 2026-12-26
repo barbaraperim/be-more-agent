@@ -138,7 +138,7 @@ describe('location registry', () => {
       expect(isSolid(tx, ty), l.id).toBe(false);
       expect(reach.has(ty * raw.width + tx), l.id).toBe(true);
     }
-    expect(getLocation('villa_borghese')?.arrival?.spawn).toBe('villa_borghese_gate');
+    expect(getLocation('villa_borghese')?.arrival?.spawn).toBe('villa_borghese_wine');
   });
 
   it('knows which interiors belong to which place', () => {

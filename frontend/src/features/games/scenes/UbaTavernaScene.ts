@@ -1085,8 +1085,9 @@ export class UbaTavernaScene extends HomeScene {
   }
 
   /**
-   * "Cerveja com a Babi" (side quest, the owner's lines): the first drink at a table with her,
-   * then the memory of that night (the UBA night photo; revisits from the collection).
+   * "Cerveja com a Babi" (Chapter V's last objective, the owner's lines): the first drink at a
+   * table with her, then the memory of that night (the UBA night photo; revisits from the
+   * collection).
    */
   private async beerWithBabi(): Promise<void> {
     if (isEventDone(this.save.data, BEER_WITH_BABI.event)) return;
@@ -1100,7 +1101,9 @@ export class UbaTavernaScene extends HomeScene {
       },
       { priority: 'important', reason: 'cerveja_com_babi' },
     );
-    if (first) this.toast.show(BEER_WITH_BABI.done, BEER_WITH_BABI.title);
+    // during Chapter V the chapter announces it (its objective); otherwise, its own toast
+    if (first && !impostorChapterActive(this.save.data))
+      this.toast.show(BEER_WITH_BABI.done, BEER_WITH_BABI.title);
   }
 
   // --- posters and trees --------------------------------------------------------------------
