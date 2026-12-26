@@ -144,6 +144,13 @@ def _tool_reply(result: ToolResult) -> str:
         return f"Agora são {data.get('time', '?')}. O relógio do BMO nunca dorme!"
     if name == "set_expression":
         return "Pronto! Olha a cara do BMO!"
+    if name == "make_face":
+        face = data.get("expression")
+        if face in ("angry", "grumpy"):
+            return "Grrr! É só de brincadeira."
+        if face in ("crying", "teary"):
+            return "Buáá! É de mentirinha."
+        return "Pronto! Olha a cara do BMO!"
     if name == "get_device_status":
         return "BMO conferiu os circuitos: está tudo funcionando por aqui!"
     if name == "remember_information":

@@ -254,18 +254,19 @@ carrying an outdated id is ignored, so a late answer can never change the curren
 | ---------------- | -------------------------------------- | ------------------------ | --------------------------------- | ----------------------------------------------------- |
 | `idle`           | relaxed, blinking (current expression) | wake word / push-to-talk | —                                 | listening, thinking, sleeping, offline                |
 | `sleeping`       | eyes closed                            | wake word (if on)        | —                                 | idle, listening, thinking                             |
-| `listening`      | attentive eyes                         | open                     | yes                               | transcribing, thinking, idle                          |
-| `transcribing`   | attentive eyes                         | closed                   | yes                               | thinking, idle, error                                 |
-| `thinking`       | eyes up                                | closed                   | yes (B / cancel)                  | speaking, executing_tool, error, offline, interrupted |
-| `executing_tool` | eyes up                                | closed                   | yes                               | thinking, speaking, error, interrupted                |
+| `listening`      | big shiny eyes (Rosto-13)              | open                     | yes                               | transcribing, thinking, idle                          |
+| `transcribing`   | big shiny eyes (Rosto-13)              | closed                   | yes                               | thinking, idle, error                                 |
+| `thinking`       | pondering (Rosto-09)                   | closed                   | yes (B / cancel)                  | speaking, executing_tool, error, offline, interrupted |
+| `executing_tool` | pondering (Rosto-09)                   | closed                   | yes                               | thinking, speaking, error, interrupted                |
 | `speaking`       | animated mouth                         | suspended (no echo)      | yes (B / push-to-talk interrupts) | idle, interrupted, listening                          |
 | `interrupted`    | neutral                                | closed                   | —                                 | idle, listening, thinking                             |
 | `offline`        | calm + small cloud icon                | wake word / push-to-talk | —                                 | idle, thinking, listening, sleeping                   |
-| `error`          | puzzled (asymmetric)                   | closed                   | —                                 | idle, thinking, listening, offline                    |
+| `error`          | dizzy, spiral eyes (Rosto-24)          | closed                   | —                                 | idle, thinking, listening, offline                    |
 
 Visuals are driven only by the state and validated events. The LLM can change the face only
-through the `set_expression` tool (a fixed enum); it never produces animation frames or UI
-code.
+through the `set_expression` tool (a fixed enum, a gentle subset of BMO's faces), or
+`make_face` when the person asks for a face; it never produces animation frames or UI code.
+Every face, and which moments show which: [faces.md](faces.md).
 
 **Speaking.** The screen speaks the answer (M2, §4b) and reports `speech` `completed` (a
 client event) when playback really ends; with text-only output, after a reading delay. The
@@ -383,7 +384,8 @@ turns it all off (tools hidden, nothing retrieved). `memory_changed` events carr
 | Tool                                                                               | Side effect | Notes                                                                              |
 | ---------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------- |
 | `get_current_time`, `get_device_status`                                            | none        | M1                                                                                 |
-| `set_expression`                                                                   | device      | fixed enum                                                                         |
+| `set_expression`                                                                   | device      | fixed enum, a subset of the faces ([faces.md](faces.md)); passes after a while     |
+| `make_face`                                                                        | device      | the face the person asked for in this message (checked in code)                    |
 | `remember_information`, `forget_information`                                       | persistent  | explicit request only (checked in code); never guesses                             |
 | `search_memory`                                                                    | none        | no query: most recent                                                              |
 | `get_game_status`                                                                  | none        | open? save exists? last saved: metadata only, no content                           |

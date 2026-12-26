@@ -127,6 +127,7 @@ async def test_web_content_cannot_trigger_any_ungated_action(tmp_path: Path) -> 
         ("capture_image", {}),
         ("play_music", {"query": "qualquer coisa"}),
         ("connect_spotify", {}),
+        ("make_face", {"expression": "angry"}),
     ],
 )
 async def test_web_content_cannot_borrow_the_persons_words(

@@ -13,7 +13,35 @@ from pydantic.alias_generators import to_camel
 
 PROTOCOL_VERSION = 1
 
-Expression = Literal["neutral", "happy", "sad", "surprised", "sleepy", "confused"]
+# BMO's faces (docs/faces.md). The model may only pick some of them (``ToolExpression``
+# in app/assistant/tools.py); the rest are for fixed moments or an explicit request.
+Expression = Literal[
+    "neutral",
+    "happy",
+    "sad",
+    "surprised",
+    "sleepy",
+    "confused",
+    "laughing",
+    "shy",
+    "worried",
+    "skeptical",
+    "teary",
+    "crying",
+    "amazed",
+    "hungry",
+    "calm",
+    "shocked",
+    "mischievous",
+    "loving",
+    "starry",
+    "hearts",
+    "gloom",
+    "sparkly",
+    "dizzy",
+    "angry",
+    "grumpy",
+]
 ButtonName = Literal["up", "down", "left", "right", "a", "b", "start", "select"]
 ButtonAction = Literal["press", "release"]
 

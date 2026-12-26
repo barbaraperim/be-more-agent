@@ -33,7 +33,7 @@ from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
 from app.device.rest import Backlight, RestPolicy
-from app.game.adventure import Acknowledger, AdventureLedger, acknowledgement
+from app.game.adventure import ACK_FACES, Acknowledger, AdventureLedger, acknowledgement
 from app.hardware import Hardware, MockHardware, create_hardware
 from app.music.librespot import LibrespotClient
 from app.music.player import MusicPlayer
@@ -58,6 +58,8 @@ from app.protocol import (
 from app.saves import SaveFileStore
 
 log = logging.getLogger(__name__)
+
+WAKE_FACE_S = 6.0  # waking up: a serene face for a moment (docs/faces.md)
 
 
 def _async(fn: Callable[[], Any]) -> Callable[[], Awaitable[None]]:
@@ -469,8 +471,10 @@ class Runtime:
         cur = await asyncio.to_thread(self.adventure.current)
         if cur["state"] != "ok" or self.controller.mode != "companion" or self.assistant.busy:
             return
-        line = self.acknowledger.take(cur["saveId"], acknowledgement(before, cur["summary"]))
-        if line:
+        ack = acknowledgement(before, cur["summary"])
+        line = self.acknowledger.take(cur["saveId"], ack)
+        if line and ack is not None:
+            await self.controller.set_expression(ACK_FACES[ack[0].split(":")[0]])
             await self.emit(ShowMessageEvent(text=line))
 
     # --- resting (docs/rest-mode.md) ---------------------------------------------------------
@@ -520,6 +524,7 @@ class Runtime:
         await asyncio.to_thread(self.backlight.restore)
         self.rest.activity()
         if state == "idle":
+            await self.controller.set_expression("calm", hold_s=WAKE_FACE_S)  # Rosto-15
             line = self.rest.wake_line()
             if line:
                 await self.emit(ShowMessageEvent(text=line))
@@ -550,6 +555,7 @@ class Runtime:
 
     async def _power_failed(self, action: PowerAction) -> None:
         verb = "desligar" if action == "poweroff" else "reiniciar"
+        await self.controller.set_expression("worried")
         await self.emit(ShowMessageEvent(text=f"BMO não conseguiu {verb}. Ele continua acordado."))
 
     async def _pairing_status(self, status: PairingStatus, data: dict[str, Any]) -> None:
@@ -559,7 +565,7 @@ class Runtime:
             )
         )
         if status == "connected":
-            await self.controller.set_expression("happy")
+            await self.controller.set_expression("starry")
 
     def _device_camera(self) -> Any:
         if self.settings.camera_source != "picamera2":
@@ -602,6 +608,7 @@ class Runtime:
     async def stop(self) -> None:
         for task in list(self._background):
             task.cancel()
+        self.controller.cancel_settle()
         await self.spotify_pairing.cancel()
         await self.local_models.stop()
         await self.assistant.shutdown()

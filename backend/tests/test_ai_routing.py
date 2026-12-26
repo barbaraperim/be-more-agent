@@ -392,7 +392,8 @@ async def test_provider_switch_mid_interaction_does_not_repeat_tools() -> None:
     )
     router, _ = make_router(groq=groq, gemini=gemini)
     orch, rec, device = make_orchestrator(router)
-    await orch.submit_text("fica feliz, por favor")
+    # (Not "fica feliz": asking for a face is a local command now, docs/faces.md.)
+    await orch.submit_text("que dia lindo hoje, né?")
     await run_to_completion(orch)
     assert device.expressions == ["happy"]  # once
     assert len(rec.of("assistant_tool_completed")) == 1

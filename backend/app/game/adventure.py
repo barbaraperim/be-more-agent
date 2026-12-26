@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 from typing import Any, Literal
 
+from app.protocol import Expression
 from app.saves.store import SLOT_PATTERN, SaveFileStore, atomic_write
 
 log = logging.getLogger(__name__)
@@ -375,6 +376,13 @@ ACK_LINES = {
     "quest": "BMO guardou mais uma aventura nos registros.",
     "transit": "BMO está orgulhoso da infraestrutura ferroviária que desenvolvemos.",
     "impostor": "BMO gostaria de revisar algumas definições de honestidade.",
+}
+# BMO's face while he says it (docs/faces.md): moved, pleased, proud, a little suspicious.
+ACK_FACES: dict[str, Expression] = {
+    "lich": "teary",
+    "quest": "happy",
+    "transit": "starry",
+    "impostor": "skeptical",
 }
 
 

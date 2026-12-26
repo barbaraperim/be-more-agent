@@ -68,7 +68,7 @@ describe('BmoSocket', () => {
     latest().open();
     latest().receive('{"type":"expression","value":"happy"}');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    latest().receive('{"type":"expression","value":"angry"}');
+    latest().receive('{"type":"expression","value":"furious"}');
     expect(statuses).toEqual(['connecting', 'open']);
     expect(events).toEqual([{ type: 'expression', value: 'happy' }]);
   });

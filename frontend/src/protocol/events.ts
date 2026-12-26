@@ -9,7 +9,34 @@ import { z } from 'zod';
 
 export const PROTOCOL_VERSION = 1;
 
-export const expressions = ['neutral', 'happy', 'sad', 'surprised', 'sleepy', 'confused'] as const;
+/** BMO's faces (docs/faces.md); mirrors `Expression` in backend/app/protocol.py. */
+export const expressions = [
+  'neutral',
+  'happy',
+  'sad',
+  'surprised',
+  'sleepy',
+  'confused',
+  'laughing',
+  'shy',
+  'worried',
+  'skeptical',
+  'teary',
+  'crying',
+  'amazed',
+  'hungry',
+  'calm',
+  'shocked',
+  'mischievous',
+  'loving',
+  'starry',
+  'hearts',
+  'gloom',
+  'sparkly',
+  'dizzy',
+  'angry',
+  'grumpy',
+] as const;
 export const assistantStates = [
   'idle',
   'sleeping',
