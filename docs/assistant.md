@@ -104,7 +104,7 @@ results), `ToolSpec` (name, description, JSON schema), `TextDelta` / `Completed`
 | Variable               | Default                  | Why                                                                                                                      |
 | ---------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `GROQ_MODEL`           | `openai/gpt-oss-20b`     | Production model on Groq, fast, tool use, 131k context. Alternatives: `llama-3.1-8b-instant`, `llama-3.3-70b-versatile`. |
-| `GROQ_REASONING_MODEL` | `openai/gpt-oss-120b`    | Complex questions (`GROQ_REASONING_EFFORT=low` by default).                                                              |
+| `GROQ_REASONING_MODEL` | `openai/gpt-oss-120b`    | Complex questions and arithmetic, `reasoning_effort=medium` (`GROQ_REASONING_EFFORT`, `low`, is the fast model's).       |
 | `GROQ_STT_MODEL`       | `whisper-large-v3-turbo` | Groq speech-to-text (`/openai/v1/audio/transcriptions`), `language=pt`.                                                  |
 | `GEMINI_MODEL`         | `gemini-3.5-flash-lite`  | Multimodal input (camera), function calling, free tier listed.                                                           |
 | `OLLAMA_MODEL`         | `qwen2.5:1.5b`           | Small, Portuguese-capable, supports tools. `qwen2.5:0.5b` for a busy Pi; `gemma3:1b` has no tool support.                |
@@ -128,6 +128,7 @@ an ordered candidate list, skips what is unusable (with the reason), and tries a
 | "Que horas são?", "toca Os Mutantes", "vai dormir"…        | local command router (`LOCAL_COMMANDS=true`), no model     |
 | ordinary conversation                                      | `PRIMARY_LLM_PROVIDER` (Groq)                              |
 | complex question (long, or "explica / por que / compare…") | `REASONING_PROVIDER` (Groq gpt-oss-120b), then the primary |
+| arithmetic ("quanto é sete vezes oito?", "15% de 200")     | the same, reason `conta`: the fast model gets sums wrong   |
 | a camera photo is in the request                           | `VISION_PROVIDER` (Gemini)                                 |
 | primary fails (rate limit, 5xx, timeout, budget, cooldown) | `SECONDARY_LLM_PROVIDER` (Gemini), then Ollama if usable   |
 | no internet                                                | Ollama if enabled, installed and allowed by resources      |
@@ -311,8 +312,9 @@ transcribes without starting a conversation (dashboard microphone test);
 
 **Pronunciation.** BMO is written "BMO" and said "Bimo". `features/voice/pronounce.ts`
 rewrites the spoken text only (the screen keeps "BMO"); in the other direction, voice
-transcripts that heard "Bimo"/"Beemo" are normalized to "BMO" on the backend
-(`normalize_transcript`), so tools and memories always see the written name.
+transcripts that heard "Bimo"/"Beemo"/"Pimo" are normalized to "BMO" on the backend
+(`normalize_transcript`), so tools and memories always see the written name; "O Ibimo" ("Oi,
+Bimo" in one breath) becomes "Oi, BMO", so local commands still match.
 
 `TextToSpeechProvider` (frontend, `features/voice/tts.ts`): `BrowserTTSProvider`
 (speechSynthesis; prefers a pt-BR voice; pitch 1.35 for a small-robot voice), `TextOnlyTTSProvider`

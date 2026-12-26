@@ -254,3 +254,14 @@ def test_transcripts_write_the_name_as_bmo() -> None:
     # Whisper on noise: punctuation only counts as nothing heard.
     assert normalize_transcript(".") == normalize_transcript(" ... ") == ""
     assert normalize_transcript("bimotor e Bimodal") == "bimotor e Bimodal"
+    # What the transcribers really wrote in the voice tests (BE-84, BE-85).
+    assert normalize_transcript("Pimo, que horas são?") == "BMO, que horas são?"
+    assert normalize_transcript("O Ibimo, qual é a capital da França?") == (
+        "Oi, BMO, qual é a capital da França?"
+    )
+    assert normalize_transcript("ibimo") == "Oi, BMO"
+    assert normalize_transcript("pimenta e pimentão") == "pimenta e pimentão"
+    from app.assistant.providers.commands import match_command
+
+    for heard in ("Pimo, vai descansar.", "O Ibimo, que horas são?"):
+        assert match_command(normalize_transcript(heard)) is not None, heard

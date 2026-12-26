@@ -82,11 +82,16 @@ def parse_wav(data: bytes, *, max_seconds: float) -> AudioClip:
 
 # Speech recognition writes BMO's name the way it is said ("Bimo", "Beemo"...). The conversation
 # uses the written name, so tools and memories see "BMO" (docs/assistant.md §4a).
-_NAME_HEARD = re.compile(r"\b(?:bimo|bimô|bímo|beemo|bemo|bmo|b\.m\.o\.?)(?![\w])", re.IGNORECASE)
+# whisper.cpp's small models also hear "Pimo"; none of these is a Portuguese word.
+_NAME_HEARD = re.compile(
+    r"\b(?:bimo|bimô|bímo|beemo|bemo|pimo|pímo|bmo|b\.m\.o\.?)(?![\w])", re.IGNORECASE
+)
+# "Oi, Bimo" said in one breath comes back as "O Ibimo" (Groq's Whisper).
+_GREETING_HEARD = re.compile(r"\b(?:o\s+)?ibimo(?![\w])", re.IGNORECASE)
 
 
 def normalize_transcript(text: str) -> str:
     # Whisper turns noise into "." or "...": nothing with a letter or digit is nothing heard.
     if not any(ch.isalnum() for ch in text):
         return ""
-    return _NAME_HEARD.sub("BMO", text)
+    return _NAME_HEARD.sub("BMO", _GREETING_HEARD.sub("Oi, BMO", text))
