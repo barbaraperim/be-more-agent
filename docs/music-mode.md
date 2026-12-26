@@ -40,8 +40,15 @@ Spotify errors), `no_device`, `not_connected` (A shows the pairing QR code),
   backend returns the cached state with the progress estimated from the clock, and the
   screen moves the progress bar locally every second.
 - Errors back off 5 s → 60 s, or Spotify's `Retry-After` on 429.
-- A song about to end is asked again right after it ends.
-- **Nothing is polled while the mode is closed.** A network change resets the backoff.
+- A song about to end is asked again right after it ends. The screen counts from the moment
+  the shown state refers to (halfway through the request that brought it), so latency and
+  cached answers do not push the next ask a full period late.
+- Answers are ordered: every poll and button press takes a ticket when sent, and an answer
+  is shown only if no later request was answered first (a slow poll never undoes a button).
+- When the screen cannot reach the backend: 4 s → 8 s → 16 s → 30 s, back to normal on the
+  first answer.
+- **Nothing is polled while the mode is closed**; reopening asks right away. A network
+  change resets the backend's backoff.
 - Tokens never reach the screen: `/api/music/state` returns names, cover URL, progress,
   volume and the device's name only.
 - The active device is never assumed to be BMO: through the Web API, `device.isBmo` is true

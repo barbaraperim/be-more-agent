@@ -4,6 +4,7 @@ import {
   formatTime,
   musicButton,
   pollDelayMs,
+  SyncGate,
   progressAt,
   QuipLimiter,
   quipKind,
@@ -70,6 +71,31 @@ describe('music sync', () => {
     expect(pollDelayMs(state({ status: 'not_connected', item: null }), 0, 0)).toBe(30_000);
     // A song ending in 1 s: asked right after it ends, not 5 s later.
     expect(pollDelayMs(state(), 0, 119_000)).toBe(1500);
+  });
+
+  it('uses the moment the state refers to, not the moment of the call', () => {
+    // 2 s into the last second of the song: ask right after it ends, not a full period later.
+    const s = state({ item: { ...state().item!, progressMs: 177_000 } });
+    expect(pollDelayMs(s, 1000, 3000)).toBe(1500);
+    expect(pollDelayMs(s, 3000, 3000)).toBe(3500); // what the old call computed
+    expect(pollDelayMs(state({ status: 'paused' }), 0, 1e9)).toBe(5000); // paused: no clock
+  });
+
+  it('backs off when the backend cannot be reached', () => {
+    expect([1, 2, 3, 4, 9].map((f) => pollDelayMs(null, 0, 0, f))).toEqual([
+      4000, 8000, 16_000, 30_000, 30_000,
+    ]);
+    expect(pollDelayMs(state({ local: true }), 0, 0, 0)).toBe(2000); // back to normal
+  });
+
+  it('an old answer never overwrites a newer one; progress is taken mid-request', () => {
+    const gate = new SyncGate();
+    const poll = gate.begin(0);
+    const button = gate.begin(100);
+    expect(gate.accept(button, 300)).toBe(200); // halfway through the button's request
+    expect(gate.accept(poll, 400)).toBeNull(); // the slow poll arrives late: dropped
+    const next = gate.begin(500);
+    expect(gate.accept(next, 500)).toBe(500);
   });
 
   it('formats times', () => {

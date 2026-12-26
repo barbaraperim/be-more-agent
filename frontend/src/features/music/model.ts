@@ -88,8 +88,16 @@ export function progressAt(state: MusicState | null, syncedAt: number, now: numb
 }
 
 /** When to ask again: often for BMO's own receiver (free), the backend's pace otherwise,
- * slower after errors. A song about to end is asked right after it ends. */
-export function pollDelayMs(state: MusicState | null, syncedAt: number, now: number): number {
+ * slower after errors. A song about to end is asked right after it ends. `syncedAt` is the
+ * moment the shown state refers to (see `SyncGate`), not the moment of this call.
+ * `failures` counts requests in a row that did not reach the backend: 4 s, 8 s, 16 s, 30 s. */
+export function pollDelayMs(
+  state: MusicState | null,
+  syncedAt: number,
+  now: number,
+  failures = 0,
+): number {
+  if (failures > 0) return Math.min(30_000, 2000 * 2 ** failures);
   if (!state) return 3000;
   if (state.status === 'offline' || state.stale) return 15_000;
   if (state.status === 'not_connected' || state.status === 'not_configured') return 30_000;
@@ -100,6 +108,28 @@ export function pollDelayMs(state: MusicState | null, syncedAt: number, now: num
     if (left > 0 && left < base) return left + 500;
   }
   return base;
+}
+
+/**
+ * Orders the answers of the music mode's requests (polls and buttons). Each request takes a
+ * ticket when it is sent; an answer is shown only if no later request was answered first, so
+ * a slow poll never overwrites what a button just did. The state an answer describes is taken
+ * as of halfway through the request (the backend measured progress somewhere in between).
+ */
+export class SyncGate {
+  private seq = 0;
+  private latest = 0;
+
+  begin(now: number): { id: number; sentAt: number } {
+    return { id: ++this.seq, sentAt: now };
+  }
+
+  /** `null` for an outdated answer; otherwise the moment its state refers to. */
+  accept(ticket: { id: number; sentAt: number }, now: number): number | null {
+    if (ticket.id < this.latest) return null;
+    this.latest = ticket.id;
+    return ticket.sentAt + Math.max(0, now - ticket.sentAt) / 2;
+  }
 }
 
 export function formatTime(ms: number): string {
