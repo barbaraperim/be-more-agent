@@ -80,6 +80,8 @@ import type { ButtonName } from '../cooking/types';
 import { getProperty } from '../core/tiled';
 import type { Actor } from './ExplorationScene';
 import { HomeScene, TILE } from './HomeScene';
+import { KISS_LESTAT } from '../affection/content';
+import { cycleLine } from '../uba/model';
 import { LESTAT_TALK, MOMENTS } from '../expression/content';
 import { allTagged, type MomentOption } from '../expression/model';
 
@@ -120,6 +122,8 @@ const FALLBACK_RETURN = { scene: 'uba_taverna', spawn: 'courtyard' } as const;
  */
 export class TheatreScene extends HomeScene {
   private cast = new Map<CastId, Patron<CastId>>();
+  /** Kisses for Lestat this visit (his answers take turns, affection/content.ts). */
+  private lestatKisses = 0;
   private points = new Map<string, StagePoint>();
   private glows: Glow[] = [];
   private dark!: Phaser.GameObjects.Rectangle;
@@ -493,10 +497,27 @@ export class TheatreScene extends HomeScene {
     else await this.play(talks[n] ?? []);
     const gift = TALK_GIVES[id];
     if (gift && n === 0 && !hasEvidence(this.save.data, gift)) await this.collect(gift);
+    if (id === 'lestat') await this.offerKiss(patron);
     patron.release();
     const home = this.tiled.objects(THEATRE_LAYERS.npcs).find((o) => o.name === id);
     const facing = home ? getProperty(home, 'facing') : undefined;
     if (typeof facing === 'string') patron.sprite.stopAndFace(facing as Direction);
+  }
+
+  /** After a talk with Lestat: "Beijar" (docs/affection.md) or goodbye, as at the UBA. */
+  private async offerKiss(lestat: Patron<CastId>): Promise<void> {
+    const pick = await this.choose(
+      [
+        { id: 'kiss', label: KISS_LESTAT.option },
+        { id: 'bye', label: KISS_LESTAT.later },
+      ],
+      { title: SPEAKER_NAMES.lestat },
+    );
+    if (pick !== 'kiss') return;
+    await this.kiss(lestat.sprite);
+    this.fx.float('sparkle', lestat.sprite.x + 8, lestat.sprite.y - 14, { rise: 8 });
+    await this.say(SPEAKER_NAMES.narrator, KISS_LESTAT.narration);
+    await this.say(SPEAKER_NAMES.lestat, cycleLine(KISS_LESTAT.lines, this.lestatKisses++));
   }
 
   /**

@@ -98,8 +98,6 @@ export const PERSONAL_MEDIA = {
   luisSong: 'personal/memories/all-gummed-up-inside.mp3',
   klimtFan: 'personal/memories/klimt-fan.jpg',
   cabaretVinyl: 'personal/memories/cabaret-vinyl.jpg',
-  /** Optional, only if you own it and may use it: played by the record player for Cabaret. */
-  cabaretAudio: 'personal/music/cabaret.mp3',
 } as const;
 
 // --- memories ------------------------------------------------------------------------------

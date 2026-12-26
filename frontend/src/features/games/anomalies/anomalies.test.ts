@@ -37,6 +37,7 @@ import {
   recallLines,
   recordCardLines,
   reminderDue,
+  reminderLines,
 } from './model';
 import { breakText, flickerOn } from './signature';
 
@@ -189,16 +190,46 @@ describe('availability along the campaign', () => {
     expect(dueAnomaly(d, { kind: 'dungeon_object', object: BOOK_OBJECT }, LATER)).toBeNull();
   });
 
-  it('BMO reminds Luís to open the Cartografia once per waiting manifestation', () => {
+  it('BMO reminds Luís once per waiting manifestation, pointing at where it lives', () => {
     const d = saveAt('chapter2');
-    expect(reminderDue(d, LATER)?.id).toBe(ANOMALY_IDS.link);
+    const first = reminderDue(d, LATER);
+    expect(first?.id).toBe(ANOMALY_IDS.link);
+    expect(first && reminderLines(first)).toBe(ANOMALY_TEXT.reminder);
     markReminded(d, ANOMALY_IDS.link);
+    // Then the music on Babi's record player, with its own lines.
+    const next = reminderDue(d, LATER);
+    expect(next?.id).toBe(ANOMALY_IDS.note);
+    expect(next && reminderLines(next)).toBe(ANOMALY_TEXT.reminderElsewhere.record_playing);
+    markReminded(d, ANOMALY_IDS.note);
     expect(reminderDue(d, LATER)).toBeNull();
     // Shown: nothing to remind of; the prologue's record is never a reminder.
     const e = saveAt('chapter2');
     markPresented(e, ANOMALY_IDS.link, at);
+    markPresented(e, ANOMALY_IDS.note, at);
     expect(reminderDue(e, LATER)).toBeNull();
     expect(reminderDue(saveAt('prologue'), LATER)).toBeNull();
+  });
+
+  it('the Rome photo is reminded once a memory of it is found; the stone book once the dungeon opens', () => {
+    const only = (d: SaveData, id: string) => {
+      for (const a of ANOMALIES) if (a.id !== id) markPresented(d, a.id, at);
+      return d;
+    };
+    const rome = only(saveAt('chapter3'), ANOMALY_IDS.photo);
+    expect(reminderDue(rome, LATER)).toBeNull();
+    memory(rome, 'villa_borghese_map');
+    const photo = reminderDue(rome, LATER);
+    expect(photo?.id).toBe(ANOMALY_IDS.photo);
+    expect(photo && reminderLines(photo)).toBe(ANOMALY_TEXT.reminderElsewhere.memory_viewed);
+
+    const library = only(saveAt('chapter5_closed'), ANOMALY_IDS.book);
+    expect(reminderDue(library, LATER)).toBeNull();
+    completeEvent(library, DUNGEON_PATH.unlockEvent, at);
+    const book = reminderDue(library, LATER);
+    expect(book?.id).toBe(ANOMALY_IDS.book);
+    expect(book && reminderLines(book)).toBe(ANOMALY_TEXT.reminderElsewhere.dungeon_object);
+    // Never during a minigame.
+    expect(reminderDue(library, { ...LATER, minigame: true })).toBeNull();
   });
 
   it('chapter III: the photo, but Goethe never inside the Villa night itself', () => {

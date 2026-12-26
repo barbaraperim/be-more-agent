@@ -7,8 +7,9 @@ import type { MemoryId } from '../state/save';
  * (Brazilian Portuguese). Pure data, unit-tested in peru.test.ts.
  *
  * The chef, the waiter and the customers are fictional. Nothing here invents a real shared
- * memory or a conversation between Luís and Babi: her lines are placeholders, and the only
- * memory is the owner's own photo (`date_with_luis_pov`).
+ * memory or a conversation between Luís and Babi: her lines are the owner's
+ * (docs/dialogue-to-write.md §1.5, §1.6, §2.4), and the only memory is the owner's own photo
+ * (`date_with_luis_pov`).
  */
 export const PERU_MAP_ID = 'peruvian_restaurant';
 export const PERU_LOCATION_ID = 'peruvian_restaurant';
@@ -245,7 +246,7 @@ export type BabiSpotId = 'mesa_date' | 'cardapio' | 'decoracao' | 'entrada' | 'c
 /**
  * Where Babi is. `presence`: present / absent / random. `spot`: one of BabiSpotId or
  * 'random' (never 'cozinha' while the kitchen is closed; 'cozinha' is for a future cooking
- * scene). Her lines are placeholders for the owner to write.
+ * scene).
  */
 export const BABI_AT_RESTAURANT: {
   presence: 'present' | 'absent' | 'random';

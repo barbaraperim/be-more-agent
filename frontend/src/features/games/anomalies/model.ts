@@ -1,6 +1,7 @@
 import { completeEvent, isEventDone } from '../state/actions';
 import type { SaveData } from '../state/save';
 import { isActive, unlocked, visibleConnections } from '../cartography/model';
+import { DUNGEON_PATH } from '../unesp/content';
 import {
   ANOMALIES,
   ANOMALY_IDS,
@@ -148,13 +149,50 @@ export function dueAnomaly(
 }
 
 /**
- * The Cartografia manifestation BMO should remind Luís of (open the Cartografia), or null:
- * one is due on opening it and BMO has not asked yet. Once per manifestation; ignoring it can
- * still let the chapter's window close.
+ * Would this manifestation happen if Luís went where it lives? The Cartografia's need their
+ * line on the sheet; the music only needs a record on Babi's player; the Rome photo needs one
+ * of its memories found (Memórias shows it again); the stone book needs the dungeon open. The
+ * prologue's record is never reminded: it is on the story's path.
+ */
+function reachable(d: Readonly<SaveData>, a: AnomalyDefinition): boolean {
+  switch (a.trigger) {
+    case 'cartography_opened':
+      return hasTarget(d, a, { kind: 'cartography_opened' });
+    case 'record_playing':
+      return true;
+    case 'memory_viewed':
+      return DESCRIPTION_VARIANTS.some(
+        (v) => d.memories[v.memory] !== undefined && descriptionVariant(d, v.memory) !== null,
+      );
+    case 'dungeon_object':
+      return isEventDone(d, DUNGEON_PATH.unlockEvent);
+    default:
+      return false;
+  }
+}
+
+/**
+ * The manifestation BMO should remind Luís of, or null: one that could happen now (its
+ * chapter, its target, the spacing) and that BMO has not mentioned yet. Once per
+ * manifestation; ignoring it can still let the chapter's window close. The scene says
+ * `ANOMALY_TEXT.reminder` for the Cartografia's, `reminderElsewhere` for the others.
  */
 export function reminderDue(d: Readonly<SaveData>, ctx: AnomalyContext): AnomalyDefinition | null {
-  const a = dueAnomaly(d, { kind: 'cartography_opened' }, ctx);
-  return a && !isEventDone(d, reminderEvent(a.id)) ? a : null;
+  if (ctx.minigame || !isActive(d)) return null;
+  const last = lastPresentedMs(d);
+  for (const a of ANOMALIES) {
+    if (isPresented(d, a.id) || isEventDone(d, reminderEvent(a.id))) continue;
+    if (!inWindow(d, a) || !reachable(d, a)) continue;
+    if (a.spaced && last !== null && ctx.nowMs - last < SPACING_MS) return null;
+    return a;
+  }
+  return null;
+}
+
+/** What BMO says for this manifestation's reminder. */
+export function reminderLines(a: AnomalyDefinition): readonly string[] {
+  if (a.trigger === 'cartography_opened') return ANOMALY_TEXT.reminder;
+  return ANOMALY_TEXT.reminderElsewhere[a.trigger] ?? ANOMALY_TEXT.reminder;
 }
 
 export function markReminded(d: SaveData, id: string): boolean {

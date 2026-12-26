@@ -68,6 +68,7 @@ import type { Cat } from '../entities/Cat';
 import type { Companionable } from '../entities/Companionable';
 import { Resident } from '../entities/Resident';
 import { completeEvent, completeObjective, completeQuest, startQuest } from '../state/actions';
+import { FRIEND_EVENTS } from '../cartography/content';
 import { shapeBounds, type Direction, type Interaction, type Point } from '../overworld/world';
 import type { AmbientLoop } from '../worldmap/audio';
 import { ANOMALY_TEXT } from '../anomalies/content';
@@ -272,6 +273,8 @@ export class BabiApartmentScene extends HomeScene {
     const gi = this.gi;
     if (!gi) return;
     gi.hold(this.hero);
+    // Her node in the Rede de Afetos (cartography/content.ts FRIEND_EVENTS).
+    this.save.update((d) => void completeEvent(d, FRIEND_EVENTS.gi), { reason: 'friend_met' });
     try {
       if (this.giQuestStatus() === 'completed') {
         await this.say('', [...GI_TALK.afterWon]);

@@ -76,8 +76,8 @@ three places:
 In each place the sequence is the same (`ExplorationScene.shareMealWithBabi`):
 
 - They sit together and the dishes are placed in front of them.
-- The configurable placeholder lines play (`SHARED_MEAL` in `cooking/content.ts`). The owner
-  writes the real dialogue later.
+- The lines play (`SHARED_MEAL` in `cooking/content.ts`): Babi's answers and the closing line
+  are the owner's ([dialogue-to-write.md](dialogue-to-write.md) §1.7).
 - One meal leaves the inventory, and the first time is recorded as the narrative event
   `shared_meal_first`.
 
@@ -271,5 +271,5 @@ See [discoveries.md](discoveries.md).
 - Performance on the Raspberry Pi was not measured on the device. The scene is small (a few
   sprites, no physics, assets loaded on demand), but 30 FPS on a 5-inch screen still needs a
   real check.
-- The shared meal and the chef's tasting lines are placeholders for the owner's own dialogue.
+- The shared meal's lines are the owner's (§1.7); the chef's tasting lines are fictional.
   No memories are attached (`SHARED_MEAL.memories` is empty).

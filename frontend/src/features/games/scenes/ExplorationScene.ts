@@ -188,6 +188,7 @@ import {
   dueAnomaly,
   markReminded,
   reminderDue,
+  reminderLines,
   markPresented,
   patternTargets,
   recordCardLines,
@@ -2056,7 +2057,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
    * "Quer jantar comigo?" with Princess Babi, anywhere (restaurant table, apartments). Luís
    * picks a prepared meal; `place` puts it on the table (and returns what it drew). One meal
    * leaves the inventory and the first time is a narrative event. No score, no meter; the
-   * lines are the owner's placeholders (SHARED_MEAL). True when a meal was shared.
+   * lines are the owner's (SHARED_MEAL). True when a meal was shared.
    */
   protected async shareMealWithBabi(
     place: (mealId: string) => Phaser.GameObjects.GameObject[],
@@ -2181,7 +2182,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     return null;
   }
 
-  /** "Conversar" when no contextual line applies (null: her generic placeholder lines). */
+  /** "Conversar" when no contextual line applies (null: her generic talk lines). */
   protected babiTalkLine(): string | { readonly text: string; readonly luis: string } | null {
     return null;
   }
@@ -2631,21 +2632,21 @@ export abstract class ExplorationScene extends Phaser.Scene {
     if (introDue(d) && (this.config.fogOfWar || this.config.key === 'luis_apartment_interior')) {
       return () => this.transitIntro();
     }
-    return this.cartographyReminder() ?? this.arrivalHint();
+    return this.anomalyReminder() ?? this.arrivalHint();
   }
 
   /**
-   * A Cartografia manifestation is waiting (anomalies/, docs/lich.md) and Luís has not opened
-   * the Cartografia: BMO asks him to, once per manifestation. Only for one that was already
-   * due when he came into this place, so he has had a whole place to open it on his own.
+   * A manifestation is waiting (anomalies/, docs/lich.md) and Luís has not found it: BMO
+   * mentions it once (open the Cartografia, or the place where it lives). Only for one that was
+   * already due when he came into this place, so he has had a whole place to find it alone.
    */
-  private cartographyReminder(): (() => Promise<void>) | null {
+  private anomalyReminder(): (() => Promise<void>) | null {
     const a = reminderDue(this.save.data, this.anomalyContext());
     if (!a || a.id !== this.reminderAtEntry) return null;
     return async () => {
       this.save.update((d) => void markReminded(d, a.id), { reason: 'anomaly_reminder' });
       await this.wait(400);
-      await this.bmoSay(ANOMALY_TEXT.reminder);
+      await this.bmoSay([...reminderLines(a)]);
     };
   }
 

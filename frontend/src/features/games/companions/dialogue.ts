@@ -9,7 +9,7 @@ import { setNpcFlag } from '../state/actions';
  * of the generic talk lines. One-time hooks are remembered in `npcs[companion].flags`
  * (`hook_<id>`); cooldowns are per session (never saved). Nothing opens by itself.
  *
- * Lines are placeholders the owner may rewrite: they never invent memories or real quotes.
+ * The lines are the owner's (docs/dialogue-to-write.md §1): they never invent memories.
  */
 
 export interface DialogueConditions {
