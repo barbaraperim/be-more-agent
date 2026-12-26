@@ -153,7 +153,11 @@ Não leva senhas do Wi-Fi nem a conta do Spotify (depois de restaurar, é só co
 - O arquivo **não tem senha**: quem tiver o pendrive consegue ver as fotos e as lembranças.
   Guarde-o num lugar seguro.
 - **Restaurar backup** traz tudo de volta, por exemplo num cartão novo. Se a energia cair no
-  meio, o BMO volta para os dados que tinha antes.
+  meio, quando o BMO ligar de novo ele termina o que estava fazendo: fica tudo como era antes
+  ou tudo como na cópia, nunca uma mistura.
+- Se a tela recarregar durante uma cópia ou restauração, o BMO continua trabalhando; é só
+  abrir **Meus dados** de novo para ver como terminou. Pedir para desligar no meio também é
+  seguro: ele espera terminar.
 - **Informações sobre armazenamento** mostra quanto espaço ainda tem.
 
 Vale fazer um backup no pendrive de vez em quando, principalmente depois de avançar no jogo.

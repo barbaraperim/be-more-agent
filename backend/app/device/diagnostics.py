@@ -720,6 +720,14 @@ class Diagnostics:
         )
         if svc.busy:
             detail += f" · agora: {svc.phase}"
+        if svc.needs_recovery:  # the card refused to finish it (docs/backup.md)
+            return Check(
+                "backups",
+                "Backups",
+                "warn",
+                detail + " · uma restauração não terminou",
+                "reinicie o BMO; se continuar, o cartão pode estar com defeito",
+            )
         return Check(
             "backups",
             "Backups",

@@ -7,9 +7,12 @@ import {
   dataButton,
   dataError,
   dataExpired,
-  forgetLocalGameCopies,
+  createdText,
   formatBytes,
   formatDate,
+  markRestored,
+  resumedResult,
+  resumeView,
   type DataEffect,
   type DataView,
   type Storage,
@@ -167,7 +170,28 @@ export function Settings({
     }
   }, []);
 
-  // While a backup or restore runs, its progress (the backend does the work).
+  // This browser saw a restore end: forget the game's copies, remember which restore it was.
+  const rememberRestore = useCallback((restoreId: string | null | undefined) => {
+    try {
+      markRestored(window.localStorage, restoreId);
+    } catch {
+      // no storage: nothing to forget
+    }
+  }, []);
+
+  // "Meus dados" opens while a backup or restore still runs (the screen reloaded mid-way):
+  // show it working again.
+  const dataOpen = view.screen === 'data';
+  useEffect(() => {
+    if (!dataOpen) return;
+    void dataApi
+      .status()
+      .then((s) => alive.current && setDataView((v) => resumeView(v, s)))
+      .catch(() => undefined);
+  }, [dataOpen]);
+
+  // While a backup or restore runs, its progress (the backend does the work); one found
+  // running when the screen came back shows its result when it ends.
   const working = dataView.step === 'working';
   useEffect(() => {
     if (!working) {
@@ -177,11 +201,19 @@ export function Settings({
     const t = setInterval(() => {
       void dataApi
         .status()
-        .then((s) => alive.current && setProgress(s.phase === 'idle' ? null : s.progress))
+        .then((s) => {
+          if (!alive.current) return;
+          setProgress(s.phase === 'idle' ? null : s.progress);
+          const current = dataViewRef.current;
+          const next = resumedResult(current, s);
+          if (next === current) return;
+          if (next.step === 'result' && next.reload) rememberRestore(s.restoreId);
+          setDataView(next);
+        })
         .catch(() => undefined);
     }, 500);
     return () => clearInterval(t);
-  }, [working]);
+  }, [working, rememberRestore]);
 
   // The rest settings, when their screen opens.
   const restOpen = view.screen === 'rest';
@@ -214,10 +246,7 @@ export function Settings({
             .then((out) => {
               if (!out.ok) return fail(out.error);
               if (!alive.current) return;
-              setDataView({
-                step: 'result',
-                text: `Pronto! BMO guardou a cópia (${formatBytes(out.sizeBytes)}).`,
-              });
+              setDataView({ step: 'result', text: createdText(out.sizeBytes) });
               void loadStorage();
             })
             .catch(() => fail());
@@ -255,11 +284,7 @@ export function Settings({
             .then((out) => {
               if (!out.ok) return fail(out.error, out.reason);
               if (!alive.current) return;
-              try {
-                forgetLocalGameCopies(window.localStorage);
-              } catch {
-                // no storage: nothing to forget
-              }
+              rememberRestore(out.restoreId);
               setDataView({ step: 'result', text: DATA_TEXT.restored, reload: true });
             })
             .catch(() => fail('restore_failed'));
@@ -269,7 +294,7 @@ export function Settings({
           return;
       }
     },
-    [loadStorage],
+    [loadStorage, rememberRestore],
   );
 
   // Voice asked to turn BMO off: show the confirmation (the safe answer selected).

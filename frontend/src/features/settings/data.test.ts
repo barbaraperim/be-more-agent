@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ButtonName } from '../../protocol/events';
 import {
+  checkRestore,
   dataButton,
   dataError,
   dataExpired,
@@ -8,6 +9,12 @@ import {
   forgetLocalGameCopies,
   formatBytes,
   formatDate,
+  markRestored,
+  RESTORE_SEEN_KEY,
+  resumedResult,
+  resumeView,
+  syncRestore,
+  type DataStatus,
   type DataView,
   type Storage,
 } from './data';
@@ -141,5 +148,112 @@ describe('Meus dados', () => {
       'bmo:be-more-affection:settings',
       'bmo:be-more-affection:active-slot',
     ]);
+  });
+});
+
+const idle: DataStatus = {
+  phase: 'idle',
+  progress: 0,
+  job: null,
+  last: null,
+  restoreId: null,
+  awaitingConfirmation: false,
+};
+
+function memory(): Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'> & {
+  items: Map<string, string>;
+} {
+  const items = new Map<string, string>([
+    ['bmo:be-more-affection:save', '{"journal":1}'],
+    ['bmo:be-more-affection:active-slot', 'main'],
+  ]);
+  return {
+    items,
+    getItem: (k) => items.get(k) ?? null,
+    setItem: (k, v) => void items.set(k, v),
+    removeItem: (k) => void items.delete(k),
+  };
+}
+
+describe('Meus dados after the screen comes back', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows an operation still running as working', () => {
+    const list: DataView = { step: 'list', index: 0 };
+    expect(resumeView(list, idle)).toBe(list);
+    const restoring: DataStatus = {
+      ...idle,
+      phase: 'restoring',
+      progress: 0.4,
+      job: { id: 'j1', action: 'restore' },
+    };
+    expect(resumeView(list, restoring)).toEqual({
+      step: 'working',
+      text: DATA_TEXT.restoring,
+      job: 'j1',
+    });
+    const mine: DataView = { step: 'working', text: DATA_TEXT.creating };
+    expect(resumeView(mine, restoring)).toBe(mine); // this screen's own request: left alone
+  });
+
+  it('shows how a resumed operation ended', () => {
+    const resumed: DataView = { step: 'working', text: DATA_TEXT.restoring, job: 'j1' };
+    expect(resumedResult(resumed, { ...idle, phase: 'restoring' })).toBe(resumed); // not yet
+    expect(
+      resumedResult(resumed, { ...idle, last: { action: 'restore', id: 'j1', ok: true } }),
+    ).toEqual({ step: 'result', text: DATA_TEXT.restored, reload: true });
+    expect(
+      resumedResult(resumed, {
+        ...idle,
+        last: { action: 'restore', id: 'j1', ok: false, error: 'restore_failed' },
+      }),
+    ).toEqual({ step: 'result', text: dataError('restore_failed') });
+    expect(
+      resumedResult(
+        { ...resumed, job: 'j2' },
+        { ...idle, last: { action: 'create', id: 'j2', ok: true, sizeBytes: 2048 } },
+      ),
+    ).toEqual({ step: 'result', text: 'Pronto! BMO guardou a cópia (2 KB).' });
+    // A check has no result to show here: choose the backup again.
+    expect(resumedResult({ ...resumed, job: 'j3' }, idle)).toEqual({ step: 'list', index: 1 });
+    // A screen's own request (no job) gets its answer from the request.
+    const own: DataView = { step: 'working', text: DATA_TEXT.creating };
+    expect(resumedResult(own, idle)).toBe(own);
+  });
+
+  it('forgets the game copies once for a restore it did not see end', () => {
+    const store = memory();
+    expect(syncRestore(store, null)).toBe(false);
+    expect(store.items.size).toBe(2);
+    expect(syncRestore(store, 'r1')).toBe(true);
+    expect(store.items.get('bmo:be-more-affection:save')).toBeUndefined();
+    expect(store.items.get(RESTORE_SEEN_KEY)).toBe('r1');
+    store.items.set('bmo:be-more-affection:save', '{"journal":2}'); // played since
+    expect(syncRestore(store, 'r1')).toBe(false);
+    expect(store.items.get('bmo:be-more-affection:save')).toBe('{"journal":2}');
+    markRestored(store, 'r2'); // seen ending on this screen
+    expect(syncRestore(store, 'r2')).toBe(false);
+  });
+
+  it('asks BMO on start, and does nothing without a backend', async () => {
+    const store = memory();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ ...idle, restoreId: 'r9' }))),
+    );
+    expect(await checkRestore(store)).toBe(true);
+    expect(store.items.get(RESTORE_SEEN_KEY)).toBe('r9');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('offline');
+      }),
+    );
+    expect(await checkRestore(memory())).toBe(false);
+  });
+
+  it('explains an unfinished restore and a stop in the middle', () => {
+    expect(dataError('recovering')).toMatch(/não terminou/);
+    expect(dataError('cancelled')).toMatch(/Nada foi mudado/);
   });
 });

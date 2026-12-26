@@ -48,9 +48,29 @@ export interface BackupContents {
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string; reason?: string };
 
+/** How the last backup or restore ended (kept by the backend for a screen that came back). */
+export interface DataLast {
+  action: 'create' | 'restore';
+  id?: string;
+  ok: boolean;
+  error?: string;
+  reason?: string;
+  sizeBytes?: number;
+}
+
+export interface DataStatus {
+  phase: 'idle' | 'creating' | 'checking' | 'restoring';
+  progress: number;
+  job: { id: string; action: 'create' | 'prepare' | 'restore' } | null;
+  last: DataLast | null;
+  /** The last restore that completed; the screen compares it with the one it saw. */
+  restoreId: string | null;
+  awaitingConfirmation: boolean;
+}
+
 export const dataApi = {
   storage: () => screenCall<Storage>('/api/data/storage'),
-  status: () => screenCall<{ phase: string; progress: number }>('/api/data/status'),
+  status: () => screenCall<DataStatus>('/api/data/status'),
   create: (destination: string) =>
     screenCall<Result<{ name: string; destination: string; sizeBytes: number }>>(
       '/api/data/backup',
@@ -63,9 +83,10 @@ export const dataApi = {
     ),
   cancel: () => screenCall<{ ok: boolean }>('/api/data/restore/cancel', {}),
   confirm: (token: string) =>
-    screenCall<Result<{ safetyBackup: string; reload: boolean }>>('/api/data/restore/confirm', {
-      token,
-    }),
+    screenCall<Result<{ safetyBackup: string; reload: boolean; restoreId: string }>>(
+      '/api/data/restore/confirm',
+      { token },
+    ),
 };
 
 export type DataItem = 'create' | 'restore' | 'storage' | 'back';
@@ -108,6 +129,9 @@ const ERRORS: Record<string, string> = {
   changed: 'A cópia mudou enquanto BMO conferia. Nada foi mudado.',
   expired: DATA_TEXT.expired,
   restore_failed: 'BMO não conseguiu restaurar. Tudo continua como estava.',
+  recovering:
+    'BMO ainda está arrumando uma restauração que não terminou. Tente de novo daqui a pouco.',
+  cancelled: 'BMO parou no meio. Nada foi mudado.',
 };
 
 const BUSY_REASONS: Record<string, string> = {
@@ -141,7 +165,8 @@ export function formatDate(iso: string | null): string {
 export type DataView =
   | { step: 'list'; index: number }
   | { step: 'destinations'; index: number }
-  | { step: 'working'; text: string }
+  // `job`: an operation found running when the screen came back (reloaded, reopened).
+  | { step: 'working'; text: string; job?: string }
   | { step: 'backups'; index: number }
   | { step: 'confirm'; backup: string; token: string; contents: BackupContents; yes: boolean }
   | { step: 'expired'; backup: string; yes: boolean }
@@ -242,6 +267,46 @@ export function dataButton(
   }
 }
 
+export function createdText(sizeBytes: number | undefined): string {
+  return `Pronto! BMO guardou a cópia (${formatBytes(sizeBytes)}).`;
+}
+
+const PHASE_TEXT: Record<string, string> = {
+  creating: DATA_TEXT.creating,
+  checking: DATA_TEXT.checking,
+  restoring: DATA_TEXT.restoring,
+};
+
+/**
+ * "Meus dados" opened while the backend still works (the screen reloaded mid-way, or was left):
+ * show it working, as if it had never gone. A view already working is left alone.
+ */
+export function resumeView(view: DataView, status: DataStatus): DataView {
+  if (status.phase === 'idle' || !status.job || view.step === 'working') return view;
+  return {
+    step: 'working',
+    text: PHASE_TEXT[status.phase] ?? DATA_TEXT.creating,
+    job: status.job.id,
+  };
+}
+
+/** How an operation ended, as the screen says it. */
+export function lastView(last: DataLast): DataView {
+  if (!last.ok) return { step: 'result', text: dataError(last.error, last.reason) };
+  if (last.action === 'restore') return { step: 'result', text: DATA_TEXT.restored, reload: true };
+  return { step: 'result', text: createdText(last.sizeBytes) };
+}
+
+/**
+ * A resumed operation ended: its result. A check has none to show (its token went to the
+ * screen that asked): back to the list of backups, to choose again.
+ */
+export function resumedResult(view: DataView, status: DataStatus): DataView {
+  if (view.step !== 'working' || !view.job || status.phase !== 'idle') return view;
+  if (!status.last || status.last.id !== view.job) return LIST('restore');
+  return lastView(status.last);
+}
+
 /** The token ran out: ask again ("Ainda não" selected). Another token's view is left alone. */
 export function dataExpired(view: DataView, token: string): DataView {
   if (view.step !== 'confirm' || view.token !== token) return view;
@@ -256,4 +321,35 @@ export function forgetLocalGameCopies(storage: Pick<globalThis.Storage, 'removeI
   for (const slot of SAVE_SLOTS) storage.removeItem(journalKey(slot.id));
   storage.removeItem(SETTINGS_KEY);
   storage.removeItem(ACTIVE_SLOT_KEY);
+}
+
+export const RESTORE_SEEN_KEY = 'bmo:data:restore-seen';
+type KeyValue = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** This screen saw the restore `restoreId` end: its copies are gone, and it remembers. */
+export function markRestored(storage: KeyValue, restoreId: string | null | undefined): void {
+  forgetLocalGameCopies(storage);
+  if (restoreId) storage.setItem(RESTORE_SEEN_KEY, restoreId);
+}
+
+/**
+ * A restore ended that this browser did not see end (the screen reloaded or lost the answer
+ * meanwhile, or BMO finished it when starting again): its game copies would win over the
+ * restored files, so they go, once. True when they were dropped (the page should reload: a
+ * game already open in memory holds the old adventure).
+ */
+export function syncRestore(storage: KeyValue, restoreId: string | null | undefined): boolean {
+  if (!restoreId || storage.getItem(RESTORE_SEEN_KEY) === restoreId) return false;
+  markRestored(storage, restoreId);
+  return true;
+}
+
+/** On start and on every reconnect: ask BMO. No backend (browser development): nothing. */
+export async function checkRestore(storage?: KeyValue): Promise<boolean> {
+  try {
+    const status = await dataApi.status();
+    return syncRestore(storage ?? window.localStorage, status.restoreId);
+  } catch {
+    return false;
+  }
 }

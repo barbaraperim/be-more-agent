@@ -17,12 +17,17 @@ The ZIP is **not encrypted**: whoever has the file can read the photos and memor
 checksums detect damage, not tampering.
 
 Reading a backup trusts nothing: every entry name must match the layout above (no absolute
-paths, no ``..``, no symlinks, no directories), sizes are capped, and each file must match the
-manifest's size and checksum before anything on the device changes.
+paths, no ``..``, no symlinks, no directories, no duplicates), the manifest must have the
+expected shape, sizes are capped, and each file must match the manifest's size and checksum
+before anything on the device changes. Extracting checks every byte again, and that every
+listed file arrived: the file on a USB stick may change (or vanish) after it was checked.
+
+Restoring the extracted files is ``journal.py``'s job.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -31,10 +36,10 @@ import shutil
 import sqlite3
 import stat
 import tempfile
-import time
 import zipfile
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -45,10 +50,16 @@ MANIFEST = "manifest.json"
 MAX_ENTRIES = 3000
 MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 4 * 1024 * 1024 * 1024
+MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 MAX_RATIO = 200  # uncompressed / compressed, for anything bigger than 1 MB
+CHUNK = 1 << 16
+
+# The restore marker of BMO versions before the journal (journal.py still reads it).
+MARKER = ".restore-in-progress.json"
 
 _SLOT = r"[a-z0-9_-]{1,32}"
 _PHOTO = r"\d{8}-\d{6}-[0-9a-f]{4}"
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 ALLOWED = [
     re.compile(rf"^game/slots/{_SLOT}/save\.json$"),
     re.compile(r"^game/(settings|active-slot|acknowledged)\.json$"),
@@ -58,6 +69,13 @@ ALLOWED = [
     re.compile(r"^assistant/assistant\.db$"),
     re.compile(r"^assistant/preferences\.json$"),
 ]
+
+Progress = Callable[[float], None]
+Hold = Callable[[], AbstractContextManager[Any]]
+
+
+def _no_progress(_: float) -> None:
+    return None
 
 
 class BackupError(Exception):
@@ -84,14 +102,6 @@ def allowed(name: str) -> bool:
     return any(p.match(name) for p in ALLOWED)
 
 
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def _fsync_file(path: Path) -> None:
     with path.open("rb") as f:
         os.fsync(f.fileno())
@@ -108,6 +118,21 @@ def _fsync_dir(path: Path) -> None:
         pass
     finally:
         os.close(fd)
+
+
+def fsync_tree(root: Path) -> None:
+    """Every directory under ``root`` (files are fsynced as they are written), deepest
+    first, so the names inside survive a power cut once ``root`` is renamed into place."""
+    if not root.is_dir():
+        return
+    for here, _dirs, _files in os.walk(root, topdown=False):
+        _fsync_dir(Path(here))
+
+
+def _unlink_quietly(path: Path) -> None:
+    """For temp files: a drive that was pulled out raises on unlink too."""
+    with contextlib.suppress(OSError):
+        path.unlink(missing_ok=True)
 
 
 # --- what to copy -------------------------------------------------------------------------------
@@ -138,16 +163,41 @@ def collect(dirs: DataDirs) -> list[tuple[str, Path]]:
     return out
 
 
-def snapshot_db(conn: sqlite3.Connection | None, dest: Path) -> bool:
-    """A consistent copy of the live database (SQLite's online backup), or False."""
-    if conn is None:
-        return False
-    target = sqlite3.connect(str(dest))
+def _freeze(files: list[tuple[str, Path]], into: Path) -> list[tuple[str, Path]]:
+    """A still copy of ``files`` in ``into``: hard links (instant, and the stores replace
+    files by renaming, so a link keeps the content of this moment), or a copy when the folder
+    is on another filesystem. A file that vanished in between is left out."""
+    out: list[tuple[str, Path]] = []
+    for name, src in files:
+        dst = into / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            try:
+                os.link(src, dst)
+            except OSError as exc:
+                if isinstance(exc, FileNotFoundError):
+                    raise
+                shutil.copy2(src, dst)
+        except FileNotFoundError:
+            continue
+        out.append((name, dst))
+    return out
+
+
+def snapshot_sqlite(src: Path, dest: Path) -> None:
+    """A consistent copy of the database at ``src`` (SQLite's online backup, through its own
+    connection: the live one belongs to the event loop), as a standalone file, fsynced."""
+    source = sqlite3.connect(f"file:{src}?mode=rw", uri=True, timeout=30)
     try:
-        conn.backup(target)
+        target = sqlite3.connect(str(dest))
+        try:
+            source.backup(target)
+            target.execute("PRAGMA journal_mode=DELETE")  # one file, no -wal beside it
+        finally:
+            target.close()
     finally:
-        target.close()
-    return True
+        source.close()
+    _fsync_file(dest)
 
 
 def app_version() -> dict[str, Any]:
@@ -164,58 +214,83 @@ def schemas(files: list[tuple[str, Path]], db_version: int | None) -> dict[str, 
     for name, path in files:
         if name.endswith("/save.json"):
             try:
-                saves[name.split("/")[2]] = json.loads(path.read_text("utf-8")).get("version")
+                version = json.loads(path.read_text("utf-8")).get("version")
             except (OSError, ValueError, AttributeError):
-                saves[name.split("/")[2]] = None
+                version = None
+            ok = isinstance(version, int) and not isinstance(version, bool)
+            saves[name.split("/")[2]] = version if ok else None
     return {"assistantDb": db_version, "saves": saves}
 
 
 # --- create ---------------------------------------------------------------------------------------
 
 
+@contextlib.contextmanager
+def _nothing() -> Iterator[None]:
+    yield
+
+
 def create(
     dirs: DataDirs,
     dest_dir: Path,
     *,
-    db_snapshot: Path | None,
+    work_dir: Path,
+    db: Path | None,
     db_version: int | None,
     prefix: str = "bmo-backup",
+    hold: Hold = _nothing,
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-    progress: Callable[[float], None] = lambda _: None,
+    progress: Progress = _no_progress,
 ) -> Path:
-    """Write ``<prefix>-<date>.zip`` into ``dest_dir``: built as a hidden temp file in the
-    same folder, read back and verified, fsynced, then renamed (never a half file)."""
-    files = collect(dirs)
-    if db_snapshot is not None:
-        files.append(("assistant/assistant.db", db_snapshot))
-    total = sum(p.stat().st_size for _, p in files)
-    free = shutil.disk_usage(dest_dir).free
-    if free < total * 1.1 + 5_000_000:
-        raise BackupError("no_space", f"{total} bytes needed")
-    entries = []
-    stamp = now()
-    local = stamp.astimezone()  # the name is read by people: BMO's local time
-    final = dest_dir / f"{prefix}-{local:%Y%m%d-%H%M%S}.zip"
-    n = 1
-    while final.exists():
-        n += 1
-        final = dest_dir / f"{prefix}-{local:%Y%m%d-%H%M%S}-{n}.zip"
-    fd, tmp_name = tempfile.mkstemp(prefix=".bmo-backup-", suffix=".tmp", dir=dest_dir)
-    os.close(fd)
-    tmp = Path(tmp_name)
+    """Write ``<prefix>-<date>.zip`` into ``dest_dir``.
+
+    First a still copy of the files, taken while ``hold`` keeps the stores from writing (so a
+    save and its settings, or the album and its index, belong to the same moment), and of the
+    database; then the ZIP is built as a hidden temp file in the destination, read back and
+    verified, fsynced, then renamed (never a half file). ``work_dir`` (on BMO's card) holds
+    the still copy until the end; everything temporary is removed by this same call."""
+    work_dir.mkdir(parents=True, exist_ok=True)
+    still = Path(tempfile.mkdtemp(prefix=".bmo-snapshot-", dir=work_dir))
+    tmp: Path | None = None
     try:
+        with hold():
+            files = _freeze(collect(dirs), still)
+        if db is not None and db.exists():
+            snap = still / "assistant" / "assistant.db"
+            snap.parent.mkdir(parents=True, exist_ok=True)
+            snapshot_sqlite(db, snap)
+            files.append(("assistant/assistant.db", snap))
+        else:
+            db_version = None
+        total = sum(p.stat().st_size for _, p in files)
+        if shutil.disk_usage(dest_dir).free < total * 1.1 + 5_000_000:
+            raise BackupError("no_space", f"{total} bytes needed")
+        stamp = now()
+        local = stamp.astimezone()  # the name is read by people: BMO's local time
+        final = dest_dir / f"{prefix}-{local:%Y%m%d-%H%M%S}.zip"
+        n = 1
+        while final.exists():
+            n += 1
+            final = dest_dir / f"{prefix}-{local:%Y%m%d-%H%M%S}-{n}.zip"
+        fd, tmp_name = tempfile.mkstemp(prefix=".bmo-backup-", suffix=".tmp", dir=dest_dir)
+        os.close(fd)
+        tmp = Path(tmp_name)
+        entries = []
         with zipfile.ZipFile(tmp, "w") as zf:
             done = 0
-            for i, (name, path) in enumerate(files):
-                data = path.read_bytes()
-                entries.append(
-                    {"path": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-                )
+            for name, path in files:
                 photo = name.endswith((".jpg", ".png"))  # already compressed
-                kind = zipfile.ZIP_STORED if photo else zipfile.ZIP_DEFLATED
-                zf.writestr(_entry(name, stamp), data, compress_type=kind)
-                done += len(data)
-                progress(0.9 * done / max(1, total) if total else 0.9 * (i + 1) / len(files))
+                info = _entry(name, stamp)
+                info.compress_type = zipfile.ZIP_STORED if photo else zipfile.ZIP_DEFLATED
+                h, size = hashlib.sha256(), 0
+                with path.open("rb") as src, zf.open(info, "w") as dst:
+                    for chunk in iter(lambda: src.read(CHUNK), b""):
+                        h.update(chunk)
+                        dst.write(chunk)
+                        size += len(chunk)
+                entries.append({"path": name, "size": size, "sha256": h.hexdigest()})
+                done += size
+                progress(0.8 * done / total if total else 0.8)
             manifest = {
                 "format": FORMAT,
                 "app": app_version(),
@@ -228,13 +303,17 @@ def create(
             }
             zf.writestr(_entry(MANIFEST, stamp), json.dumps(manifest, indent=1, ensure_ascii=False))
         _fsync_file(tmp)
-        verify(tmp)  # read it back before calling it a backup
-        progress(1.0)
+        # Read it back before calling it a backup.
+        verify(tmp, progress=lambda f: progress(0.8 + 0.2 * f))
         os.replace(tmp, final)
+        tmp = None
         _fsync_dir(dest_dir)
+        progress(1.0)
         return final
     finally:
-        tmp.unlink(missing_ok=True)
+        if tmp is not None:
+            _unlink_quietly(tmp)
+        shutil.rmtree(still, ignore_errors=True)
 
 
 def _entry(name: str, stamp: datetime) -> zipfile.ZipInfo:
@@ -257,62 +336,167 @@ def _safe_name(name: str) -> bool:
     )
 
 
-def verify(path: Path) -> dict[str, Any]:
-    """The manifest, after every check passed; ``BackupError`` otherwise. Changes nothing."""
-    try:
-        zf = zipfile.ZipFile(path)
-    except (OSError, zipfile.BadZipFile) as exc:
-        raise BackupError("corrupt", "not a zip") from exc
-    with zf:
-        infos = zf.infolist()
-        if len(infos) > MAX_ENTRIES:
-            raise BackupError("too_big", "too many entries")
-        names = [i.filename for i in infos]
-        if len(set(names)) != len(names):
-            raise BackupError("unexpected_file", "duplicate entry")
-        total = 0
-        for i in infos:
-            mode = i.external_attr >> 16
-            if stat.S_ISLNK(mode) or i.is_dir():
-                raise BackupError("unexpected_file", "link or directory")
-            if not _safe_name(i.filename):
-                raise BackupError("unexpected_file", "name outside the layout")
-            if i.file_size > MAX_FILE_BYTES:
-                raise BackupError("too_big", "entry too large")
-            if i.file_size > 1_000_000 and i.file_size > MAX_RATIO * max(1, i.compress_size):
-                raise BackupError("too_big", "compression ratio")
-            total += i.file_size
-        if total > MAX_TOTAL_BYTES:
-            raise BackupError("too_big", "total too large")
-        if MANIFEST not in names:
-            raise BackupError("bad_manifest", "missing")
-        try:
-            manifest = json.loads(zf.read(MANIFEST).decode("utf-8"))
-        except (ValueError, zipfile.BadZipFile, OSError, EOFError, zlib.error) as exc:
-            raise BackupError("bad_manifest", "unreadable") from exc
-        if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list):
-            raise BackupError("bad_manifest", "shape")
-        if manifest.get("format") != FORMAT:
-            raise BackupError("incompatible", f"format {manifest.get('format')!r}")
-        from app.assistant.db import SCHEMA_VERSION
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
-        db_version = (manifest.get("schemas") or {}).get("assistantDb")
-        if isinstance(db_version, int) and db_version > SCHEMA_VERSION:
-            raise BackupError("incompatible", "memories from a newer version")
-        listed = {}
-        for e in manifest["files"]:
-            if not isinstance(e, dict) or not isinstance(e.get("path"), str):
-                raise BackupError("bad_manifest", "entry")
-            listed[e["path"]] = e
-        if set(listed) != set(names) - {MANIFEST}:
-            raise BackupError("bad_manifest", "files do not match")
-        for name, e in listed.items():
+
+def check_manifest(manifest: Any) -> dict[str, Any]:
+    """The manifest's shape, field by field; a normalized copy (``totalBytes`` computed)."""
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list):
+        raise BackupError("bad_manifest", "shape")
+    fmt = manifest.get("format")
+    if not _is_int(fmt):
+        raise BackupError("bad_manifest", "format")
+    if fmt != FORMAT:
+        raise BackupError("incompatible", f"format {fmt!r}")
+    created = manifest.get("createdAt")
+    if created is not None and (not isinstance(created, str) or len(created) > 40):
+        raise BackupError("bad_manifest", "createdAt")
+    schemas_ = manifest.get("schemas")
+    if schemas_ is None:
+        schemas_ = {}
+    if not isinstance(schemas_, dict):
+        raise BackupError("bad_manifest", "schemas")
+    db_version = schemas_.get("assistantDb")
+    if db_version is not None and (not _is_int(db_version) or db_version < 0):
+        raise BackupError("bad_manifest", "assistantDb")
+    from app.assistant.db import SCHEMA_VERSION
+
+    if db_version is not None and db_version > SCHEMA_VERSION:
+        raise BackupError("incompatible", "memories from a newer version")
+    saves = schemas_.get("saves")
+    if saves is not None and (
+        not isinstance(saves, dict) or any(v is not None and not _is_int(v) for v in saves.values())
+    ):
+        raise BackupError("bad_manifest", "saves")
+    files: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for e in manifest["files"]:
+        if not isinstance(e, dict):
+            raise BackupError("bad_manifest", "entry")
+        path, size, digest = e.get("path"), e.get("size"), e.get("sha256")
+        if not isinstance(path, str) or not _is_int(size) or size < 0:
+            raise BackupError("bad_manifest", "entry")
+        if not isinstance(digest, str) or not _SHA256.match(digest):
+            raise BackupError("bad_manifest", "checksum")
+        if path in seen:
+            raise BackupError("bad_manifest", "duplicate entry")
+        seen.add(path)
+        files.append({"path": path, "size": size, "sha256": digest})
+    total = sum(e["size"] for e in files)
+    declared = manifest.get("totalBytes")
+    if declared is not None and (not _is_int(declared) or declared != total):
+        raise BackupError("bad_manifest", "total size")
+    return {**manifest, "files": files, "totalBytes": total, "schemas": schemas_}
+
+
+def _open_zip(path: Path, damaged: str = "corrupt") -> zipfile.ZipFile:
+    try:
+        return zipfile.ZipFile(path)
+    except FileNotFoundError as exc:
+        raise BackupError("not_found", "file") from exc
+    except zipfile.BadZipFile as exc:
+        raise BackupError(damaged, "not a zip") from exc
+    except OSError as exc:  # a drive pulled out while reading
+        raise BackupError("not_found", "unreadable") from exc
+
+
+def _check_entries(infos: list[zipfile.ZipInfo]) -> None:
+    if len(infos) > MAX_ENTRIES:
+        raise BackupError("too_big", "too many entries")
+    names = [i.filename for i in infos]
+    if len(set(names)) != len(names):
+        raise BackupError("unexpected_file", "duplicate entry")
+    total = 0
+    for i in infos:
+        mode = i.external_attr >> 16
+        if stat.S_ISLNK(mode) or i.is_dir():
+            raise BackupError("unexpected_file", "link or directory")
+        if not _safe_name(i.filename):
+            raise BackupError("unexpected_file", "name outside the layout")
+        if i.flag_bits & 0x1:
+            raise BackupError("unexpected_file", "encrypted entry")
+        if i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise BackupError("unexpected_file", "compression")
+        if i.file_size > MAX_FILE_BYTES:
+            raise BackupError("too_big", "entry too large")
+        if i.file_size > 1_000_000 and i.file_size > MAX_RATIO * max(1, i.compress_size):
+            raise BackupError("too_big", "compression ratio")
+        total += i.file_size
+    if total > MAX_TOTAL_BYTES:
+        raise BackupError("too_big", "total too large")
+
+
+def _stream(
+    zf: zipfile.ZipFile,
+    info: zipfile.ZipInfo,
+    size: int,
+    sink: Callable[[bytes], None],
+    *,
+    damaged: str,
+) -> str:
+    """The entry's SHA-256, feeding each chunk to ``sink``; never more than ``size`` bytes.
+    A read that fails is ``not_found`` (the drive went away), damage is ``damaged``."""
+    h, got = hashlib.sha256(), 0
+    try:
+        src = zf.open(info)
+    except (zipfile.BadZipFile, EOFError, zlib.error) as exc:  # a broken local header
+        raise BackupError(damaged, "unreadable entry") from exc
+    except OSError as exc:
+        raise BackupError("not_found", "unreadable") from exc
+    with src:
+        while True:
             try:
-                data = zf.read(name)
-            except (zipfile.BadZipFile, OSError, EOFError, zlib.error) as exc:  # CRC, damage
-                raise BackupError("corrupt", "unreadable entry") from exc
-            if len(data) != e.get("size") or hashlib.sha256(data).hexdigest() != e.get("sha256"):
+                chunk = src.read(CHUNK)
+            except (zipfile.BadZipFile, EOFError, zlib.error) as exc:  # CRC, truncation
+                raise BackupError(damaged, "unreadable entry") from exc
+            except OSError as exc:
+                raise BackupError("not_found", "unreadable") from exc
+            if not chunk:
+                break
+            got += len(chunk)
+            if got > size:
+                raise BackupError(damaged, "size")
+            h.update(chunk)
+            sink(chunk)  # a failing write (a full card) is the caller's OSError
+    if got != size:
+        raise BackupError(damaged, "size")
+    return h.hexdigest()
+
+
+def verify(path: Path, *, progress: Progress = _no_progress) -> dict[str, Any]:
+    """The manifest (normalized), after every check passed; ``BackupError`` otherwise.
+    Changes nothing."""
+    with _open_zip(path) as zf:
+        infos = zf.infolist()
+        _check_entries(infos)
+        by_name = {i.filename: i for i in infos}
+        man = by_name.get(MANIFEST)
+        if man is None:
+            raise BackupError("bad_manifest", "missing")
+        if man.file_size > MAX_MANIFEST_BYTES:
+            raise BackupError("bad_manifest", "too large")
+        try:
+            with zf.open(man) as f:
+                raw = f.read(MAX_MANIFEST_BYTES + 1)
+            manifest = check_manifest(json.loads(raw.decode("utf-8")))
+        except (ValueError, RecursionError, zipfile.BadZipFile, EOFError, zlib.error) as exc:
+            raise BackupError("bad_manifest", "unreadable") from exc
+        except OSError as exc:
+            raise BackupError("not_found", "unreadable") from exc
+        listed = {e["path"]: e for e in manifest["files"]}
+        if set(listed) != set(by_name) - {MANIFEST}:
+            raise BackupError("bad_manifest", "files do not match")
+        total, done = manifest["totalBytes"], 0
+        for name, e in listed.items():
+            info = by_name[name]
+            if info.file_size != e["size"]:
+                raise BackupError("corrupt", "size")
+            digest = _stream(zf, info, e["size"], lambda _: None, damaged="corrupt")
+            if digest != e["sha256"]:
                 raise BackupError("corrupt", "checksum")
+            done += e["size"]
+            progress(done / total if total else 1.0)
         return manifest
 
 
@@ -328,91 +512,45 @@ def describe(manifest: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-# --- restore --------------------------------------------------------------------------------------
-
-MARKER = ".restore-in-progress.json"
+# --- extract --------------------------------------------------------------------------------------
 
 
-def extract(path: Path, targets: dict[str, Path], manifest: dict[str, Any]) -> None:
-    """Each entry into the staging folder of its top-level part (``game``, ``photos``,
-    ``assistant``), checked again against the manifest as it lands: the file on a USB stick
-    may have changed since it was verified."""
+def extract(
+    path: Path,
+    target: Callable[[str], Path],
+    manifest: dict[str, Any],
+    *,
+    progress: Progress = _no_progress,
+) -> None:
+    """Each entry to ``target(name)``, checked again against the (confirmed) manifest as it
+    lands, fsynced. The ZIP must still hold exactly the listed files: one that changed,
+    vanished or was replaced since the check is ``changed``, one that cannot be read any more
+    (a drive pulled out) ``not_found``. A failing write (a full card) is an ``OSError``."""
     expected = {e["path"]: e for e in manifest["files"]}
-    with zipfile.ZipFile(path) as zf:
-        for name in zf.namelist():
+    total, done = sum(e["size"] for e in expected.values()), 0
+    with _open_zip(path, damaged="changed") as zf:
+        infos = zf.infolist()
+        try:
+            _check_entries(infos)
+        except BackupError as exc:
+            raise BackupError("changed", exc.detail) from exc
+        names = {i.filename for i in infos}
+        if names - {MANIFEST} != set(expected):
+            raise BackupError("changed", "files do not match")
+        for info in infos:
+            name = info.filename
             if name == MANIFEST:
                 continue
-            e = expected.get(name)
-            if e is None or not _safe_name(name):
-                raise BackupError("unexpected_file", "changed since it was checked")
-            top, rest = name.split("/", 1)
-            target = targets[top] / rest
-            target.parent.mkdir(parents=True, exist_ok=True)
-            h, size = hashlib.sha256(), 0
-            with zf.open(name) as src, target.open("wb") as dst:
-                for chunk in iter(lambda: src.read(1 << 16), b""):
-                    size += len(chunk)
-                    if size > MAX_FILE_BYTES:
-                        raise BackupError("too_big", "entry too large")
-                    h.update(chunk)
-                    dst.write(chunk)
-                dst.flush()
-                os.fsync(dst.fileno())
-            if size != e["size"] or h.hexdigest() != e["sha256"]:
-                raise BackupError("corrupt", "changed since it was checked")
-
-
-def swap_dirs(root: Path, pairs: list[tuple[Path, Path]]) -> list[tuple[Path, Path]]:
-    """Put each new directory in place, keeping the old one aside. A marker in ``root``
-    lists them first, so an interruption is rolled back on the next start (``recover``)."""
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    plan = [
-        (new, live, live.with_name(f".{live.name}.before-restore-{stamp}")) for new, live in pairs
-    ]
-    marker = root / MARKER
-    marker.write_text(
-        json.dumps(
-            [{"live": str(live), "old": str(old), "hadOld": live.exists()} for _, live, old in plan]
-        ),
-        "utf-8",
-    )
-    _fsync_file(marker)
-    _fsync_dir(root)
-    moved: list[tuple[Path, Path]] = []
-    for new, live, old in plan:
-        if live.exists():
-            os.replace(live, old)
-        os.replace(new, live)
-        _fsync_dir(live.parent)
-        moved.append((live, old))
-    return moved
-
-
-def commit(root: Path, moved: list[tuple[Path, Path]]) -> None:
-    """The restore is complete: the marker goes, then the old directories."""
-    (root / MARKER).unlink(missing_ok=True)
-    _fsync_dir(root)
-    for _, old in moved:
-        shutil.rmtree(old, ignore_errors=True)
-
-
-def recover(root: Path) -> bool:
-    """A restore cut short (power, crash, error): put the previous data back. True if a
-    restore was in progress."""
-    marker = root / MARKER
-    try:
-        plan = json.loads(marker.read_text("utf-8"))
-    except (OSError, ValueError):
-        return False
-    for item in reversed(plan):
-        live, old = Path(item["live"]), Path(item["old"])
-        if old.exists():
-            if live.exists():
-                shutil.rmtree(live)
-            os.replace(old, live)
-        elif not item.get("hadOld", True) and live.exists():
-            shutil.rmtree(live)
-        _fsync_dir(live.parent)
-    marker.unlink(missing_ok=True)
-    _fsync_dir(root)
-    return True
+            e = expected[name]
+            if info.file_size != e["size"]:
+                raise BackupError("changed", "size")
+            dest = target(name)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with dest.open("wb") as out:
+                digest = _stream(zf, info, e["size"], out.write, damaged="changed")
+                out.flush()
+                os.fsync(out.fileno())
+            if digest != e["sha256"]:
+                raise BackupError("changed", "checksum")
+            done += e["size"]
+            progress(done / total if total else 1.0)

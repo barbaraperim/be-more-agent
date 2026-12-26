@@ -368,8 +368,11 @@ class Runtime:
                 saves=self.saves._lock,
                 photos=self.photos.store._lock,
                 reset_photos=self._reset_photos,
+                # The game folder's other writers: the adventure projection, BMO's notes.
+                others=(self.adventure._lock, self.acknowledger.lock),
             ),
             busy_reason=self._backup_busy,
+            stopping=lambda: self.power.busy,
             usb_roots=[Path(r.replace("{user}", getpass.getuser())) for r in s.backup_usb_roots],
         )
         self.backups.recover_on_start()
@@ -477,7 +480,9 @@ class Runtime:
 
         return [
             Step("screen", lambda: asyncio.sleep(1.5), 3.0),
-            Step("backup", self.backups.wait_idle, 120.0),  # one under way ends first
+            # A backup or restore under way ends first; never cut one: if it takes longer,
+            # BMO stays on (a restore is recoverable anyway, docs/backup.md).
+            Step("backup", self.backups.wait_idle, 600.0, critical=True),
             Step("assistant", self.assistant.shutdown, 5.0),
             Step("camera", cancel_captures, 2.0),
             Step("shares", _async(self.shares.revoke_all), 1.0),
@@ -637,6 +642,11 @@ class Runtime:
             await asyncio.sleep(every_s)
 
     async def stop(self) -> None:
+        # A backup or restore under way finishes first (its own task, never cancelled here).
+        try:
+            await asyncio.wait_for(self.backups.wait_idle(), 300.0)
+        except asyncio.TimeoutError:
+            log.error("backup: still running at stop; an unfinished restore recovers on start")
         for task in list(self._background):
             task.cancel()
         self.controller.cancel_settle()
