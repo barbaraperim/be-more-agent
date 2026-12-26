@@ -22,6 +22,7 @@ from app.assistant.providers import AIProviderRouter, build_router
 from app.assistant.resources import ResourceMonitor, ResourcePolicy, ResourceThresholds
 from app.assistant.simulation import Simulation
 from app.assistant.speech import PiperTTS, SpeechRouter, create_stt
+from app.assistant.speech.bmo_voice import BmoVoice
 from app.assistant.spotify import SpotifyService
 from app.assistant.spotify_pairing import PairingStatus, SpotifyPairing
 from app.assistant.tools import ToolRegistry, default_tools
@@ -291,7 +292,20 @@ class Runtime:
         self.stt = create_stt(s, lambda: self.simulation, lambda: self.provider.prefs.local_only)
         self.stt.on_event = self._route_event
         self.web_search = create_web_search(s)
-        self.tts = PiperTTS(s.piper_bin, s.piper_model, length_scale=s.piper_length_scale)
+        self.tts = PiperTTS(
+            s.piper_bin,
+            s.piper_model,
+            length_scale=s.piper_length_scale,
+            voice=BmoVoice(
+                enabled=s.bmo_voice,
+                pitch_hz=s.bmo_voice_pitch_hz,
+                intonation=s.bmo_voice_intonation,
+                timbre=s.bmo_voice_timbre,
+                presence=s.bmo_voice_presence,
+                length=s.bmo_voice_length,
+                frame_ms=s.bmo_voice_frame_ms,
+            ),
+        )
         self.assistant = ConversationOrchestrator(
             provider=self.provider,
             tools=ToolRegistry(default_tools(s.web_search_timeout_s)),

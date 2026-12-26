@@ -2,7 +2,7 @@ import type { AudioFocus, FocusHandle } from '../audio/focus';
 import { BrowserRecognizer, RecognitionError, browserRecognitionAvailable } from './browserStt';
 import { MIC_ERROR_LINES, MicCancelled, MicError, MicRecorder, micErrorFrom } from './recorder';
 import { forSpeech } from './pronounce';
-import type { VoiceSettings } from './settings';
+import type { BmoVoiceOverrides, VoiceSettings } from './settings';
 import { SpeechQueue, type SpeechPlaybackEvent } from './speechQueue';
 import {
   BrowserTTSProvider,
@@ -61,6 +61,12 @@ export interface SpeechConfig {
   microphoneAvailable: boolean;
   /** Piper on the backend (local synthesis), if installed. */
   piper?: { available: boolean; note: string | null };
+  /** BMO's voice effect on Piper (backend): installed?, and its BMO_VOICE_* defaults. */
+  bmoVoice?: {
+    available: boolean;
+    note: string | null;
+    defaults: Required<BmoVoiceOverrides>;
+  };
   /** Local-only mode: nothing goes to the cloud (no Web Speech, no online voices). */
   localOnly?: boolean;
 }
@@ -255,6 +261,7 @@ export class VoiceController {
       volume: s.volume,
       lang: this.deps.config().language,
       localOnly: this.deps.config().localOnly ?? false,
+      bmoVoice: s.bmoVoice,
     };
   }
 

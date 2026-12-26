@@ -325,6 +325,27 @@ that the screen plays. `TTS_PROVIDER=piper` is the default; without Piper instal
 uses the browser voice. In local-only mode browser voices that are not `localService` are
 refused, and Web Speech recognition is never used.
 
+**BMO's voice** (`speech/bmo_voice.py`). No Piper voice sounds like BMO in Portuguese: the
+English BMO voice (brenpoly's `bmo.onnx`, fine-tuned from `en_US-amy`) reads Portuguese with
+a heavy accent, and a plain speed-up of a pt-BR voice turns it into a chipmunk. So Piper's
+pt-BR voice (`pt_BR-faber-medium`) is reshaped with the WORLD vocoder (`pyworld`), which
+moves pitch, intonation and timbre independently. The defaults come from measuring BMO in a
+reference clip (24 s of calm speech) against faber:
+
+| Measure              | BMO (clip) | faber | BMO voice (result) |
+| -------------------- | ---------- | ----- | ------------------ |
+| Median pitch         | 276 Hz     | 147   | ~290 Hz            |
+| Intonation (p10–p90) | 11.5 st    | 7.9   | ~13 st             |
+| Energy below 300 Hz  | 5%         | 55%   | ~8%                |
+| Energy 2.5–5 kHz     | 15%        | 1%    | ~18–22%            |
+
+Excited BMO goes up to 340–500 Hz (a second clip), which the defaults do not imitate yet.
+`BMO_VOICE_*` set the defaults (`.env.example`); the dashboard's _Voz → Voz do BMO_ adjusts
+them per screen (sent with each sentence, clamped by the backend). The effect needs the
+backend's `voice` extra; without it Piper speaks unchanged. Cost: ~0.1–0.3 s per sentence
+on the development machine (`X-Voice-Effect-Ms`); only the first sentence waits for it, the
+next ones are shaped while BMO talks. `BMO_VOICE_FRAME_MS=10` is ~35% faster for the Pi.
+
 The `SpeechQueue` speaks **sentence by sentence while the answer streams**, so BMO starts
 talking after the first sentence. It emits `speech.started`, `speech.chunkStarted`,
 `speech.completed`, `speech.cancelled`, `speech.failed` (shown in the dashboard; all but
@@ -600,6 +621,8 @@ no camera and no fallback.
   `OLLAMA_ENABLED=true`.
 - whisper.cpp: build `whisper-cli` and download a ggml model; set `WHISPER_CPP_MODEL`.
 - Piper: install `piper` and a pt_BR voice (`.onnx` + `.onnx.json`); set `PIPER_MODEL`.
+  BMO's voice is tuned for `pt_BR-faber-medium` (needs the backend's `voice` extra, which
+  `make install` includes).
 
 ### Start
 

@@ -6,7 +6,12 @@ import {
   listMicrophones,
   micErrorFrom,
 } from '../features/voice/recorder';
-import { voiceSettings, useVoiceSettings, type VoiceSettings } from '../features/voice/settings';
+import {
+  voiceSettings,
+  useVoiceSettings,
+  type BmoVoiceOverrides,
+  type VoiceSettings,
+} from '../features/voice/settings';
 import { speechConfig, useVoiceStatus, voiceController } from '../features/voice/useVoice';
 import type { VoiceInfo } from '../features/voice/tts';
 
@@ -128,6 +133,7 @@ export function VoicePanel({ open }: { open: boolean }) {
       </div>
 
       <WakeWordSettings />
+      <BmoVoiceSettings />
 
       <label className="field">
         Saída
@@ -267,6 +273,96 @@ function WakeWordSettings() {
       <div className="muted">
         Roda aqui na tela (WebAssembly): o áudio não é gravado nem enviado. Desliga em jogos, no
         modo dormir e enquanto o BMO fala.
+      </div>
+    </fieldset>
+  );
+}
+
+const BMO_VOICE_SLIDERS = [
+  { key: 'pitchHz', label: 'Tom', min: 150, max: 450, step: 5, unit: ' Hz' },
+  { key: 'intonation', label: 'Entonação', min: 0.6, max: 2.2, step: 0.05, unit: '×' },
+  {
+    key: 'timbre',
+    label: 'Timbre (maior = menor, mais brinquedo)',
+    min: 0.9,
+    max: 1.5,
+    step: 0.02,
+    unit: '×',
+  },
+  {
+    key: 'length',
+    label: 'Ritmo (maior = mais devagar)',
+    min: 0.8,
+    max: 1.5,
+    step: 0.05,
+    unit: '×',
+  },
+] as const;
+
+/** BMO's voice effect on Piper (backend bmo_voice.py): on/off and fine tuning by ear. */
+function BmoVoiceSettings() {
+  const settings = useVoiceSettings();
+  const config = speechConfig();
+  const effect = config.bmoVoice;
+  if (!effect) return null;
+  const d = effect.defaults;
+  const o = settings.bmoVoice;
+  const set = (patch: BmoVoiceOverrides) =>
+    voiceSettings.set({ bmoVoice: { ...settings.bmoVoice, ...patch } });
+  const enabled = o.enabled ?? d.enabled;
+  const usingPiper = (settings.tts ?? config.ttsProvider) === 'piper';
+
+  return (
+    <fieldset className="field">
+      <legend>Voz do BMO (efeito sobre o Piper)</legend>
+      {!effect.available && <div className="bad">{effect.note}</div>}
+      {!usingPiper && (
+        <div className="muted">Só vale com a saída Piper (PIPER_MODEL configurado).</div>
+      )}
+      <label>
+        <input
+          type="checkbox"
+          checked={enabled}
+          disabled={!effect.available}
+          onChange={(e) => set({ enabled: e.target.checked })}
+        />{' '}
+        Ligado
+      </label>
+      {BMO_VOICE_SLIDERS.map((sl) => {
+        const value = o[sl.key] ?? d[sl.key];
+        return (
+          <label key={sl.key}>
+            {sl.label}: {sl.key === 'pitchHz' ? value.toFixed(0) : value.toFixed(2)}
+            {sl.unit}
+            <input
+              type="range"
+              min={sl.min}
+              max={sl.max}
+              step={sl.step}
+              value={value}
+              disabled={!effect.available || !enabled}
+              onChange={(e) => set({ [sl.key]: Number(e.target.value) })}
+            />
+          </label>
+        );
+      })}
+      <label>
+        <input
+          type="checkbox"
+          checked={o.presence ?? d.presence}
+          disabled={!effect.available || !enabled}
+          onChange={(e) => set({ presence: e.target.checked })}
+        />{' '}
+        Som de alto-falante pequeno
+      </label>
+      <div className="row">
+        <button
+          disabled={Object.keys(o).length === 0}
+          onClick={() => voiceSettings.set({ bmoVoice: {} })}
+        >
+          Voltar ao padrão
+        </button>
+        <span className="muted">Use “Testar voz” abaixo para ouvir.</span>
       </div>
     </fieldset>
   );

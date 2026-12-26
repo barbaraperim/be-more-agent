@@ -21,6 +21,14 @@ dev = [
 gemini = [
   "google-genai>=2.33,<3",
 ]
+# BMO's voice: reshapes the pt-BR Piper voice (pitch, intonation, timbre) with the WORLD
+# vocoder. Optional: without it Piper's voice is used as it is.
+voice = [
+  "numpy>=1.21",
+  "pyworld>=0.3.4",
+  # pyworld 0.3.x imports pkg_resources, which setuptools 81 removed.
+  "setuptools<81",
+]
 # Installed on the Raspberry Pi only, once real GPIO support lands.
 pi = [
   "gpiozero>=2.0",
