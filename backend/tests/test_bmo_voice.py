@@ -115,6 +115,26 @@ async def test_piper_applies_the_effect_and_its_pace(tmp_path: Path) -> None:
         assert (tmp_path / "args").read_text().split()[-2:] == ["--length_scale", "1.1"]
 
 
+@pytest.mark.anyio
+async def test_a_failing_effect_falls_back_to_piper_voice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The effect is optional: if it breaks, BMO still speaks with Piper's own voice."""
+    model = tmp_path / "voice.onnx"
+    model.write_bytes(b"x")
+    wav = tone_wav()
+    piper = PiperTTS(fake_piper(tmp_path, wav), model, voice=BmoVoice())
+
+    def broken(_wav: bytes, _voice: BmoVoice) -> bytes:
+        raise MemoryError("no room for WORLD")
+
+    monkeypatch.setattr(bmo_voice, "AVAILABLE", True)
+    monkeypatch.setattr(bmo_voice, "apply", broken)
+    out = await piper.synthesize("Oi!")
+    assert out == wav
+    assert piper.last_effect_ms is None and piper.effect_failures == 1
+
+
 def test_speech_api_reports_and_accepts_the_voice(tmp_path: Path) -> None:
     model = tmp_path / "voice.onnx"
     model.write_bytes(b"x")

@@ -177,6 +177,8 @@ def _speech_config(rt: Runtime) -> dict[str, object]:
             "available": rt.tts.effect_available,
             "note": None if rt.tts.effect_available else 'instale o extra "voice" (pyworld)',
             "defaults": _camel(asdict(rt.tts.voice)),
+            # Times the effect failed and Piper's own voice was used (since start).
+            "failures": rt.tts.effect_failures,
         },
         # Only voices that run on this machine (no online browser voices).
         "localOnly": local_only,

@@ -105,7 +105,7 @@ else
   BROWSER_PKG=chromium
   if ! apt-cache show chromium >/dev/null 2>&1; then BROWSER_PKG=chromium-browser; fi
   if sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends \
-    python3-venv python3-pip python3-gpiozero python3-lgpio python3-picamera2 \
+    python3-venv python3-pip python3-gpiozero python3-lgpio python3-picamera2 python3-numpy \
     "$BROWSER_PKG" alsa-utils curl rsync network-manager; then
     ok "pacotes do sistema"
   else
@@ -157,6 +157,30 @@ else
     mv "$OLD_VENV" "$VENV"
   fi
   critical "venv do backend: $(venv_problem || true) (pip install falhou? veja acima)"
+fi
+
+# BMO's voice effect (the "voice" extra: numpy + pyworld). Optional: without it Piper speaks
+# with its own voice. numpy comes from apt (python3-numpy, seen through the system packages);
+# pyworld has no guaranteed wheel for the Pi's Python, so: a wheel if PyPI has one, else a
+# source build only if a compiler and the Python headers are here. Never fatal.
+voice_effect() {
+  local py="$VENV/bin/python" pip="$VENV/bin/pip"
+  "$py" -c 'import numpy, pyworld' 2>/dev/null && { ok "efeito de voz do BMO (pyworld)"; return; }
+  if "$pip" install -q --only-binary=pyworld "pyworld>=0.3.4" "setuptools<81" 2>/dev/null ||
+    { command -v cc >/dev/null &&
+      [[ -f "$("$py" -c 'import sysconfig; print(sysconfig.get_paths()["include"])')/Python.h" ]] &&
+      "$pip" install -q "pyworld>=0.3.4" "setuptools<81"; }; then
+    if "$py" -c 'import numpy, pyworld' 2>/dev/null; then
+      ok "efeito de voz do BMO (pyworld)"
+      return
+    fi
+  fi
+  optional "efeito de voz do BMO indisponível: o Piper fala com a voz original (para compilar: sudo apt install build-essential python3-dev, depois rode de novo)"
+}
+if [[ "${BMO_SKIP_VOICE_EFFECT:-0}" == 1 ]]; then
+  optional "efeito de voz do BMO pulado (BMO_SKIP_VOICE_EFFECT=1)"
+elif venv_ok; then
+  voice_effect
 fi
 
 # --- 3. screen ----------------------------------------------------------------------------

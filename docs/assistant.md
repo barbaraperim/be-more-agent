@@ -357,9 +357,20 @@ reference clip (24 s of calm speech) against faber:
 Excited BMO goes up to 340–500 Hz (a second clip), which the defaults do not imitate yet.
 `BMO_VOICE_*` set the defaults (`.env.example`); the dashboard's _Voz → Voz do BMO_ adjusts
 them per screen (sent with each sentence, clamped by the backend). The effect needs the
-backend's `voice` extra; without it Piper speaks unchanged. Cost: ~0.1–0.3 s per sentence
-on the development machine (`X-Voice-Effect-Ms`); only the first sentence waits for it, the
-next ones are shaped while BMO talks. `BMO_VOICE_FRAME_MS=10` is ~35% faster for the Pi.
+backend's `voice` extra; without it Piper speaks unchanged. If the effect fails on a sentence
+(a pyworld error, out of memory, a broken result), that sentence is spoken with Piper's own
+voice and `GET /api/speech/config` counts it (`bmoVoice.failures`). Cost: ~0.1–0.3 s per
+sentence on the development machine (`X-Voice-Effect-Ms`). Sentences are synthesized one
+after the other (the next one is asked for when the previous one ends), so on the Pi each
+pause between sentences includes Piper plus the effect: measure it (checklist item 7).
+`BMO_VOICE_FRAME_MS=10` is ~35% faster for the Pi.
+
+**When the voice breaks mid-answer** (Piper returns an error, the WAV never starts or never
+ends), the `SpeechQueue` says that sentence again with the next voice and keeps it for the
+rest of the answer: Piper → the browser's voice (local voices only in local-only mode) →
+text on screen for a reading time. A WAV that does not start within 8 s, or runs 3 s past
+its length, counts as a failure, so BMO is never stuck "talking" (which also keeps the wake
+word off).
 
 The `SpeechQueue` speaks **sentence by sentence while the answer streams**, so BMO starts
 talking after the first sentence. It emits `speech.started`, `speech.chunkStarted`,

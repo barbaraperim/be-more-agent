@@ -206,6 +206,9 @@ export class BrowserTTSProvider implements TextToSpeechProvider {
  * Piper, on the backend: each sentence becomes a WAV (``POST /api/speech/synthesize``) that
  * the screen plays. Local synthesis: the text never leaves the device.
  */
+/** Piper's WAV must start playing within this, or it counts as a playback failure. */
+const PLAYBACK_START_MS = 8000;
+
 export class PiperTTSProvider implements TextToSpeechProvider {
   readonly name = 'piper' as const;
   readonly audible = true;
@@ -243,21 +246,40 @@ export class PiperTTSProvider implements TextToSpeechProvider {
         const audio = new Audio(url);
         audio.volume = o.volume;
         audio.playbackRate = o.rate;
-        audio.onplaying = () => o.onStart?.();
-        audio.onended = () => resolve();
-        audio.onerror = () => reject(new TTSError('playback', 'não deu para tocar o áudio'));
+        // A speaker that vanished may never fire `ended`: never stay "talking" forever.
+        let guard = setTimeout(() => stalled(), PLAYBACK_START_MS);
+        const settle = (fn: () => void) => {
+          clearTimeout(guard);
+          audio.onended = audio.onerror = audio.onplaying = null;
+          fn();
+        };
+        const stalled = () => {
+          audio.pause();
+          settle(() => reject(new TTSError('playback', 'o áudio travou')));
+        };
+        audio.onplaying = () => {
+          o.onStart?.();
+          clearTimeout(guard);
+          const seconds = Number.isFinite(audio.duration) ? audio.duration : 30;
+          guard = setTimeout(stalled, (seconds / Math.max(0.5, o.rate)) * 1000 + 3000);
+        };
+        audio.onended = () => settle(resolve);
+        audio.onerror = () =>
+          settle(() => reject(new TTSError('playback', 'não deu para tocar o áudio')));
         signal.addEventListener(
           'abort',
           () => {
             audio.pause();
-            reject(abortError());
+            settle(() => reject(abortError()));
           },
           { once: true },
         );
         audio
           .play()
           .catch((err: unknown) =>
-            reject(err instanceof Error ? err : new TTSError('playback', String(err))),
+            settle(() =>
+              reject(err instanceof Error ? err : new TTSError('playback', String(err))),
+            ),
           );
       });
     } finally {

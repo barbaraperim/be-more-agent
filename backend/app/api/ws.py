@@ -52,7 +52,8 @@ async def websocket_endpoint(ws: WebSocket) -> None:
             try:
                 event = parse_client_event(raw)
             except ValidationError as exc:
-                log.warning("invalid client event: %s", raw[:200])
+                # Never the raw text: a "speech" event may carry what the person said.
+                log.warning("invalid client event (%d bytes): %s", len(raw), _short_error(exc))
                 await runtime.hub.send(ws, ErrorEvent(message=_short_error(exc)))
                 continue
             await runtime.controller.handle_client_event(event)

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AudioFocus, type FocusState } from '../audio/focus';
 import { startMusicFocusBridge } from './focusBridge';
 
@@ -46,6 +46,34 @@ describe('music focus bridge', () => {
     await flush();
     expect(sent.at(-1)).toBe('active');
     stop();
+  });
+
+  it('retries a lost "active" until the backend answers again', async () => {
+    vi.useFakeTimers();
+    try {
+      const focus = new AudioFocus();
+      const sent: FocusState[] = [];
+      let down = false;
+      const stop = startMusicFocusBridge(
+        focus,
+        async (s) => {
+          if (down) throw new Error('backend restarting');
+          sent.push(s);
+        },
+        { firstMs: 100, maxMs: 400 },
+      );
+      const speech = focus.request('speech');
+      await vi.advanceTimersByTimeAsync(0);
+      down = true;
+      speech.release(); // "active" is lost
+      await vi.advanceTimersByTimeAsync(350); // retries at 100 and 300 fail too
+      down = false;
+      await vi.advanceTimersByTimeAsync(400);
+      expect(sent).toEqual(['ducked', 'active']);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('gives the music back when the screen goes away', async () => {

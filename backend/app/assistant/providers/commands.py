@@ -25,6 +25,7 @@ from app.assistant.types import (
     ProviderError,
     TextDelta,
     ToolCall,
+    ToolResult,
     Usage,
 )
 
@@ -32,7 +33,10 @@ NAME = "commands"
 _PLEASE = r"(?: (?:por favor|pra mim|para mim))?"
 _FIXED: list[tuple[re.Pattern[str], str]] = [
     (
-        re.compile(r"(que horas sao|que horas e|me diz as horas|que dia e hoje|que dia e hoje)"),
+        re.compile(
+            r"(que horas sao|que horas e|me diz as horas|que dia e hoje"
+            r"|(que|qual) (e )?a? ?data( de)? hoje|que dia da semana e hoje)"
+        ),
         "get_current_time",
     ),
     (
@@ -199,6 +203,15 @@ def match_command(text: str, available: set[str] | None = None) -> ToolCall | No
     return None
 
 
+# "Que dia é hoje?" runs the same clock tool, but the answer is the date, not the time.
+_DATE_QUESTION = re.compile(r"\b(que dia|data|dia da semana)\b")
+
+
+def _date_reply(result: ToolResult) -> str:
+    data = result.data
+    return f"Hoje é {data.get('weekday', '?')}, {data.get('date', '?')}. BMO marcou no calendário!"
+
+
 class LocalCommandProvider:
     """A provider that only knows simple commands (the router uses it when one matches)."""
 
@@ -214,7 +227,11 @@ class LocalCommandProvider:
     async def stream(self, request: LLMRequest) -> AsyncIterator[LLMEvent]:
         last = request.messages[-1] if request.messages else None
         if last is not None and last.role == "tool" and last.tool_results:
-            text = " ".join(tool_reply(r) for r in last.tool_results)
+            date = _DATE_QUESTION.search(_clean(request.hints.user_text or ""))
+            text = " ".join(
+                _date_reply(r) if date and r.ok and r.name == "get_current_time" else tool_reply(r)
+                for r in last.tool_results
+            )
             yield TextDelta(text)
             yield Completed(Message(role="assistant", text=text, provider=NAME), Usage(0, 0))
             return

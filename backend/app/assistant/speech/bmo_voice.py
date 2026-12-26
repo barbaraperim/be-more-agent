@@ -109,6 +109,8 @@ def apply(wav: bytes, voice: BmoVoice) -> bytes:
     y = pyworld.synthesize(f0, sp, ap, rate, frame_period=voice.frame_ms)
     if voice.presence:
         y = _small_speaker(y, rate)
+    if not np.all(np.isfinite(y)):
+        raise ValueError("voice effect produced non-finite samples")
     peak = float(np.abs(y).max()) or 1.0
     y = np.clip(y / peak * 0.9, -1, 1)
 
