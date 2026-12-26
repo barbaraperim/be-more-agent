@@ -142,6 +142,11 @@ def _tool_reply(result: ToolResult) -> str:
     name = result.name
     if name == "get_current_time":
         return f"Agora são {data.get('time', '?')}. O relógio do BMO nunca dorme!"
+    if name == "calculate":
+        result = data.get("result", "?")
+        if data.get("approximate"):
+            return f"BMO fez a conta: dá mais ou menos {result}."
+        return f"BMO fez a conta: dá {result}!"
     if name == "set_expression":
         return "Pronto! Olha a cara do BMO!"
     if name == "make_face":

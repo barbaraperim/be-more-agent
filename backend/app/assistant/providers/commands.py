@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import AsyncIterator
 
+from app.assistant.calculator import parse_command as parse_sum
 from app.assistant.providers.base import generate_from_stream
 from app.assistant.providers.mock import fold, tool_reply
 from app.assistant.tools import face_named
@@ -155,6 +156,9 @@ def _clean(text: str) -> str:
 
 def match_command(text: str, available: set[str] | None = None) -> ToolCall | None:
     """The tool call for a sentence that is *only* a simple command, else ``None``."""
+    if (available is None or "calculate" in available) and (expression := parse_sum(text)):
+        # Before ``_clean``, which drops the "+", "*" and "%" of a sum.
+        return ToolCall(f"cmd-{NAME}", "calculate", {"expression": expression})
     t = _clean(text)
     if not t or len(t.split()) > 10:
         return None
