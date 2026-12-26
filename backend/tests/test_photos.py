@@ -214,9 +214,7 @@ def test_delete_fsyncs_trash_creation_source_and_destination(
     photo = store.add(jpeg(10, 10), "image/jpeg", thumb=jpeg(4, 4))
     events: list[str] = []
     real_replace = os.replace
-    monkeypatch.setattr(
-        store_mod, "_fsync_dir", lambda p: events.append(f"fsync {Path(p).name}")
-    )
+    monkeypatch.setattr(store_mod, "_fsync_dir", lambda p: events.append(f"fsync {Path(p).name}"))
 
     def replace(src: Any, dst: Any) -> None:
         events.append(f"rename {Path(src).name} -> {Path(dst).parent.name}")
