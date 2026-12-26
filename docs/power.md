@@ -31,6 +31,7 @@ push-to-talk and shows BMO dozing off. Then, each with a timeout:
 | Step        | Does                                                             | Timeout | Critical |
 | ----------- | ---------------------------------------------------------------- | ------- | -------- |
 | `screen`    | a moment for the screen to stop its microphone and sounds        | 3 s     | no       |
+| `backup`    | a backup or restore under way finishes first (docs/backup.md)    | 120 s   | no       |
 | `assistant` | stops any answer, speech or tool in progress                     | 5 s     | no       |
 | `camera`    | cancels a pending capture                                        | 2 s     | no       |
 | `shares`    | revokes photo share links                                        | 1 s     | no       |

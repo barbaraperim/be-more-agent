@@ -33,6 +33,12 @@ SELECT, hold = START), not a new one:
 Spotify errors), `no_device`, `not_connected` (A shows the pairing QR code),
 `not_configured`. Each has a line and a button hint on screen.
 
+## Resting with music
+
+BMO may rest while a song plays (by himself after the chosen time, or when asked;
+docs/rest-mode.md): the music keeps playing, the music mode is hidden (so its polling
+stops), and waking BMO brings the music mode back. Inactivity never pauses Spotify.
+
 ## Sync without hammering Spotify
 
 - BMO's own receiver (go-librespot) is asked first: local, free, every 2 s.
