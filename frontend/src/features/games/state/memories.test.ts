@@ -88,7 +88,7 @@ describe('memory progress', () => {
     expect(memoryProgressLabel(found)).toBe(`2/${total} memórias descobertas`);
   });
 
-  it("Virgílio's memory: petting him while he rests on Luís's bed", () => {
+  it("Virgílio's memory: petting him (once won over), wherever he is", () => {
     const m = MEMORIES.virgilio_carinho;
     expect(m.media?.pointOfView ?? m.description).toBe(
       'Era tudo que ele queria... e ele saber pedir!',
@@ -96,7 +96,12 @@ describe('memory progress', () => {
     expect(m.cats).toEqual(['virgilio']);
     const bed = { scene: 'luis_apartment_interior', near: 'bed' };
     expect(catMemoryFor('virgilio', 'pet', bed, () => false)).toBe('virgilio_carinho');
-    expect(catMemoryFor('virgilio', 'pet', { ...bed, near: 'sofa' }, () => false)).toBeNull();
+    expect(catMemoryFor('virgilio', 'pet', { ...bed, near: 'sofa' }, () => false)).toBe(
+      'virgilio_carinho',
+    );
+    expect(catMemoryFor('virgilio', 'pet', { ...bed, near: null }, () => false)).toBe(
+      'virgilio_carinho',
+    );
     expect(catMemoryFor('virgilio', 'play', bed, () => false)).toBeNull();
     expect(catMemoryFor('virgilio', 'pet', bed, () => true)).toBeNull();
   });

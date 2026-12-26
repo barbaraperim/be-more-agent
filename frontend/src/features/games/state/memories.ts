@@ -166,12 +166,9 @@ export interface CatMemoryTrigger {
 export const CAT_MEMORIES: Readonly<Partial<Record<string, CatMemoryTrigger>>> = {
   // Playing with him.
   sirius: { memory: 'sirius_para_sempre', action: 'play' },
-  // Lying on Luís's bed, won over, letting Luís pet his belly.
-  virgilio: {
-    memory: 'virgilio_carinho',
-    action: 'pet',
-    restingAt: { scene: 'luis_apartment_interior', near: 'bed' },
-  },
+  // Won over, letting Luís pet his belly: the first pet once he trusts Luís (anywhere; waiting
+  // for him to rest on the bed was too hard to find).
+  virgilio: { memory: 'virgilio_carinho', action: 'pet' },
   // "Observar" while he sleeps on Luís's bed (he likes sleeping under the pillows).
   tocheco: {
     memory: 'tocheco_travesseiros',
