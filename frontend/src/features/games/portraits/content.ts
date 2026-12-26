@@ -1,26 +1,34 @@
 /**
- * Dialogue portraits (docs/portraits.md): a 32x32 bust beside the dialogue box for Babi, Luís
- * and BMO. The art is generated (game-design/generator/portraits.py); each sheet is a strip of
+ * Dialogue portraits (docs/portraits.md): a 32x32 bust beside the dialogue box for Babi, Luís,
+ * BMO and their friends Annie, Vic, Belly and Gi. The art is generated (game-design/generator/portraits.py); each sheet is a strip of
  * frames in the order of its `expressions`.
  *
  * Who speaks comes from the dialogue box's title (the speaker's name); the expression from the
  * line itself, by `EXPRESSION_LINES` (exact text). A line not listed there is `normal`.
  */
 
-export type PortraitWho = 'babi' | 'luis' | 'bmo';
+export type PortraitWho = 'babi' | 'luis' | 'bmo' | 'annie' | 'vic' | 'belly' | 'gi';
 
+/** Luís has one sheet per outfit; everyone else has one sheet, named after them. */
 export type PortraitSheetId =
-  'babi' | 'luis-finn' | 'luis-russian' | 'luis-louis' | 'luis-shower' | 'bmo';
+  Exclude<PortraitWho, 'luis'> | 'luis-finn' | 'luis-russian' | 'luis-louis' | 'luis-shower';
 
 export const PORTRAIT_SIZE = 32;
 
 const BABI_EXPRESSIONS = ['normal', 'feliz', 'sapeca', 'brava', 'carinho', 'nojo'] as const;
 const LUIS_EXPRESSIONS = ['normal', 'feliz', 'sem_graca', 'surpreso'] as const;
 const BMO_EXPRESSIONS = ['normal', 'feliz', 'surpreso', 'confuso'] as const;
+const ANNIE_EXPRESSIONS = ['normal', 'feliz', 'sapeca', 'desconfiada', 'surpresa'] as const;
+/** Vic and Belly. */
+const FRIEND_EXPRESSIONS = ['normal', 'feliz', 'desconfiada', 'surpresa'] as const;
+const GI_EXPRESSIONS = ['normal', 'feliz', 'surpresa', 'brava'] as const;
 
 export type BabiExpression = (typeof BABI_EXPRESSIONS)[number];
 export type LuisExpression = (typeof LUIS_EXPRESSIONS)[number];
 export type BmoExpression = (typeof BMO_EXPRESSIONS)[number];
+export type AnnieExpression = (typeof ANNIE_EXPRESSIONS)[number];
+export type FriendExpression = (typeof FRIEND_EXPRESSIONS)[number];
+export type GiExpression = (typeof GI_EXPRESSIONS)[number];
 
 export interface PortraitSheet {
   key: string;
@@ -45,6 +53,10 @@ export const PORTRAIT_SHEETS: Readonly<Record<PortraitSheetId, PortraitSheet>> =
   'luis-louis': sheet('luis-louis', LUIS_EXPRESSIONS, 0xf1dede),
   'luis-shower': sheet('luis-shower', LUIS_EXPRESSIONS, 0xdaeef8),
   bmo: sheet('bmo', BMO_EXPRESSIONS, 0xe2f5ec),
+  annie: sheet('annie', ANNIE_EXPRESSIONS, 0xedf3cf),
+  vic: sheet('vic', FRIEND_EXPRESSIONS, 0xfbe3c8),
+  belly: sheet('belly', FRIEND_EXPRESSIONS, 0xeadff6),
+  gi: sheet('gi', GI_EXPRESSIONS, 0xf1e6d8),
 };
 
 /** Speaker names (the dialogue box's title) that show a portrait. */
@@ -57,6 +69,10 @@ export const PORTRAIT_SPEAKERS: Readonly<Record<string, PortraitWho>> = {
   Louis: 'luis',
   BMO: 'bmo',
   'BMO (alto-falante)': 'bmo',
+  Annie: 'annie',
+  'Vic (bleeh)': 'vic',
+  Belly: 'belly',
+  Gi: 'gi',
 };
 
 /** Luís's outfit (characters/registry.ts) → his sheet. Anything else: the Finn hood. */
@@ -76,6 +92,10 @@ export const EXPRESSION_LINES: {
   babi: Partial<Record<BabiExpression, readonly string[]>>;
   luis: Partial<Record<LuisExpression, readonly string[]>>;
   bmo: Partial<Record<BmoExpression, readonly string[]>>;
+  annie: Partial<Record<AnnieExpression, readonly string[]>>;
+  vic: Partial<Record<FriendExpression, readonly string[]>>;
+  belly: Partial<Record<FriendExpression, readonly string[]>>;
+  gi: Partial<Record<GiExpression, readonly string[]>>;
 } = {
   babi: {
     feliz: [
@@ -181,6 +201,69 @@ export const EXPRESSION_LINES: {
       'Estranho. BMO tinha certeza de que havia uma conexão aqui.',
       'BMO teve a impressão de que alguma coisa mudou na Cartografia.',
       'BMO não sabe exatamente o que deixou de registrar.',
+    ],
+  },
+  annie: {
+    feliz: [
+      'Luís, queridoo! Vamos rachar um litrão com a Babi!',
+      'Bora, gente! Quem perder paga um shot de canelinha.',
+      'Uhuul! Eu falei!',
+      'Sabia, sabia, sabia!',
+      'Arrasou, Luís!',
+    ],
+    sapeca: ['Luís, queridoo, não adianta me olhar assim.', 'Tá, essa eu deixei vocês ganharem.'],
+    desconfiada: ['Hmm, Luís... essa pista tá esquisita, hein?', 'Queridoo, por que essa cara?'],
+    surpresa: [
+      'Logo eu, gente?!',
+      'Que injustiça, eu sou um livro aberto!',
+      'Ah não, gente! Revanche!',
+    ],
+  },
+  vic: {
+    feliz: ['Oi, Luís!', 'Falei que tava de olho.', 'Fácil demais.', 'Mandou bem, primo.'],
+    desconfiada: [
+      'Bora. Hoje ninguém escapa.',
+      'Atenção, mesa: tô de olho em todo mundo.',
+      'Primo, essa pista não me convenceu.',
+      'Hmm. Repete essa aí, primo?',
+      'Vocês tão viajando.',
+      'A próxima rodada é minha.',
+    ],
+    surpresa: ['Calma, calma. Eu não fiz nada.', 'Não acredito.'],
+  },
+  belly: {
+    feliz: [
+      'Oi, Luís! Vai entrar na aula ou vai ficar aqui fora com a gente?',
+      'Hoje eu tô com sorte, sinto.',
+      'Isso! Eu sabia!',
+      'Leitura perfeita da mesa.',
+      'Boa, Luís!',
+    ],
+    desconfiada: [
+      'Prestem atenção, que eu vou prestar.',
+      'Luís... que pista foi essa?',
+      'Tô achando o Luís muito quietinho.',
+    ],
+    surpresa: ['Gente, não! Juro!', 'Eu? Sério?', 'Ai, não acredito.', 'Me enganaram direitinho.'],
+  },
+  gi: {
+    surpresa: ['Você também curte twenty one pilots?!'],
+    feliz: [
+      'Então vou te testar. Três perguntas!',
+      'Vessel! Você entende.',
+      'Isso! The Line, no The Game Awards.',
+      'The Craving! Mas ela é linda, tá?',
+      'Snap Back! Acertou.',
+      'Verdadeiro! São dois.',
+      'Falso! Eu nunca faria isso, a Babi passaria mal. Mas ficamos perto!',
+      'Carbonara? Se você já tem a receita, agora é só cozinhar!',
+    ],
+    brava: [
+      'Nada disso. O melhor é Vessel.',
+      'Não! É The Line, no The Game Awards.',
+      'Jamais! A pior é The Craving. Mas ela é linda, tá?',
+      'Não! É Snap Back.',
+      'Nada disso! Eu nunca faria isso, a Babi passaria mal. Mas ficamos perto!',
     ],
   },
 };

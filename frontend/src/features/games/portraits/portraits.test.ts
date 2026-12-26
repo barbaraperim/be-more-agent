@@ -29,7 +29,20 @@ describe('dialogue portraits', () => {
     expect(portraitFor('Luís', 'Oi', ctx)?.sheet).toBe('luis-finn');
     expect(portraitFor('BMO', 'Oi', ctx)?.sheet).toBe('bmo');
     expect(portraitFor('', 'Os dois ficam em silêncio.', ctx)).toBeNull();
-    expect(portraitFor('Annie', 'Luís, queridoo!', ctx)).toBeNull();
+    expect(portraitFor('Lestat de Lioncourt', 'Mon Dieu.', ctx)).toBeNull();
+  });
+
+  it('their friends Annie, Vic, Belly and Gi have one too, by the names the game gives them', () => {
+    const ctx = { luisOutfit: 'russian' };
+    expect(portraitFor('Annie', 'Oi', ctx)?.sheet).toBe('annie');
+    expect(portraitFor('Vic (bleeh)', 'Oi', ctx)?.sheet).toBe('vic');
+    expect(portraitFor('Belly', 'Oi', ctx)?.sheet).toBe('belly');
+    expect(portraitFor('Gi', 'Oi', ctx)?.sheet).toBe('gi');
+    expect(expressionFor('annie', 'Logo eu, gente?!')).toBe('surpresa');
+    expect(expressionFor('vic', 'Primo, essa pista não me convenceu.')).toBe('desconfiada');
+    expect(expressionFor('gi', 'Não! É Snap Back.')).toBe('brava');
+    // The same words are Vic's face, not Belly's.
+    expect(expressionFor('belly', 'Oi, Luís!')).toBe('normal');
   });
 
   it("Luís's portrait follows his outfit; in the theatre he is Louis", () => {
@@ -63,7 +76,10 @@ describe('dialogue portraits', () => {
 
   it('every expression used has a frame, and every sheet is a strip of 32x32 frames', () => {
     for (const [who, lists] of Object.entries(EXPRESSION_LINES)) {
-      const sheets = Object.values(PORTRAIT_SHEETS).filter((s) => s.key.includes(who));
+      const sheets = Object.values(PORTRAIT_SHEETS).filter(
+        (s) => s.key === `portrait-${who}` || s.key.startsWith(`portrait-${who}-`),
+      );
+      expect(sheets.length, who).toBeGreaterThan(0);
       for (const expression of Object.keys(lists)) {
         for (const s of sheets)
           expect(s.expressions, `${s.key} ${expression}`).toContain(expression);

@@ -734,8 +734,9 @@ BABI_FROST = Gown(
 
 
 # --- Gi (Babi's flatmate) --------------------------------------------------------------
-# From a photo the owner shared: dark brown hair past the shoulders with curtain bangs, a
-# black halter crop top, dark wide jeans and red shoes. Only her look; nothing else about her.
+# From a photo the owner shared: short, straight dark brown hair (cut at the chin) with curtain
+# bangs, a black halter crop top, dark wide jeans and red shoes. Only her look; nothing else
+# about her.
 
 GI = Human(
     palette={
@@ -769,7 +770,7 @@ GI = Human(
             "..OHSESSSSESHO..",
             "..OHSpSSSSpSHO..",
             "..OHHSSmmSSHHO..",
-            "..OHHOSSSSOHHO..",
+            "..OOOOSSSSOOOO..",
         ],
         "up": [
             "................",
@@ -782,7 +783,7 @@ GI = Human(
             "..OHHHHHHHHHHO..",
             "..OHHHHhHHHHHO..",
             "..OHHHHHHHHHHO..",
-            "..OHHHHHHHHHHO..",
+            "...OOHHHHHHOO...",
         ],
         "left": [
             "................",
@@ -795,12 +796,12 @@ GI = Human(
             "..OSESSHHHHHHO..",
             "...OSpSHHHhHHO..",
             "...OmSSHHHHHHO..",
-            "....OOSOHHHHHO..",
+            "....OOSOOOOOO...",
         ],
     },
     bodies={
         "down": [
-            ".OHOSSKSSKSSOHO.",
+            "...OSSKSSKSSO...",
             "..OSSKKSSKKSSO..",
             "..OSOKKKKKKOSO..",
             "..OSOKKkKKKOSO..",
@@ -808,16 +809,16 @@ GI = Human(
             "...OO111111OO...",
         ],
         "up": [
-            "..OHHHHHHHHHHO..",
-            "..OSHHHHHHHHSO..",
-            "..OSOSSKKSSOSO..",
+            "...OSSSKKSSSO...",
+            "..OSSSSSSSSSSO..",
+            "..OSOSSSSSSOSO..",
             "..OSOSSSSSSOSO..",
             "..OSOKKKKKKOSO..",
             "...OO111111OO...",
         ],
         "left": [
-            ".....OSKKOHHHHO.",
-            ".....OKKKKOHHO..",
+            ".....OSKSO......",
+            ".....OKKKKO.....",
             ".....OKSKKO.....",
             ".....OKSKKO.....",
             ".....OSSSSO.....",
