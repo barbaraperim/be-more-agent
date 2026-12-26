@@ -11,8 +11,11 @@ and **Boa noite, BMO**; "BMO vai guardar todas as coisas antes de dormir." Resta
 own question. ◀ ▶ choose, A confirms, B goes back.
 
 It takes two calls from BMO's screen: `POST /api/power/request` returns a one-time token
-(30 s), shown as the dialog; `POST /api/power/confirm` with it starts the shutdown. A wrong,
-expired or reused token does nothing.
+(30 s), shown as the dialog; `POST /api/power/confirm` with it starts the shutdown. A wrong
+or reused token does nothing (`not_confirmed`). An expired one answers `expired` and is never
+renewed: the dialog says "BMO ficou esperando tanto tempo que esqueceu se era para dormir.
+Vamos tentar novamente?", with **Ainda não** selected again; **Tentar de novo** asks for a
+fresh token. The screen also runs its own timer, so it says this without a confirm attempt.
 
 **Voice** ("desliga o BMO", "reinicia o BMO") and the assistant (`open_power_menu`, which
 checks the person's own words and is blocked after web results) **only open the dialog**
@@ -35,6 +38,18 @@ push-to-talk and shows BMO dozing off. Then, each with a timeout:
 | `music`     | pauses BMO's **own** receiver if it plays (other devices: never) | 4 s     | no       |
 | `flush`     | `sync`: everything on the card (saves are already fsynced)       | 15 s    | yes      |
 | power       | `systemctl poweroff` / `reboot`, retried once                    | 15 s    | —        |
+
+The shutdown runs in its **own task**, not inside the HTTP request: a screen that reloads or
+a request that goes away does not stop a confirmed shutdown halfway. `GET /api/power/status`
+shows `phase` — `idle`, `running` (`step`: `block`, the step's name, or `power`),
+`accepted` (the system took the command) or `failed` — plus `awaitingConfirmation`.
+
+If the task is cancelled, or anything unexpected fails (even building the step list), before
+the system accepted the command, the coordinator leaves the shutdown mode, reports
+`cancelled` / `unexpected` / `<step>_failed`, and a new request works; the cancellation is
+re-raised, never swallowed. Once the command was accepted, nothing wakes BMO back up (only the
+simulated adapter "wakes" after a few seconds). A second confirmation while one runs answers
+`busy`.
 
 A failing optional step is reported and skipped. A failing critical step or power command
 aborts: `app_mode` goes back to normal and BMO says "BMO não conseguiu desligar. Ele continua

@@ -24,6 +24,8 @@ import {
   POWER_ITEMS,
   powerApi,
   powerButton,
+  powerExpired,
+  EXPIRED_TEXT,
   type PowerAction,
   type PowerView,
 } from './power';
@@ -95,14 +97,23 @@ export function Settings({
     return () => clearInterval(t);
   }, [refreshStatus]);
 
+  const expiryTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(expiryTimer.current), []);
+
   const requestPower = useCallback(async (action: PowerAction) => {
     try {
-      const { token } = await powerApi.request(action);
+      const { token, expiresInS } = await powerApi.request(action);
       if (!alive.current) return;
       setPower((p) =>
         p.step === 'asking' && p.action === action
           ? { step: 'confirm', action, token, yes: false }
           : p,
+      );
+      // No renewal: when the token runs out, the dialog says so and asks again.
+      clearTimeout(expiryTimer.current);
+      expiryTimer.current = setTimeout(
+        () => alive.current && setPower((p) => powerExpired(p, token)),
+        Math.max(1, expiresInS - 1) * 1000,
       );
     } catch {
       if (alive.current) {
@@ -214,7 +225,10 @@ export function Settings({
             void powerApi
               .confirm(effect.token)
               .then((out) => {
-                if (!out.ok && alive.current) {
+                if (!alive.current || out.ok) return;
+                if (out.error === 'expired') {
+                  setPower((p) => powerExpired(p, effect.token));
+                } else {
                   setNotice('BMO não conseguiu. Ele continua acordado.');
                   setPower({ step: 'list', index: 0 });
                 }
@@ -424,18 +438,16 @@ function PowerScreen({ view }: { view: PowerView }) {
       </>
     );
   }
-  const text = CONFIRM_TEXT[view.action];
+  const text =
+    view.step === 'expired' ? { ...EXPIRED_TEXT, detail: null } : CONFIRM_TEXT[view.action];
+  const answering = view.step === 'confirm' || view.step === 'expired';
   return (
     <div className="power-confirm" role="alertdialog" aria-label={text.question}>
       <p className="power-question">{text.question}</p>
-      <p className="power-detail">{text.detail}</p>
+      {text.detail && <p className="power-detail">{text.detail}</p>}
       <div className="power-choices">
-        <span className={view.step === 'confirm' && !view.yes ? 'selected' : undefined}>
-          {text.no}
-        </span>
-        <span className={view.step === 'confirm' && view.yes ? 'selected' : undefined}>
-          {text.yes}
-        </span>
+        <span className={answering && !view.yes ? 'selected' : undefined}>{text.no}</span>
+        <span className={answering && view.yes ? 'selected' : undefined}>{text.yes}</span>
       </div>
       <p className="settings-hint">◀ ▶: escolher · A: confirmar · B: voltar</p>
     </div>

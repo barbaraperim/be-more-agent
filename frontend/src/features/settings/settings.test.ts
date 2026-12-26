@@ -10,7 +10,7 @@ import {
 } from './keyboard';
 import { networkActions, settingsButton, wifiRows, type View, type WifiData } from './model';
 import { bars, failureLine, signalBars, type WifiNetwork } from './network';
-import { powerButton, shutdownLine, type PowerView } from './power';
+import { powerButton, powerExpired, shutdownLine, type PowerView } from './power';
 import type { ButtonName } from '../../protocol/events';
 
 const net = (ssid: string, extra: Partial<WifiNetwork> = {}): WifiNetwork => ({
@@ -231,12 +231,27 @@ describe('power', () => {
     expect(powerButton({ step: 'asking', action: 'reboot' }, 'a').effect).toBeUndefined();
   });
 
+  it('an expired token asks again with the safe answer selected, never renewing alone', () => {
+    const v: PowerView = { step: 'confirm', action: 'poweroff', token: 't', yes: true };
+    expect(powerExpired(v, 'other')).toBe(v); // an older timer
+    const expired = powerExpired(v, 't');
+    expect(expired).toEqual({ step: 'expired', action: 'poweroff', yes: false });
+    expect(powerExpired({ step: 'list', index: 0 }, 't')).toEqual({ step: 'list', index: 0 });
+    // A on "Ainda não" goes back; on "Tentar de novo" asks for a fresh token.
+    expect(powerButton(expired, 'a').effect).toEqual({ kind: 'cancel' });
+    expect(powerButton(powerButton(expired, 'right').view, 'a')).toEqual({
+      view: { step: 'asking', action: 'poweroff' },
+      effect: { kind: 'request', action: 'poweroff' },
+    });
+    expect(powerButton(expired, 'b').effect).toEqual({ kind: 'cancel' });
+  });
+
   it('says what is happening', () => {
     expect(shutdownLine('poweroff', 'running')).toMatch(/guardando/);
-    expect(shutdownLine('poweroff', 'done')).toBe(
+    expect(shutdownLine('poweroff', 'accepted')).toBe(
       'BMO está desligando. Aguarde antes de desconectar a energia.',
     );
-    expect(shutdownLine('reboot', 'done')).toMatch(/reiniciando/);
+    expect(shutdownLine('reboot', 'accepted')).toMatch(/reiniciando/);
   });
 
   it('a voice request is kept only while the settings are open', () => {
