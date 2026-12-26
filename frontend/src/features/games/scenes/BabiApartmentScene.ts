@@ -21,6 +21,7 @@ import {
   BABI_NAME,
   BABI_SHEETS,
   BABI_TALK,
+  type BabiHomeLine,
   BABI_STYLE,
   BALCONY_MUSIC,
   BALCONY_PLANTS,
@@ -385,7 +386,7 @@ export class BabiApartmentScene extends HomeScene {
     return true;
   }
 
-  protected override babiTalkLine(): string | null {
+  protected override babiTalkLine(): BabiHomeLine | null {
     return BABI_TALK[this.talkIndex++ % BABI_TALK.length] ?? BABI_TALK[0] ?? null;
   }
 

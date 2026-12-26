@@ -126,8 +126,8 @@ export const CITY = {
 } as const;
 
 /**
- * The metro entrances in the town (one per station, once BMO Transit exists and the place is
- * discovered): `tile` is the top-left of a 3×2 block (sign post + stairs), with a free row in
+ * The metro entrances in the town (one per station, drawn from the start of the game; a
+ * secret place's only once it is found; boarding needs BMO Transit and the place known): `tile` is the top-left of a 3×2 block (sign post + stairs), with a free row in
  * front where Luís stands; `spawn` is the scene's spawn that becomes the checkpoint when he
  * comes up the stairs. On the grass beside each place (never inside its patio, courtyard or
  * campus), never on a path.
@@ -906,6 +906,16 @@ export const TRANSIT_TEXT = {
     'Na Minha Rede você pode criar uma linha que passe por aqui.',
   ],
   cannotTravel: 'Não é possível viajar daqui agora.',
+  /** A at an entrance before BMO Transit exists (it is offered with three places known). */
+  stationNoTransit: [
+    'Uma estação! Mas os trens ainda não passam por aqui.',
+    'BMO ainda está estudando como conectar os lugares. Continue explorando o mundo.',
+  ],
+  /** A at the entrance of a place not discovered yet (BMO Transit exists). */
+  stationUnknownPlace: [
+    'Esta estação ainda não está na Cartografia.',
+    'Conheça o lugar primeiro e ela aparece na Minha Rede.',
+  ],
   reserveTrain:
     'Esta linha usa o trem reserva do BMO. Na Oficina você pode construir um trem só dela.',
   partFound: 'Nova peça na Oficina',
@@ -928,7 +938,7 @@ export const TRANSIT_TEXT = {
 } as const;
 
 /** Stations needed before BMO introduces the system (eligible places discovered). */
-export const INTRO_MIN_STATIONS = 2;
+export const INTRO_MIN_STATIONS = 3;
 /** Saved as `narrative.completed[...]`, like every other story moment. */
 export const TRANSIT_EVENT_IDS = {
   intro: 'bmo_transit_apresentado',

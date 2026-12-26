@@ -259,7 +259,7 @@ export const BABI_AT_RESTAURANT: {
 };
 
 export const BABI_LINES = {
-  greeting: 'Guerreiro! Que bom que você veio.',
+  greeting: 'Guerreiro! Esse lugar é perfeito para um date com você.',
   // Owner's lines (docs/dialogue-to-write.md §1.5); [real]: from her own messages.
   talk: [
     'Ceviche peruano vai MUDAR SUA VIDA. Beware.', // [real]

@@ -151,7 +151,7 @@ export const BABI_COMPANION: CompanionDefinition = {
   // Placeholders (owner-configurable): generated text, not real quotes or memories.
   lines: {
     invite: 'Vamos passear?',
-    accept: 'Vamos! Quero ver onde essa aventura vai nos levar.',
+    accept: 'Vamos! Quero ver onde essa aventura vai levar.',
     resume: 'Voltou! Vamos continuar?',
     dismiss: 'Até depois, Guerreiro! Vou voltar para casa.',
     waitsOutside: 'Eu espero aqui fora, tá?',

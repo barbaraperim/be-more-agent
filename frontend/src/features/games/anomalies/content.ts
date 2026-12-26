@@ -101,6 +101,8 @@ export const SPACING_MS = 8 * 60 * 1000;
 
 /** Saved as a narrative event (no schema change). */
 export const anomalyEvent = (id: string) => `anomalia_${id}`;
+/** BMO reminded Luís to open the Cartografia for this manifestation (once each). */
+export const reminderEvent = (id: string) => `lembrete_anomalia_${id}`;
 
 const ev = (id: string): NodeUnlock => ({ kind: 'event', id });
 const ms = (id: string): NodeUnlock => ({ kind: 'milestone', id });
@@ -264,6 +266,14 @@ export const BOOK_OBJECT = 'dungeon_statue';
 // --- the lines ----------------------------------------------------------------------------
 
 export const ANOMALY_TEXT = {
+  /**
+   * A Cartografia manifestation is waiting and Luís has not opened it: BMO asks him to, once
+   * per manifestation, without saying what it is.
+   */
+  reminder: [
+    'BMO teve a impressão de que alguma coisa mudou na Cartografia.',
+    'Aperta o triângulo ▲ e dá uma olhada quando puder?',
+  ],
   /** Prologue: BMO's record of the first phenomenon (the last line goes missing). */
   record: {
     title: 'REGISTRO: FENÔMENO 001',

@@ -358,11 +358,11 @@ export const BABI_AT_TAVERN: { presence: 'present' | 'absent' | 'random'; spot: 
 
 export const BABI_GREETING = 'Guerreiro Luís! Que surpresa encontrar você por aqui.';
 
-/** Placeholder lines: neutral and swappable. Nothing here is a real shared memory. */
+/** Reviewed by the owner (2026-12-25). */
 export const BABI_TALK = [
   'Depois de tantas aventuras, acho que merecemos uma pausa na taverna.',
-  'Esse lugar é barulhento do jeito certo.',
-  'Você viu o cartaz do gato preto? Quase fui procurar ele.',
+  'Hoje o funk tá bom, sem aquele house repetitivo tocando.',
+  'Você viu o cartaz do Correnteza? Tá rolando eleição do DCE.',
   'Uma mesa, uma música e uma boa companhia. Não precisa de mais nada.',
 ] as const;
 

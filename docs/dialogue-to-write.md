@@ -148,49 +148,45 @@ você.
 
 ### 2.1 Babi como companheira
 
-| Momento                  | Texto atual                                          | Sua versão |
-| ------------------------ | ---------------------------------------------------- | ---------- |
-| Aceita passear           | "Vamos! Quero ver onde essa aventura vai nos levar." |            |
-| Luís volta para buscá-la | "Voltou! Vamos continuar?"                           |            |
-| Volta para casa          | "Até depois, Guerreiro! Vou voltar para casa."       |            |
-| Espera do lado de fora   | "Eu espero aqui fora, tá?"                           |            |
-| Nada para fazer ali      | "Vamos procurar algo para fazer juntos por aí."      |            |
+**Revisado** (2026-12-25, `BABI_COMPANION.lines` em `companions/definitions.ts`):
+
+- Aceita passear: "Vamos! Quero ver onde essa aventura vai levar."
+- Luís volta para buscá-la: "Voltou! Vamos continuar?"
+- Volta para casa: "Até depois, Guerreiro! Vou voltar para casa."
+- Espera do lado de fora: "Eu espero aqui fora, tá?"
+- Nada para fazer ali: "Vamos procurar algo para fazer juntos por aí."
 
 ### 2.2 Babi em casa (Golden Park) _várias_
 
-- "Oi, guerreiro! Fica à vontade, a casa é sua também."
-- "Aqui foi nosso primeiro beijo, lembra? Depois do jogo da Copa." (sua, 2026-12-17)
+**Revisado** (2026-12-25, `BABI_TALK` em `babi/content.ts`), em rodízio:
+
+- "Oi, guerreiro Lui! Fica à vontade."
+- "Aqui foi nosso primeiro beijo, lembra? Depois do jogo da Copa." **[real]** / Luís: "Acho que
+  lembro mais que você! :D"
 - "Já escolheu um disco? Hoje está com cara de Cabaret."
-- "O Sirius finge que não liga, mas ele gosta de você."
-- "Quer café? Sempre tem café."
-
-Sua versão:
-
--
+- "O Sirius é difícil, mas tá amando a sua atenção."
+- "Quer um leite sem lactose com chocolate?"
 
 ### 2.3 Babi no UBA
 
+**Revisado** (2026-12-25, `uba/content.ts`):
+
 - Chegada: "Guerreiro Luís! Que surpresa encontrar você por aqui."
-- Conversar (várias): "Depois de tantas aventuras, acho que merecemos uma pausa na taverna." /
-  "Esse lugar é barulhento do jeito certo." / "Você viu o cartaz do gato preto? Quase fui
-  procurar ele." / "Uma mesa, uma música e uma boa companhia. Não precisa de mais nada."
+- Conversar (rodízio, `BABI_TALK`): "Depois de tantas aventuras, acho que merecemos uma pausa na
+  taverna." / "Hoje o funk tá bom, sem aquele house repetitivo tocando." / "Você viu o cartaz do
+  Correnteza? Tá rolando eleição do DCE." / "Uma mesa, uma música e uma boa companhia. Não precisa
+  de mais nada."
 - Pedir bebida: "Dois copos, por favor! Hoje a gente brinda às aventuras."
 - Sinuca: "Vamos ver se o guerreiro é bom de mira!"
 - Dançar: "Ninguém está olhando... ou todo mundo está. Tanto faz!"
 - Fazer companhia: "Às vezes é bom só ficar perto, sem pressa nenhuma."
 
-Sua versão:
-
--
-
 ### 2.4 Babi no Restaurante Peruano
 
-- Chegada: "Guerreiro! Que bom que você veio."
+**Revisado** (2026-12-26, `peru/content.ts`):
+
+- Chegada: "Guerreiro! Esse lugar é perfeito para um date com você."
 - Convite: "Vamos sentar? Aquela mesa com flores é perfeita."
-
-Sua versão:
-
--
 
 ---
 
@@ -227,27 +223,21 @@ e o convite agora é "O parque está fechando, vamos sentar ali perto da estátu
 
 ### 3.3 No Goethe
 
-Quando: os dois sentados no monumento, tocando "Lover, You Should've Come Over". Uma fala sua
-ou uma linha de narração, antes da memória aparecer. (No jogo: `GOETHE_NIGHT.narration`; hoje
-"Eles conversam sobre tudo e sobre nada." / "A Villa fica quieta. A música, não.")
-
-Sua versão:
-
--
+**Revisado** (2026-12-26, `GOETHE_NIGHT` em `cartography/stories.ts`), aprovado como estava:
+narração "Eles conversam sobre tudo e sobre nada." / "A Villa fica quieta. A música, não." e o
+BMO "BMO não vai registrar a conversa." / "Algumas coisas BMO só guarda."
 
 ### 3.4 Mensagem final
 
 Fica em [narrative-ending.md](narrative-ending.md), num lugar só seu.
 
-### 3.5 Falas de ficção nas cenas novas (troque se quiser)
+### 3.5 Falas de ficção nas cenas novas
 
-Escritas por mim em volta das suas histórias, todas em `cartography/stories.ts`:
-
-- O moço da tenda: "Vinho da casa. A casa é aquela tenda.", "…Brasiliani? Conosco questa!",
-  "Bravo! O guerreiro sabe!", e depois da noite "Hoje com moderação, guerreiro?".
-- Você no brinde: "Saúde, Lui!".
-- Você depois dos 67%: "Sabia.".
-- A narração do incidente: "(O Guerreiro Luís precisou de um momento com um arbusto.)".
+**Revisado** (2026-12-26, `cartography/stories.ts`): todas aprovadas como estavam. Moço da tenda
+(sozinho, a noite, "Hoje com moderação, guerreiro?" e respostas), a música brasileira, o BMO
+tentando identificar a música, as opções de brinde e "Saúde, Lui!", "Um tempo e alguns copos
+depois…", "(O Guerreiro Luís precisou de um momento com um arbusto.)", as reações do Luís, o BMO
+"Classificação: nojento." e o "Sabia." dos 67%.
 
 ---
 
@@ -260,29 +250,23 @@ não soar como você.
 
 ### 4.1 Suas reações em "Puxar assunto"
 
-Quando: o Luís puxa assunto com você (teoria, psicologia absurda, opinião, algo estranho, "o que
-a gente faz agora?", assuntos na Villa). Hoje as respostas brincam com a sua voz conhecida
-("quarenta sessões", "marquinhas de amor", "excelente atividade"), mas não são falas suas.
-
-Sua versão:
-
--
+**Revisado** (2026-12-26, `BABI_MOMENTS` e `BABI_TOPICS` em `expression/content.ts`): todas
+aprovadas como estavam, exceto em "Preciso da sua opinião." → "Esquece, já decidi.", que agora é
+"Então tar bom guerreiro, às ordens!" (o "tar" é de propósito).
 
 ### 4.2 Conversa no sofá do Golden Park
 
-Quando: os dois sentados no sofá, "Conversar". Opções: "Sobre esse disco.", "Sobre o Sirius.",
-"Sobre psicanálise." e "(Ficar em silêncio)". É aqui que podem entrar os temas da bíblia
-(psicanálise, fofoca, professores), com falas genéricas, sem nomes reais.
-
-Sua versão:
-
--
+**Revisado** (2026-12-26, `sofa_conversa` em `expression/content.ts`): aprovado,
+com a opção "Sobre psicanálise." trocada por "Sobre psicologia!" (a resposta continua "Você vai se
+arrepender de ter perguntado." / "Senta que lá vem Skinner.").
 
 ### 4.3 Amigos reais
 
-A Annie e outros amigos não ganharam reações novas: o que eles responderiam ao Luís deve vir de
-você (ou deles).
+**Revisado** (2026-12-26, `REACTIONS` em `impostor/dialogues.ts`): as reações de Annie, Vic e
+Belly em O Impostor do UBA foram aprovadas, com duas mudanças:
 
-Sua versão:
+- Annie, começo da rodada: "Bora, gente! Quem perder paga um shot de canelinha."
+- Vic chama o Luís de "primo": "Primo, essa pista não me convenceu.", "Hmm. Repete essa aí,
+  primo?", "Mandou bem, primo."
 
--
+A fala da Annie no pátio do UBA ("Luís, queridoo! Vamos rachar um litrão com a Babi!") já era sua.
