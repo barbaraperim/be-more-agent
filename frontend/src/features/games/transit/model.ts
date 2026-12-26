@@ -72,10 +72,27 @@ export function availableStations(d: Readonly<SaveData>): StationDefinition[] {
   });
 }
 
-/** The metro entrances to draw in a scene: BMO Transit exists and the place is a station. */
+/**
+ * The metro entrances to draw in a scene: every station's, from the start of the game (before
+ * BMO Transit exists or the place is known, A on one only explains why it is closed:
+ * `stationClosed`). A secret place's entrance waits until the place is found.
+ */
 export function entrancesIn(d: Readonly<SaveData>, scene: string): StationEntrance[] {
-  if (!d.transit.unlocked) return [];
-  return STATION_ENTRANCES.filter((e) => e.scene === scene && isStationAvailable(d, e.station));
+  return STATION_ENTRANCES.filter(
+    (e) =>
+      e.scene === scene &&
+      (!getLocation(placeOf(e.station))?.secret || isStationAvailable(d, e.station)),
+  );
+}
+
+/** Why Luís cannot board here yet (null: he can, if a line passes through). */
+export function stationClosed(
+  d: Readonly<SaveData>,
+  station: string,
+): 'no_transit' | 'unknown_place' | null {
+  if (!d.transit.unlocked) return 'no_transit';
+  if (!isStationAvailable(d, station)) return 'unknown_place';
+  return null;
 }
 
 /**

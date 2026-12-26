@@ -5,7 +5,7 @@ network between the places he has really been to, designs trains in a workshop, 
 them. It is contemplative: there is no money, no demand, no passengers to serve and no way to
 lose. It is optional for the campaign and stays after the ending.
 
-BMO offers it once (the intro dialogue, `TRANSIT_TEXT.intro`) when two or more stations
+BMO offers it once (the intro dialogue, `TRANSIT_TEXT.intro`) when three or more stations
 exist (`INTRO_MIN_STATIONS`), on the overworld or in Luís's apartment, after the chapter's own
 story beat. After "Sim", it lives in BMO's menu (SELECT) as **Transit**, with a news dot when
 there are new stations or new parts.
@@ -63,8 +63,9 @@ Boarding is not in the app: it happens at the stations' entrances (below).
 
 ## Station entrances
 
-Once BMO Transit exists, every discovered station has an entrance in the town
-(`STATION_ENTRANCES` in `content.ts`, art in `transit/entranceArt.ts`). Its look follows the
+Every station has an entrance in the town from the start of the game, before BMO Transit
+exists and before its place is known (`STATION_ENTRANCES` in `content.ts`, art in
+`transit/entranceArt.ts`); only the secret theatre's waits until the theatre is found. Its look follows the
 active lines through the station (`entranceKind`):
 
 - **metro** (only metro lines, or none yet): a sign post with the teal BMO Transit roundel and a
@@ -76,7 +77,9 @@ active lines through the station (`entranceKind`):
 - **both**: the trem's stop, both roundels on the post.
 
 The texture changes as soon as the app closes (a line built, changed, paused). **A in front of
-it boards** (`boardAtStation`): a menu "_<station>_: para onde?" lists every station reachable
+it boards** (`boardAtStation`). While the station is closed (`stationClosed`) BMO only
+explains: before BMO Transit, `stationNoTransit`; at a place not discovered yet,
+`stationUnknownPlace`. Otherwise a menu "_<station>_: para onde?" lists every station reachable
 from there over the active lines (transfers included); picking one starts the journey, B
 cancels. With no line through the station BMO says `noLinesHere`; with nothing reachable,
 `noPath`; when fast travel is not allowed right now, `cannotTravel`. Arriving by train, Luís
@@ -84,9 +87,8 @@ comes up the stairs of the destination's entrance (`SceneEntry.station`), facing
 the entrance's `spawn` becomes the checkpoint.
 
 - Each entrance takes a 3×2 block (post + stairs), made solid by putting collision tiles at
-  runtime (`ExplorationScene.syncStationEntrances`), with a free row in front. They appear on
-  arrival and as soon as BMO Transit is unlocked or a place is discovered, never before (the
-  secret theatre's stays hidden until found).
+  runtime (`ExplorationScene.syncStationEntrances`), with a free row in front. They are placed on
+  arrival; the secret theatre's appears as soon as the theatre is found.
 - The spots are on the grass beside each place, never inside its patio, courtyard or campus,
   and never on a path: the Peruano's east of the restaurant (outside the hedged patio), the
   UBA's west of the bar by the sidewalk, the UNESP's just outside the campus fence. The

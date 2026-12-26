@@ -61,7 +61,7 @@ describe('companion definitions', () => {
   it('Babi is configurable data with stable ids and a home', () => {
     expect(COMPANIONS.babi).toBe(babi);
     expect(babi.routine.some((r) => r.scene === babi.home)).toBe(true);
-    expect(babi.lines.accept).toBe('Vamos! Quero ver onde essa aventura vai nos levar.');
+    expect(babi.lines.accept).toBe('Vamos! Quero ver onde essa aventura vai levar.');
     expect(babi.follow.resumeDistance).toBeGreaterThan(babi.follow.distance);
   });
 

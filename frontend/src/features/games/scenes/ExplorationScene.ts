@@ -110,6 +110,7 @@ import {
   entranceOf,
   entranceKind,
   entrancesIn,
+  stationClosed,
   introDue,
   newParts,
   newStations,
@@ -183,6 +184,8 @@ import type { AnomalyDefinition } from '../anomalies/content';
 import {
   descriptionVariant,
   dueAnomaly,
+  markReminded,
+  reminderDue,
   markPresented,
   patternTargets,
   recordCardLines,
@@ -505,6 +508,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private epilogueTried = false;
   /** The arrival hint was looked for in this visit (docs/discoveries.md). */
   private arrivalHintTried = false;
+  /** The Cartografia manifestation already due when Luís came in (BMO reminds only of that). */
+  private reminderAtEntry: string | null = null;
 
   constructor(protected readonly config: ExplorationConfig) {
     super(config.key);
@@ -554,6 +559,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.leaving = false;
     this.epilogueTried = false;
     this.arrivalHintTried = false;
+    this.reminderAtEntry =
+      reminderDue(this.save.data, { nowMs: Date.now(), minigame: false })?.id ?? null;
     this.actors = [];
     this.babi = null;
     this.babiGreetedOnce = false;
@@ -2169,7 +2176,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
   }
 
   /** "Conversar" when no contextual line applies (null: her generic placeholder lines). */
-  protected babiTalkLine(): string | null {
+  protected babiTalkLine(): string | { readonly text: string; readonly luis: string } | null {
     return null;
   }
 
@@ -2473,7 +2480,12 @@ export abstract class ExplorationScene extends Phaser.Scene {
     }
     const line = this.babiTalkLine();
     if (line) {
-      await this.say(def.name, line);
+      if (typeof line === 'string') {
+        await this.say(def.name, line);
+      } else {
+        await this.say(def.name, line.text);
+        await this.say('Luís', line.luis);
+      }
       return;
     }
     const lines = def.lines.talk;
@@ -2564,7 +2576,22 @@ export abstract class ExplorationScene extends Phaser.Scene {
     if (introDue(d) && (this.config.fogOfWar || this.config.key === 'luis_apartment_interior')) {
       return () => this.transitIntro();
     }
-    return this.arrivalHint();
+    return this.cartographyReminder() ?? this.arrivalHint();
+  }
+
+  /**
+   * A Cartografia manifestation is waiting (anomalies/, docs/lich.md) and Luís has not opened
+   * the Cartografia: BMO asks him to, once per manifestation. Only for one that was already
+   * due when he came into this place, so he has had a whole place to open it on his own.
+   */
+  private cartographyReminder(): (() => Promise<void>) | null {
+    const a = reminderDue(this.save.data, this.anomalyContext());
+    if (!a || a.id !== this.reminderAtEntry) return null;
+    return async () => {
+      this.save.update((d) => void markReminded(d, a.id), { reason: 'anomaly_reminder' });
+      await this.wait(400);
+      await this.bmoSay(ANOMALY_TEXT.reminder);
+    };
   }
 
   /**
@@ -2635,6 +2662,13 @@ export abstract class ExplorationScene extends Phaser.Scene {
    */
   private async boardAtStation(station: string): Promise<void> {
     const d = this.save.data;
+    const closed = stationClosed(d, station);
+    if (closed) {
+      await this.bmoSay(
+        closed === 'no_transit' ? TRANSIT_TEXT.stationNoTransit : TRANSIT_TEXT.stationUnknownPlace,
+      );
+      return;
+    }
     const lines = operatingLines(d);
     if (!lines.some((l) => l.stations.includes(station))) {
       await this.bmoSay(TRANSIT_TEXT.noLinesHere);
@@ -2728,8 +2762,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
   /** "A Princesa Babi deixou uma mensagem para você." Then BMO's face. */
   /**
    * Draws the metro entrances this map should have (content.ts `STATION_ENTRANCES`) and makes
-   * them solid and talkable. Only adds: called on arrival and after each save change (BMO
-   * Transit unlocked, a place discovered while walking).
+   * them solid and talkable. Only adds: called on arrival and after each save change (a
+   * secret place found while walking shows its entrance).
    */
   private syncStationEntrances(): void {
     const layer = this.collisionLayer;

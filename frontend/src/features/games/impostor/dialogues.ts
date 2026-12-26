@@ -5,8 +5,7 @@ import { must, type NpcId, type PlayerId } from './types';
  * Every line of O Impostor do UBA. Babi's reactions are the owner's, word for word
  * (docs/impostor.md); the students' are in the voice of their tavern lines (uba/content.ts);
  * Lestat's are original, in his tavern voice. Annie, Vic and Belly are real friends: their
- * lines are neutral placeholders about the game only (no memories, no gendered words), for
- * the owner to rewrite.
+ * lines are about the game only (no memories), reviewed by the owner (2026-12-26).
  */
 
 /** In the dialogue box. */
@@ -213,7 +212,7 @@ export const REACTIONS: Readonly<Record<NpcId, Readonly<Record<ReactionKind, rea
     },
     annie: {
       roundStart: [
-        'Bora, gente! Quem perder paga o próximo litrão.',
+        'Bora, gente! Quem perder paga um shot de canelinha.',
         'Luís, queridoo, não adianta me olhar assim.',
       ],
       suspectLuis: ['Hmm, Luís... essa pista tá esquisita, hein?', 'Queridoo, por que essa cara?'],
@@ -224,11 +223,11 @@ export const REACTIONS: Readonly<Record<NpcId, Readonly<Record<ReactionKind, rea
     },
     vic: {
       roundStart: ['Bora. Hoje ninguém escapa.', 'Atenção, mesa: tô de olho em todo mundo.'],
-      suspectLuis: ['Luís, essa pista não me convenceu.', 'Hmm. Repete essa aí, Luís?'],
+      suspectLuis: ['Primo, essa pista não me convenceu.', 'Hmm. Repete essa aí, primo?'],
       accused: ['Calma, calma. Eu não fiz nada.', 'Vocês tão viajando.'],
       win: ['Falei que tava de olho.', 'Fácil demais.'],
       lose: ['Não acredito.', 'A próxima rodada é minha.'],
-      luisWins: ['Mandou bem, Luís.'],
+      luisWins: ['Mandou bem, primo.'],
     },
     belly: {
       roundStart: ['Hoje eu tô com sorte, sinto.', 'Prestem atenção, que eu vou prestar.'],
