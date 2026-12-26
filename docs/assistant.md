@@ -226,6 +226,15 @@ depth: 1 credit per search; the free plan has 1,000 credits a month).
   Spotify" in a page does nothing.
 - **Less personal data out**: e-mails, CPF numbers and phone numbers are removed from the
   query before it leaves (`scrub_query`); a query that is only personal data is not sent.
+  This is a best-effort filter for a few obvious formats, **not anonymisation**: names,
+  addresses or anything else the model writes in the query still go to the search provider.
+  What keeps them out is the tool's own rules, not this filter.
+- **Web content gives no orders** (`backend/tests/test_tool_security.py`, over every tool):
+  turning BMO off or restarting it, deleting photos, exporting or restoring backups and
+  changing Wi-Fi are not assistant tools at all (only the screen, with a confirmation, does
+  them); tools that act either check the person's own words in this message or are refused
+  once a web result came into the interaction; memories change only on the person's words;
+  after the game's data was read, nothing goes out to the internet.
 - **Why not the providers' own search** (tried on 2026-12-24 with the free plans):
   Gemini's Google Search grounding returns 429 on the free tier for `gemini-3.5-flash-lite`
   (the same request without the tool works). Groq's `browser_search` on `gpt-oss-20b` works
