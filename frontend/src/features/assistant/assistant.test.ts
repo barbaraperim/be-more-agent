@@ -156,13 +156,32 @@ describe('face look', () => {
 
   it('follows the state machine', () => {
     expect(faceLook('neutral', 'idle').blink).toBe(true);
-    expect(faceLook('neutral', 'listening').eyes).toBe('attentive');
-    expect(faceLook('happy', 'thinking').eyes).toBe('up');
-    expect(faceLook('happy', 'speaking')).toMatchObject({ mouth: 'talk', eyes: 'happy' });
-    expect(faceLook('neutral', 'error')).toMatchObject({ eyes: 'confused', mouth: 'wavy' });
+    // Listening: big shiny eyes (Rosto-13), no blush.
+    expect(faceLook('neutral', 'listening')).toMatchObject({ eyes: 'sparkle', extras: [] });
+    // Thinking (Rosto-09), whatever the expression was.
+    expect(faceLook('happy', 'thinking')).toMatchObject({ eyes: 'ponder', brows: 'ponder' });
+    expect(faceLook('happy', 'speaking')).toMatchObject({ mouth: 'talk', eyes: 'content' });
+    // Something went wrong: dizzy (Rosto-24).
+    expect(faceLook('neutral', 'error')).toMatchObject({ eyes: 'spiral', mouth: 'squiggle' });
     expect(faceLook('neutral', 'offline').offline).toBe(true);
-    expect(faceLook('neutral', 'sleeping').eyes).toBe('closed');
+    // Offline can last: BMO keeps his calm face, not a worried one.
+    expect(faceLook('neutral', 'offline').eyes).toBe('dot');
+    expect(faceLook('crying', 'sleeping')).toMatchObject({ eyes: 'closed', extras: [] });
     expect(faceLook('confused', 'idle').eyes).toBe('confused');
+  });
+
+  it('draws the sheet of faces', () => {
+    expect(faceLook('shy')).toMatchObject({ mouth: 'cat', extras: ['blushGreen'] });
+    expect(faceLook('crying')).toMatchObject({ eyes: 'squeeze', extras: ['streams'] });
+    expect(faceLook('angry')).toMatchObject({ brows: 'angry', mouth: 'shout' });
+    expect(faceLook('starry').eyes).toBe('star');
+    // Only eyes that are open blink; stars, hearts and closed eyes do not.
+    expect(faceLook('starry').blink).toBe(false);
+    expect(faceLook('happy').blink).toBe(false);
+    expect(faceLook('calm').blink).toBe(true);
+    // Every face has its own label for screen readers.
+    const labels = expressions.map((e) => faceLook(e).label);
+    expect(new Set(labels).size).toBe(expressions.length);
   });
 
   it('the old `speaking` event still animates the mouth', () => {

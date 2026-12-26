@@ -110,7 +110,12 @@ describe('BMO in the music mode', () => {
     expect(moves.size).toBeGreaterThan(2);
     expect(danceFor('paused', 3).move).toBe('still');
     expect(danceFor('loading', 0).expression).toBe('surprised');
-    expect(danceFor('offline', 0).expression).toBe('confused');
+    expect(danceFor('offline', 0).expression).toBe('worried');
+    expect(danceFor('no_device', 0).expression).toBe('worried');
+    // Mostly happy while dancing, with starry eyes now and then.
+    const faces = [0, 1, 2, 3, 4, 5].map((i) => danceFor('playing', i).expression);
+    expect(faces).toContain('starry');
+    expect(faces.filter((f) => f === 'starry')).toHaveLength(1);
   });
 
   it('comments rarely: a new song, a pause, a resume, and problems', () => {

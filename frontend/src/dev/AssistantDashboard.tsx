@@ -8,6 +8,7 @@ import {
   type AssistantStateName,
   type ClientEvent,
 } from '../protocol/events';
+import { BY_EXPRESSION } from '../features/face/look';
 import type { ConnectionStatus } from '../services/socket';
 import type { BmoState } from '../state';
 import { facePreview, useFacePreview } from './facePreview';
@@ -304,8 +305,8 @@ function Expressions() {
     <Section title="Expressões" open={false}>
       <div className="row">
         {expressions.map((e) => (
-          <button key={e} onClick={() => setExpression(e)}>
-            {e}
+          <button key={e} title={e} onClick={() => setExpression(e)}>
+            {BY_EXPRESSION[e].label}
           </button>
         ))}
       </div>

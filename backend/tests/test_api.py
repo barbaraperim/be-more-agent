@@ -86,7 +86,7 @@ def test_dev_mock_event_updates_snapshot_for_new_screens(client: TestClient) -> 
 
 
 def test_dev_mock_event_rejects_invalid(client: TestClient) -> None:
-    res = client.post("/api/dev/events", json={"type": "expression", "value": "angry"})
+    res = client.post("/api/dev/events", json={"type": "expression", "value": "furious"})
     assert res.status_code == 422
 
 
