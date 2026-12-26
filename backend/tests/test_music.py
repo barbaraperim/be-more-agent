@@ -279,6 +279,20 @@ async def test_a_volume_the_person_chose_stays(tmp_path: Path) -> None:
     assert receiver.volume == 28
 
 
+async def test_a_track_change_during_an_interruption(tmp_path: Path) -> None:
+    receiver = FakeReceiver()
+    player = make_player(tmp_path, receiver, FakeWebApi(), [0.0])
+    await player.set_focus("ducked")
+    await player.control("next")  # the person skips while BMO talks
+    await player.set_focus("active")
+    assert receiver.volume == 60  # the volume comes back for the new song
+    receiver.calls.clear()
+    await player.set_focus("suspended")
+    await player.control("next")  # skipping during a rhythm song is the person's choice
+    await player.set_focus("active")
+    assert "/player/resume" not in [c[0] for c in receiver.calls]  # not "resumed" twice
+
+
 async def test_nothing_playing_before_suspension_is_not_resumed(tmp_path: Path) -> None:
     receiver = FakeReceiver()
     receiver.paused = True
