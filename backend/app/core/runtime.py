@@ -28,6 +28,7 @@ from app.assistant.web_search import WebSearchService, create_web_search
 from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
+from app.game.adventure import Acknowledger, AdventureLedger, acknowledgement
 from app.hardware import Hardware, MockHardware, create_hardware
 from app.music.librespot import LibrespotClient
 from app.music.player import MusicPlayer
@@ -181,6 +182,10 @@ class Runtime:
         self.controller = DeviceController(emit=self.emit)
         self.hardware = create_hardware(s)
         self.saves = SaveFileStore(s.save_dir)
+        # The adventure's read-only projection, and the small lines on the way back from it.
+        self.adventure = AdventureLedger(self.saves)
+        self.acknowledger = Acknowledger(self.saves.root)
+        self._adventure_before: dict[str, Any] | None = None
         self.device = RuntimeDevice(self)
 
         db = open_db(s.assistant_data_dir / "assistant.db")
@@ -294,6 +299,7 @@ class Runtime:
             services=ToolServices(
                 memory=self.memory,
                 game=RuntimeGame(self),
+                adventure=self.adventure,
                 camera=self.camera,
                 music=self.spotify,
                 music_pairing=self.spotify_pairing,
@@ -316,6 +322,7 @@ class Runtime:
             ),
         )
         self.controller.assistant = self.assistant
+        self.controller.on_game = self._game_changed
         self.power = PowerService(
             create_power(s.power_adapter, s.device_mode),
             self._shutdown_steps,
@@ -417,6 +424,26 @@ class Runtime:
             Step("music", self.music.pause_local, 4.0),
             Step("flush", flush, 15.0, critical=True),
         ]
+
+    async def _game_changed(self, opened: bool) -> None:
+        """The game opened (remember where the adventure was) or closed (maybe one line)."""
+        if opened:
+            self._adventure_before = await asyncio.to_thread(self.adventure.snapshot)
+            return
+        before, self._adventure_before = self._adventure_before, None
+        self._spawn(self._acknowledge(before))
+
+    async def _acknowledge(self, before: dict[str, Any] | None, wait_s: float = 2.0) -> None:
+        """At most one pre-written line for what is new since the game opened (docs/adventure.md
+        §15): never during a conversation, sleep or another screen, never the same milestone
+        twice, at most once per half hour."""
+        await asyncio.sleep(wait_s)  # the game's last save arrives right after it closes
+        cur = await asyncio.to_thread(self.adventure.current)
+        if cur["state"] != "ok" or self.controller.mode != "companion" or self.assistant.busy:
+            return
+        line = self.acknowledger.take(cur["saveId"], acknowledgement(before, cur["summary"]))
+        if line:
+            await self.emit(ShowMessageEvent(text=line))
 
     async def _power_failed(self, action: PowerAction) -> None:
         verb = "desligar" if action == "poweroff" else "reiniciar"

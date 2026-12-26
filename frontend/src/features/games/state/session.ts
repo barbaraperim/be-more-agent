@@ -1,3 +1,4 @@
+import { adventureSummary } from '../adventure/summary';
 import { GameState } from './actions';
 import { TITLES, wornTitle } from '../titles/titles';
 import { memoryProgress } from './memories';
@@ -149,7 +150,7 @@ export class GameSession {
     const repo =
       options.repo ??
       ((await BackendSaveRepository.available())
-        ? new BackendSaveRepository()
+        ? new BackendSaveRepository(adventureSummary)
         : new LocalSaveRepository(storage ?? memoryStorage()));
     const settings = new SettingsStore(storage);
     const notices: SessionNotice[] = [];

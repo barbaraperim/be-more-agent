@@ -102,6 +102,8 @@ class DeviceController:
         self.state = DeviceState()
         self.assistant: AssistantInputs | None = None  # set by the runtime
         self.on_fps: Callable[[float], None] | None = None  # resource monitor (runtime)
+        # The game opened (True) or closed (False): the adventure's acknowledgements (runtime).
+        self.on_game: Callable[[bool], Awaitable[None]] | None = None
         self._mode: AppMode = "companion"
 
     @property
@@ -195,9 +197,13 @@ class DeviceController:
             self.state.game_id = event.game_id
             self.state.overlay = None
             await self.sync_mode()
+            if self.on_game is not None:
+                await self.on_game(True)
         elif isinstance(event, GameEndedEvent):
             self.state.game_id = None
             await self.sync_mode()
+            if self.on_game is not None:
+                await self.on_game(False)
             if event.reason == "completed":
                 await self.set_expression("happy")
                 await self._emit(ShowMessageEvent(text="Essa foi divertida!"))

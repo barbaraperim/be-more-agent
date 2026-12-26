@@ -50,6 +50,7 @@ from app.assistant.types import (
 )
 from app.assistant.usage import AIUsageManager
 from app.assistant.web_search import WebSearchService
+from app.game.adventure import AdventureLedger
 from app.photos import PhotoAlbum
 from app.protocol import (
     AssistantErrorEvent,
@@ -166,6 +167,17 @@ class ToolServices:
     web_search: WebSearchService | None = None
     show_music: Callable[[bool], Awaitable[bool]] | None = None
     open_power: Callable[[str], Awaitable[bool]] | None = None
+    adventure: AdventureLedger | None = None
+
+
+# Tools that read private or game data: after one of them in an interaction, nothing goes out
+# to the internet (a web search could carry what was just read).
+PRIVATE_READS = {"get_adventure"}
+PRIVATE_REFUSAL = {
+    "error": "not_after_private_data",
+    "detail": "busca bloqueada: dados do jogo foram lidos nesta conversa",
+    "say": "Responda sem buscar na internet.",
+}
 
 
 MEMORY_TOOLS = {"remember_information": "created", "forget_information": "deleted"}
@@ -533,6 +545,7 @@ class ConversationOrchestrator:
         # Web results entered this interaction: from then on, actions the person did not ask
         # for in their own words are refused (page text can carry instructions).
         untrusted = False
+        private = False
         capabilities = self.device.capabilities()
         specs = [t.spec() for t in self.tools.available(capabilities)]
         memories: tuple[str, ...] = ()
@@ -594,6 +607,10 @@ class ConversationOrchestrator:
                     )
                     continue
                 tool = self.tools.get(call.name)
+                if private and call.name in UNTRUSTED_SOURCES:
+                    log.warning("assistant %s: %s refused after private data", rid, call.name)
+                    results.append(ToolResult(call.id, call.name, False, dict(PRIVATE_REFUSAL)))
+                    continue
                 if untrusted and tool is not None and not allowed_after_untrusted(tool):
                     log.warning("assistant %s: %s refused after web results", rid, call.name)
                     results.append(ToolResult(call.id, call.name, False, dict(UNTRUSTED_REFUSAL)))
@@ -605,6 +622,8 @@ class ConversationOrchestrator:
                     done_effects[key] = result
                 if call.name in UNTRUSTED_SOURCES and result.ok:
                     untrusted = True
+                if call.name in PRIVATE_READS:
+                    private = True
                 results.append(result)
             turn.append(Message(role="tool", tool_results=tuple(results), images=tuple(images)))
             await self._set_state(rid, "thinking")
@@ -652,6 +671,7 @@ class ConversationOrchestrator:
             photos=self.services.photos,
             show_music=self.services.show_music,
             open_power=self.services.open_power,
+            adventure=self.services.adventure,
         )
         outcome = await self.tools.execute(
             name,

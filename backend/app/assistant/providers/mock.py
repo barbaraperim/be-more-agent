@@ -191,6 +191,8 @@ def _tool_reply(result: ToolResult) -> str:
         return f"Está tocando {data['name']}{by}."
     if name == "take_photo":
         return "Click! Guardei na galeria do BMO."
+    if name == "get_adventure":
+        return str(data.get("line") or "BMO não conseguiu ler os registros da aventura agora.")
     if name == "open_photos":
         if not data.get("count"):
             return "Ainda não tem nenhuma foto! Pede para o BMO tirar uma."
@@ -220,7 +222,7 @@ def default_reply(request: LLMRequest) -> Message:
     # Music: the same anchored commands as the local router (lazy: it imports this module).
     from app.assistant.providers.commands import MUSIC_TOOLS, match_command
 
-    music = match_command(last.text, available & MUSIC_TOOLS)
+    music = match_command(last.text, available & (MUSIC_TOOLS | {"get_adventure"}))
     if music is not None:
         return Message(
             role="assistant",

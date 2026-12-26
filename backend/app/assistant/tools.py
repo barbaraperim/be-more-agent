@@ -27,6 +27,7 @@ from app.assistant.spotify import Kind, SpotifyError, SpotifyService
 from app.assistant.spotify_pairing import SpotifyPairing
 from app.assistant.types import ImageAttachment, ToolSpec
 from app.assistant.web_search import WebSearchError, WebSearchService
+from app.game.adventure import AdventureLedger, Topic, adventure_line, after_network, facts_for
 from app.photos import PhotoAlbum, PhotoError
 
 log = logging.getLogger(__name__)
@@ -87,6 +88,8 @@ class ToolContext:
     # (after a song starts); never over the game. Returns whether it is open.
     show_music: Callable[[bool], Awaitable[bool]] | None = None
     open_power: Callable[[str], Awaitable[bool]] | None = None
+    # The adventure's read-only projection (app/game/adventure.py).
+    adventure: AdventureLedger | None = None
 
 
 Handler = Callable[[Any, ToolContext], Awaitable[dict[str, Any]]]
@@ -880,6 +883,7 @@ def default_tools(web_search_timeout_s: float = 5.0) -> list[ToolDefinition]:
         *core_tools(),
         *memory_tools(),
         *game_tools(),
+        *adventure_tools(),
         *camera_tools(),
         *music_tools(),
         *photo_tools(),
@@ -956,6 +960,71 @@ def memory_tools() -> list[ToolDefinition]:
             side_effect="persistent",
             required_capabilities=need,
         ),
+    ]
+
+
+ADVENTURE_INTENT = re.compile(
+    r"\b(jogo|aventura\w*|rpg|gat[oa]s?|catedex|receitas?|cozinh\w*|titulos?|metro|trem|"
+    r"trens|linhas?|transit|ferrovi\w*|estac\w+|lestat|teatro|vampir\w*|cartografia|lich|"
+    r"discos?|missao|missoes|capitulo|mapa|lugar(es)?|guerreiro|sirius|ceviche|conquist\w*|"
+    r"registros?)\b"
+)
+
+
+class AdventureArgs(ToolArgs):
+    topic: Topic = Field(
+        default="resumo",
+        description=(
+            "O que consultar: resumo, transporte (BMO Transit), gatos (Catedex), receitas, "
+            "titulos, missoes, lugares, discos, teatro, projeto (o projeto no menu do BMO) "
+            "ou campanha (se a história acabou)."
+        ),
+    )
+
+
+async def _get_adventure(args: AdventureArgs, ctx: ToolContext) -> dict[str, Any]:
+    # Only when the person's own words are about the game (never because a web page said so).
+    _require(ADVENTURE_INTENT, ctx, "not_requested")
+    ledger: AdventureLedger = _service(ctx.adventure)
+    cur = await asyncio.to_thread(ledger.current)
+    summary = cur.get("summary")
+    line = adventure_line(summary, args.topic, cur["state"])
+    if summary is None:
+        return {"state": cur["state"], "line": line}
+    return {
+        "state": "ok",
+        "topic": args.topic,
+        "facts": facts_for(summary, args.topic),
+        "line": line,
+        "note": (
+            "Registros do jogo Be More Affection: ficção vivida no jogo, não fatos da vida real. "
+            "Não guarde isso na memória pessoal, não invente nada além destes registros, não "
+            "revele o que não está aqui e não conclua nada sobre sentimentos ou relações reais. "
+            "Receitas do jogo não são instruções de cozinha de verdade. 'line' é uma resposta "
+            "pronta, no estilo do BMO, que você pode usar."
+        ),
+        "tone": (
+            "BMO continua curioso, mas está mais à vontade com o que não sabe."
+            if after_network(summary)
+            else "BMO gosta de classificar, levantar hipóteses e anotar observações."
+        ),
+    }
+
+
+def adventure_tools() -> list[ToolDefinition]:
+    return [
+        ToolDefinition(
+            name="get_adventure",
+            intent_checked=True,
+            description=(
+                "Consulta os registros da aventura no jogo Be More Affection (somente leitura): "
+                "lugares, gatos da Catedex, receitas aprendidas, discos, títulos, missões, "
+                "BMO Transit, o projeto do menu do BMO, se a história acabou. Use quando a pessoa "
+                "perguntar sobre o jogo ou as aventuras de vocês nele. Não muda nada no jogo."
+            ),
+            args=AdventureArgs,
+            handler=_get_adventure,
+        )
     ]
 
 
