@@ -334,6 +334,27 @@ class Settings(BaseSettings):
     piper_length_scale: float = Field(
         default=1.0, gt=0.3, le=3, validation_alias=_alias("PIPER_LENGTH_SCALE")
     )
+    # BMO's voice: reshapes the pt-BR Piper voice toward BMO's (pitch, intonation, timbre).
+    # Needs the "voice" extra (numpy + pyworld); without it Piper's voice is used as is.
+    # Defaults measured on BMO (docs/assistant.md §4b); the dashboard can adjust them.
+    bmo_voice: bool = Field(default=True, validation_alias=_alias("BMO_VOICE"))
+    bmo_voice_pitch_hz: float = Field(
+        default=276.0, ge=120, le=500, validation_alias=_alias("BMO_VOICE_PITCH_HZ")
+    )
+    bmo_voice_intonation: float = Field(
+        default=1.45, ge=0.5, le=2.5, validation_alias=_alias("BMO_VOICE_INTONATION")
+    )
+    bmo_voice_timbre: float = Field(
+        default=1.2, ge=0.8, le=1.6, validation_alias=_alias("BMO_VOICE_TIMBRE")
+    )
+    bmo_voice_presence: bool = Field(default=True, validation_alias=_alias("BMO_VOICE_PRESENCE"))
+    bmo_voice_length: float = Field(
+        default=1.1, ge=0.6, le=1.8, validation_alias=_alias("BMO_VOICE_LENGTH")
+    )
+    # Analysis step: 10 is ~35% faster than 5 (for a slow Raspberry Pi).
+    bmo_voice_frame_ms: float = Field(
+        default=5.0, ge=2.5, le=20, validation_alias=_alias("BMO_VOICE_FRAME_MS")
+    )
 
     # Never leave BMO "speaking" longer than this if the screen never reports the end.
     speech_safety_timeout_s: float = Field(default=45.0, gt=0)

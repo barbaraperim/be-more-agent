@@ -746,6 +746,25 @@ describe('hybrid routing: local voice and latency', () => {
       await expect(second).rejects.toMatchObject({ name: 'AbortError' });
       expect(played[1]?.paused).toBe(true);
 
+      // The dashboard's adjustments to BMO's voice go with each sentence.
+      const tuned = p.speak(
+        'Oba!',
+        { ...DEFAULT_OPTS, bmoVoice: { pitchHz: 300, presence: false } },
+        new AbortController().signal,
+      );
+      await vi.waitFor(() => expect(played).toHaveLength(3));
+      played[2]?.onended?.();
+      await tuned;
+      expect(bodies.at(-1)).toBe(
+        JSON.stringify({ text: 'Oba!', voice: { pitchHz: 300, presence: false } }),
+      );
+      // Nothing changed in the dashboard: the backend's defaults, no `voice` field.
+      const plain = p.speak('Oi', { ...DEFAULT_OPTS, bmoVoice: {} }, new AbortController().signal);
+      await vi.waitFor(() => expect(played).toHaveLength(4));
+      played[3]?.onended?.();
+      await plain;
+      expect(bodies.at(-1)).toBe(JSON.stringify({ text: 'Oi' }));
+
       const broken = new PiperTTSProvider(
         () => true,
         (async () => new Response('x', { status: 503 })) as unknown as typeof fetch,

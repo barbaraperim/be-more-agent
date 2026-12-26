@@ -1,3 +1,4 @@
+import type { BmoVoiceOverrides } from './settings';
 import { readingTimeMs } from '../assistant/speech';
 
 /**
@@ -26,6 +27,8 @@ export interface SpeakOptions {
   lang: string;
   /** Local-only mode: never an online browser voice. */
   localOnly?: boolean;
+  /** Piper: adjustments to BMO's voice effect (empty: the backend's defaults). */
+  bmoVoice?: BmoVoiceOverrides;
   /** Called when sound actually starts (latency metrics). */
   onStart?: () => void;
 }
@@ -226,7 +229,9 @@ export class PiperTTSProvider implements TextToSpeechProvider {
     const res = await this.fetchImpl('/api/speech/synthesize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(
+        o.bmoVoice && Object.keys(o.bmoVoice).length > 0 ? { text, voice: o.bmoVoice } : { text },
+      ),
       signal,
     });
     if (!res.ok) throw new TTSError('piper', `Piper falhou (${res.status})`);
