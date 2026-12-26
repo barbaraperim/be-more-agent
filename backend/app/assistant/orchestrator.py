@@ -350,9 +350,27 @@ class ConversationOrchestrator:
         """Leave sleep. Returns True if BMO was asleep."""
         if self.sm.state != "sleeping":
             return False
-        self.sm.force("idle")
+        self.sm.force("offline" if self._offline() else "idle")
         await self._emit(self.state_event())
         return True
+
+    async def network_changed(self, online: bool) -> None:
+        """The internet went away or came back while BMO waits: the face shows it now (the
+        calm face with the small cloud), not only after a question failed. An answer under
+        way ends in the right state by itself."""
+        if self.busy:
+            return
+        if not online and self.sm.state == "idle":
+            self.sm.force("offline")
+        elif online and self.sm.state == "offline":
+            self.sm.force("idle")
+        else:
+            return
+        await self._emit(self.state_event())
+
+    def _offline(self) -> bool:
+        offline = getattr(self.provider, "offline", None)
+        return bool(offline()) if callable(offline) else self._simulation().internet_loss
 
     def clear_history(self) -> None:
         self.history.clear()
@@ -400,6 +418,8 @@ class ConversationOrchestrator:
         final = self._awaiting_speech.pop(rid, None)
         if final is None:
             return
+        if final == "idle" and self._offline():
+            final = "offline"  # answered by Ollama or a local command: still no internet
         self._cancel_speech_timer()
         if self.sm.finish(rid, final):
             await self._emit(self.state_event())

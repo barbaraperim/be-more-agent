@@ -51,6 +51,7 @@ def create_stt(
     settings: Settings,
     simulation: Callable[[], Simulation] = Simulation,
     local_only: Callable[[], bool] | None = None,
+    offline: Callable[[], bool] = lambda: False,
 ) -> SpeechRouter:
     """The backend transcriber: a router over the configured providers. With
     ``STT_PROVIDER=browser`` the screen transcribes, and this is only the fallback for
@@ -78,6 +79,7 @@ def create_stt(
         entries,
         simulation=simulation,
         local_only=local_only or (lambda: settings.local_only_mode),
+        offline=offline,
     )
 
 

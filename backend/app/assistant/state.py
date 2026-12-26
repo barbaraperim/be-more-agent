@@ -54,7 +54,7 @@ POLICIES: dict[AssistantState, StatePolicy] = {
 _START = {"listening", "transcribing", "thinking"}
 TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
     "idle": frozenset({*_START, "sleeping", "offline"}),
-    "sleeping": frozenset({*_START, "idle"}),
+    "sleeping": frozenset({*_START, "idle", "offline"}),
     "listening": frozenset({"transcribing", "thinking", "idle", "interrupted"}),
     # transcribing -> speaking/offline: "BMO didn't hear anything" or the transcriber is down.
     "transcribing": frozenset(
