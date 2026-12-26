@@ -57,7 +57,11 @@ _TOOL_RULES: list[tuple[tuple[str, ...], str, dict[str, object]]] = [
     ),
     (("tira uma foto", "bate uma foto", "tira uma selfie"), "take_photo", {}),
     (("mostra as fotos", "abre a galeria", "ver as fotos"), "open_photos", {}),
-    (("vai dormir", "hora de dormir", "dorme", "modo descanso"), "start_sleep_mode", {}),
+    (
+        ("vai dormir", "hora de dormir", "dorme", "modo descanso", "vai descansar"),
+        "start_sleep_mode",
+        {},
+    ),
     (("status", "como voce esta funcionando", "bateria"), "get_device_status", {}),
 ]
 
@@ -158,7 +162,7 @@ def _tool_reply(result: ToolResult) -> str:
     if name == "get_game_status":
         return "Tem uma aventura salva esperando!" if data.get("hasSave") else "Nada salvo ainda."
     if name == "start_sleep_mode":
-        return "Boa noite! BMO vai descansar um pouquinho."
+        return "BMO vai descansar os olhos um pouquinho."
     if name == "capture_image":
         # The mock cannot see: it says so, with what it really received.
         return (
@@ -191,6 +195,8 @@ def _tool_reply(result: ToolResult) -> str:
         return f"Está tocando {data['name']}{by}."
     if name == "take_photo":
         return "Click! Guardei na galeria do BMO."
+    if name == "get_adventure":
+        return str(data.get("line") or "BMO não conseguiu ler os registros da aventura agora.")
     if name == "open_photos":
         if not data.get("count"):
             return "Ainda não tem nenhuma foto! Pede para o BMO tirar uma."
@@ -220,7 +226,7 @@ def default_reply(request: LLMRequest) -> Message:
     # Music: the same anchored commands as the local router (lazy: it imports this module).
     from app.assistant.providers.commands import MUSIC_TOOLS, match_command
 
-    music = match_command(last.text, available & MUSIC_TOOLS)
+    music = match_command(last.text, available & (MUSIC_TOOLS | {"get_adventure"}))
     if music is not None:
         return Message(
             role="assistant",

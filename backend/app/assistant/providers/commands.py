@@ -33,7 +33,13 @@ _FIXED: list[tuple[re.Pattern[str], str]] = [
         re.compile(r"(que horas sao|que horas e|me diz as horas|que dia e hoje|que dia e hoje)"),
         "get_current_time",
     ),
-    (re.compile(r"(vai dormir|hora de dormir|dorme|modo descanso)"), "start_sleep_mode"),
+    (
+        re.compile(
+            r"(vai dormir|hora de dormir|dorme|modo (?:de )?(?:descanso|repouso)"
+            r"|(?:vai )?descansa(?:r)?(?: um pouco| um pouquinho| os olhos)?)"
+        ),
+        "start_sleep_mode",
+    ),
     (re.compile(r"(abre|abrir|abra) o jogo"), "open_game"),
     (re.compile(r"(continua|continuar|continue) (o jogo|a aventura)"), "resume_game"),
     (
@@ -97,6 +103,39 @@ _VAGUE = re.compile(
     r"calm\w*|anim\w*|triste|feliz)\b|^(musica|uma musica|som|um som)$"
 )
 
+# Simple questions about the game's progress: answered locally from the adventure's
+# projection (app/game/adventure.py), no model needed. Anything vaguer goes to a model, which
+# may call get_adventure itself.
+_ADVENTURE: list[tuple[re.Pattern[str], str]] = [
+    (
+        re.compile(
+            r"(o que (voce )?(achou|acha)|voce gostou|gostou) da (minha )?rede"
+            r"( de (metro|trem|trens|transporte))?"
+            r"|quantas linhas (de (metro|trem) )?(eu )?(tenho|construi|fiz|a gente tem)"
+        ),
+        "transporte",
+    ),
+    (
+        re.compile(
+            r"(quais|que) gatos (a gente |nos |eu )?(ja )?"
+            r"(encontr\w*|conhec\w*|achamos|achei|vimos|registr\w*)"
+            r"|o que tem na catedex"
+        ),
+        "gatos",
+    ),
+    (
+        re.compile(r"(quais|que) receitas (a gente |nos |eu )?(ja )?(aprend\w*|sei|sabemos)"),
+        "receitas",
+    ),
+    (re.compile(r"qual (e )?(o )?meu titulo( agora)?"), "titulos"),
+    (re.compile(r"(voce )?(lembra|se lembra) do lestat"), "teatro"),
+    (
+        re.compile(
+            r"(acabou|terminou) (a )?(nossa )?aventura|a (nossa )?aventura (acabou|terminou)"
+        ),
+        "campanha",
+    ),
+]
 _POWER = re.compile(r"(desliga|desligar|desligue|reinicia|reiniciar|reinicie) o( aparelho)?")
 
 
@@ -136,6 +175,10 @@ def match_command(text: str, available: set[str] | None = None) -> ToolCall | No
     for pattern, name in _FIXED:
         if pattern.fullmatch(bare) and ok(name):
             return ToolCall(f"cmd-{NAME}", name, {})
+    if ok("get_adventure"):
+        for pattern, topic in _ADVENTURE:
+            if pattern.fullmatch(bare):
+                return ToolCall(f"cmd-{NAME}", "get_adventure", {"topic": topic})
     return None
 
 

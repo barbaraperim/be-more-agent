@@ -14,6 +14,7 @@ import {
   quipKind,
   STATUS_HINTS,
   STATUS_LINES,
+  SyncGate,
   type MusicState,
 } from './model';
 import './music.css';
@@ -39,35 +40,48 @@ export function MusicMode({
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(0);
   const stateRef = useRef<MusicState | null>(null);
+  const syncedAtRef = useRef(performance.now());
+  const failures = useRef(0); // requests in a row that did not reach the backend
+  const gate = useRef(new SyncGate());
   const quips = useRef(new QuipLimiter());
   const alive = useRef(true);
 
   const accept = useCallback(
-    (next: MusicState) => {
+    (next: MusicState, ticket: { id: number; sentAt: number }) => {
       if (!alive.current) return;
+      const at = gate.current.accept(ticket, performance.now());
+      if (at === null) return; // a later request already answered: this one is old news
       const line = quips.current.pick(quipKind(stateRef.current, next), Date.now());
       if (line) say(line);
       stateRef.current = next;
+      syncedAtRef.current = at;
       setState(next);
-      setSyncedAt(performance.now());
+      setSyncedAt(at);
     },
     [say],
   );
 
   const refresh = useCallback(async () => {
+    const ticket = gate.current.begin(performance.now());
     try {
-      accept(await musicApi.state());
+      const next = await musicApi.state();
+      failures.current = 0;
+      accept(next, ticket);
     } catch {
-      accept({
-        status: 'offline',
-        item: null,
-        playing: false,
-        volume: null,
-        device: null,
-        local: false,
-        pollS: 5,
-        error: 'backend',
-      });
+      failures.current += 1;
+      accept(
+        {
+          status: 'offline',
+          item: null,
+          playing: false,
+          volume: null,
+          device: null,
+          local: false,
+          pollS: 5,
+          error: 'backend',
+        },
+        ticket,
+      );
     }
   }, [accept]);
 
@@ -79,7 +93,12 @@ export function MusicMode({
     const loop = async () => {
       await refresh();
       if (stopped) return;
-      const delay = pollDelayMs(stateRef.current, performance.now(), performance.now());
+      const delay = pollDelayMs(
+        stateRef.current,
+        syncedAtRef.current,
+        performance.now(),
+        failures.current,
+      );
       timer = setTimeout(() => void loop(), delay);
     };
     void loop();
@@ -120,13 +139,18 @@ export function MusicMode({
           case 'connect':
             void spotifyApi.startPairing().catch(() => say('BMO não conseguiu mostrar o QR code.'));
             return;
-          case 'control':
+          case 'control': {
             setBusy(true);
+            const ticket = gate.current.begin(performance.now());
             void musicApi
               .control(effect.action)
-              .then(accept, () => void refresh())
+              .then(
+                (next) => accept(next, ticket),
+                () => void refresh(),
+              )
               .finally(() => alive.current && setBusy(false));
             return;
+          }
           case 'none':
             return;
         }

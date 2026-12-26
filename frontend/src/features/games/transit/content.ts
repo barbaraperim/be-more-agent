@@ -596,6 +596,10 @@ export const JOURNEY = {
   dwell: 0.12,
   /** Chance of one little event on a journey. */
   eventChance: 0.4,
+  /** On a journey without an event, the chance of one short remark (`TRANSIT_CHATTER`). */
+  chatterChance: 0.3,
+  /** Journeys after a remark before another one may come (most trips stay quiet). */
+  chatterCooldownTrips: 2,
   /** Night outside the window between these hours (the device's clock). */
   nightFrom: 19,
   nightUntil: 6,
@@ -627,6 +631,62 @@ export interface TransitEventDefinition {
 }
 
 const BMO_SPEAKER = 'BMO (alto-falante)';
+
+/**
+ * A short remark on a quiet journey (no event): BMO or the companion, one line, a subtitle
+ * that never stops the train (journey.ts `pickChatter`). Only things that belong to the game
+ * itself: never a made-up event from Luís's or Babi's real life.
+ */
+export interface TransitChatter {
+  id: string;
+  speaker: 'BMO' | 'Babi';
+  text: string;
+  /** Needs a leg of this kind (metro runs under the town, trem over it). */
+  kind?: LineKind;
+  /** Needs Babi travelling with Luís. */
+  withBabi?: boolean;
+  /** Needs at least one station passed on the way. */
+  passesStations?: boolean;
+  /** Only on the very first journey of the adventure. */
+  firstTrip?: boolean;
+  /** Happens only once per adventure. */
+  once?: boolean;
+}
+
+export const TRANSIT_CHATTER: readonly TransitChatter[] = [
+  {
+    id: 'metro_bauru',
+    speaker: 'BMO',
+    kind: 'metro',
+    text: 'BMO está impressionado. Estamos embaixo de Bauru e ninguém pediu autorização para cavar.',
+  },
+  {
+    id: 'trem_pernas',
+    speaker: 'BMO',
+    kind: 'trem',
+    text: 'Guerreiro, BMO percebeu que estamos nos movimentando sem movimentar as pernas. Excelente tecnologia.',
+  },
+  {
+    id: 'babi_nada',
+    speaker: 'Babi',
+    withBabi: true,
+    text: 'Eu gosto dessa parte da viagem em que a gente não precisa fazer nada.',
+  },
+  {
+    id: 'babi_mesmo_lugar',
+    speaker: 'Babi',
+    withBabi: true,
+    passesStations: true,
+    text: 'Engraçado como o mesmo lugar parece diferente dependendo de como a gente chega nele.',
+  },
+  {
+    id: 'linha_desenhada',
+    speaker: 'BMO',
+    firstTrip: true,
+    once: true,
+    text: 'BMO gostaria de informar que esta viagem só existe porque você desenhou uma linha no mapa.',
+  },
+];
 
 export const TRANSIT_EVENTS: readonly TransitEventDefinition[] = [
   {

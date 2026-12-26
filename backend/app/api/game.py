@@ -4,6 +4,7 @@ Works offline and without the AI assistant: it only touches files under ``save_d
 handlers on purpose: FastAPI runs them in a worker thread, so fsync never blocks the event loop.
 """
 
+import contextlib
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -23,6 +24,8 @@ class WriteBody(BaseModel):
     reason: str = Field(default="autosave", max_length=40)
     backup: bool = False
     force: bool = False
+    # The adventure's read-only projection for BMO's assistant (docs/adventure.md).
+    summary: Any = None
 
 
 class SourceBody(BaseModel):
@@ -53,13 +56,17 @@ def load_save(request: Request, slot: str) -> dict[str, object]:
 @router.put("/saves/{slot}")
 def write_save(request: Request, slot: str, body: WriteBody) -> dict[str, object]:
     try:
-        return _store(request).write(
+        result = _store(request).write(
             slot, body.save, reason=body.reason, backup=body.backup, force=body.force
         )
     except SaveConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except SaveValidationError as exc:
         raise _bad(exc) from exc
+    # The save is what matters; the projection comes again with the next one.
+    with contextlib.suppress(OSError):
+        request.app.state.runtime.adventure.store(slot, body.save, body.summary)
+    return result
 
 
 @router.post("/saves/{slot}/quarantine")

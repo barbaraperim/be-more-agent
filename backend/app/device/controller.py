@@ -102,6 +102,10 @@ class DeviceController:
         self.state = DeviceState()
         self.assistant: AssistantInputs | None = None  # set by the runtime
         self.on_fps: Callable[[float], None] | None = None  # resource monitor (runtime)
+        # The game opened (True) or closed (False): the adventure's acknowledgements (runtime).
+        self.on_game: Callable[[bool], Awaitable[None]] | None = None
+        # Someone did something (a button, a tap, the screen): the rest timer (runtime).
+        self.on_activity: Callable[[], None] | None = None
         self._mode: AppMode = "companion"
 
     @property
@@ -186,6 +190,8 @@ class DeviceController:
     # --- inputs ----------------------------------------------------------------------
 
     async def handle_client_event(self, event: ClientEvent) -> None:
+        if not isinstance(event, ScreenMetricsEvent) and self.on_activity is not None:
+            self.on_activity()
         if isinstance(event, ScreenMetricsEvent):
             if self.on_fps is not None:
                 self.on_fps(event.fps)
@@ -195,9 +201,13 @@ class DeviceController:
             self.state.game_id = event.game_id
             self.state.overlay = None
             await self.sync_mode()
+            if self.on_game is not None:
+                await self.on_game(True)
         elif isinstance(event, GameEndedEvent):
             self.state.game_id = None
             await self.sync_mode()
+            if self.on_game is not None:
+                await self.on_game(False)
             if event.reason == "completed":
                 await self.set_expression("happy")
                 await self._emit(ShowMessageEvent(text="Essa foi divertida!"))
@@ -222,9 +232,12 @@ class DeviceController:
 
     async def handle_button(self, button: ButtonName, action: ButtonAction) -> None:
         """Same entry point for keyboard-simulated and physical buttons."""
+        if self.on_activity is not None:
+            self.on_activity()
         if action != "press" or self.state.game_id is not None or self.state.shutting_down:
             return  # while a game runs, the game owns the buttons (handled on the screen)
-        # Asleep: any button wakes BMO up (A also starts listening, on the screen).
+        # Resting: the first button only wakes BMO up, whatever it is (it never reaches the
+        # screen that was open before, nor push-to-talk; docs/rest-mode.md).
         if self.assistant is not None and await self.assistant.wake():
             return
         if self.assistant is not None and await self.assistant.handle_button(button):

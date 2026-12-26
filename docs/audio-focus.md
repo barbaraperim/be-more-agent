@@ -33,6 +33,24 @@ The strongest reaction among the higher leases wins (stop > suspend > duck):
 When the higher lease is released, ducked and suspended leases go back to `active` by
 themselves. A stopped one is over.
 
+## How the states are recomputed
+
+On every request or release, in steps that never see a half-updated picture:
+
+1. **survivors**, from the highest priority down: a lease is judged only by the leases above
+   it that survive (a game stopped by a rhythm song does not still duck the music);
+2. the stopped leases leave;
+3. the final state of each survivor;
+4. compared with its previous state;
+5. only real changes are notified, after all of the above.
+
+Callbacks may request or release leases. While notifications are going out, such a change
+only marks the focus as dirty, and one more pass runs right after; a notice for a lease
+released meanwhile is dropped, and one whose state already moved on is skipped, so nobody
+hears an out-of-date state (no early full volume, no early resume). Callbacks that keep
+changing the focus are cut off after 16 passes (logged). A callback that throws is logged and
+does not stop the others or the subscribers.
+
 ## Spotify
 
 The bridge posts the music lease's state to `POST /api/music/focus` (screen only, coalesced).

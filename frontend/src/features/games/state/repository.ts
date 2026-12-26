@@ -188,6 +188,21 @@ export class BackendSaveRepository implements SaveRepository {
   readonly kind = 'backend' as const;
   failWrites = false;
 
+  /**
+   * `summarize`: the small read-only projection BMO's assistant may read
+   * (adventure/summary.ts), sent with every save so it always matches it. A failure there
+   * never blocks the save.
+   */
+  constructor(private readonly summarize?: (save: SaveData) => unknown) {}
+
+  private summaryOf(save: SaveData): unknown {
+    try {
+      return this.summarize?.(save);
+    } catch {
+      return undefined;
+    }
+  }
+
   /** True when the BMO backend's save API answers (it runs locally: no internet needed). */
   static async available(): Promise<boolean> {
     try {
@@ -215,6 +230,7 @@ export class BackendSaveRepository implements SaveRepository {
         reason: options.reason,
         backup: options.backup ?? false,
         force: options.force ?? false,
+        summary: this.summaryOf(save),
       }),
     });
     if (res.status === 409) throw new SaveConflictError(await res.text());
@@ -228,7 +244,13 @@ export class BackendSaveRepository implements SaveRepository {
         method: 'PUT',
         keepalive: true,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ save, reason: 'unload', backup: false, force: false }),
+        body: JSON.stringify({
+          save,
+          reason: 'unload',
+          backup: false,
+          force: false,
+          summary: this.summaryOf(save),
+        }),
       });
     } catch {
       // The local journal still has it.

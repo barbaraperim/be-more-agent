@@ -80,6 +80,8 @@ export interface FocusSnapshotItem {
 export class AudioFocus {
   private leases = new Map<number, Lease>();
   private seq = 0;
+  private dispatching = false;
+  private dirty = false;
   private readonly listeners = new Set<(owners: AudioOwner[]) => void>();
 
   /** Take focus. Lower-priority leases duck, pause or stop according to their policy. */
@@ -118,60 +120,115 @@ export class AudioFocus {
   }
 
   /**
-   * Re-derive every lease's state from the others. Stops first (they leave the map, which
-   * can change nobody's state since they were lower), then state changes, then listeners.
+   * Re-derive every lease's state, in steps that never see a half-updated picture:
+   * 1. survivors, from the highest priority down (a lease is judged only by the leases
+   *    above it that survive, so the order of the map never matters);
+   * 2. the stopped ones leave the map;
+   * 3. the final state of each survivor;
+   * 4. compared with its previous state;
+   * 5. only real changes are notified, after everything above is settled.
+   *
+   * Callbacks may request or release leases. While notifications go out, such a change only
+   * marks the focus dirty; one more pass runs afterwards, so nobody hears a state that is
+   * already out of date (a notice for a lease released meanwhile is dropped, one whose
+   * state moved on is skipped). A throwing callback does not stop the others.
    */
   private recompute(): void {
-    const calls: (() => void)[] = [];
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const [id, lease] of this.leases) {
-        const above = this.strongestAbove(lease.owner);
-        if (above === null) {
-          if (lease.state !== 'active') {
-            lease.state = 'active';
-            calls.push(() => lease.listener.onChange?.('active', null));
-          }
-          continue;
-        }
-        const { reaction: r, by } = above;
-        if (r === 'stop') {
-          this.leases.delete(id);
-          changed = true;
-          calls.push(() => lease.listener.onLoss?.('stop', by));
-          break; // the map changed: start over
-        }
-        const next: FocusState = r === 'duck' ? 'ducked' : 'suspended';
-        if (lease.state !== next) {
-          lease.state = next;
-          calls.push(() => {
-            lease.listener.onChange?.(next, by);
-            if (next === 'ducked') lease.listener.onLoss?.('duck', by);
-          });
-        }
-      }
+    if (this.dispatching) {
+      this.dirty = true;
+      return;
     }
-    for (const call of calls) call();
+    let passes = 0;
+    do {
+      this.dirty = false;
+      if (++passes > MAX_PASSES) {
+        console.error('audio focus: callbacks keep changing the focus; stopping here');
+        break;
+      }
+      this.dispatch(this.settle());
+    } while (this.dirty);
     this.notify();
   }
 
-  /** The strongest reaction any higher lease asks of `owner` (stop > suspend > duck). */
-  private strongestAbove(owner: AudioOwner): { reaction: Reaction; by: AudioOwner } | null {
-    const rank: Record<Reaction, number> = { duck: 1, suspend: 2, stop: 3 };
-    let best: { reaction: Reaction; by: AudioOwner } | null = null;
-    for (const l of this.leases.values()) {
-      if (PRIORITY[l.owner] <= PRIORITY[owner]) continue;
-      const r = reaction(owner, l.owner);
-      if (best === null || rank[r] > rank[best.reaction]) best = { reaction: r, by: l.owner };
+  /** Steps 1-4: apply the new picture and return the notices for it (nothing called yet). */
+  private settle(): (() => void)[] {
+    const ordered = [...this.leases].sort(
+      ([a, la], [b, lb]) => PRIORITY[lb.owner] - PRIORITY[la.owner] || a - b,
+    );
+    const survivors: Lease[] = [];
+    const notices: (() => void)[] = [];
+    const next = new Map<Lease, { state: FocusState; by: AudioOwner | null }>();
+    for (const [id, lease] of ordered) {
+      const above = strongestAbove(lease.owner, survivors);
+      if (above?.reaction === 'stop') {
+        this.leases.delete(id);
+        notices.push(() => lease.listener.onLoss?.('stop', above.by));
+        continue;
+      }
+      survivors.push(lease);
+      next.set(lease, {
+        state: above === null ? 'active' : above.reaction === 'duck' ? 'ducked' : 'suspended',
+        by: above?.by ?? null,
+      });
     }
-    return best;
+    for (const [id, lease] of this.leases) {
+      const target = next.get(lease);
+      if (!target || target.state === lease.state) continue;
+      lease.state = target.state;
+      const { state, by } = target;
+      notices.push(() => {
+        // Out of date by now (released, or moved on in a later pass): say nothing.
+        if (this.leases.get(id) !== lease || lease.state !== state) return;
+        lease.listener.onChange?.(state, by);
+        if (state === 'ducked' && by) lease.listener.onLoss?.('duck', by);
+      });
+    }
+    return notices;
+  }
+
+  private dispatch(notices: (() => void)[]): void {
+    this.dispatching = true;
+    try {
+      for (const notice of notices) {
+        try {
+          notice();
+        } catch (err) {
+          console.error('audio focus: a listener failed', err);
+        }
+      }
+    } finally {
+      this.dispatching = false;
+    }
   }
 
   private notify(): void {
     const owners = this.owners();
-    for (const l of this.listeners) l(owners);
+    for (const l of this.listeners) {
+      try {
+        l(owners);
+      } catch (err) {
+        console.error('audio focus: a subscriber failed', err);
+      }
+    }
   }
+}
+
+/** Callbacks that keep changing the focus are cut off after this many passes. */
+const MAX_PASSES = 16;
+const RANK: Record<Reaction, number> = { duck: 1, suspend: 2, stop: 3 };
+
+/** The strongest reaction any higher lease asks of `owner` (stop > suspend > duck). */
+function strongestAbove(
+  owner: AudioOwner,
+  leases: Iterable<Lease>,
+): { reaction: Reaction; by: AudioOwner } | null {
+  let best: { reaction: Reaction; by: AudioOwner } | null = null;
+  for (const l of leases) {
+    if (PRIORITY[l.owner] <= PRIORITY[owner]) continue;
+    const r = reaction(owner, l.owner);
+    if (best === null || RANK[r] > RANK[best.reaction]) best = { reaction: r, by: l.owner };
+  }
+  return best;
 }
 
 export const audioFocus = new AudioFocus();

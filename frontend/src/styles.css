@@ -28,6 +28,34 @@ body,
   container-type: size;
 }
 
+/* Resting (docs/rest-mode.md): after the yawn the whole screen dims. This is only visual: the
+   display's backlight stays as bright unless the backend can lower it, so it may not save
+   power. Taps go through to BMO's face (they wake him). */
+.screen.resting::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+  animation: rest-dim 2.5s ease-in 1.4s both;
+}
+.screen.resting .face * {
+  animation: none !important;
+}
+@keyframes rest-dim {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen.resting::after {
+    animation-duration: 0.01s;
+  }
+}
+
 .game {
   position: absolute;
   inset: 0;

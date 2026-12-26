@@ -7,7 +7,7 @@ import { Character } from '../entities/Character';
 import { UI_FONT } from '../overworld/config';
 import { HORNS, TRANSIT_TEXT } from '../transit/content';
 import { interiorOf } from '../transit/model';
-import { arrivalTime, progressAt, type JourneyPlan } from '../transit/journey';
+import { arrivalTime, chatterTime, progressAt, type JourneyPlan } from '../transit/journey';
 import { StreetView, preloadStreetView } from '../transit/streetView';
 import type { JourneyView } from '../transit/save';
 import {
@@ -85,6 +85,7 @@ export class TransitJourneyScene extends Phaser.Scene {
   private finished = false;
   private eventAt = 0;
   private eventStarted = false;
+  private chatterAt = Infinity;
   private raining = false;
   private tunnelUntil = 0;
   private visual: { kind: string; until: number } | null = null;
@@ -142,6 +143,7 @@ export class TransitJourneyScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.cameras.main.setBackgroundColor(0x000000).removeBounds().setScroll(0, 0);
     this.eventAt = this.plan.durationMs * 0.3;
+    this.chatterAt = this.plan.chatter ? chatterTime(this.plan) : Infinity;
 
     // the landscape, then the carriage around the window, then people and the HUD
     const sky = this.add.graphics();
@@ -285,6 +287,12 @@ export class TransitJourneyScene extends Phaser.Scene {
     while (this.stopIndex < stops && this.elapsed >= arrivalTime(plan, this.stopIndex))
       this.arrive(this.stopIndex++);
     if (!this.eventStarted && this.elapsed >= this.eventAt) this.startEvent();
+    if (this.elapsed >= this.chatterAt) {
+      // one line, a subtitle: the train never stops and nothing waits for a button
+      this.chatterAt = Infinity;
+      const c = this.plan.chatter;
+      if (c) this.say(c.speaker, c.text, 3800);
+    }
     this.drawFx();
     this.drawProgress();
     if (this.elapsed >= plan.durationMs) this.end(false);

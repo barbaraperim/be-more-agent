@@ -9,8 +9,15 @@ import {
   type KeyboardState,
 } from './keyboard';
 import { networkActions, settingsButton, wifiRows, type View, type WifiData } from './model';
-import { bars, failureLine, signalBars, type WifiNetwork } from './network';
-import { powerButton, shutdownLine, type PowerView } from './power';
+import {
+  bars,
+  failureLine,
+  PHASE_LINES,
+  signalBars,
+  staleStatus,
+  type WifiNetwork,
+} from './network';
+import { powerButton, powerExpired, shutdownLine, type PowerView } from './power';
 import type { ButtonName } from '../../protocol/events';
 
 const net = (ssid: string, extra: Partial<WifiNetwork> = {}): WifiNetwork => ({
@@ -111,7 +118,18 @@ describe('settings navigation', () => {
     });
     expect(press({ screen: 'menu', index: 0 }, 'b').effect).toEqual({ kind: 'leave' });
     expect(press({ screen: 'menu', index: 0 }, 'up', 'a').effect).toEqual({ kind: 'leave' });
-    expect(press({ screen: 'menu', index: 0 }, 'down', 'a').view).toEqual({ screen: 'power' });
+    expect(press({ screen: 'menu', index: 0 }, 'down', 'a').view).toEqual({ screen: 'data' });
+    expect(press({ screen: 'menu', index: 0 }, 'down', 'down', 'a').view).toEqual({
+      screen: 'rest',
+      index: 0,
+    });
+    expect(press({ screen: 'menu', index: 0 }, 'up', 'up', 'a').view).toEqual({
+      screen: 'power',
+    });
+    // Coming back selects the item the screen was opened from.
+    expect(press({ screen: 'power' }, 'b').view).toEqual({ screen: 'menu', index: 3 });
+    expect(press({ screen: 'rest', index: 1 }, 'b').view).toEqual({ screen: 'menu', index: 2 });
+    expect(press({ screen: 'data' }, 'b').view).toEqual({ screen: 'menu', index: 1 });
   });
 
   it('lists the networks, then refresh and hidden network', () => {
@@ -207,6 +225,24 @@ describe('Wi-Fi words', () => {
     expect(bars(90)).toBe('▮▮▮▮');
     expect(failureLine('auth_failed')).toMatch(/senha/);
     expect(failureLine('weird')).toBe(failureLine('failed'));
+    expect(failureLine('scan_unavailable')).toMatch(/procurar/);
+  });
+
+  it('keeps the last known status, marked stale, when it cannot be fetched', () => {
+    expect(staleStatus(null)).toBeNull();
+    const known = {
+      available: true,
+      connected: true,
+      ssid: 'Casa',
+      signal: 80,
+      internet: 'full' as const,
+      adapter: 'nmcli',
+      phase: 'connected' as const,
+      lastError: null,
+      simulated: false,
+    };
+    expect(staleStatus(known)).toEqual({ ...known, stale: true });
+    expect(PHASE_LINES.unknown).toMatch(/não sabe/);
   });
 });
 
@@ -231,12 +267,27 @@ describe('power', () => {
     expect(powerButton({ step: 'asking', action: 'reboot' }, 'a').effect).toBeUndefined();
   });
 
+  it('an expired token asks again with the safe answer selected, never renewing alone', () => {
+    const v: PowerView = { step: 'confirm', action: 'poweroff', token: 't', yes: true };
+    expect(powerExpired(v, 'other')).toBe(v); // an older timer
+    const expired = powerExpired(v, 't');
+    expect(expired).toEqual({ step: 'expired', action: 'poweroff', yes: false });
+    expect(powerExpired({ step: 'list', index: 0 }, 't')).toEqual({ step: 'list', index: 0 });
+    // A on "Ainda não" goes back; on "Tentar de novo" asks for a fresh token.
+    expect(powerButton(expired, 'a').effect).toEqual({ kind: 'cancel' });
+    expect(powerButton(powerButton(expired, 'right').view, 'a')).toEqual({
+      view: { step: 'asking', action: 'poweroff' },
+      effect: { kind: 'request', action: 'poweroff' },
+    });
+    expect(powerButton(expired, 'b').effect).toEqual({ kind: 'cancel' });
+  });
+
   it('says what is happening', () => {
     expect(shutdownLine('poweroff', 'running')).toMatch(/guardando/);
-    expect(shutdownLine('poweroff', 'done')).toBe(
+    expect(shutdownLine('poweroff', 'accepted')).toBe(
       'BMO está desligando. Aguarde antes de desconectar a energia.',
     );
-    expect(shutdownLine('reboot', 'done')).toMatch(/reiniciando/);
+    expect(shutdownLine('reboot', 'accepted')).toMatch(/reiniciando/);
   });
 
   it('a voice request is kept only while the settings are open', () => {

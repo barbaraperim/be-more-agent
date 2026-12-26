@@ -57,10 +57,18 @@ never deletes a photo by itself.
 
 ## Storage (`backend/app/photos/store.py`)
 
-Deleting is crash-safe: the photo is first renamed into `.trash/` (and the directory
-fsynced), then its thumbnail goes, then the index is saved, then the trash is emptied. A
-power cut at any point leaves either the photo listed and intact, or gone; on start the trash
-is emptied and orphan thumbnails removed.
+Deleting is crash-safe: the photo is first renamed into `.trash/` — a new `.trash/` is
+fsynced into the album folder before that, and after the rename both the album folder and
+`.trash/` are fsynced — then its thumbnail goes, then the index is saved (fsynced), then the
+trash is emptied. A power cut at any point leaves either the photo listed and intact, or
+gone; on start the trash is emptied, orphan thumbnails and half-written `.tmp` files removed.
+
+**microSD limits**: fsync makes the order of these steps survive a power cut on ext4, but
+only as far as the card keeps its promise. Cheap cards may acknowledge a flush while the data
+is still in their own cache, and a cut at that moment can lose the last operation (a just
+deleted photo could stay deleted or come back; an index may need the rebuild described
+below) or, rarely, corrupt the filesystem. Turning BMO off from the screen ([power.md](power.md))
+avoids this; a good-quality card and a stable power supply make it rarer.
 
 ```
 data/photos/
@@ -70,8 +78,8 @@ data/photos/
 ```
 
 - Every file is written to `.tmp`, fsynced and renamed (same pattern as the saves).
-- The photo goes to disk before the index; a deletion updates the index before removing
-  files. At worst a crash leaves an orphan file, and loading reconciles the index with the
+- The photo goes to disk before the index; a deletion moves the photo out of the album
+  folder before updating the index. At worst a crash leaves an orphan file, and loading reconciles the index with the
   directory: orphans are adopted (size read from the JPEG/PNG header, date from the id),
   entries whose file is gone are dropped. A lost or corrupt index is rebuilt the same way.
 - No image library: the screen resizes and makes the thumbnail. A missing thumbnail falls

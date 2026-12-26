@@ -160,6 +160,19 @@ the entrance's `spawn` becomes the checkpoint.
   Graphics, hidden off camera, and trains far from the camera are not drawn.
 - **Events** (`TRANSIT_EVENTS`): about 4 journeys in 10 have one, never blocking (subtitles
   only). Some happen once; two leave a collectible (`sparkles`, the BMO sticker).
+- **Remarks** (`TRANSIT_CHATTER`, `pickChatter`): on a journey without an event, about 3 in
+  10 have one short line from BMO or Babi, a subtitle halfway between two stops around the
+  middle (never covered by an announcement, never stopping the train, nothing to confirm).
+  They follow the journey: the metro under Bauru on a metro leg, the legs that do not move on
+  a trem, Babi's two lines only when she travels with Luís (one needs stations passed on the
+  way), and "esta viagem só existe porque você desenhou uma linha no mapa" once, on the very
+  first journey. After a remark, the next 2 journeys stay quiet, and the same one never comes
+  twice in a row (a session cooldown, not saved); the once-only one is recorded in
+  `eventsSeen` as `fala_<id>`. Only things of the game itself, never real events of Luís or
+  Babi.
+- **Skipping** (B or START, shown as "B: pular" at the bottom): the journey ends with a short
+  fade and the same arrival (destination, a following companion, statistics and any event's
+  collectible recorded once).
 - **The railway anomaly** (optional): after the anomalies have started and while the Lich is
   around, once in a while (`SPACING_MS`), opening Minha Rede shows a stretch of a line greyed
   and dashed, a station name eroding, and BMO a bit confused. It lasts until the tab is left.
