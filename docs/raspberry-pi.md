@@ -7,16 +7,45 @@ diagnostics (§6) and note what differs.
 
 ## 1. Parts
 
-| Part                        | Notes                                                                                                              |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Raspberry Pi 5 (8 GB)       | 4 GB works for the game and the cloud assistant; local AI (Ollama) wants 8 GB.                                     |
-| Power supply 27 W (5 V/5 A) | The official one. With a weaker supply the Pi limits USB current and throttles (the diagnostics show "subtensão"). |
-| Active Cooler               | The game plus Chromium keeps the CPU warm; local AI heats it fast.                                                 |
-| 5" screen, 800 × 480        | DSI or HDMI. The game renders at 400 × 240 and scales 2×.                                                          |
-| USB sound adapter           | With a 3.5 mm speaker and microphone, or a USB speakerphone. The Pi 5 has no analog audio jack.                    |
-| Camera Module 3 (optional)  | CSI ribbon (Pi 5 uses the narrow 22-pin cable). A USB webcam also works, through the browser.                      |
-| 7 buttons                   | Momentary push buttons: the yellow D-pad (4), red, green and the blue triangle.                                    |
-| microSD 32 GB+ (A2)         | Or an NVMe HAT for speed.                                                                                          |
+What BMO is built from (inventory of 2026-12-26). **Have** = received; the rest is still to buy
+or to decide.
+
+| Part                                                               | Status        | Notes                                                                                                                     |
+| ------------------------------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Raspberry Pi 5, 8 GB                                               | have          | 8 GB leaves room for local AI (Ollama).                                                                                   |
+| Active Cooler                                                      | have          | The game plus Chromium keeps the CPU warm; local AI heats it fast.                                                        |
+| microSD 64 GB                                                      | have          | A2 class if possible.                                                                                                     |
+| Official 27 W supply (5 V / 5 A, USB-C PD)                         | have          | Bench and charging. With a weaker supply the Pi limits USB current and throttles (§1a; the diagnostics show "subtensão"). |
+| Freenove 5" touchscreen, 800 × 480, DSI                            | have          | FNK0078. Plug-and-play on the Pi 5 (§4a). DSI ribbon cables and stand included.                                           |
+| Mini USB microphone                                                | have          | Separate from the speaker: two USB audio devices (§5).                                                                    |
+| USB speaker HK5002                                                 | have          | **Check** that it is a USB sound device and not only USB-powered with a 3.5 mm plug (§5). The Pi 5 has no analog jack.    |
+| 10 tactile buttons, 400-point breadboard, jumpers                  | have          | BMO uses 7 (§2): the yellow D-pad (4), red, green and the blue triangle.                                                  |
+| 2 USB extenders with mounting tabs, USB male-female cable          | have          | The two front USB ports (pen drives, controllers).                                                                        |
+| Neodymium magnets, M2.5 screws and standoffs, Phillips screwdriver | have          | Case closing and mounting.                                                                                                |
+| Portable power                                                     | **to decide** | Geekworm X1203 UPS with two 18650 cells, or a power bank (§1a, Linear BE-11).                                             |
+| Camera module + Pi 5 CSI cable (22-pin)                            | to buy        | Camera Module 3 or similar. A USB webcam also works, through the browser (§5).                                            |
+| 3D-printed case                                                    | to buy        | Plus extra internal cables and screws if needed.                                                                          |
+
+### 1a. Power and the USB ports
+
+The Pi 5 gives its USB ports 1.6 A in total only when the supply negotiates **5 V / 5 A** over
+USB-PD (the official 27 W supply does). Otherwise it limits them to **600 mA in total** and warns
+at boot (Raspberry Pi's white paper "USB Power Delivery on Raspberry Pi 5").
+
+BMO uses all four USB ports: the microphone, the speaker and the two front extenders. A small
+USB speaker can draw several hundred mA at high volume by itself, so 600 mA is tight: loud
+music plus a pen drive may cause under-voltage or a reboot. This weighs on the portable power
+choice:
+
+| Option                   | USB ports           | While charging                               | Battery level for BMO      |
+| ------------------------ | ------------------- | -------------------------------------------- | -------------------------- |
+| Geekworm X1203 + 2×18650 | 1.6 A (5.1 V / 5 A) | seamless switch, auto power-on               | yes (I2C fuel gauge, 0x36) |
+| Power bank, 5 V / 3 A    | 600 mA in total     | many cut the output a moment: the Pi reboots | no                         |
+
+With the X1203, set `PSU_MAX_CURRENT=5000` (`sudo rpi-eeprom-config -e`) and
+`usb_max_current_enable=1` in `/boot/firmware/config.txt`. With a 5 V / 3 A power bank,
+`usb_max_current_enable=1` only lifts the software limit, not what the bank can deliver. The
+research, sources and shopping list are in Linear BE-11.
 
 ## 2. Wiring the buttons
 
@@ -143,12 +172,40 @@ development computer), and `/api/dev/*` is off in production. On the Pi, use `ma
 `GET /api/device/diagnostics`; the dashboard's _Aparelho (Raspberry Pi)_ section shows the
 same checks for whichever backend it talks to.
 
+### 4a. The Freenove 5" display (FNK0078)
+
+Freenove's tutorial for the Pi 5 is assembly only: four standoffs, the DSI ribbon (mind the pin
+side), screws, power on, "the screen will display". No `dtoverlay`, no driver
+(docs.freenove.com, FNK0078, "Tutorial 5 inch && 7 inch").
+
+- **If it stays black** (not in Freenove's docs, a guess to try): these 800 × 480 DSI panels
+  usually speak the original 7" Touch Display's protocol, so add `dtoverlay=vc4-kms-dsi-7inch`
+  to `/boot/firmware/config.txt`, with `,dsi0` if the ribbon is in the Pi 5's port 0. Note
+  what worked here.
+- **Backlight**: `/sys/class/backlight/rpi_backlight/brightness`, 0 to 255, root only by default.
+  The udev rule in [rest-mode.md](rest-mode.md) lets BMO dim it while resting; without it BMO
+  dims only the image. The side button also steps the brightness by 10%.
+- **Touch**: capacitive; Chromium takes a tap as a click (tapping BMO's face surprises him).
+  Freenove's rotation and touch calibration steps are for X11 (`40-libinput.conf`) and the
+  legacy stack (`display_lcd_rotate`); the kiosk runs on labwc (Wayland), so mount the screen in
+  landscape and leave them alone.
+
 ## 5. Audio and camera
 
-**USB audio.** Plug the adapter in and run `./scripts/pi/audio.sh`: it makes the USB device
-PipeWire's default speaker and microphone, sets the volumes, plays a tone and records 3
-seconds to play back. Chromium follows PipeWire's defaults; WirePlumber remembers them.
-`./scripts/pi/audio.sh --list` only shows the devices.
+**USB audio.** Plug the microphone and the speaker in and run `./scripts/pi/audio.sh`: it makes
+the first USB output PipeWire's default speaker and the first USB input its default microphone,
+sets the volumes, plays a tone and records 3 seconds to play back. Chromium follows PipeWire's
+defaults; WirePlumber remembers them. `./scripts/pi/audio.sh --list` only shows the devices.
+
+With two separate devices (the mini USB microphone and the HK5002 speaker), check first:
+
+- `aplay -l` must list the **speaker** as a card. If it does not, the HK5002 only takes power
+  from USB and plays through a 3.5 mm plug: it then needs a USB sound adapter, because the Pi 5
+  has no analog jack.
+- `arecord -l` must list the **microphone**.
+- If the microphone also shows up as an output (some have a headphone jack), `audio.sh` may pick
+  it as the speaker: compare `--list` with the test tone, and set the right one with
+  `wpctl set-default <id>`.
 
 **Camera module.** With `BMO_CAMERA_SOURCE=picamera2` the backend takes the photo itself
 (`backend/app/hardware/picamera.py`): the screen shows the same countdown and the "Câmera
@@ -201,8 +258,8 @@ real device. Run this list on the Pi, in order, after `./scripts/pi/install.sh` 
 `--admin` once), and note the result and date of each line. Copy the table into the PR or an
 issue; anything not run stays **pending**.
 
-Before starting: official 27 W supply, active cooler, the 800 × 480 display, a USB
-microphone and speaker (or the chosen audio HAT), a USB drive formatted FAT32 or exFAT, a
+Before starting: official 27 W supply, active cooler, the Freenove 800 × 480 display, the
+USB microphone and the HK5002 speaker, a USB drive formatted FAT32 or exFAT, a
 phone with Spotify, a phone hotspot (for Wi-Fi tests). Keep a terminal over SSH open:
 `journalctl --user -fu bmo-backend`.
 
@@ -244,6 +301,9 @@ have no backlight control at all.
 
 - **Not run on a Pi yet.** Expect small fixes: package names on the chosen OS release, the
   labwc autostart path, the `wpctl status` format in `audio.sh`, the camera's colour or focus.
+- **Portable power** is not chosen yet (§1a). With the X1203, BMO could read the battery level
+  and the "charger unplugged" signal (GPIO6 on the X1200 family; free, the buttons use other
+  pins) to show the battery and shut down safely when it runs low. Not written until the choice.
 - **Raspberry Pi OS Lite** (no desktop) would save RAM, with `cage` or `labwc` started by a
   systemd unit; the desktop image was chosen because it brings autologin and PipeWire.
 - **Shutdown** is in the settings (▶ → Energia), not on a held button: the triangle's hold is
