@@ -13,7 +13,9 @@ import {
   PALETTES,
   STATIONS,
   TRAIN_MODELS,
+  TRANSIT_CHATTER,
   TRANSIT_EVENTS,
+  type LineKind,
 } from './content';
 import {
   allParts,
@@ -63,7 +65,9 @@ import {
 } from './network';
 import {
   arrivalTime,
+  chatterTime,
   eligibleEvents,
+  pickChatter,
   planJourney,
   progressAt,
   recordJourney,
@@ -529,6 +533,73 @@ describe('journeys', () => {
     expect(
       eligibleEvents(d, { babiWithLuis: false }).some((e) => e.id === 'passageiro_misterioso'),
     ).toBe(false);
+  });
+
+  it('a remark is rare, follows the context, cools down and never repeats in a row', () => {
+    const { d } = network();
+    const memory = { lastId: null as string | null, lastTrip: -Infinity };
+    const metro = { kinds: new Set<LineKind>(['metro']), babiWithLuis: false, stopsPassed: 0 };
+    // most journeys stay quiet
+    expect(pickChatter(d, metro, fixed(0.5), memory)).toBe(null);
+    // the first journey ever: the line the player drew, or the metro under Bauru
+    const first = pickChatter(d, metro, fixed(0), memory)!;
+    expect(['linha_desenhada', 'metro_bauru']).toContain(first.id);
+    // Babi's lines only with her; the trem line only on a trem
+    d.transit.trips = 5;
+    const ids = (ctx: typeof metro) =>
+      new Set(
+        [0, 0.2, 0.4, 0.6, 0.8, 0.99].map((r) => {
+          let n = 0;
+          return pickChatter(d, ctx, () => (n++ === 0 ? 0 : r), {
+            lastId: null,
+            lastTrip: -Infinity,
+          })?.id;
+        }),
+      );
+    expect(ids(metro)).toEqual(new Set(['metro_bauru']));
+    expect(ids({ kinds: new Set(['trem']), babiWithLuis: true, stopsPassed: 2 })).toEqual(
+      new Set(['trem_pernas', 'babi_nada', 'babi_mesmo_lugar']),
+    );
+    // cooldown: not on the next journeys; then never the same one twice in a row
+    memory.lastId = 'metro_bauru';
+    memory.lastTrip = 4;
+    expect(pickChatter(d, metro, fixed(0), memory)).toBe(null); // trip 5: too soon
+    d.transit.trips = 7;
+    expect(pickChatter(d, metro, fixed(0), memory)).toBe(null); // only option = the last one
+  });
+
+  it('a once-only remark is recorded and never comes back; skipped journeys too', () => {
+    const { d } = network();
+    const memory = { lastId: null as string | null, lastTrip: -Infinity };
+    const plan = planJourney(d, 'luis_apartment', 'babi_apartment', {
+      now,
+      rng: fixed(0.99),
+      chatterMemory: memory,
+    })!;
+    plan.chatter = TRANSIT_CHATTER.find((c) => c.id === 'linha_desenhada')!;
+    recordJourney(d, plan, memory); // skipped or not, recorded once
+    expect(memory).toEqual({ lastId: 'linha_desenhada', lastTrip: 1 });
+    expect(d.transit.eventsSeen.fala_linha_desenhada).toBe(1);
+    d.transit.trips = 0; // even if it looked like a first journey again
+    expect(
+      pickChatter(d, { kinds: new Set(), babiWithLuis: false, stopsPassed: 0 }, fixed(0), {
+        lastId: null,
+        lastTrip: -Infinity,
+      }),
+    ).toBe(null);
+  });
+
+  it('a journey with an event has no remark, and the remark avoids announcements', () => {
+    const { d } = network();
+    const plan = planJourney(d, 'luis_apartment', 'villa_borghese', {
+      now,
+      rng: fixed(0),
+      chatterMemory: { lastId: null, lastTrip: -Infinity },
+    })!;
+    expect(plan.event).not.toBe(null);
+    expect(plan.chatter).toBe(null);
+    expect(chatterTime({ durationMs: 30_000, stopTimes: [10_000, 20_000, 30_000] })).toBe(15_000);
+    expect(chatterTime({ durationMs: 10_000, stopTimes: [10_000] })).toBe(5000);
   });
 
   it('Babi is a passenger only after the story, and never while she is with Luís', () => {

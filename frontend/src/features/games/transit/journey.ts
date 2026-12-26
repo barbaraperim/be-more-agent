@@ -3,10 +3,12 @@ import type { SaveData } from '../state/save';
 import {
   JOURNEY,
   KM_PER_TILE,
+  TRANSIT_CHATTER,
   TRANSIT_EVENTS,
   type InteriorId,
   type LineKind,
   type SceneryId,
+  type TransitChatter,
   type TransitEventDefinition,
 } from './content';
 import {
@@ -81,6 +83,8 @@ export interface JourneyPlan {
   rain: boolean;
   interior: InteriorId;
   event: TransitEventDefinition | null;
+  /** A short remark on a journey without an event (most journeys have neither). */
+  chatter: TransitChatter | null;
 }
 
 export type Rng = () => number;
@@ -132,6 +136,55 @@ export function pickEvent(
     if (r < 0) return e;
   }
   return list[list.length - 1] ?? null;
+}
+
+/** The last remark heard in this session (not saved: a cooldown, not a record). */
+export interface ChatterMemory {
+  lastId: string | null;
+  lastTrip: number;
+}
+const sessionChatter: ChatterMemory = { lastId: null, lastTrip: -Infinity };
+
+const chatterKey = (id: string) => `fala_${id}`;
+
+/**
+ * Maybe one short remark, for a journey that has no event: a low chance, never on the
+ * journey right after another remark (`chatterCooldownTrips`), never the same one twice in a
+ * row, once-only ones never again. It depends on the legs (metro or trem), Babi travelling
+ * along, the stations passed and whether this is the first journey ever.
+ */
+export function pickChatter(
+  d: Readonly<SaveData>,
+  ctx: { kinds: ReadonlySet<LineKind>; babiWithLuis: boolean; stopsPassed: number },
+  rng: Rng,
+  memory: ChatterMemory = sessionChatter,
+): TransitChatter | null {
+  const t = d.transit;
+  if (t.trips - memory.lastTrip <= JOURNEY.chatterCooldownTrips) return null;
+  if (rng() >= JOURNEY.chatterChance) return null;
+  const list = TRANSIT_CHATTER.filter(
+    (c) =>
+      c.id !== memory.lastId &&
+      !(c.once && (t.eventsSeen[chatterKey(c.id)] ?? 0) > 0) &&
+      (!c.kind || ctx.kinds.has(c.kind)) &&
+      (!c.withBabi || ctx.babiWithLuis) &&
+      (!c.passesStations || ctx.stopsPassed > 0) &&
+      (!c.firstTrip || t.trips === 0),
+  );
+  if (list.length === 0) return null;
+  return list[Math.min(list.length - 1, Math.floor(rng() * list.length))] ?? null;
+}
+
+/** When a remark is said: halfway between the two stops around the middle of the journey,
+ * so a station announcement does not cover it. */
+export function chatterTime(plan: Pick<JourneyPlan, 'durationMs' | 'stopTimes'>): number {
+  const mid = plan.durationMs * 0.5;
+  let prev = 0;
+  for (const t of plan.stopTimes) {
+    if (t >= mid) return Math.round((prev + t) / 2);
+    prev = t;
+  }
+  return Math.round(mid);
 }
 
 export function isNight(now: Date): boolean {
@@ -236,7 +289,7 @@ export function planJourney(
   d: Readonly<SaveData>,
   from: string,
   to: string,
-  options: { now: Date; rng: Rng; babiWithLuis?: boolean },
+  options: { now: Date; rng: Rng; babiWithLuis?: boolean; chatterMemory?: ChatterMemory },
 ): JourneyPlan | null {
   const route = routeBetween(d, from, to);
   if (!route || route.legs.length === 0) return null;
@@ -277,6 +330,18 @@ export function planJourney(
   );
   const { durationMs, stopTimes } = timing(stretches, legs.length);
   const event = pickEvent(d, { babiWithLuis: options.babiWithLuis ?? false }, options.rng);
+  const chatter = event
+    ? null
+    : pickChatter(
+        d,
+        {
+          kinds: new Set(legs.map((l) => l.kind)),
+          babiWithLuis: options.babiWithLuis ?? false,
+          stopsPassed: Math.max(0, stops.length - 1),
+        },
+        options.rng,
+        options.chatterMemory,
+      );
   const rain = event?.visual === 'rain' || options.rng() < JOURNEY.rainChance;
   return {
     from,
@@ -293,6 +358,7 @@ export function planJourney(
     rain,
     interior: interiorOf(first.train),
     event,
+    chatter,
   };
 }
 
@@ -300,7 +366,11 @@ export function planJourney(
  * The journey happened (arrived, or skipped: it still counts): statistics, the event seen,
  * and the collectible it left, if any. Called once per journey.
  */
-export function recordJourney(d: SaveData, plan: JourneyPlan): void {
+export function recordJourney(
+  d: SaveData,
+  plan: JourneyPlan,
+  memory: ChatterMemory = sessionChatter,
+): void {
   const t = d.transit;
   t.trips += 1;
   t.distance = Math.round((t.distance + plan.km) * 10) / 10;
@@ -314,5 +384,13 @@ export function recordJourney(d: SaveData, plan: JourneyPlan): void {
     t.eventsSeen[plan.event.id] = (t.eventsSeen[plan.event.id] ?? 0) + 1;
     const reward = plan.event.reward;
     if (reward && !t.found.includes(reward)) t.found.push(reward);
+  }
+  if (plan.chatter) {
+    memory.lastId = plan.chatter.id;
+    memory.lastTrip = t.trips;
+    if (plan.chatter.once) {
+      const key = chatterKey(plan.chatter.id);
+      t.eventsSeen[key] = (t.eventsSeen[key] ?? 0) + 1;
+    }
   }
 }
