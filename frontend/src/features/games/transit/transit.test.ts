@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isUnderTrack, MAP_TRAIN, mapKey, mapLines, platformPoint } from './mapLines';
+import { MAP_TRAIN, mapKey, mapLines, platformPoint } from './mapLines';
 import { activate } from '../cartography/model';
 import { emptySave, parseSave, SaveStore, type SaveData } from '../state/save';
 import { completeEvent } from '../state/actions';
@@ -38,7 +38,7 @@ import {
   nextLineNumber,
   operatingLines,
   railwayAnomalyDue,
-  stationForLocation,
+  placeOf,
   stationName,
   unlockHint,
   unlockTransit,
@@ -182,17 +182,8 @@ describe('stations', () => {
   it('every station is a real place, with a unique cell on the grid', () => {
     const cells = new Set(STATIONS.map((s) => `${s.x},${s.y}`));
     expect(cells.size).toBe(STATIONS.length);
-    expect(stationForLocation('unesp_library_dungeon')).toBe('unesp');
-    expect(stationForLocation('bar_uba')).toBe('bar_uba');
-    expect(stationForLocation(null)).toBe(null);
-    // the Villa has two: its main one by default, else the one closer to Luís
-    expect(stationForLocation('villa_borghese')).toBe('villa_borghese');
-    expect(stationForLocation('villa_borghese', { x: 74 * 16, y: 44 * 16 })).toBe(
-      'villa_borghese_norte',
-    );
-    expect(stationForLocation('villa_borghese', { x: 76 * 16, y: 158 * 16 })).toBe(
-      'villa_borghese',
-    );
+    // the Villa has two, each with its own name
+    expect(placeOf('villa_borghese_norte')).toBe('villa_borghese');
     expect(stationName('villa_borghese_norte')).toBe('Villa Borghese Norte');
     expect(stationName('villa_borghese')).toBe('Villa Borghese Sul');
     expect(stationName('bar_uba')).not.toBe('bar_uba');
@@ -512,8 +503,10 @@ describe('journeys', () => {
     expect(plan.event).toBe(null);
     expect(plan.night).toBe(false);
     expect(plan.light).toBe('day');
-    expect(plan.durationMs).toBeGreaterThanOrEqual(5000);
-    expect(plan.durationMs).toBeLessThanOrEqual(13000);
+    // two stretches and a transfer, at a calm pace (slower than it used to be)
+    expect(plan.durationMs).toBeGreaterThanOrEqual(JOURNEY_TIMING.minMs);
+    expect(plan.durationMs).toBeGreaterThan(2 * JOURNEY_TIMING.msPerStop);
+    expect(plan.durationMs).toBeLessThanOrEqual(JOURNEY_TIMING.maxMs);
   });
 
   it('no plan without a connection (or over an inactive line)', () => {
@@ -588,7 +581,8 @@ describe('metro or trem, and the view from outside', () => {
     expect(t.lines[0]?.kind).toBe('metro');
     expect(t.journeyView).toBe('inside');
     expect(emptyTransit().journeyView).toBe('inside');
-    expect(parseTransit({ journeyView: 'outside' }).journeyView).toBe('outside');
+    // the view from above is gone: it opens on the street, the nearest thing to it
+    expect(parseTransit({ journeyView: 'outside' }).journeyView).toBe('street');
     expect(parseTransit({ journeyView: 'street' }).journeyView).toBe('street');
     expect(
       parseTransit({ lines: [{ id: 'l1', stations: ['a', 'b'], kind: 'trem' }] }).lines[0]?.kind,
@@ -724,16 +718,6 @@ describe('trem lines on the outside map', () => {
     expect(mapKey(d)).toBe(k0);
     updateLine(d, metro, { kind: 'trem' });
     expect(mapKey(d)).not.toBe(k0);
-  });
-
-  it('Luís under a viaduct is seen (the track turns see-through)', () => {
-    const d = base();
-    createLine(d, { ...draft(['babi_apartment', 'villa_borghese']), kind: 'trem' });
-    const lines = mapLines(d.transit.lines);
-    const s = lines[0]!.stretches[0]!;
-    const mid = { x: (s[0]!.x + s[1]!.x) / 2, y: (s[0]!.y + s[1]!.y) / 2 };
-    expect(isUnderTrack(lines, mid)).toBe(true);
-    expect(isUnderTrack(lines, { x: mid.x, y: mid.y + 200 })).toBe(false);
   });
 
   it('a train on the map waits at a station, then goes on; a shuttle comes back', () => {

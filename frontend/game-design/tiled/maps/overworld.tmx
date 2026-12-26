@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="160" height="256" tilewidth="16" tileheight="16" infinite="0" nextlayerid="15" nextobjectid="65">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="160" height="256" tilewidth="16" tileheight="16" infinite="0" nextlayerid="15" nextobjectid="66">
  <editorsettings>
   <export target="../../../public/assets/games/tilemaps/overworld.json" format="json"/>
  </editorsettings>
@@ -2468,6 +2468,13 @@
   <object id="43" name="babi_apartment" type="spawn" x="2088" y="1560">
    <properties>
     <property name="locationId" value="babi_apartment"/>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="65" name="golden_park_gate" type="spawn" x="2120" y="2184">
+   <properties>
+    <property name="locationId" value="golden_park_gate"/>
     <property name="facing" value="down"/>
    </properties>
    <point/>

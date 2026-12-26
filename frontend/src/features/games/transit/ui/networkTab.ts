@@ -76,7 +76,6 @@ export async function networkTab(ctx: AppContext): Promise<TabOutcome> {
         highlight: selected?.id ?? null,
         cursor: null,
         draft: null,
-        route: null,
         focusDraft: false,
       });
       drawSidebar(ctx, side, lines, cursor, top);
@@ -488,9 +487,7 @@ async function newLine(ctx: AppContext, map: NetworkMap): Promise<boolean> {
     map.set({ draft: null, focusDraft: false });
     await say(ctx, BMO, [
       `Linha ${number} inaugurada! BMO cortou uma fita imaginária.`,
-      ...(first
-        ? ['Em "Embarcar" você pode viajar por ela, saindo de qualquer estação da linha.']
-        : []),
+      ...(first ? ['Para viajar, é só ir até a entrada de qualquer estação da linha.'] : []),
     ]);
     return true;
   }

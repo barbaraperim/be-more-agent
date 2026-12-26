@@ -19,13 +19,12 @@ import {
   trainAt,
   transferStations,
   type Pt,
-  type RouteLeg,
 } from '../network';
 import type { LineSave } from '../save';
 import { C, text, textWidth, type AppContext } from './kit';
 
 /**
- * The schematic map (Minha Rede, Embarcar): a cream sheet with a river and parks, stations as
+ * The schematic map (Minha Rede): a cream sheet with a river and parks, stations as
  * white dots (interchanges bigger), lines in straight and 45° strokes running side by side
  * where they share a stretch, and each line's train gliding along, pausing at stations.
  * A static layer is redrawn only when the state changes; the trains are redrawn per frame.
@@ -45,8 +44,6 @@ export interface MapState {
   cursor: string | null;
   /** A line being drawn: its stations so far and colour; `closed` for a loop. */
   draft: { stations: string[]; color: number; closed: boolean } | null;
-  /** A journey to show (Embarcar): its legs drawn on top. */
-  route: { legs: RouteLeg[]; colors: Map<string, number> } | null;
   /** Hide lines that are not part of the draft (the draft is the only thing in colour). */
   focusDraft: boolean;
   /** The railway anomaly, presentation only: a stretch loses its colour, a name its letters. */
@@ -67,7 +64,6 @@ export class NetworkMap {
     highlight: null,
     cursor: null,
     draft: null,
-    route: null,
     focusDraft: false,
     anomaly: null,
   };
@@ -153,8 +149,8 @@ export class NetworkMap {
       .filter((l) => l.stations.length >= 2);
     const offsets = sharedOffsets(lines, LINE_W + 1);
     const pos = (id: string) => this.pos(id);
-    const { highlight, draft, route, focusDraft, anomaly } = this.state;
-    const dimOthers = highlight !== null || route !== null || (draft !== null && focusDraft);
+    const { highlight, draft, focusDraft, anomaly } = this.state;
+    const dimOthers = highlight !== null || (draft !== null && focusDraft);
 
     this.tracks = [];
     lines.forEach((line, idx) => {
@@ -197,21 +193,6 @@ export class NetworkMap {
       }
     });
 
-    if (route) {
-      for (const leg of route.legs) {
-        const color = route.colors.get(leg.lineId) ?? C.ink;
-        for (let i = 0; i + 1 < leg.stations.length; i++) {
-          this.stroke(
-            g,
-            stretchPath(at(leg.stations, i), at(leg.stations, i + 1), pos, 0),
-            color,
-            1,
-            LINE_W + 2,
-          );
-        }
-      }
-    }
-
     if (draft && draft.stations.length) {
       const pairs: [string, string][] = [];
       for (let i = 0; i + 1 < draft.stations.length; i++)
@@ -229,14 +210,12 @@ export class NetworkMap {
     // stations
     const transfers = transferStations(lines.filter((l) => l.active));
     const fresh = new Set(newStations(d));
-    const routeStations = new Set(route?.legs.flatMap((l) => l.stations) ?? []);
     const draftStations = new Set(draft?.stations ?? []);
     for (const s of stations) {
       const p = this.pos(s.id);
       const big = transfers.has(s.id);
       const r = big ? 6 : 4;
-      const faded = route !== null && !routeStations.has(s.id);
-      g.fillStyle(C.ink, faded ? 0.4 : 1);
+      g.fillStyle(C.ink, 1);
       g.fillCircle(p.x, p.y, r + 2);
       g.fillStyle(0xffffff, 1);
       g.fillCircle(p.x, p.y, r);
@@ -268,7 +247,7 @@ export class NetworkMap {
       );
       g.fillStyle(C.map, 0.85);
       g.fillRect(lx - 1, ly + 1, tw + 2, 11);
-      const t = text(this.ctx.scene, lx, ly, name, faded ? C.disabled : C.ink);
+      const t = text(this.ctx.scene, lx, ly, name, C.ink);
       this.root.add(t);
       this.labels.push(t);
     }
@@ -334,10 +313,10 @@ export class NetworkMap {
     g.clear();
     this.drawTop();
     const d = this.ctx.data();
-    const { highlight, route, draft, focusDraft } = this.state;
+    const { highlight, draft, focusDraft } = this.state;
     for (const { line, track, moves, color, phase } of this.tracks) {
       if (draft && focusDraft) continue;
-      const dim = (highlight !== null && line.id !== highlight) || route !== null;
+      const dim = highlight !== null && line.id !== highlight;
       const own = trainById(d, line.trainId);
       const body = own ? paintHex(own.colors.primary) : color;
       const p = trainAt(track, moves, this.time + phase, DWELL);

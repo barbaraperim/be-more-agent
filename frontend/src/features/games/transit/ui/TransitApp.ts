@@ -3,7 +3,6 @@ import Phaser from 'phaser';
 import type { ButtonName } from '../../../../protocol/events';
 import { HORNS, TRANSIT_TEXT } from '../content';
 import { markPartsAnnounced, newParts, PART_KIND_NAMES } from '../model';
-import { boardTab } from './boardTab';
 import { fleetTab } from './fleetTab';
 import {
   ButtonQueue,
@@ -22,10 +21,10 @@ import { TAB, type TabOutcome } from './tabs';
 import { bmoFace, say } from './widgets';
 import { workshopTab } from './workshopTab';
 
-/** What the app ends with: closed, or Luís boards a train from `from` to `to`. */
-export type TransitResult = { kind: 'close' } | { kind: 'board'; from: string; to: string };
+/** What the app ends with (boarding happens at the stations, never from the app). */
+export type TransitResult = { kind: 'close' };
 
-const TABS = [networkTab, workshopTab, fleetTab, boardTab] as const;
+const TABS = [networkTab, workshopTab, fleetTab] as const;
 
 /** Sounds the app and the journey use (assets/games/audio/transit/, see transit_sounds.py). */
 export const TRANSIT_SOUNDS = [
@@ -53,8 +52,8 @@ export function loadTransitSounds(scene: Phaser.Scene): void {
 }
 
 /**
- * The BMO Transit app, opened from BMO's menu. A teal BMO header with the four tabs (Minha
- * Rede, Oficina, Minha Frota, Embarcar), the tab's screen, and a legend of the controls at
+ * The BMO Transit app, opened from BMO's menu. A teal BMO header with the three tabs (Minha
+ * Rede, Oficina, Minha Frota; boarding is at the stations' entrances), the tab's screen, and a legend of the controls at
  * the bottom. Every screen is async code awaiting buttons (no drag and drop anywhere):
  * the scene forwards its buttons to `press` and awaits `run`.
  */
@@ -128,7 +127,6 @@ export class TransitApp {
         clear(this.content);
         clear(this.overlay);
         if (outcome.kind === 'close') return { kind: 'close' };
-        if (outcome.kind === 'board') return { kind: 'board', from: outcome.from, to: outcome.to };
         tab =
           outcome.kind === 'goto' ? outcome.tab : (tab + outcome.delta + TABS.length) % TABS.length;
       }

@@ -1,8 +1,5 @@
-/** How a tab ends: switch tab (relative or to a given one), close the app, or board a train. */
+/** How a tab ends: switch tab (relative or to a given one), or close the app. */
 export type TabOutcome =
-  | { kind: 'tab'; delta: 1 | -1 }
-  | { kind: 'goto'; tab: number }
-  | { kind: 'close' }
-  | { kind: 'board'; from: string; to: string };
+  { kind: 'tab'; delta: 1 | -1 } | { kind: 'goto'; tab: number } | { kind: 'close' };
 
-export const TAB = { network: 0, workshop: 1, fleet: 2, board: 3 } as const;
+export const TAB = { network: 0, workshop: 1, fleet: 2 } as const;

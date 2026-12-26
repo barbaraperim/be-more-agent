@@ -9,9 +9,10 @@ import type { EntranceKind } from './model';
  * the right (x 16..47), open towards the front (south) where Luís stands.
  *
  * - metro: a stairway going down behind a metal railing, the teal BMO Transit roundel.
- * - trem: a stairway going up between two low walls, towards the platform drawn above it by
- *   the viaduct (overworldTrains.ts), the coral trem roundel.
- * - both: the trem's stairway, both roundels on the post.
+ * - trem: a tram stop on the ground (the trem runs along the streets): a raised platform under
+ *   a coral canopy, a glass back panel and a bench; its rails arrive behind it. The coral trem
+ *   roundel.
+ * - both: the trem's stop, both roundels on the post.
  */
 export const ENTRANCE_SIZE = { w: 48, h: 48 } as const;
 const TEXTURES: Record<EntranceKind, string> = {
@@ -34,9 +35,6 @@ const STEPS = [0x221f27, 0x332f39, 0x47424d, 0x5e5864, 0x78717c, 0x948c95];
 
 const CORAL = 0xe8875b;
 const CORAL_DARK = 0xb85f3c;
-/** Treads of the rising stairs, near (bottom) to far (top), lit from above. */
-const TREADS = [0xbdb4a8, 0xc8c0b4, 0xd3cbc0, 0xddd6cc, 0xe7e1d8];
-const RISER = 0x8f877d;
 
 type Paint = (x: number, y: number, w: number, h: number, c: number) => void;
 
@@ -54,7 +52,7 @@ export function entranceTexture(scene: Phaser.Scene, kind: EntranceKind): string
     drawPost(g, r);
     drawMetroRoundel(g, r, 8, 9);
   } else {
-    drawStairsUp(r);
+    drawShelter(g, r);
     drawPost(g, r);
     if (kind === 'trem') drawTremRoundel(g, r, 8, 9);
     else {
@@ -140,7 +138,7 @@ function drawMetroRoundel(g: Phaser.GameObjects.Graphics, r: Paint, cx: number, 
   r(cx + 2, cy + 3, 1, 2, WHITE);
 }
 
-/** The trem's mark: a coral disc, a white train front riding on a bar (the viaduct). */
+/** The trem's mark: a coral disc, a white train front on its rails. */
 function drawTremRoundel(g: Phaser.GameObjects.Graphics, r: Paint, cx: number, cy: number): void {
   g.fillStyle(INK, 1);
   g.fillCircle(cx, cy, 7);
@@ -151,41 +149,50 @@ function drawTremRoundel(g: Phaser.GameObjects.Graphics, r: Paint, cx: number, c
   r(cx - 2, cy - 4, 4, 2, CORAL_DARK); // windscreen
   r(cx - 2, cy - 1, 1, 1, 0xf2c14e); // lights
   r(cx + 1, cy - 1, 1, 1, 0xf2c14e);
-  r(cx - 5, cy + 2, 10, 1, WHITE); // the viaduct's deck
-  r(cx - 3, cy + 3, 1, 2, WHITE); // and its pillars
-  r(cx + 2, cy + 3, 1, 2, WHITE);
+  r(cx - 3, cy + 2, 1, 2, WHITE); // its wheels
+  r(cx + 2, cy + 2, 1, 2, WHITE);
+  r(cx - 5, cy + 4, 10, 1, WHITE); // on the rails
 }
 
 /**
- * Stairs going up, away from Luís (north), between two low walls with handrails; the top
- * disappears under the platform the viaduct draws above it.
+ * The trem's stop, seen like the rest of the town (from above, a little from the front): a
+ * stone platform with a kerb, a glass panel at the back, a bench, two posts and a coral canopy
+ * over them. Open at the front, where Luís stands; the rails arrive behind it.
  */
-function drawStairsUp(r: Paint): void {
-  // paving at the foot
-  r(16, 40, 32, 8, STONE_DARK);
-  r(17, 41, 30, 6, STONE);
-  // the flight: treads and risers, nearest at the bottom
-  const x = 21;
-  const w = 22;
-  const stepH = 5;
-  const bottom = 42;
-  for (let i = 0; i * stepH < bottom - 4; i++) {
-    const y = bottom - (i + 1) * stepH;
-    const tread = TREADS[Math.min(TREADS.length - 1, Math.floor(i / 1.6))] ?? STONE;
-    r(x, y, w, stepH, tread);
-    r(x, y + stepH - 1, w, 1, RISER);
+function drawShelter(g: Phaser.GameObjects.Graphics, r: Paint): void {
+  // the platform: a raised slab with a lit kerb and a yellow safety line at the back
+  g.fillStyle(0x000000, 0.18);
+  g.fillRect(17, 45, 31, 3);
+  r(16, 18, 32, 28, STONE_DARK);
+  r(17, 19, 30, 25, STONE);
+  for (let x = 19; x < 46; x += 6) r(x, 20, 1, 24, 0xc9c1b3); // paving joints
+  r(17, 31, 30, 1, 0xc9c1b3);
+  r(17, 19, 30, 1, 0xf2c14e); // safety line along the rails' side
+  r(16, 44, 32, 2, 0x8f877d); // the kerb's face, at the front
+  // the glass back panel, between the posts
+  r(21, 13, 22, 15, 0x9ccbd6);
+  r(21, 13, 22, 1, 0xd7eef2);
+  r(22, 15, 2, 10, 0xd7eef2); // a glint
+  r(21, 27, 22, 1, METAL_DARK);
+  // the bench in front of it
+  r(23, 28, 18, 3, 0x9a6a46);
+  r(23, 28, 18, 1, 0xc08a5e);
+  r(24, 31, 2, 3, METAL_DARK);
+  r(38, 31, 2, 3, METAL_DARK);
+  // the two posts
+  for (const px of [19, 43]) {
+    r(px, 10, 2, 32, METAL_DARK);
+    r(px, 10, 1, 32, METAL_LIGHT);
+    r(px - 1, 41, 4, 2, METAL_DARK);
   }
-  // the two low walls, coral-capped like the trem's mark, with metal handrails
-  for (const wx of [17, 43]) {
-    r(wx, 2, 4, 40, STONE_DARK);
-    r(wx, 2, 4, 1, CORAL);
-    r(wx, 3, 4, 1, CORAL_DARK);
-    r(wx + 1, 4, 2, 38, METAL);
-    r(wx + 1, 4, 1, 38, METAL_LIGHT);
-  }
-  // their ends at the foot
-  r(16, 40, 6, 4, METAL_DARK);
-  r(42, 40, 6, 4, METAL_DARK);
-  r(17, 40, 4, 1, METAL_LIGHT);
-  r(43, 40, 4, 1, METAL_LIGHT);
+  // the canopy: coral, with a darker front edge and its shadow on the platform
+  g.fillStyle(0x000000, 0.14);
+  g.fillRect(18, 16, 28, 4);
+  r(16, 3, 32, 10, CORAL_DARK);
+  r(17, 3, 30, 8, CORAL);
+  r(17, 3, 30, 1, 0xf3a885);
+  r(16, 12, 32, 2, INK);
+  // the little train mark on its front edge
+  r(29, 5, 6, 4, WHITE);
+  r(30, 6, 4, 1, CORAL_DARK);
 }

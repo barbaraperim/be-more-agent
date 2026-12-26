@@ -8,8 +8,8 @@ import { UI_FONT } from '../overworld/config';
 import { HORNS } from '../transit/content';
 import { interiorOf } from '../transit/model';
 import { arrivalTime, progressAt, type JourneyPlan } from '../transit/journey';
-import { OutsideView, preloadOutside } from '../transit/outsideView';
-import { JOURNEY_VIEWS, type JourneyView } from '../transit/save';
+import { StreetView, preloadStreetView } from '../transit/streetView';
+import type { JourneyView } from '../transit/save';
 import {
   FLOOR_Y,
   LAYER_W,
@@ -60,10 +60,9 @@ const SPEED = 0.32;
  * hills, campus, a gothic night...), day, sunset or night by the device's clock, sometimes
  * with rain. The speaker announces each stop and transfer; a progress bar shows the way; a
  * little event may happen without ever asking for anything. Short, and B/START skip it.
- * A plays the train's horn. SELECT cycles the views: inside, from outside (transit/outsideView.ts:
- * the train crossing the real map along the streets, on its viaduct (trem) or in BMO's X-ray
- * (metro)), and the street (Luís's head on a little cart, Babi's behind him, rolling down the
- * streets).
+ * A plays the train's horn. SELECT switches between the two views: inside, and the street
+ * (transit/streetView.ts: Luís's head on a little cart, Babi's behind him, rolling down the
+ * real town's streets).
  *
  * Runs on top of the paused map (MinigameManager), which changes map once it finishes.
  */
@@ -93,8 +92,8 @@ export class TransitJourneyScene extends Phaser.Scene {
   private reduced = false;
   private eventFx: Phaser.GameObjects.Graphics | null = null;
   private babiVisited = false;
-  private outside: OutsideView | null = null;
-  /** What only the view from inside shows (hidden from outside). */
+  private outside: StreetView | null = null;
+  /** What only the view from inside shows (hidden in the street view). */
   private insideObjects: Phaser.GameObjects.GameObject[] = [];
 
   constructor() {
@@ -127,7 +126,7 @@ export class TransitJourneyScene extends Phaser.Scene {
     if (!this.cache.bitmapFont.exists(UI_FONT.key))
       this.load.bitmapFont(UI_FONT.key, UI_FONT.png, UI_FONT.xml);
     loadTransitSounds(this);
-    preloadOutside(this);
+    preloadStreetView(this);
   }
 
   create(): void {
@@ -168,7 +167,7 @@ export class TransitJourneyScene extends Phaser.Scene {
     this.subtitle = this.add.container(0, 0).setDepth(60).setScrollFactor(0);
     this.drawHud();
     const input = this.launch.input;
-    this.outside = new OutsideView(this, this.plan, this.reduced, {
+    this.outside = new StreetView(this, this.plan, this.reduced, {
       outfit: input.outfit,
       accessories: input.accessories,
       babi: input.babiWithLuis ? input.babiStyle : null,
@@ -226,23 +225,22 @@ export class TransitJourneyScene extends Phaser.Scene {
   }
 
   private get view(): JourneyView {
-    return this.outside?.shown ?? 'inside';
+    return this.outside?.isVisible ? 'street' : 'inside';
   }
 
   private nextView(): JourneyView {
-    const i = JOURNEY_VIEWS.indexOf(this.view);
-    return JOURNEY_VIEWS[(i + 1) % JOURNEY_VIEWS.length] ?? 'inside';
+    return this.view === 'inside' ? 'street' : 'inside';
   }
 
-  /** Inside the carriage, the train over the map, or the street. A quick blink between them. */
+  /** Inside the carriage, or the street. A quick blink between them. */
   private setView(view: JourneyView): void {
     if (!this.outside || this.view === view) return;
-    const out = view !== 'inside';
+    const out = view === 'street';
     if (!this.reduced) this.cameras.main.flash(180, 0, 0, 0);
     for (const o of this.insideObjects)
       (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(!out);
     this.eventFx?.setVisible(!out);
-    this.outside.show(view === 'inside' ? null : view);
+    this.outside.setVisible(out);
     this.outside.update(this.elapsed);
   }
 

@@ -149,8 +149,10 @@ export const STATION_ENTRANCES: readonly StationEntrance[] = [
   {
     station: 'babi_apartment',
     scene: 'overworld',
-    tile: { x: 126, y: 95 },
-    spawn: 'babi_apartment',
+    // Outside the condominium (no room beside its wall): across the Rua Golden Park, facing
+    // its gate, the rails arriving behind it from the street.
+    tile: { x: 131, y: 133 },
+    spawn: 'golden_park_gate',
   },
   {
     station: 'villa_borghese',
@@ -582,14 +584,14 @@ export const RESERVE_TRAIN_NAME = 'Trem reserva do BMO';
 /** Seconds per stop, and the journey's limits (it is short on purpose, and skippable). */
 export const JOURNEY = {
   /** The shortest stretch between two stations. */
-  msPerStop: 2200,
+  msPerStop: 3600,
   /**
    * Per overworld tile of track: long stretches take longer, so the view from outside (the
    * train crossing the map) never rushes. Both views share the same timing.
    */
-  msPerTile: 32,
-  minMs: 5000,
-  maxMs: 24000,
+  msPerTile: 70,
+  minMs: 9000,
+  maxMs: 45000,
   /** Of each stretch, the part spent arriving and waiting at the station (the rest moves). */
   dwell: 0.12,
   /** Chance of one little event on a journey. */
@@ -805,7 +807,7 @@ export const TRANSIT_EVENTS: readonly TransitEventDefinition[] = [
 export const TRANSIT_TEXT = {
   appName: 'BMO Transit',
   menuLabel: 'Transit',
-  tabs: ['Minha Rede', 'Oficina', 'Minha Frota', 'Embarcar'] as const,
+  tabs: ['Minha Rede', 'Oficina', 'Minha Frota'] as const,
   intro: [
     'BMO registrou alguns lugares na Cartografia.',
     'Mas existe uma coisa que BMO ainda não compreende.',
@@ -835,15 +837,8 @@ export const TRANSIT_TEXT = {
     'BMO detectou uma pequena deficiência na infraestrutura ferroviária.',
     'Não existe um caminho até esse destino. Talvez seja uma oportunidade para construir outra linha!',
   ],
-  /** Opening Embarcar inside a place: trains only run outside. */
-  indoors: [
-    'Os trens do BMO Transit passam só do lado de fora.',
-    'Saia e procure a entrada da estação para embarcar.',
-  ],
-  notAtStation: [
-    'Você não está em nenhuma estação agora.',
-    'Caminhe até um dos lugares da sua rede e chame o BMO Transit de lá.',
-  ],
+  /** The menu at a station's entrance: where its trains and metros go. */
+  boardTitle: (station: string) => `${station}: para onde?`,
   noLinesHere: [
     'Esta estação ainda não tem nenhuma linha ativa.',
     'Na Minha Rede você pode criar uma linha que passe por aqui.',
