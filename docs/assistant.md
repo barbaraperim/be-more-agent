@@ -196,6 +196,17 @@ computer or a Raspberry Pi.
 | whisper.cpp       | voice input needs the internet (Groq or Gemini); typing still works                                    |
 | Piper             | the browser's voice (local voices only in local-only mode), or text on screen                          |
 
+**How BMO knows.** On the Pi, NetworkManager's connectivity check (asked every 20 s, and on every
+Wi-Fi screen) says whether there is internet, over any link. `none`, `limited` or `portal` make
+the router and the transcriber go local at once, without waiting for a cloud call to fail; `full`
+brings the cloud back right away (`Runtime._network_status`, `internet_missing`). Without
+NetworkManager (development), a failed cloud call still marks BMO offline for a while, as before.
+
+**The face.** While there is no internet BMO waits on the `offline` face (calm, small cloud), not
+`idle`: after an answer from Ollama or a local command, when the internet goes away while he
+waits, and when he wakes up. It goes back to `idle` when the internet returns. An answer under way
+is never interrupted; it ends on the right face.
+
 ## 3e. Web search (`web_search` tool)
 
 The models only know what they learned in training, so for things that change (weather,

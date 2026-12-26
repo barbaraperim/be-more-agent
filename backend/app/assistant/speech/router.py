@@ -36,13 +36,18 @@ class SpeechRouter:
         *,
         simulation: Callable[[], Simulation] = Simulation,
         local_only: Callable[[], bool] = lambda: False,
+        offline: Callable[[], bool] = lambda: False,
         on_event: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
     ) -> None:
         self.entries = entries
         self._simulation = simulation
         self._local_only = local_only
+        self._network_offline = offline
         self.on_event = on_event
         self.calls: deque[dict[str, Any]] = deque(maxlen=30)
+
+    def _offline(self) -> bool:
+        return self._simulation().internet_loss or self._network_offline()
 
     def usable(self) -> list[tuple[SpeechEntry, str]]:
         out: list[tuple[SpeechEntry, str]] = []
@@ -50,7 +55,7 @@ class SpeechRouter:
             caps = e.provider.capabilities()
             if not caps.configured:
                 continue
-            if e.cloud and (self._local_only() or self._simulation().internet_loss):
+            if e.cloud and (self._local_only() or self._offline()):
                 continue
             out.append((e, "ok"))
         return out
@@ -89,7 +94,7 @@ class SpeechRouter:
             kind = (
                 "local_unavailable"
                 if self._local_only()
-                else ("offline" if self._simulation().internet_loss else "not_configured")
+                else ("offline" if self._offline() else "not_configured")
             )
             raise ProviderError(kind, self.capabilities().note or "no speech-to-text")
         last: ProviderError | None = None

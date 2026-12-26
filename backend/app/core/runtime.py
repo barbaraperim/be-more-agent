@@ -38,7 +38,7 @@ from app.hardware import Hardware, MockHardware, create_hardware
 from app.music.librespot import LibrespotClient
 from app.music.player import MusicPlayer
 from app.network.manager import NetworkStatus, create_network
-from app.network.service import NetworkService
+from app.network.service import NetworkService, internet_missing
 from app.photos import PhotoAlbum, PhotoStore
 from app.photos.share import PhotoShares, probe
 from app.power.adapter import PowerAction, create_power
@@ -235,7 +235,9 @@ class Runtime:
             duck_ratio=s.music_duck_ratio,
         )
         self.network = NetworkService(
-            create_network(s.network_adapter, s.device_mode), on_change=self._network_changed
+            create_network(s.network_adapter, s.device_mode),
+            on_change=self._network_changed,
+            on_status=self._network_status,
         )
         self.spotify_pairing = SpotifyPairing(
             self.spotify,
@@ -288,7 +290,12 @@ class Runtime:
         )
         self.provider.on_event = self._route_event
         self.provider.metered = self.usage
-        self.stt = create_stt(s, lambda: self.simulation, lambda: self.provider.prefs.local_only)
+        self.stt = create_stt(
+            s,
+            lambda: self.simulation,
+            lambda: self.provider.prefs.local_only,
+            offline=lambda: self.provider.network_offline,
+        )
         self.stt.on_event = self._route_event
         self.web_search = create_web_search(s)
         self.tts = PiperTTS(s.piper_bin, s.piper_model, length_scale=s.piper_length_scale)
@@ -414,6 +421,16 @@ class Runtime:
         if auto and self.controller.mode != "companion":
             return False
         return await self.controller.open_music()
+
+    async def _network_status(self, status: NetworkStatus) -> None:
+        """Whether there is internet, from NetworkManager's connectivity check: the assistant
+        goes local before a model call fails, and the face shows it (docs/assistant.md §3d)."""
+        offline = internet_missing(status)
+        if offline is None or offline == self.provider.network_offline:
+            return
+        log.info("internet %s", "lost" if offline else "back")
+        self.provider.set_network_offline(offline)
+        await self.assistant.network_changed(online=not offline)
 
     async def _network_changed(self, old: NetworkStatus, new: NetworkStatus) -> None:
         """BMO changed networks (or lost/regained internet): what was tied to the old address

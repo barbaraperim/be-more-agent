@@ -177,6 +177,8 @@ class AIProviderRouter:
         self._clock = clock
         self._health: dict[str, _Health] = {name: _Health() for name in entries}
         self._offline_until = 0.0
+        # NetworkManager's connectivity check says there is no internet (Runtime keeps it).
+        self._network_offline = False
         self._sticky: OrderedDict[str, str] = OrderedDict()
         self.calls: deque[dict[str, Any]] = deque(maxlen=60)
         self.last_plan: dict[str, Any] | None = None
@@ -196,7 +198,23 @@ class AIProviderRouter:
     # --- decisions --------------------------------------------------------------------------
 
     def offline(self) -> bool:
-        return self._simulation().internet_loss or self._clock() < self._offline_until
+        return (
+            self._simulation().internet_loss
+            or self._network_offline
+            or self._clock() < self._offline_until
+        )
+
+    @property
+    def network_offline(self) -> bool:
+        return self._network_offline
+
+    def set_network_offline(self, offline: bool) -> None:
+        """The network's own answer (NetworkManager), before any model call fails."""
+        if offline == self._network_offline:
+            return
+        self._network_offline = offline
+        if not offline:
+            self._offline_until = 0.0  # internet back: try the cloud right away
 
     def usable(
         self, name: str, *, images: bool = False, app_mode: str = "companion"

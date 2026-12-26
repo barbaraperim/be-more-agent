@@ -36,6 +36,7 @@ Phase = Literal[
     "unknown",
 ]
 OnChange = Callable[[NetworkStatus, NetworkStatus], Awaitable[None]]
+OnStatus = Callable[[NetworkStatus], Awaitable[None]]
 
 
 def phase_of(status: NetworkStatus) -> Phase:
@@ -48,10 +49,30 @@ def phase_of(status: NetworkStatus) -> Phase:
     return "connected"
 
 
+def internet_missing(status: NetworkStatus) -> bool | None:
+    """Whether there is no internet, by NetworkManager's own connectivity check (any link:
+    Wi-Fi or cable). ``None`` when it cannot tell: no NetworkManager, or no answer yet."""
+    if not status.available:
+        return None
+    if status.internet in ("none", "limited", "portal"):
+        return True
+    if status.internet == "full":
+        return False
+    return None
+
+
 class NetworkService:
-    def __init__(self, manager: NetworkManager, *, on_change: OnChange | None = None) -> None:
+    def __init__(
+        self,
+        manager: NetworkManager,
+        *,
+        on_change: OnChange | None = None,
+        on_status: OnStatus | None = None,
+    ) -> None:
         self.manager = manager
         self.on_change = on_change
+        # Every answer, the first one too (whether there is internet, for the assistant).
+        self.on_status = on_status
         self._lock = asyncio.Lock()
         self._busy: Phase | None = None  # scanning / connecting, while it lasts
         self._last_error: Phase | None = None
@@ -141,6 +162,11 @@ class NetworkService:
 
     async def _changed(self, status: NetworkStatus) -> None:
         old, self._last = self._last, status
+        if self.on_status is not None:
+            try:
+                await self.on_status(status)
+            except Exception:
+                log.exception("network status handler failed")
         if old is None or self.on_change is None:
             return
         if (old.connected, old.ssid) != (status.connected, status.ssid) or (
