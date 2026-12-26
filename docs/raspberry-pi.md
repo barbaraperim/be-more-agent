@@ -193,44 +193,52 @@ configured, or the real one failed to start), and when `/dev/gpiochip*` exists b
 may not open it (the `gpio` group). Pin maps with a repeated button or a GPIO used twice are
 refused at start.
 
-## 7. Physical checklist
+## 7. Physical checklist (Raspberry Pi 5)
 
-Nothing below has been verified on real hardware by the automated tests (they use fakes for
-GPIO, nmcli, systemd and go-librespot). Tick each one on the Pi:
+**Nothing here is validated by the automated tests.** They use fakes for GPIO, nmcli,
+systemd, logind, sysfs, USB drives and go-librespot; passing them says nothing about the
+real device. Run this list on the Pi, in order, after `./scripts/pi/install.sh` (and
+`--admin` once), and note the result and date of each line. Copy the table into the PR or an
+issue; anything not run stays **pending**.
 
-1. `./scripts/pi/install.sh`: SUMMARY without ✘; run it a second time: same result, no new
-   `.env.bak-*` changes beyond a backup, `data/` intact.
-2. `make diag`: no ✘. Fix power first (a weak supply causes everything else).
-3. Buttons: each one reacts on the face; ▲ opens the music mode, ▶ the settings, ▼ the
-   gallery; in a game the D-pad moves Luís, red is A, green B, a triangle tap is SELECT and
-   holding it START. Stop the service and check `/dev/gpiochip*` is released
-   (`gpioinfo` shows no `bmo` consumer).
-4. Voice: hold red on the face and say "Oi, BMO"; tap red and stay silent (no upload);
-   "Hey BMO" (or the stand-in wake word) wakes it. Delete `silero_vad.onnx` from `dist`
-   and check a recording still ends by itself (energy fallback).
-5. Spotify: the phone's Spotify app lists **BMO** as a device; play on it, then "BMO, modo
-   música": song, cover, progress, volume; ◀ ▶ ▲ ▼ and A work. While playing on BMO, talk
-   to BMO: the music ducks and comes back; play the rhythm minigame in the RPG: the music
-   pauses and resumes when it ends. Pause it yourself with A, then talk to BMO: it stays
-   paused. Play on the **phone**
-   instead: talking to BMO never changes the phone's volume. Reboot the Pi: the receiver
-   reappears without pairing again.
-6. Spotify pairing: "conecta o Spotify", scan the QR code, log in; ask again and cancel;
-   start one and wait for it to expire: `ss -ltn` shows no listener on 8765 afterwards.
-7. Wi-Fi: ▶ → Wi-Fi: the list matches `nmcli device wifi list`; connect to a phone hotspot
-   with a wrong password (back to the keyboard, the previous network comes back, `nmcli
-connection show` has no leftover profile), then the right one; a hidden network; forget
-   it; disconnect. `journalctl --user -u bmo-backend` and `ps` never show the password.
-   Change networks with a photo QR code open: the link stops working.
-8. Power: ▶ → Energia → Desligar → **Ainda não** does nothing; **Boa noite, BMO** shows the
-   dozing face and the message, the Pi powers off, and after power returns the save, photos,
-   Spotify login and saved networks are intact. Same for Reiniciar. Say "desliga o BMO":
-   only the dialog opens.
-9. Photos: take one, delete it, pull the power right after deleting another: after boot the
-   album is consistent (each photo either intact or gone).
-10. Unplug the power, plug it back: the kiosk comes back by itself, the save is intact.
-11. Open the RPG for 10 minutes, then the music mode for 10 minutes: note the FPS, the
-    temperature (`vcgencmd measure_temp`) and the free memory.
+Before starting: official 27 W supply, active cooler, the 800 × 480 display, a USB
+microphone and speaker (or the chosen audio HAT), a USB drive formatted FAT32 or exFAT, a
+phone with Spotify, a phone hotspot (for Wi-Fi tests). Keep a terminal over SSH open:
+`journalctl --user -fu bmo-backend`.
+
+| #   | What                           | How                                                                                                                                                          | Passes when                                                                                                                       | Result |
+| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 1   | Install and update             | `./scripts/pi/install.sh`, then again; then `./scripts/pi/install.sh --update`                                                                               | SUMMARY without ✘ both times; `--update` never asks for sudo; `data/` intact; `make diag` shows the new build                     | ☐      |
+| 2   | Diagnostics                    | `make diag`                                                                                                                                                  | no ✘; power without under-voltage; "Descanso" says real brightness or image-only                                                  | ☐      |
+| 3   | Automatic start                | `sudo reboot`; time from power to BMO's face                                                                                                                 | the kiosk opens by itself, no desktop visible, no keyboard needed; note the seconds                                               | ☐      |
+| 4   | Kiosk                          | try to leave the kiosk with the buttons; leave it idle 1 h                                                                                                   | no browser bars, no cursor, no screen blanking by the desktop; still responsive                                                   | ☐      |
+| 5   | GPIO navigation                | every screen with the buttons only: face, music (▲), gallery (▼), settings (▶: Wi-Fi, Meus dados, Descanso, Energia), the RPG (SELECT), its menus, minigames | every screen reachable and leavable; no stuck state; `gpioinfo` shows no `bmo` consumer after stopping the app                    | ☐      |
+| 6   | Legibility at 800 × 480        | read every settings screen, the keyboard, the RPG dialogue, the Catedex, BMO Transit's map at arm's length                                                   | no cut or overlapping text; the selection is always visible                                                                       | ☐      |
+| 7   | Microphone and speaker         | hold red and say "Oi, BMO"; tap red and stay silent                                                                                                          | BMO answers aloud, audibly; the silent tap sends nothing                                                                          | ☐      |
+| 8   | Wake word                      | turn it on in the voice settings; "Hey BMO" (or the stand-in) from 1 m and 3 m, with the TV on                                                               | it wakes reliably; note false wakes in 30 min of conversation nearby                                                              | ☐      |
+| 9   | Speech with music              | play a song on BMO (Spotify), then talk to BMO                                                                                                               | the music ducks, the question is understood, the music comes back                                                                 | ☐      |
+| 10  | Spotify Connect                | the phone lists **BMO**; play; "modo música"; ◀ ▶ ▲ ▼ A; rhythm minigame; pause by hand then talk; reboot                                                    | as docs/music-mode.md and docs/audio-focus.md: paused by hand stays paused; the receiver returns after reboot                     | ☐      |
+| 11  | Wi-Fi                          | ▶ → Wi-Fi: list, wrong password, right password, hidden network, forget, disconnect, a profile renamed in `nmcli`, unplug the router during a connection     | the previous network comes back after a failure; no leftover profile; the password never in `journalctl` or `ps`                  | ☐      |
+| 12  | Shutdown and reboot            | ▶ → Energia: Ainda não, Boa noite BMO, Reiniciar; leave the dialog 60 s; "desliga o BMO" by voice                                                            | only a confirmed choice acts; the expired dialog asks again; after power returns save, photos, Spotify, networks intact           | ☐      |
+| 13  | Rest and wake                  | ▶ → Descanso → Descansar agora; "BMO, vai descansar"; set 5 min and wait; wake with each button, a tap, "Hey BMO"; rest while music plays                    | the screen dims (backlight or image); the first button only wakes; the music never stops and its screen returns                   | ☐      |
+| 14  | Backup and restore             | ▶ → Meus dados: backup to the card and to the USB drive; unplug the drive during a backup; restore onto a fresh install; pull the power during a restore     | no half file on the drive; the restore brings adventures, photos, memories; after the power cut the old data is back              | ☐      |
+| 15  | Full campaign without keyboard | play the RPG from a new adventure to the end with the buttons only (several sessions)                                                                        | no step needs a keyboard or touch; saves survive each session                                                                     | ☐      |
+| 16  | BMO Transit performance        | a network with 6+ lines and trains; ride with Babi; open the map                                                                                             | FPS stays ≥ 30 on the map and in journeys (`resources.fps` in `GET /api/dev/ai/status`, with `BMO_ENV=development` for this test) | ☐      |
+| 17  | Temperature                    | `watch -n 10 vcgencmd measure_temp` during 20 min of RPG + 20 min of music                                                                                   | below 75 °C, no throttling in `vcgencmd get_throttled`                                                                            | ☐      |
+| 18  | CPU                            | `top -b -d 5 -n 60 \| grep -E "python\|chromium\|librespot"` in the same session                                                                             | note the averages; nothing pinned at 100 % at rest                                                                                | ☐      |
+| 19  | Memory                         | `free -m` at boot, after 1 h, after 8 h                                                                                                                      | no steady growth (leak); note the numbers                                                                                         | ☐      |
+| 20  | Long run                       | leave BMO on 24 h: rest by himself, music for an hour, a few conversations                                                                                   | still responsive; `journalctl` without repeated errors; temperature and memory as above                                           | ☐      |
+| 21  | Recovery after reboot          | pull the power during: a save, a photo delete, a Wi-Fi connection, a backup, a restore                                                                       | after boot the kiosk returns, the save is the last good one, the album consistent, the network as before                          | ☐      |
+
+Write down the Pi model and RAM, the OS release, the display model, and the measured numbers
+(seconds, °C, %, MB, FPS) next to each result: they are the baseline for later changes.
+
+### Backlight (item 13)
+
+On the official Touch Display, `/sys/class/backlight/*/brightness` exists but only root may
+write it. Without the optional udev rule in docs/rest-mode.md, BMO dims only the image and
+says so in the settings; with it, the diagnostics say "brilho real". HDMI screens usually
+have no backlight control at all.
 
 ## 8. Open points
 

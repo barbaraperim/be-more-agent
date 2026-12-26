@@ -48,7 +48,7 @@ operation; it never takes a NAME for an SSID and never addresses a profile by na
 - **Connect** to a saved network without typing a password: its most recently used profile
   (`connection up uuid …`). With a password, or a network not saved: `device wifi connect`.
 - **Forget** a network: every profile whose real SSID is that network, each by UUID. A profile
-  merely *named* like it is not touched.
+  merely _named_ like it is not touched.
 - **Several profiles for one SSID** are shown as one saved network.
 
 ## Security
