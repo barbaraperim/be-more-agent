@@ -32,8 +32,13 @@ export const LIE_TOGETHER = {
 } as const;
 
 export const KISS_LESTAT = {
-  /** In Lestat's menu at the UBA (only for a vampire Luís: Lestat is only there then). */
+  /**
+   * In Lestat's menu at the UBA (only for a vampire Luís: Lestat is only there then) and, in
+   * the Théâtre des Vampires, after a talk with him.
+   */
   option: 'Beijar',
+  /** The other choice of the theatre's menu (the UBA's menu has its own goodbye). */
+  later: 'Até mais',
   narration: 'Luís dá um beijo no Lestat.',
   lines: [
     'Mon Dieu. Dois séculos esperando por isso, Louis.',

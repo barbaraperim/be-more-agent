@@ -198,6 +198,14 @@ drawing the wrong kind of map, `cartografia_interdependencia`), "Théâtre des V
 "Biblioteca da UNESP" (places). BMO, the theatre and the chef's recipe start with no discovered
 connection on purpose.
 
+**Friends** (owner's decision, 2026-12-26): "Gi" and "Annie" are Babi's friends, "Vic" and
+"Belly" are Luís's, each unlocked by Luís's first talk with them (`FRIEND_EVENTS`:
+`conversou_gi` in Babi's apartment, `conversou_annie` on the UBA patio, `conversou_vic` and
+`conversou_belly` outside As 40s). Their lines are "Uma amizade" (`amizade`): Gi and Annie with
+Babi, Vic and Belly with Luís and with each other; Gi also with Golden Park and Siena (her cat),
+Annie with the UBA, Vic and Belly with the UNESP. The descriptions only use what the game
+already says about them.
+
 **Hipótese V: Onde fica o significado** (optional, from the dungeon). Solving O Significado
 Perdido ([unesp-library.md](unesp-library.md)) completes the event `significado_perdido`: the
 record "O livro sem a última página" (an object, linked to the Biblioteca da UNESP as "Uma

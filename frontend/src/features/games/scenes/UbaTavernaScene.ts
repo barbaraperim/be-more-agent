@@ -64,6 +64,7 @@ import {
 import { activityById } from '../companions/activities';
 import { GO_FOR_A_WALK, SIXTY_SEVEN } from '../cartography/stories';
 import { completeEvent, isEventDone } from '../state/actions';
+import { FRIEND_EVENTS } from '../cartography/content';
 import { hearVenue } from '../rhythm/progress';
 import { ubaMinigame } from '../uba/minigames';
 import { FUNK_QUEST, funkQuestStatus } from '../uba/funk';
@@ -1130,6 +1131,8 @@ export class UbaTavernaScene extends HomeScene {
     );
     await this.say(ANNIE.name, ANNIE.line);
     annie.sprite.stopAndFace(ANNIE.facing);
+    // Her node in the Rede de Afetos (cartography/content.ts FRIEND_EVENTS).
+    this.save.update((d) => void completeEvent(d, FRIEND_EVENTS.annie), { reason: 'friend_met' });
   }
 
   /**

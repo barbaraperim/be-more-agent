@@ -4,6 +4,7 @@ import { emptySave, parseSave, type SaveData } from '../state/save';
 import {
   CARTOGRAPHY_TEXT,
   CONNECTIONS,
+  FRIEND_EVENTS,
   MILESTONES,
   NODES,
   OBSERVATIONS,
@@ -140,6 +141,26 @@ describe('discovery', () => {
     ]);
     markAnnounced(d, pendingAnnouncements(d));
     expect(pendingAnnouncements(d)).toEqual([]);
+  });
+
+  it('friends: Gi and Annie with Babi, Vic and Belly with Luís, after a first talk', () => {
+    const d = save();
+    activate(d);
+    expect(discoveredNodes(d).map((n) => n.id)).not.toContain('gi');
+    for (const id of Object.values(FRIEND_EVENTS)) completeEvent(d, id);
+    const ids = discoveredNodes(d).map((n) => n.id);
+    for (const id of ['gi', 'annie', 'vic', 'belly']) expect(ids).toContain(id);
+    const links = () => visibleConnections(d).map((c) => c.id);
+    expect(links()).toEqual(expect.arrayContaining(['vic__luis', 'belly__luis', 'vic__belly']));
+    // Babi's friends join her once she is on the sheet.
+    expect(links()).not.toContain('gi__babi');
+    completeEvent(d, STORY.babiCall);
+    d.exploration.locations.babi_apartment = { at, order: 1, revealed: true };
+    expect(links()).toEqual(expect.arrayContaining(['gi__babi', 'annie__babi', 'gi__golden_park']));
+    const friendships = CONNECTIONS.filter((c) => c.label === 'amizade').map((c) => c.id);
+    expect(friendships.sort()).toEqual(
+      ['annie__babi', 'belly__luis', 'gi__babi', 'vic__belly', 'vic__luis'].sort(),
+    );
   });
 
   it('derives nodes from every system: memories, cats, places, recipes, records, events', () => {

@@ -101,7 +101,7 @@ export const SPACING_MS = 8 * 60 * 1000;
 
 /** Saved as a narrative event (no schema change). */
 export const anomalyEvent = (id: string) => `anomalia_${id}`;
-/** BMO reminded Luís to open the Cartografia for this manifestation (once each). */
+/** BMO reminded Luís of this manifestation (open the Cartografia, or go where it lives). */
 export const reminderEvent = (id: string) => `lembrete_anomalia_${id}`;
 
 const ev = (id: string): NodeUnlock => ({ kind: 'event', id });
@@ -274,6 +274,24 @@ export const ANOMALY_TEXT = {
     'BMO teve a impressão de que alguma coisa mudou na Cartografia.',
     'Aperta o triângulo ▲ e dá uma olhada quando puder?',
   ],
+  /**
+   * The other manifestations, kept simple: BMO points at the place, never at what will happen
+   * there. Once each, like the Cartografia's (the prologue's record is on the story's path).
+   */
+  reminderElsewhere: {
+    record_playing: [
+      'BMO está com vontade de ouvir música.',
+      'Que tal tocar um disco na casa da Princesa Babi?',
+    ],
+    memory_viewed: [
+      'BMO estava pensando em Roma.',
+      'Que tal rever as fotos da viagem em Memórias?',
+    ],
+    dungeon_object: [
+      'BMO ficou pensando na estátua quebrada do Arquivo proibido.',
+      'Ela segurava alguma coisa, não segurava?',
+    ],
+  } as Readonly<Partial<Record<AnomalyTrigger['kind'], readonly string[]>>>,
   /** Prologue: BMO's record of the first phenomenon (the last line goes missing). */
   record: {
     title: 'REGISTRO: FENÔMENO 001',

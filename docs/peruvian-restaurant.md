@@ -65,8 +65,8 @@ All text is in pt-BR, in `peru/content.ts`. Interaction ids are stable (`Interac
   quests.
 - **Princess Babi.** `BABI_AT_RESTAURANT` controls her presence (`present` / `absent` /
   `random`) and spot: `mesa_date`, `cardapio`, `decoracao`, `entrada` or `cozinha` (the
-  kitchen spot only once it is open). Her lines in `BABI_LINES` are placeholders for the owner
-  to write. There are no scores and nothing romantic is mandatory.
+  kitchen spot only once it is open). Her lines in `BABI_LINES` are the owner's
+  ([dialogue-to-write.md](dialogue-to-write.md) §1.5, §2.4). There are no scores and nothing romantic is mandatory.
 
 The chef and the waiter follow routes (`NpcRoutes`, with a `facing` per point). For errands
 (walking to the pass or to a table) `Patron.walkTo` uses pathfinding, and `release()` brings
@@ -116,7 +116,7 @@ are documented in [cooking.md](cooking.md). In this restaurant:
 - **Hidden pages:** behind the llama painting (Lomo Saltado) and among the bottles (Chicha
   Morada), configured in `cooking/pages.ts`.
 - **Babi:** with a prepared meal, "Quer jantar comigo?" seats both at the special table and
-  shares it (no score, no meter; placeholder lines).
+  shares it (no score, no meter; the owner's lines, `SHARED_MEAL`).
 
 ## Lights and audio
 

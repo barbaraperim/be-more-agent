@@ -85,7 +85,8 @@ darkens and reddens as evidence is found (`menace`).
 
 Claudia, Madeleine and Lestat in the dressing rooms, Santiago in the props room, Armand in the
 stalls. Each has a list of talks; the last one repeats (`TALKS`, `nextTalk`). Madeleine's first
-talk gives **Carta de Madeleine** (`TALK_GIVES`).
+talk gives **Carta de Madeleine** (`TALK_GIVES`). After each talk with Lestat, a menu offers
+"Beijar" / "Até mais" ([affection.md](affection.md)).
 
 The **mirror** in the dressing room plays Luís's lines and the title card **ENTREVISTA COM
 LUÍS, O VAMPIRO / Uma tragédia em três atos.** (once per visit).

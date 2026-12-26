@@ -307,6 +307,17 @@ export const RECOGNIZED_RECORD_EVENTS = [
   'descoberta_disco_bibliotecaria_lithium',
 ] as const;
 
+/**
+ * Luís talked with each friend at least once (their node in the Rede de Afetos). Gi and Annie
+ * are Babi's friends, Vic and Belly are Luís's (owner's decision, 2026-12-26).
+ */
+export const FRIEND_EVENTS = {
+  gi: 'conversou_gi',
+  annie: 'conversou_annie',
+  vic: 'conversou_vic',
+  belly: 'conversou_belly',
+} as const;
+
 /** When a node is discovered: derived from existing progress, never stored twice. */
 export type NodeUnlock =
   | { kind: 'active' }
@@ -693,6 +704,43 @@ export const NODES: readonly NodeDefinition[] = [
     unlock: { kind: 'event', id: IMPOSTOR_EVENTS.played },
     at: { x: 300, y: 220 },
   },
+  // Friends (owner's decision, 2026-12-26): Gi and Annie near Babi, Vic and Belly near Luís.
+  {
+    id: 'gi',
+    category: 'pessoa',
+    title: 'Gi',
+    description: 'Amiga da Princesa Babi. Divide o apartamento com ela e ama twenty one pilots.',
+    bmo: ['A Siena é dela.', 'BMO acha que a Siena discorda.'],
+    unlock: { kind: 'event', id: FRIEND_EVENTS.gi },
+    at: { x: 425, y: 168 },
+  },
+  {
+    id: 'annie',
+    category: 'pessoa',
+    title: 'Annie',
+    description: 'Amiga da Princesa Babi. Sempre chama para rachar um litrão.',
+    bmo: ['Rachar: dividir em partes iguais.', 'BMO anotou.'],
+    unlock: { kind: 'event', id: FRIEND_EVENTS.annie },
+    at: { x: 335, y: 195 },
+  },
+  {
+    id: 'vic',
+    category: 'pessoa',
+    title: 'Vic',
+    description: 'Amiga do Guerreiro Luís, das conversas na frente do As 40s. Chama ele de primo.',
+    bmo: ['Primo não é parente.', 'BMO verificou.'],
+    unlock: { kind: 'event', id: FRIEND_EVENTS.vic },
+    at: { x: 172, y: 180 },
+  },
+  {
+    id: 'belly',
+    category: 'pessoa',
+    title: 'Belly',
+    description: 'Amiga do Guerreiro Luís, das conversas na frente do As 40s.',
+    bmo: ['Fica aqui fora com a gente.', 'BMO não vai contar para ninguém.'],
+    unlock: { kind: 'event', id: FRIEND_EVENTS.belly },
+    at: { x: 100, y: 140 },
+  },
   {
     id: 'jantar',
     category: 'experiencia',
@@ -826,6 +874,7 @@ export const CONNECTION_LABELS = {
   criacao: 'Uma criação',
   piada: 'Uma piada interna',
   representacao: 'Uma representação',
+  amizade: 'Uma amizade',
 } as const;
 export type ConnectionLabel = keyof typeof CONNECTION_LABELS;
 
@@ -908,6 +957,16 @@ export const CONNECTIONS: readonly ConnectionDefinition[] = [
   c('uma_danca', 'luis', 'experiencia'),
   c('amigos_uba', 'uba', 'lugar'),
   c('amigos_uba', 'babi', 'companhia'),
+  c('gi', 'babi', 'amizade'),
+  c('gi', 'golden_park', 'lugar'),
+  c('gi', 'siena', 'companhia'),
+  c('annie', 'babi', 'amizade'),
+  c('annie', 'uba', 'lugar'),
+  c('vic', 'luis', 'amizade'),
+  c('belly', 'luis', 'amizade'),
+  c('vic', 'belly', 'amizade'),
+  c('vic', 'unesp', 'lugar'),
+  c('belly', 'unesp', 'lugar'),
   c('biblioteca', 'unesp', 'lugar'),
   // O Significado Perdido (unesp/meaning.ts)
   c('significado_perdido', 'biblioteca', 'descoberta'),

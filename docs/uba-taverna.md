@@ -73,7 +73,8 @@ She moves between those spots now and then (`entities/Resident.ts`). The first t
 talks to her she says "Guerreiro Luís! Que surpresa encontrar você por aqui.".
 
 Her menu is Conversar / Sentar juntos / Pedir uma bebida / Jogar sinuca / Dançar / Fazer
-companhia / Sair. All her lines are placeholders (`BABI_TALK`, `BABI_LINES`). There are no
+companhia / Sair. Her lines (`BABI_TALK`, `BABI_LINES`) were reviewed by the owner
+([dialogue-to-write.md](dialogue-to-write.md) §2.3). There are no
 relationship scores, affection points, jealousy mechanics or mandatory activities.
 
 ## Students

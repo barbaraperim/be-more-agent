@@ -4,8 +4,8 @@ import type { CharacterId } from '../characters/types';
  * Static companion definitions (pure data: no Phaser, no save). A companion is someone who can
  * walk the world WITH Luís: Princess Babi today. Runtime behaviour lives in
  * CompanionController, persistent state in `save.companions` (see state.ts), and what she
- * says is configurable here: every line is a neutral placeholder the owner may rewrite, never
- * a real quote or a real memory.
+ * says is configurable here: the owner's lines (docs/dialogue-to-write.md §1–2), never an
+ * invented memory.
  *
  * To add a companion: add a definition to COMPANIONS (see docs/companions.md).
  */

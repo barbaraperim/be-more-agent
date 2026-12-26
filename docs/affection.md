@@ -28,3 +28,7 @@ menu (he answers and the menu stays) and, once Luís has the ticket, in the menu
 later talks (with "Mostrar um disco"). `UbaTavernaScene.kissLestat`: the same kiss, a sparkle,
 "Luís dá um beijo no Lestat." and one of his answers in turn (`KISS_LESTAT.lines`, original,
 in his voice; he calls Luís "Louis").
+
+In the Théâtre des Vampires (docs/theatre.md), after any talk with Lestat while exploring, a
+menu offers "Beijar" / "Até mais" (`TheatreScene.offerKiss`): the same kiss and answers, the
+narration under the theatre's name. Never during the play or the trial.

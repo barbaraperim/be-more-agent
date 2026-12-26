@@ -192,25 +192,13 @@ você.
 
 ## 3. Novos momentos da narrativa
 
-Ainda não existem no jogo; vêm da [narrative-bible.md](narrative-bible.md).
+Momentos que vieram da [narrative-bible.md](narrative-bible.md); todos já estão no jogo.
 
 ### 3.1 Primeiro encontro com a Babi depois do Projeto Cartografia (Capítulo I)
 
-**Já no jogo, provisório:** quando ela liga para o Luís, diz "Oi, Lui! Passa aqui no Golden
-Park? Quero te mostrar uma coisa." (`PROLOGUE.babiLine` em
-`frontend/src/features/games/cartography/content.ts`). Troque pela sua versão.
-
-**Feito** (2026-12-17): a ligação agora é "Oi, Lui! Quer vir em casa? Quero te mostrar uma coisa,
+**Feito** (2026-12-17, `PROLOGUE.babiLine` em `cartography/content.ts`): a ligação agora é "Oi, Lui! Quer vir em casa? Quero te mostrar uma coisa,
 comprei lençóis novos, ou talvez seja outra coisa...". Na chegada continua o BMO e a sua fala
 **[real]** "Hmmm, não gosto muito de fenomenologia, mas gosto de classificar!".
-
-Quando: o Luís chega ao Golden Park e conta (ou o BMO conta) sobre o projeto. É a primeira vez
-que ela aparece na história. Ela é pesquisadora também: como reage à ideia de "fenômenos não
-classificados"? Concorda, discorda, tem uma teoria?
-
-Sua versão (pode ser uma troca entre Babi, BMO e Luís):
-
--
 
 ### 3.2 Depois do "Tá tudo bem" (missão "Consumir com cautela")
 
@@ -287,3 +275,32 @@ aprovadas como estavam.
 - **Beijar o Lestat** (UBA, com o Luís de vampiro): "Luís dá um beijo no Lestat." e uma
   resposta dele: "Mon Dieu. Dois séculos esperando por isso, Louis." / "Que ousadia, mon cher.
   Gostei. Muito." / "Isso vai para as minhas memórias. Capítulo inteiro, com ilustrações."
+
+---
+
+## 6. Lembretes do BMO e amigas na Rede de Afetos (2026-12-26, escritas por mim: troque se quiser)
+
+- **Lembretes do BMO** (uma vez por interferência, só apontando o lugar; `reminderElsewhere` em
+  `anomalies/content.ts`):
+  - Música no toca-discos: "BMO está com vontade de ouvir música." / "Que tal tocar um disco na
+    casa da Princesa Babi?"
+  - Fotos de Roma: "BMO estava pensando em Roma." / "Que tal rever as fotos da viagem em
+    Memórias?"
+  - Livro de pedra: "BMO ficou pensando na estátua quebrada do Arquivo proibido." / "Ela
+    segurava alguma coisa, não segurava?"
+- **Amigas na Rede de Afetos** (`NODES` em `cartography/content.ts`; aparecem na primeira
+  conversa do Luís com cada uma; a ligação se chama "Uma amizade"):
+  - Gi: "Amiga da Princesa Babi. Divide o apartamento com ela e ama twenty one pilots." / BMO:
+    "A Siena é dela." / "BMO acha que a Siena discorda."
+  - Annie: "Amiga da Princesa Babi. Sempre chama para rachar um litrão." / BMO: "Rachar:
+    dividir em partes iguais." / "BMO anotou."
+  - Vic: "Amiga do Guerreiro Luís, das conversas na frente do As 40s. Chama ele de primo." /
+    BMO: "Primo não é parente." / "BMO verificou."
+  - Belly: "Amiga do Guerreiro Luís, das conversas na frente do As 40s." / BMO: "Fica aqui fora
+    com a gente." / "BMO não vai contar para ninguém."
+- **Beijar o Lestat no teatro:** as mesmas falas aprovadas da seção 5, com o menu "Beijar" /
+  "Até mais" depois de cada conversa com ele.
+
+Sua versão:
+
+-

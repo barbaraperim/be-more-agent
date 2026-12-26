@@ -28,8 +28,9 @@ Typed events go through `GameState.notify`: `companion.*` (invited, dismissed, r
 waiting, arrived, activityStarted, activityCompleted, dialogueHook), `cat.*` (interacted,
 behaviorObserved) and `catedex.*` (catRegistered, knowledgeUnlocked, profileViewed).
 
-All of Babi's lines and the dialogue hooks are **placeholders** for the owner to write. Do not
-invent memories, conversations or personality. The cats' personalities are the owner's own
+Babi's lines and the dialogue hooks are the owner's: written or reviewed by her
+([dialogue-to-write.md](dialogue-to-write.md) §1–2). Do not invent memories, conversations or
+personality. The cats' personalities are the owner's own
 words (see "Cat personalities" below). The Catedex has no Curiosidades section (removed in
 December 2026: nothing to say there that was not invented).
 

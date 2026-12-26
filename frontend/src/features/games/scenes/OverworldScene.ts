@@ -10,7 +10,7 @@ import { DEFAULT_SPAWN_ID, OVERWORLD_MAP, TILE_LAYERS, UI_FONT } from '../overwo
 import { ICE_CREAM } from '../overworld/iceCream';
 import { OBJECT_LAYERS, shapeBounds, type Interaction } from '../overworld/world';
 import { photoMemoryFor } from '../state/memories';
-import { BMO, CARTOGRAPHY_TEXT } from '../cartography/content';
+import { BMO, CARTOGRAPHY_TEXT, FRIEND_EVENTS } from '../cartography/content';
 import { isActive } from '../cartography/model';
 import { GOETHE_NIGHT, WINE_QUEST, WINE_STAND } from '../cartography/stories';
 import type { CharacterId } from '../characters/types';
@@ -228,6 +228,9 @@ export class OverworldScene extends ExplorationScene {
     );
     await this.say(friend.name, [...friend.line]);
     actor.sprite.stopAndFace(friend.facing);
+    // Their nodes in the Rede de Afetos (cartography/content.ts FRIEND_EVENTS).
+    const event = FRIEND_EVENTS[friend.id];
+    this.save.update((d) => void completeEvent(d, event), { reason: 'friend_met' });
   }
 
   /** A vendor beside every cart: on its right, or its left when that tile is blocked. */

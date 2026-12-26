@@ -44,10 +44,10 @@ So every match has at least one student and one friend. Seats go Luís (bottom),
 Babi (top left), guest 2 (top right), guest 3 (right). The first round opens with "Na mesa
 hoje: …" and, when he is there, a line from Lestat.
 
-**Friends' lines are placeholders.** Annie, Vic and Belly are real people. Their reactions
-(`impostor/dialogues.ts`, `REACTIONS`) and personalities (`impostor/npcStrategy.ts`,
-`PERSONALITIES`) are neutral on purpose: no invented memories, no gendered words. They are
-there for the owner to rewrite in their voices.
+**Friends' lines.** Annie, Vic and Belly are real people. Their reactions
+(`impostor/dialogues.ts`, `REACTIONS`) were reviewed by the owner (2026-12-26,
+[dialogue-to-write.md](dialogue-to-write.md) §4.3): they are about the game only, no invented
+memories. Their personalities (`impostor/npcStrategy.ts`, `PERSONALITIES`) stay neutral.
 
 ## Mission and rewards
 

@@ -703,7 +703,7 @@ export class PeruvianRestaurantScene extends HomeScene {
   /**
    * "Quer jantar comigo?": Luís and Babi share a dish he cooked. No score, no meter: one
    * meal leaves the inventory, the first time is recorded as an event, and the lines are the
-   * owner's placeholders (SHARED_MEAL). The date memory is not involved.
+   * owner's (SHARED_MEAL). The date memory is not involved.
    */
   private async shareMealHere(): Promise<void> {
     const table = this.zoneCenter('peruvian_date_table');

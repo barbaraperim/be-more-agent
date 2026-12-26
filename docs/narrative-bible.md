@@ -619,11 +619,13 @@ decided on 2026-12-17 to leave it out).
 
 ## 10. Open questions
 
-- **Other people in the network.** Friends from the UBA or other people dear to Luís could be
-  nodes (only with their consent). It would show non-exclusivity better than any line.
-- **PT and other friends as NPCs** (§9.7): only with their consent, and with the name they
-  choose.
-- **The sad period** (§9.10): kept out of the game for now. The owner decides.
-- **Babi's favourite musical** (Cabaret is the second): could be another record on her shelf.
-- **Stories still to collect:** the restaurant date itself, and anything about Rome beyond the
-  Villa Borghese night.
+Answered by the owner on 2026-12-26:
+
+- **Other people in the network:** yes. Gi and Annie are nodes as Babi's friends, Vic and
+  Belly as Luís's ([cartography.md](cartography.md), "Friends").
+- **PT and other friends as NPCs** (§9.7): still only with their consent, and with the name
+  they choose.
+- **The sad period** (§9.10): stays out of the game.
+- **Babi's favourite musical:** no record for it.
+- **Stories still to collect** (the restaurant date itself, Rome beyond the Villa Borghese
+  night): the game stays as it is.

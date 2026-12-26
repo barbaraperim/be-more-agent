@@ -1,8 +1,7 @@
 /**
  * Every player-facing line of the cooking minigame (Brazilian Portuguese), kept as data so it
  * can be rewritten without touching gameplay. The chef is fictional. Princess Babi's lines
- * are placeholders for the project owner to write: nothing here is a real memory or a real
- * conversation.
+ * are the owner's (docs/dialogue-to-write.md §1.7): nothing here invents a memory.
  */
 
 export const CHEF_COOKING = {
@@ -95,12 +94,12 @@ export const COOKING_TEXT = {
   missingAsset: '(imagem provisória)',
 } as const;
 
-/** Sharing a meal with Princess Babi: placeholders for the owner's own dialogue and memories. */
+/** Sharing a meal with Princess Babi (the owner's lines, docs/dialogue-to-write.md §1.7). */
 export const SHARED_MEAL = {
   /** The invitation in Luís's menu when talking to Babi with a prepared meal. */
   invite: 'Quer jantar comigo?',
   chooseDish: 'Qual prato?',
-  /** Configurable lines, in order (placeholders: no real memory is invented). */
+  /** Configurable lines, in order (no real memory is invented). */
   lines: [{ speaker: 'Luís', text: 'Eu que fiz!' }],
   /** Babi's answer (owner's lines, docs/dialogue-to-write.md §1.7): one at random. The
    * carbonara has its own (CARBONARA). */
