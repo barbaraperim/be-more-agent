@@ -128,7 +128,8 @@ describe('Meus dados', () => {
     expect(formatBytes(2048)).toBe('2 KB');
     expect(formatBytes(5 * 1024 * 1024)).toBe('5,0 MB');
     expect(formatBytes(null)).toBe('?');
-    expect(formatDate('2026-12-01T10:10:10Z')).toBe('01/12/2026');
+    expect(formatDate('2026-12-01T15:10:10Z')).toBe('01/12/2026');
+    expect(formatDate('nope')).toBe('data desconhecida');
   });
 
   it('forgets the game copies in the browser after a restore', () => {

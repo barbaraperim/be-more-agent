@@ -129,10 +129,13 @@ export function formatBytes(n: number | null | undefined): string {
   return `${(n / (1024 * 1024 * 1024)).toFixed(1).replace('.', ',')} GB`;
 }
 
-/** "2026-12-01T10:10:10Z" → "01/12/2026". */
+/** "2026-12-01T10:10:10Z" → "01/12/2026" (BMO's local date). */
 export function formatDate(iso: string | null): string {
-  const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : 'data desconhecida';
+  const t = iso ? Date.parse(iso) : NaN;
+  if (Number.isNaN(t)) return 'data desconhecida';
+  const d = new Date(t);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
 export type DataView =

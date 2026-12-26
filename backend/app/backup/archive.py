@@ -194,11 +194,12 @@ def create(
         raise BackupError("no_space", f"{total} bytes needed")
     entries = []
     stamp = now()
-    final = dest_dir / f"{prefix}-{stamp:%Y%m%d-%H%M%S}.zip"
+    local = stamp.astimezone()  # the name is read by people: BMO's local time
+    final = dest_dir / f"{prefix}-{local:%Y%m%d-%H%M%S}.zip"
     n = 1
     while final.exists():
         n += 1
-        final = dest_dir / f"{prefix}-{stamp:%Y%m%d-%H%M%S}-{n}.zip"
+        final = dest_dir / f"{prefix}-{local:%Y%m%d-%H%M%S}-{n}.zip"
     fd, tmp_name = tempfile.mkstemp(prefix=".bmo-backup-", suffix=".tmp", dir=dest_dir)
     os.close(fd)
     tmp = Path(tmp_name)

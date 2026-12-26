@@ -19,6 +19,7 @@ A plain ZIP, `bmo-backup-<date>-<time>.zip`:
 | `game/settings.json`, `active-slot.json`, `acknowledged.json`        | game preferences, last slot, BMO's notes                                                                      |
 | `photos/index.json`, `photos/<id>.jpg\|png`, `photos/<id>.thumb.jpg` | the album                                                                                                     |
 | `assistant/assistant.db`                                             | memories (a consistent copy, SQLite's online backup API, so a write in progress never leaves half a database) |
+| `assistant/preferences.json`                                         | BMO's own settings (when to rest; docs/rest-mode.md)                                                          |
 
 **Never in a backup**: Spotify tokens (`spotify.json`), API keys and `.env`, web search
 settings, usage counters, Wi-Fi passwords (NetworkManager keeps them, outside BMO's data),
