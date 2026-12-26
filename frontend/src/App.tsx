@@ -12,6 +12,7 @@ import { GameHost } from './features/games/core/GameHost';
 import type { GameEndReason } from './features/games/core/types';
 import { startMusicFocusBridge } from './features/music/focusBridge';
 import { MusicMode } from './features/music/MusicMode';
+import { checkRestore } from './features/settings/data';
 import { Settings } from './features/settings/Settings';
 import { ShutdownScreen } from './features/settings/ShutdownScreen';
 import { SpotifyPairing } from './features/music/SpotifyPairing';
@@ -39,6 +40,13 @@ export function App() {
     () => (STANDALONE || status !== 'open' ? undefined : startMusicFocusBridge()),
     [status],
   );
+  // A restore that ended while this screen was away (reloaded, disconnected, or BMO finished
+  // it when starting again): drop the game's browser copies once, and reload so no game in
+  // memory holds the old adventure (docs/backup.md).
+  useEffect(() => {
+    if (STANDALONE || status !== 'open') return;
+    void checkRestore().then((dropped) => dropped && window.location.reload());
+  }, [status]);
   // While a game is open: its frame rate, so the backend keeps local AI out of its way.
   useFpsReport(!STANDALONE && state.gameId !== null && status === 'open', send);
   const say = useCallback((text: string) => dispatch({ type: 'show_message', text }), [dispatch]);
