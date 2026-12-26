@@ -64,6 +64,7 @@ import {
   parseOverworld,
   pickSpawn,
   readLaunchOptions,
+  shapeCenter,
   type Interaction,
   type LaunchOptions,
   type OverworldData,
@@ -125,6 +126,7 @@ import { planJourney, recordJourney } from '../transit/journey';
 import { reachableFrom } from '../transit/network';
 import { TransitApp } from '../transit/ui/TransitApp';
 import { OverworldTrains } from '../transit/overworldTrains';
+import { WayGuide } from '../overworld/wayGuide';
 import { loadStreetGrid } from '../transit/streetView';
 import type { TransitHost } from '../transit/ui/kit';
 import {
@@ -450,6 +452,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
   /** Depth band for characters: just above the layer they walk "on". */
   protected characterDepth = 0;
   private overworldTrains: OverworldTrains | undefined;
+  /** The trail to Golden Park, the first time only (after Babi's call). */
+  private wayGuide: WayGuide | undefined;
   protected actors: Actor[] = [];
   protected dialogue!: DialogueBox;
   protected menu!: ChoiceMenu;
@@ -748,6 +752,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
           this.characterDepth,
         )
       : undefined;
+    this.wayGuide = undefined;
     this.companions.companion?.useSpots(this.babiSpots());
     if (!this.babi && this.companions.independentHere())
       this.babi = this.createIndependentBabi(null);
@@ -833,6 +838,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.babi?.update(delta);
     this.dressBabi();
     this.overworldTrains?.update();
+    this.updateWayGuide();
 
     if (this.busy > 0 || this.leaving) {
       this.prompt.hide();
@@ -3080,6 +3086,36 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.emitEvent({ type: 'event_completed', id: STORY.babiCall });
     await this.bmoSay(PROLOGUE.afterBabiCall);
     this.toast.show(CARTOGRAPHY_TEXT.mission, MAIN_QUEST.objectives.visitar_babi);
+  }
+
+  /**
+   * The first walk to Golden Park (after Babi's call, before the visit): a trail of teal
+   * dots along the streets to Babi's door, on the town map only. Gone once she is visited.
+   */
+  private updateWayGuide(): void {
+    const d = this.save.data;
+    const due =
+      this.config.key === OVERWORLD_SCENE &&
+      isEventDone(d, STORY.babiCall) &&
+      !isEventDone(d, STORY.babiVisited);
+    if (!due) {
+      this.wayGuide?.destroy();
+      this.wayGuide = undefined;
+      return;
+    }
+    if (!this.wayGuide) {
+      const door = this.world.interactions.find((i) => i.id === 'babi_apartment_door');
+      if (!door) return;
+      const c = shapeCenter(door.shape);
+      this.wayGuide = new WayGuide(
+        this,
+        { x: c.x, y: c.y + 16 },
+        this.characterDepth - 1,
+        this.characterDepth + 50,
+        () => this.settings.data.reducedMotion,
+      );
+    }
+    this.wayGuide.update(this.hero.feet, this.time.now);
   }
 
   private async arriveAtGoldenPark(): Promise<void> {

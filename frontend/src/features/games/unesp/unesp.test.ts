@@ -269,7 +269,7 @@ describe('Biblioteca da UNESP map', () => {
       expect.arrayContaining([
         'Manual de Sobrevivência ao TCC',
         'Introdução à Filosofia dos Vampiros',
-        'A Arte de Procrastinar',
+        'A Interpretação dos Sonhos, de Sigmund Freud',
         'Tratado sobre Guerreiros e Princesas',
         'Como Entender Gatos — Volume I de 97',
         'A Imortalidade e Outros Pequenos Problemas',

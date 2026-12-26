@@ -208,11 +208,13 @@ Like the patrons, he loads only inside the tavern (`UBA_PATRON_IDS`, id `uba_les
 'conversations' | 'rumors', launcher)`. When a pool minigame is registered, "Jogar sinuca"
   starts it, with Babi or alone, instead of the short animation. Dancing is the rhythm
   minigame ([rhythm.md](rhythm.md)); none of them is mandatory.
-- **Cerveja com a Babi** (side quest of Capítulo V, the owner's lines, `BEER_WITH_BABI`):
+- **Cerveja com a Babi** (a required objective of Capítulo V, its last, `cartography/chapters.ts`;
+  the owner's lines, `BEER_WITH_BABI`; during the chapter Babi leaves the game table to sit with Luís):
   sitting at a table with Babi, "Pedir uma bebida" the first time plays Babi: "Você não achou
   que aqui seria diferente, né?" / Luís: "Aqui talvez eu consiga gostar de cerveja!" / Babi:
   "Continue tentando, guerreiro, mas sempre vou pegar uma bebida docinha pra você." The event
-  `cerveja_com_babi` completes it ("Missão concluída"). Right after the lines, the memory "Uma
+  `cerveja_com_babi` completes it (the chapter announces the objective; outside the chapter, a
+  "Missão concluída" toast). Right after the lines, the memory "Uma
   noite no UBA" (the cheek-to-cheek photo) opens; later visits are from the memories collection.
 - **Funk no pátio** (side quest of Capítulo V, `uba/funk.ts`): 80.000 points dancing "Ela É
   Profissional" or "Bolhas Makiavélicas" (any difficulty; Tranquilo tops out around 60–70 mil,

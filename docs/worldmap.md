@@ -41,7 +41,8 @@ fase": only the side quests tagged with that phase in `SIDE_QUESTS` (going, "Por
 where each one begins, "Concluídas"). Left/right go to the previous/next unlocked phase,
 up/down scroll a long one, B goes back to the list. START or SELECT close it anywhere.
 Today: "Receita perdida: Spaghetti alla Carbonara" belongs to Capítulo II ("Conquistar a Gi"
-is one of that chapter's objectives), "Consumir com cautela" to Capítulo III, "Cerveja com a Babi" (the event `cerveja_com_babi`) and "Funk no pátio" to Capítulo V (`uba/funk.ts`:
+is one of that chapter's objectives), "Consumir com cautela" to Capítulo III, "Funk no pátio" to
+Capítulo V ("Cerveja com a Babi" is one of that chapter's objectives) (`uba/funk.ts`:
 80.000 points on one of the UBA's two funk songs, derived from the rhythm bests; the step shows
 the best so far), and the six other "Receita perdida: …" quests (the
 chef's dishes) to Capítulo IV. The lost recipes are `RECIPE_QUESTS`, derived from the save: to
@@ -74,7 +75,8 @@ now lives on F3 (dev builds or `?debug=1`).
   skippable). It plays once per place; the save remembers it.
 - **Fast travel.** Free and unlimited. Choose a place, _Viajar para este local_, confirm
   ("Viajar para Villa Borghese?" → Viajar / Cancelar). Luís arrives at the place's arrival
-  point outside the entrance (the south gate for Villa Borghese, the Portaria for UNESP). It
+  point outside the entrance (the Portaria for UNESP; for Villa Borghese, in the middle of
+  the park, in front of the wine stand in the Piazza di Siena). It
   is disabled for the place where Luís already is (inside its zone, at its arrival point, or
   in its interior) and impossible during dialogue, menus, memories or another transition
   (the map can only open when nothing else is running).
@@ -105,7 +107,7 @@ now lives on F3 (dev builds or `?debug=1`).
 | --------------------- | --------------------------------------------------- | --------------------------- | --------------------------- |
 | `luis_apartment`      | Residencial Up Club — Apartamento do Guerreiro Luís | `luis_apartment`            | warm cozy chime             |
 | `babi_apartment`      | Golden Park — Apartamento da Princesa Babi          | `babi_apartment`            | delicate magical bell       |
-| `villa_borghese`      | Villa Borghese                                      | `villa_borghese_gate`       | birds, fountain, soft chime |
+| `villa_borghese`      | Villa Borghese                                      | `villa_borghese_wine`       | birds, fountain, soft chime |
 | `peruvian_restaurant` | Restaurante Peruano                                 | `peruvian_restaurant`       | festive acoustic percussion |
 | `bar_uba`             | UBA Taverna                                         | `uba_taverna` → `courtyard` | glass clink + playful chime |
 | `unesp`               | Universidade UNESP                                  | `unesp`                     | short adventurous fanfare   |

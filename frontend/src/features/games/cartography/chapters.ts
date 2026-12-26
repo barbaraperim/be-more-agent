@@ -4,6 +4,7 @@ import { RECIPES } from '../peru/recipes';
 import { DUNGEON_PATH, ENCHIRIDION } from '../unesp/content';
 import { DATE_NIGHT, WINE_QUEST } from './stories';
 import { IMPOSTOR_CHAPTER, IMPOSTOR_EVENTS } from '../impostor/quest';
+import { BEER_WITH_BABI } from '../uba/content';
 
 /**
  * The chapters after the prologue (docs/narrative-bible.md §6): what starts each one, its
@@ -255,6 +256,14 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
         text: 'Vença pelo menos 2 das 3 rodadas do Impostor do UBA.',
         short: 'a vitória',
         when: { kind: 'event', id: IMPOSTOR_EVENTS.won },
+      },
+      {
+        // "Cerveja com a Babi" (uba/content.ts): a drink with her at one of the UBA's tables
+        // (during the chapter she leaves the game table to sit with Luís). Done before counts.
+        id: 'cerveja',
+        text: 'Comemore com a Princesa Babi: sente com ela a uma mesa do UBA e peça uma bebida.',
+        short: 'a cerveja',
+        when: { kind: 'event', id: BEER_WITH_BABI.event },
       },
     ],
     outro: [

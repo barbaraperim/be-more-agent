@@ -127,7 +127,7 @@ without touching gameplay.
 | `Interactive`     | `interactable` (rect)                   | `interactionId`, `displayName`, `dialogue`, `landmark` (bool: show the name when nearby), `locationId`                                              |
 | `Entrances`       | `entrance` (rect in front of a door)    | `locationId`, `displayName`, `dialogue`, `targetScene`, `targetSpawn`                                                                               |
 | `Transitions`     | `scene_transition` (rect on the door)   | `locationId`, `targetScene`, `targetSpawn`, `enabled` (all `false` for now)                                                                         |
-| `Spawns`          | `spawn` (point; _name_ is the spawn id) | `locationId`, `facing`, `default`. Also the fast-travel arrival points (e.g. `villa_borghese_gate`)                                                 |
+| `Spawns`          | `spawn` (point; _name_ is the spawn id) | `locationId`, `facing`, `default`. Also the fast-travel arrival points (e.g. `villa_borghese_wine`)                                                 |
 | `Discovery`       | `discovery` (rect, ellipse or polygon)  | `locationId`, optional `requiresOutfit`. Walking in discovers the place on the Mapa de Aventuras; drawn at entrances and park gates, not on streets |
 | `NPCs` (optional) | `npc` (point at the feet)               | `characterId`, `facing`, `behavior` (`idle`/`wander`), `wanderRadius`. Without this layer the defaults in `characters/npcs.ts` are used             |
 

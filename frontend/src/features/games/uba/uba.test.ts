@@ -382,8 +382,8 @@ describe('Funk no pátio (side quest)', () => {
   });
 });
 
-describe('Cerveja com a Babi (side quest)', () => {
-  it("is the owner's moment, to do until it happens", async () => {
+describe('Cerveja com a Babi (Chapter V)', () => {
+  it("is the owner's moment, one of the chapter's objectives (not a side quest)", async () => {
     const { BEER_WITH_BABI } = await import('./content');
     const { emptySave } = await import('../state/save');
     const { completeEvent } = await import('../state/actions');
@@ -400,10 +400,17 @@ describe('Cerveja com a Babi (side quest)', () => {
       currentObjective: null,
       completedObjectives: [],
     } as never;
-    const side = () => missionPhases(d).find((p) => p.id === IMPOSTOR_CHAPTER)!.side;
-    expect(side().pending.map((q) => q.title)).toContain(BEER_WITH_BABI.title);
+    const { CHAPTERS } = await import('../cartography/chapters');
+    const { chapterObjectivesMet } = await import('../cartography/model');
+    const chapter = CHAPTERS.find((c) => c.id === IMPOSTOR_CHAPTER)!;
+    const phase = () => missionPhases(d).find((p) => p.id === IMPOSTOR_CHAPTER)!;
+    const titles = () =>
+      [...phase().side.pending, ...phase().side.completed].map((q) =>
+        typeof q === 'string' ? q : q.title,
+      );
+    expect(titles()).not.toContain(BEER_WITH_BABI.title);
+    expect(chapterObjectivesMet(d, chapter).map((o) => o.id)).not.toContain('cerveja');
     expect(completeEvent(d, BEER_WITH_BABI.event)).toBe(true);
-    expect(side().completed).toContain(BEER_WITH_BABI.title);
-    expect(side().pending.map((q) => q.title)).not.toContain(BEER_WITH_BABI.title);
+    expect(chapterObjectivesMet(d, chapter).map((o) => o.id)).toContain('cerveja');
   });
 });

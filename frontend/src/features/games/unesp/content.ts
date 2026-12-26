@@ -144,7 +144,7 @@ export function unespFxFrame(name: UnespFxFrame): number {
 export const COVER_FRAMES = [
   'tcc',
   'vampiros',
-  'procrastinar',
+  'sonhos',
   'guerreiros',
   'gatos',
   'imortalidade',
@@ -363,10 +363,11 @@ export const BOOKS: readonly BookDefinition[] = [
     catalogued: true,
   },
   {
-    id: 'arte_procrastinar',
-    title: 'A Arte de Procrastinar',
-    text: 'O livro tem um marcador na página 1. Está lá há três semestres.',
-    cover: 'procrastinar',
+    // Freud (1900), on the psychoanalysis shelf. Original text, never a passage from the book.
+    id: 'interpretacao_sonhos',
+    title: 'A Interpretação dos Sonhos, de Sigmund Freud',
+    text: 'Um exemplar gasto, cheio de post-its coloridos. Na margem do capítulo sobre sonhos de voar, alguém escreveu a lápis: "sonhei com um BMO. O que isso quer dizer?"',
+    cover: 'sonhos',
     section: 'psicologia',
     clue: null,
     catalogued: true,
@@ -425,11 +426,11 @@ export const SHELVES: Readonly<Record<string, ShelfDefinition>> = {
   psicologia: {
     title: 'Psicologia',
     look: 'Livros sobre a mente, os sonhos e por que ninguém responde no grupo do trabalho. Uma prateleira inteira é de psicanálise: Freud, Lacan, Winnicott, Melanie Klein.',
-    books: ['arte_procrastinar'],
+    books: ['interpretacao_sonhos'],
     jokes: [
       'Um livro chamado "Ansiedade" está com a lombada roída.',
       'Alguém deixou um divã de brinquedo entre os livros de Lacan.',
-      'Na ficha de "A Interpretação dos Sonhos", alguém anotou: "devolvo quando acordar".',
+      'Na ficha de "O Mal-Estar na Civilização", alguém anotou: "devolvo quando melhorar".',
       'Um bilhete dentro de um Freud: "às vezes um charuto é só um charuto".',
     ],
   },

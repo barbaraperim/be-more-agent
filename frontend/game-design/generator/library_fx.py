@@ -63,7 +63,8 @@ FX_FRAMES = [
 COVERS = [
     "tcc",
     "vampiros",
-    "procrastinar",
+    # Freud's "A Interpretação dos Sonhos", on the Psicologia shelf: a night-blue cover, a moon.
+    "sonhos",
     "guerreiros",
     "gatos",
     "imortalidade",
@@ -365,7 +366,7 @@ def mural() -> Canvas:
 COVER_STYLE = {
     "tcc": (rgb("2f5a8a"), rgb("e8e2d0"), "TCC"),
     "vampiros": (rgb("5a1f2c"), rgb("e8c15a"), "VAMP"),
-    "procrastinar": (rgb("d9a24a"), rgb("4a2e20"), "ZZZ"),
+    "sonhos": (rgb("2e3566"), rgb("e8d6a8"), ""),
     "guerreiros": (rgb("3f6b48"), rgb("f2c14e"), "G&P"),
     "gatos": (rgb("e0873a"), rgb("2e2a33"), "1/97"),
     "imortalidade": (rgb("2e2a33"), rgb("c9c3e6"), "∞") ,
@@ -382,6 +383,13 @@ def cover(kind: str) -> Canvas:
     cv.rect(1, 1, 4, 42, shade(base, 0.75))  # spine
     cv.hline(7, 6, 21, ink)
     cv.hline(7, 37, 21, ink)
+    if kind == "sonhos":
+        # a crescent moon and three little stars (dreams), instead of letters
+        cv.ellipse(11, 12, 13, 13, ink)
+        cv.ellipse(15, 10, 12, 12, base)
+        for sx, sy in ((23, 12), (26, 21), (20, 27)):
+            cv.px(sx, sy, ink)
+        return cv
     label = mark if all(ch in "TCVAMPZG&1/97?" for ch in mark) else "*"
     lw = ui_text_width(label)
     ui_text(cv, 18 - lw // 2, 17, label, ink)

@@ -227,16 +227,73 @@ export class LichArenaView {
       g.fillRect(x + 5, y, 6, 1);
       g.fillRect(x + 14, y, 4, 1);
     }
-    // The platform and the throne of books.
+    // The platform and the throne (as in the dungeon's chamber, interior_dungeon.py `throne`):
+    // a tall pointed arch of dark stone with a purple velvet back behind the Lich, the horned
+    // skull of the 40s mural on top, armrests of stacked old books with a green candle each.
     const p = ARENA.lichHome;
-    g.fillStyle(0x1c1a22, 1).fillRect(p.x - 46, p.y - 44, 92, 14);
-    for (let i = 0; i < 9; i++) {
-      const shade = [0x4a3a5c, 0x3a4a3f, 0x5a4636][i % 3] ?? 0x4a3a5c;
-      g.fillStyle(shade, 1).fillRect(p.x - 40 + i * 9, p.y - 56 + (i % 2) * 3, 8, 12 - (i % 2) * 3);
-    }
+    this.drawThrone(g, p.x, p.y);
     g.fillStyle(0x2c2c33, 1).fillRect(p.x - 34, p.y + 4, 68, 10);
     g.fillStyle(0x34343c, 1).fillRect(p.x - 34, p.y + 4, 68, 2);
     g.lineStyle(1, COLORS.rune, 0.6).strokeEllipse(p.x, p.y + 10, 90, 26);
+  }
+
+  /** The Lich's throne behind (x, y), where he floats: drawn once on the arena's graphics. */
+  private drawThrone(g: Phaser.GameObjects.Graphics, x: number, y: number): void {
+    const INK = 0x15131a;
+    const STONE = 0x2c2a33;
+    const STONE_L = 0x3a3842;
+    const VELVET = 0x2e2442;
+    const VELVET_L = 0x4a3a66;
+    const GOLD = 0xb8984a;
+    const BONE = 0xcfcbb8;
+    const GREEN = COLORS.flame;
+    const top = y - 78;
+    const shoulder = y - 54;
+    const bottom = y - 10;
+    // the arch: outline, stone, velvet panel
+    g.fillStyle(INK, 1);
+    g.fillTriangle(x - 32, shoulder, x + 32, shoulder, x, top - 2);
+    g.fillRect(x - 32, shoulder, 64, bottom - shoulder);
+    g.fillStyle(STONE, 1);
+    g.fillTriangle(x - 29, shoulder + 1, x + 29, shoulder + 1, x, top + 2);
+    g.fillRect(x - 29, shoulder, 58, bottom - shoulder - 2);
+    g.fillStyle(STONE_L, 1).fillRect(x - 29, shoulder, 2, bottom - shoulder - 2);
+    g.fillStyle(VELVET, 1);
+    g.fillTriangle(x - 19, shoulder + 4, x + 19, shoulder + 4, x, top + 12);
+    g.fillRect(x - 19, shoulder + 4, 38, bottom - shoulder - 8);
+    g.fillStyle(VELVET_L, 1).fillRect(x - 19, shoulder + 4, 2, bottom - shoulder - 8);
+    // the gold finial and trim
+    g.fillStyle(GOLD, 1).fillRect(x - 1, top - 6, 3, 5);
+    g.fillRect(x - 32, bottom - 2, 64, 2);
+    // the crest: the horned skull (one curled horn, one broken), green eyes
+    const sy = top + 14;
+    g.fillStyle(BONE, 1).fillEllipse(x, sy, 12, 10);
+    g.fillRect(x - 4, sy + 4, 8, 3);
+    g.lineStyle(2, BONE, 1).lineBetween(x - 5, sy - 2, x - 10, sy - 9);
+    g.fillRect(x - 12, sy - 11, 3, 2);
+    g.fillRect(x + 5, sy - 4, 2, 3);
+    g.fillStyle(INK, 1)
+      .fillRect(x - 4, sy - 1, 3, 3)
+      .fillRect(x + 1, sy - 1, 3, 3);
+    g.fillStyle(GREEN, 1)
+      .fillRect(x - 3, sy, 1, 1)
+      .fillRect(x + 2, sy, 1, 1);
+    // armrests: stacks of old books, a green candle on each
+    const books = [0x4a2a3a, 0x2e3a4a, 0x3a4a32, 0x5a4a2a, 0x4a3a66, 0x6a5a3a];
+    for (const side of [-1, 1]) {
+      const ax = side < 0 ? x - 48 : x + 32;
+      g.fillStyle(INK, 1).fillRect(ax - 1, y - 33, 18, 25);
+      books.forEach((c, i) => {
+        const by = y - 32 + i * 4;
+        g.fillStyle(c, 1).fillRect(ax + (i % 2), by, 16 - (i % 2), 4);
+        g.fillStyle(0xd8ccb0, 1).fillRect(side < 0 ? ax + 14 : ax + (i % 2), by + 1, 2, 2);
+      });
+      const cx = ax + 8;
+      g.fillStyle(BONE, 1).fillRect(cx - 1, y - 41, 3, 8);
+      g.fillStyle(GREEN, 0.25).fillCircle(cx, y - 45, 5);
+      g.fillStyle(GREEN, 1).fillTriangle(cx - 2, y - 42, cx + 3, y - 42, cx, y - 49);
+      g.fillStyle(COLORS.flameCore, 1).fillRect(cx, y - 45, 1, 2);
+    }
   }
 
   /** Green flames and floating pages: a few cheap tweens (none with reduced motion). */

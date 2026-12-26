@@ -426,15 +426,64 @@ def skull_banner() -> Sprite:
 
 
 def throne() -> Sprite:
-    """An empty stone seat of books at the far end of the chamber (the future encounter)."""
+    """The Lich's empty throne at the far end of the chamber: a tall pointed arch of dark stone
+    with a purple velvet back, crowned by the horned skull of the 40s mural (one curled horn,
+    one broken, green eyes); armrests of stacked old books with a green candle on each, a
+    purple cushion and a stone step with glowing runes. 2x2, the top row drawn over Luís."""
     w, h = 2 * T, 2 * T
     cv = Canvas(w, h)
-    shadow(cv, 2, h - 5, w - 4, 5)
-    outlined_rect(cv, 4, 1, w - 8, 18, P["stone_l"], shade(P["stone_l"], 1.15))
-    outlined_rect(cv, 2, 14, w - 4, 14, P["stone"], P["stone_l"])
-    for k in range(4):
-        cv.rect(4 + k * 6, 24, 5, 4, OLD_BOOKS[k])
-    cv.px(w // 2, 6, P["glow"])
+    shadow(cv, 1, h - 5, w - 2, 5)
+    # base: a stone step with a gold trim and three glowing runes
+    outlined_rect(cv, 1, 24, w - 2, 7, P["stone"], P["stone_l"])
+    cv.hline(2, 25, w - 4, P["gold_d"])
+    for rx in (8, 15, 22):
+        cv.px(rx, 28, P["glow"])
+        cv.px(rx + 1, 27, P["glow_l"] if rx == 15 else P["glow"])
+    # backrest: a tall pointed gothic arch of dark stone, a purple velvet panel inside
+    def arch(top, full_at, half_max, y):
+        return half_max if y >= full_at else max(0, (y - top) * half_max // (full_at - top))
+    for y in range(1, 22):
+        hw = arch(1, 8, 8, y) + 1
+        cv.hline(16 - hw, y, 2 * hw, OUT)
+    for y in range(2, 21):
+        hw = arch(1, 8, 8, y)
+        if hw:
+            cv.hline(16 - hw, y, 2 * hw, P["stone_d"])
+    for y in range(4, 19):
+        hw = arch(3, 9, 5, y)
+        if hw:
+            cv.hline(16 - hw, y, 2 * hw, P["purple_d"])
+            cv.px(16 - hw, y, P["purple"])
+    cv.px(15, 0, P["gold"])
+    cv.px(16, 0, P["gold"])
+    # the crest: the horned skull of the 40s mural (one curled horn, one broken), small
+    cv.ellipse(13, 6, 6, 5, P["bone"])
+    cv.hline(14, 10, 4, P["bone_d"])
+    cv.px(14, 8, OUT)
+    cv.px(17, 8, OUT)
+    cv.px(14, 8, P["glow"])
+    cv.px(17, 8, P["glow"])
+    cv.line(13, 7, 11, 4, P["bone"])
+    cv.px(11, 3, P["bone_d"])
+    cv.px(19, 6, P["bone_d"])  # the broken one
+    # a faint green glow in the velvet, under the skull
+    cv.px(16, 13, P["moss_l"])
+    cv.px(15, 14, P["moss_l"])
+    # seat: a purple cushion, gold piping
+    outlined_rect(cv, 8, 18, 16, 5, P["purple"], P["purple_l"])
+    cv.hline(9, 22, 14, P["gold_d"])
+    # armrests: stacks of old books, spines facing out, a green candle on each
+    for ax in (1, 23):
+        for k in range(5):
+            y = 13 + k * 2 + (1 if k > 2 else 0)
+            col = OLD_BOOKS[(k + ax) % len(OLD_BOOKS)]
+            cv.rect(ax, y, 8, 2, col)
+            cv.px(ax + (7 if ax == 1 else 0), y, P["paper"])
+        cv.frame(ax - 1, 12, 10, 13, OUT)
+        cx = ax + 4
+        cv.rect(cx, 9, 1, 3, P["bone"])  # the candle
+        cv.px(cx, 7, P["glow"])
+        cv.px(cx, 8, P["glow_l"])
     return Sprite(cv, above=1, layer="Furniture")
 
 

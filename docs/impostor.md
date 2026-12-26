@@ -51,10 +51,14 @@ there for the owner to rewrite in their voices.
 
 ## Mission and rewards
 
-| Objective (chapter)                | Save event         |
-| ---------------------------------- | ------------------ |
-| Play a whole match at Babi's table | `impostor_partida` |
-| Win at least 2 of the 3 rounds     | `impostor_vitoria` |
+| Objective (chapter, in order)                                 | Save event         |
+| ------------------------------------------------------------- | ------------------ |
+| Play a whole match at Babi's table                            | `impostor_partida` |
+| Win at least 2 of the 3 rounds                                | `impostor_vitoria` |
+| A drink with Babi at another UBA table ("Cerveja com a Babi") | `cerveja_com_babi` |
+
+The chapter closes only with all three. The beer is the UBA's own moment
+([uba-taverna.md](uba-taverna.md)); done before the chapter, it counts at once.
 
 The first match won grants, once only:
 
