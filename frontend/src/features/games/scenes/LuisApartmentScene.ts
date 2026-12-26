@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { LIE_TOGETHER } from '../affection/content';
 import { SPOTS } from '../discoveries/content';
 import {
   APARTMENT_MAP,
@@ -211,6 +212,7 @@ export class LuisApartmentScene extends HomeScene {
       ...super.babiActivityHandlers(),
       shared_meal: () => this.diningTable(true),
       sit_together: () => this.sofa(),
+      lie_together: () => this.lieTogether('luis_bed'),
     };
   }
 
@@ -479,10 +481,15 @@ export class LuisApartmentScene extends HomeScene {
       [
         { id: 'rest', label: 'Descansar' },
         { id: 'sleep', label: 'Dormir' },
+        ...(this.babi ? [{ id: 'together', label: LIE_TOGETHER.bedOption }] : []),
         { id: 'leave', label: 'Sair' },
       ],
       { title: 'Cama' },
     );
+    if (choice === 'together') {
+      await this.lieTogether('luis_bed');
+      return;
+    }
     if (choice !== 'rest' && choice !== 'sleep') return;
     const seat = seatFor(this.seats, 'luis_bed', 'luis');
     if (!seat) return;

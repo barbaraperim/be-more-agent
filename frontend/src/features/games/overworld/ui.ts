@@ -3,9 +3,15 @@ import { menuItemLabel, moveCursor, outfitMenuItems } from '../characters/outfit
 import { animationKey } from '../characters/spritesheet';
 import type { Character } from '../entities/Character';
 import { PALETTE, UI_FONT } from './config';
+import { PORTRAIT_SHEETS, PORTRAIT_SIZE } from '../portraits/content';
+import { portraitFor, type PortraitPick } from '../portraits/model';
 import { paginate } from './world';
 
 export const UI_DEPTH = 1000;
+
+/** The portrait's square: its margin inside the dialogue box, and where the text starts. */
+const PORTRAIT_INSET = 4;
+const PORTRAIT_TEXT_X = PORTRAIT_INSET + PORTRAIT_SIZE + 4 + 6;
 
 /** Crisp pixel frame made of filled rectangles (strokes can blur when scaled). */
 export function drawPanel(
@@ -34,7 +40,8 @@ export function bitmapText(
 
 /**
  * Bottom-of-screen dialogue box with a name tab, typewriter text and a "next" arrow.
- * Long pages are re-wrapped and split so they always fit in three lines.
+ * Long pages are re-wrapped and split so they always fit in three lines. Babi, Luís and BMO
+ * get a portrait on the left (portraits/), its face following each line.
  */
 export class DialogueBox {
   private readonly container: Phaser.GameObjects.Container;
@@ -42,7 +49,12 @@ export class DialogueBox {
   private readonly body: Phaser.GameObjects.BitmapText;
   private readonly name: Phaser.GameObjects.BitmapText;
   private readonly arrow: Phaser.GameObjects.BitmapText;
+  private readonly portrait: Phaser.GameObjects.Image;
   private pages: string[] = [];
+  /** The portrait of each page (null: none), parallel to `pages`. */
+  private faces: (PortraitPick | null)[] = [];
+  /** Luís's outfit now, for his portrait (scenes with a hero set it). */
+  luisOutfit: () => string | null = () => null;
   private page = 0;
   private shown = 0;
   /** Typewriter speed (the settings' text speed sets it). */
@@ -56,8 +68,12 @@ export class DialogueBox {
     this.body = bitmapText(scene, this.box.x + 8, this.box.y + 6);
     this.name = bitmapText(scene, this.box.x + 10, this.box.y - 11).setTint(PALETTE.paper);
     this.arrow = bitmapText(scene, this.box.x + this.box.w - 12, this.box.y + this.box.h - 13, '▼');
+    this.portrait = scene.add
+      .image(this.box.x + PORTRAIT_INSET + 2, this.box.y + PORTRAIT_INSET + 2, '__DEFAULT')
+      .setOrigin(0)
+      .setVisible(false);
     this.container = scene.add
-      .container(0, 0, [this.panel, this.body, this.name, this.arrow])
+      .container(0, 0, [this.panel, this.portrait, this.body, this.name, this.arrow])
       .setScrollFactor(0)
       .setDepth(UI_DEPTH)
       .setVisible(false);
@@ -74,17 +90,55 @@ export class DialogueBox {
   }
 
   open(title: string, pages: string[]): void {
-    this.pages = pages.flatMap((p) => this.wrap(p));
+    const ctx = { luisOutfit: this.luisOutfit() };
+    const picks = pages.map((p) => this.loaded(portraitFor(title, p, ctx)));
+    const withPortrait = picks.some((f) => f !== null);
+    const textX = this.box.x + (withPortrait ? PORTRAIT_TEXT_X : 8);
+    this.pages = [];
+    this.faces = [];
+    pages.forEach((p, i) => {
+      for (const part of this.wrap(p, this.box.x + this.box.w - 14 - textX)) {
+        this.pages.push(part);
+        this.faces.push(picks[i] ?? null);
+      }
+    });
     this.page = 0;
     this.shown = 0;
     this.name.setText(title);
+    this.body.setX(textX);
     const tabW = this.name.width + 12;
     this.panel.clear();
     drawPanel(this.panel, this.box.x, this.box.y, this.box.w, this.box.h);
     drawPanel(this.panel, this.box.x + 4, this.box.y - 13, tabW, 14, PALETTE.accent);
+    const first = picks.find((f) => f !== null);
+    if (first) {
+      const at = PORTRAIT_INSET;
+      const size = PORTRAIT_SIZE + 4;
+      this.panel
+        .fillStyle(PALETTE.ink, 1)
+        .fillRect(this.box.x + at - 1, this.box.y + at - 1, size + 2, size + 2);
+      this.panel
+        .fillStyle(PORTRAIT_SHEETS[first.sheet].tint, 1)
+        .fillRect(this.box.x + at, this.box.y + at, size, size);
+    }
+    this.showFace();
     this.body.setText('');
     this.arrow.setVisible(false);
     this.container.setVisible(true);
+  }
+
+  /** The pick, if its sheet is loaded (a scene that did not preload it shows no portrait). */
+  private loaded(pick: PortraitPick | null): PortraitPick | null {
+    return pick && this.scene.textures.exists(PORTRAIT_SHEETS[pick.sheet].key) ? pick : null;
+  }
+
+  private showFace(): void {
+    const face = this.faces[this.page] ?? null;
+    if (!face) {
+      this.portrait.setVisible(false);
+      return;
+    }
+    this.portrait.setTexture(PORTRAIT_SHEETS[face.sheet].key, face.frame).setVisible(true);
   }
 
   /** A pressed: finish the page, go to the next one, or close. Returns false once closed. */
@@ -100,6 +154,7 @@ export class DialogueBox {
       this.close();
       return false;
     }
+    this.showFace();
     return true;
   }
 
@@ -119,8 +174,7 @@ export class DialogueBox {
   }
 
   /** Word-wrap with the real glyph widths, then split into pages of three lines. */
-  private wrap(text: string): string[] {
-    const maxWidth = this.box.w - 22;
+  private wrap(text: string, maxWidth: number): string[] {
     const measure = bitmapText(this.scene, 0, 0).setVisible(false);
     const lines: string[] = [];
     for (const paragraph of text.split('\n')) {

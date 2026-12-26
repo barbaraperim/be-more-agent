@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { KISS_LESTAT } from '../affection/content';
 import type { Seat } from '../apartment/model';
 import { parseNpcSpots, type NpcSpot } from '../babi/model';
 import {
@@ -139,6 +140,7 @@ export class UbaTavernaScene extends HomeScene {
   /** Only while Luís wears a vampire outfit (uba/content.ts LESTAT). */
   private lestat: Npc | null = null;
   private lestatTalks = 0;
+  private lestatKisses = 0;
   /** The students' table conversation was joined this visit (expression/content.ts uba_mesa). */
   private tableDebated = false;
   private roofZones: Rect[] = [];
@@ -1156,9 +1158,19 @@ export class UbaTavernaScene extends HomeScene {
     const talk = this.lestatTalks++;
     if (talk > 0) {
       await this.say(LESTAT.name, cycleLine(LESTAT.lines, talk - 1));
-      // Later talks, once he gave the ticket: Luís may show him a record (docs/discoveries.md).
+      // Later talks, once he gave the ticket: a kiss, or a record to show him
+      // (docs/discoveries.md).
       if (hasTicket(this.save.data)) {
-        await this.offerRecord('lestat', LESTAT.name);
+        const pick = await this.choose(
+          [
+            { id: 'kiss', label: KISS_LESTAT.option },
+            { id: 'record', label: RECORD_SHOW.option },
+            { id: 'bye', label: 'Até mais' },
+          ],
+          { title: LESTAT.name },
+        );
+        if (pick === 'kiss') await this.kissLestat(lestat);
+        else if (pick === 'record') await this.showRecord('lestat', LESTAT.name);
         return done();
       }
     } else {
@@ -1178,11 +1190,16 @@ export class UbaTavernaScene extends HomeScene {
           { id: 'accept', label: INVITATION.options.accept },
           { id: 'ask', label: INVITATION.options.ask },
           { id: 'refuse', label: INVITATION.options.refuse },
+          { id: 'kiss', label: KISS_LESTAT.option },
         ],
         { title: INVITATION.menuTitle },
       );
       if (pick === 'ask') {
         await play(INVITATION.about);
+        continue;
+      }
+      if (pick === 'kiss') {
+        await this.kissLestat(lestat);
         continue;
       }
       if (pick === 'accept') {
@@ -1200,6 +1217,14 @@ export class UbaTavernaScene extends HomeScene {
       );
       return done();
     }
+  }
+
+  /** "Beijar" (affection/content.ts): Luís kisses Lestat, who has a word about it. */
+  private async kissLestat(lestat: Npc): Promise<void> {
+    await this.kiss(lestat.sprite);
+    this.fx.float('sparkle', lestat.sprite.x + 8, lestat.sprite.y - 14, { rise: 8 });
+    await this.say('', KISS_LESTAT.narration);
+    await this.say(LESTAT.name, cycleLine(KISS_LESTAT.lines, this.lestatKisses++));
   }
 
   /** "Mostrar um disco" or goodbye, after a talk. */

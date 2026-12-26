@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { preloadPortraits } from '../portraits/assets';
 import { createCharacterAnimations, preloadCharacters } from '../characters/assets';
 import type { CharacterId } from '../characters/types';
 import { getBridge } from '../core/createGame';
@@ -195,6 +196,7 @@ export class ImpostorScene extends Phaser.Scene {
       this.load.bitmapFont(UI_FONT.key, UI_FONT.png, UI_FONT.xml);
     // Every possible guest: the table changes between matches without leaving the scene.
     preloadCharacters(this, this.characterIds());
+    preloadPortraits(this);
   }
 
   create(): void {
@@ -220,6 +222,7 @@ export class ImpostorScene extends Phaser.Scene {
     this.createSeats(seatPlayers(this.guests));
     this.createHud();
     this.dialogue = new DialogueBox(this);
+    this.dialogue.luisOutfit = () => this.input0.outfit ?? null;
     this.dialogue.charsPerSecond = TEXT_SPEEDS[settings.data.textSpeed];
     this.menu = new ChoiceMenu(this, UI_DEPTH + 2);
     this.quitChoice = new ChoiceMenu(this, UI_DEPTH + 10);
