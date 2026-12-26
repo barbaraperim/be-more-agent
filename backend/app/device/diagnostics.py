@@ -10,6 +10,7 @@ cannot be read is reported as such. Nothing is sent anywhere. Run it from the da
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -123,6 +124,9 @@ class Diagnostics:
             self.audio_focus,
             self.wifi,
             self.shutdown,
+            self.saves,
+            self.backups,
+            self.rest,
         ):
             try:
                 checks.append(fn())
@@ -630,7 +634,12 @@ class Diagnostics:
     def shutdown(self) -> Check:
         """May BMO's user turn the device off without a password (polkit)?"""
         if self.s.device_mode != "device" or self.s.power_adapter == "simulated":
-            return Check("shutdown", "Desligar pela tela", "info", "simulado (fora do modo device)")
+            return Check(
+                "shutdown",
+                "Desligar pela tela",
+                "info",
+                "simulado (fora do modo device)" + self._power(),
+            )
         out = self._run(
             [
                 "busctl",
@@ -643,13 +652,105 @@ class Diagnostics:
         )
         answer = (out or "").strip().split(" ", 1)[-1].strip('"') or "unknown"
         if answer == "yes":
-            return Check("shutdown", "Desligar pela tela", "ok", "permitido (logind/polkit)")
+            return Check(
+                "shutdown", "Desligar pela tela", "ok", "permitido (logind/polkit)" + self._power()
+            )
         return Check(
             "shutdown",
             "Desligar pela tela",
             "warn",
             f"logind responde: {answer}",
             "scripts/pi/install.sh instala /etc/polkit-1/rules.d/50-bmo.rules",
+        )
+
+    def _power(self) -> str:
+        """The shutdown coordinator, when something is under way or failed."""
+        power = getattr(self._rt, "power", None)
+        if power is None:
+            return ""
+        st = power.status()
+        if st.get("phase") in (None, "idle"):
+            return ""
+        return f" · agora: {st['phase']}" + (f" ({st['error']})" if st.get("error") else "")
+
+    def saves(self) -> Check:
+        """Each adventure readable, its save version, and whether BMO (the assistant) can
+        talk about it (docs/adventure.md). Counts and versions only, never content."""
+        root = self.s.save_dir / "slots"
+        if not root.is_dir():
+            return Check("saves", "Aventuras", "info", "nenhuma aventura salva ainda")
+        parts, bad = [], []
+        for d in sorted(p for p in root.iterdir() if p.is_dir()):
+            f = d / "save.json"
+            if not f.exists():
+                continue
+            text = self._read(str(f))
+            try:
+                version = json.loads(text or "").get("version")
+                parts.append(f"{d.name} v{version}")
+            except (ValueError, AttributeError):
+                bad.append(d.name)
+        adventure = getattr(self._rt, "adventure", None)
+        if adventure is not None:
+            state = adventure.current()["state"]
+            parts.append(
+                {"ok": "o BMO conhece o progresso", "unknown": "progresso: no próximo save"}.get(
+                    state, "sem aventura para o BMO comentar"
+                )
+            )
+        if bad:
+            return Check(
+                "saves",
+                "Aventuras",
+                "warn",
+                f"ilegível: {', '.join(bad)} · " + ", ".join(parts),
+                "o jogo recupera da cópia mais recente ao abrir (docs/save-system.md)",
+            )
+        return Check("saves", "Aventuras", "ok", ", ".join(parts) or "nenhuma aventura salva")
+
+    def backups(self) -> Check:
+        """Where a backup could go now (docs/backup.md). No file names."""
+        svc = getattr(self._rt, "backups", None)
+        if svc is None:
+            return Check("backups", "Backups", "info", "backend fora do ar")
+        usb = [d for d in svc.all_destinations() if d.kind == "usb"]
+        found = svc.list_backups()
+        detail = f"{len(found)} cópia(s) encontrada(s) · " + (
+            f"{len(usb)} pendrive(s) conectado(s)" if usb else "nenhum pendrive"
+        )
+        if svc.busy:
+            detail += f" · agora: {svc.phase}"
+        return Check(
+            "backups",
+            "Backups",
+            "ok" if found else "info",
+            detail,
+            None if found else "Configurações → Meus dados → Criar backup",
+        )
+
+    def rest(self) -> Check:
+        """Resting and the display's brightness control (docs/rest-mode.md)."""
+        rest = getattr(self._rt, "rest", None)
+        light = getattr(self._rt, "backlight", None)
+        if rest is None or light is None:
+            return Check("rest", "Descanso", "info", "backend fora do ar")
+        minutes = rest.after_min
+        when = "nunca sozinho" if minutes == 0 else f"sozinho após {minutes} min"
+        b = light.status()
+        if b["control"] == "backlight":
+            how = f"brilho real ({b['device']})"
+        elif b.get("reason") == "not_writable":
+            how = f"só escurece a imagem ({b['device']} sem permissão de escrita)"
+        else:
+            how = "só escurece a imagem (tela sem controle de brilho)"
+        return Check(
+            "rest",
+            "Descanso",
+            "info",
+            f"{when} · {how}",
+            "regra udev opcional em docs/rest-mode.md"
+            if b.get("reason") == "not_writable"
+            else None,
         )
 
 

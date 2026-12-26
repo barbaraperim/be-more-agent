@@ -438,3 +438,53 @@ def test_diagnostics_for_wifi_shutdown_and_the_spotify_receiver(tmp_path: Any) -
     # Outside device mode Wi-Fi and power are simulated, and say so.
     checks = _diag_with({}, None, device_mode="browser")
     assert "simulado" in checks["wifi"]["detail"] and "simulado" in checks["shutdown"]["detail"]
+
+
+def test_diagnostics_for_saves_backups_rest_and_power_without_personal_data(
+    tmp_path: Any,
+) -> None:
+    """§21: save compatibility, the adventure projection, backups, brightness, the shutdown
+    coordinator, with counts and versions only."""
+    import json as _json
+
+    from tests.test_api import make_client
+
+    slot = tmp_path / "game" / "slots" / "main"
+    slot.mkdir(parents=True)
+    (slot / "save.json").write_text(
+        _json.dumps({"version": 7, "meta": {"saveId": "s"}, "player": "Segredo da Babi"})
+    )
+    broken = tmp_path / "game" / "slots" / "aventura2"
+    broken.mkdir()
+    (broken / "save.json").write_text("{nope")
+    with make_client(
+        env="development",
+        save_dir=tmp_path / "game",
+        assistant_data_dir=tmp_path / "assistant",
+        backup_dir=tmp_path / "backups",
+        backlight_dir=tmp_path / "nothing",
+    ) as client:
+        rt = client.app.state.runtime  # type: ignore[attr-defined]
+        assert rt.memory is not None
+        rt.memory.add("Luís tem medo de abelhas", "outro")
+        body = client.get("/api/device/diagnostics").json()
+        checks = {c["id"]: c for c in body["checks"]}
+        saves = checks["saves"]
+        assert saves["status"] == "warn" and "aventura2" in saves["detail"]
+        assert "main v7" in saves["detail"]
+        assert (
+            checks["backups"]["status"] == "info"
+            and "nenhum pendrive" in checks["backups"]["detail"]
+        )
+        assert "sozinho após 10 min" in checks["rest"]["detail"]
+        assert "só escurece a imagem" in checks["rest"]["detail"]
+        assert "simulado" in checks["shutdown"]["detail"]
+        text = _json.dumps(body)
+        for private in ("Segredo", "Babi", "abelhas", "Luís"):
+            assert private not in text
+        res = client.post(
+            "/api/data/backup", json={"destination": "internal"}, headers={"X-BMO-Local": "1"}
+        )
+        assert res.json()["ok"]
+        checks = {c["id"]: c for c in client.get("/api/device/diagnostics").json()["checks"]}
+        assert checks["backups"]["status"] == "ok" and "1 cópia" in checks["backups"]["detail"]

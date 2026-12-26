@@ -94,7 +94,7 @@ Steps of a full install:
    for `frontend/dist`; a failed build leaves the old one untouched **and** is a ✘ in the
    summary (the old screen does not match the new code). Without Node, the `frontend/dist`
    that came with `deploy.sh` is verified the same way (`python3 backend/app/device/build.py
-   verify frontend/dist`): a missing manifest, a missing or changed file, or a different
+verify frontend/dist`): a missing manifest, a missing or changed file, or a different
    protocol version from the backend's is a ✘. `/api/health` (`build`) and the diagnostics
    show which build is served;
 4. `.env`: a new one from `.env.example` with `BMO_DEVICE_MODE=device`, `BMO_HARDWARE=gpio`,
@@ -165,25 +165,28 @@ itself). A USB webcam instead: keep
 _Aparelho (Raspberry Pi)_ section of the dashboard (`make dev`). Read-only, a few seconds, nothing sent
 anywhere:
 
-| Check                       | Looks at                                                                  |
-| --------------------------- | ------------------------------------------------------------------------- |
-| Placa, Sistema              | `/proc/device-tree/model`, RAM, OS, Python                                |
-| Alimentação                 | `vcgencmd get_throttled`: under-voltage and throttling, now or since boot |
-| Temperatura, Memória, Disco | thermal zone, `MemAvailable`, free space                                  |
-| Relógio                     | NTP sync and time zone (BMO tells the time)                               |
-| Rede                        | default route                                                             |
-| Botões (GPIO)               | adapter, gpiozero, pin map, start errors                                  |
-| Câmera                      | Picamera2 and `rpicam-hello --list-cameras`                               |
-| Alto-falante, Microfone     | `aplay -l` / `arecord -l`, a USB card, PipeWire's defaults                |
-| Tela, Tela compilada        | screens connected over the WebSocket, `frontend/dist`                     |
-| Inicialização               | the `bmo-backend` user service and linger                                 |
-| Voz local                   | whisper.cpp and Piper binaries and models                                 |
-| Virtualenv                  | same Python as the system, system packages visible                        |
-| Silero + wake word          | the screen's models in `frontend/dist/models/wakeword`                    |
-| Receptor Spotify            | the `bmo-librespot` service and its local API (never the account)         |
-| Foco de áudio               | what audio focus is doing to Spotify right now                            |
-| Wi-Fi                       | NetworkManager, the Wi-Fi interface, internet connectivity (no names)     |
-| Desligar pela tela          | logind's `CanPowerOff` for BMO's user (the polkit rule)                   |
+| Check                       | Looks at                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| Placa, Sistema              | `/proc/device-tree/model`, RAM, OS, Python                                                     |
+| Alimentação                 | `vcgencmd get_throttled`: under-voltage and throttling, now or since boot                      |
+| Temperatura, Memória, Disco | thermal zone, `MemAvailable`, free space                                                       |
+| Relógio                     | NTP sync and time zone (BMO tells the time)                                                    |
+| Rede                        | default route                                                                                  |
+| Botões (GPIO)               | adapter, gpiozero, pin map, start errors                                                       |
+| Câmera                      | Picamera2 and `rpicam-hello --list-cameras`                                                    |
+| Alto-falante, Microfone     | `aplay -l` / `arecord -l`, a USB card, PipeWire's defaults                                     |
+| Tela, Tela compilada        | screens connected over the WebSocket, `frontend/dist`                                          |
+| Inicialização               | the `bmo-backend` user service and linger                                                      |
+| Voz local                   | whisper.cpp and Piper binaries and models                                                      |
+| Virtualenv                  | same Python as the system, system packages visible                                             |
+| Silero + wake word          | the screen's models in `frontend/dist/models/wakeword`                                         |
+| Receptor Spotify            | the `bmo-librespot` service and its local API (never the account)                              |
+| Foco de áudio               | what audio focus is doing to Spotify right now                                                 |
+| Wi-Fi                       | NetworkManager, the Wi-Fi interface, internet connectivity (no names)                          |
+| Desligar pela tela          | logind's `CanPowerOff` for BMO's user (the polkit rule), and a shutdown under way or failed    |
+| Aventuras                   | each slot readable and its save version; whether the assistant knows the progress (no content) |
+| Backups                     | backups found, USB drives mounted, one under way (no file names)                               |
+| Descanso                    | when BMO rests by himself; real backlight control or image-only dimming                        |
 
 The GPIO check says plainly when the **simulated** adapter is in use (and why: not
 configured, or the real one failed to start), and when `/dev/gpiochip*` exists but this user
