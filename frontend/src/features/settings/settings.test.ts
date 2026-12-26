@@ -9,7 +9,14 @@ import {
   type KeyboardState,
 } from './keyboard';
 import { networkActions, settingsButton, wifiRows, type View, type WifiData } from './model';
-import { bars, failureLine, signalBars, type WifiNetwork } from './network';
+import {
+  bars,
+  failureLine,
+  PHASE_LINES,
+  signalBars,
+  staleStatus,
+  type WifiNetwork,
+} from './network';
 import { powerButton, powerExpired, shutdownLine, type PowerView } from './power';
 import type { ButtonName } from '../../protocol/events';
 
@@ -207,6 +214,24 @@ describe('Wi-Fi words', () => {
     expect(bars(90)).toBe('▮▮▮▮');
     expect(failureLine('auth_failed')).toMatch(/senha/);
     expect(failureLine('weird')).toBe(failureLine('failed'));
+    expect(failureLine('scan_unavailable')).toMatch(/procurar/);
+  });
+
+  it('keeps the last known status, marked stale, when it cannot be fetched', () => {
+    expect(staleStatus(null)).toBeNull();
+    const known = {
+      available: true,
+      connected: true,
+      ssid: 'Casa',
+      signal: 80,
+      internet: 'full' as const,
+      adapter: 'nmcli',
+      phase: 'connected' as const,
+      lastError: null,
+      simulated: false,
+    };
+    expect(staleStatus(known)).toEqual({ ...known, stale: true });
+    expect(PHASE_LINES.unknown).toMatch(/não sabe/);
   });
 });
 

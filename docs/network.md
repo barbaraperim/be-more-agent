@@ -31,6 +31,26 @@ limited or a captive portal) and `manager_unavailable` (no NetworkManager or no 
 Wi-Fi and internet are shown separately. A wrong password goes back to the keyboard, empty,
 to try again.
 
+- **`unknown` / `stale`**: when NetworkManager does not answer a status call (timeout, a
+  passing error), the last known state comes back with `stale: true` (the screen adds "BMO
+  está olhando de novo…"); with nothing known yet the phase is `unknown`. Only a missing
+  NetworkManager, no permission or no Wi-Fi device is `manager_unavailable`.
+- **A failed scan** (`scan_unavailable`) does not hide the connection: the status does not
+  depend on the scan (the signal bars just go missing).
+
+## Profiles
+
+A saved network is a NetworkManager **profile**: a UUID, a NAME (anything — Raspberry Pi
+Imager's `preconfigured`, `Casa 1`, a custom label) and the real SSID inside
+(`802-11-wireless.ssid`). BMO reads the SSID of each profile and uses the **UUID** for every
+operation; it never takes a NAME for an SSID and never addresses a profile by name.
+
+- **Connect** to a saved network without typing a password: its most recently used profile
+  (`connection up uuid …`). With a password, or a network not saved: `device wifi connect`.
+- **Forget** a network: every profile whose real SSID is that network, each by UUID. A profile
+  merely *named* like it is not touched.
+- **Several profiles for one SSID** are shown as one saved network.
+
 ## Security
 
 - **The password**: lives only in the settings component's React state while it is typed
@@ -46,9 +66,13 @@ to try again.
 - **Privileges**: the backend runs as BMO's user. `deploy/pi/50-bmo.rules` (polkit, installed
   by `scripts/pi/install.sh`) allows that user exactly NetworkManager's network control,
   Wi-Fi scan and connection settings, nothing else.
-- Saved networks are **never deleted automatically**. A failed attempt removes only the
-  profile it just created (so NetworkManager does not keep retrying a wrong password) and
-  then tries to bring the previous network back.
+- Saved networks are **never deleted automatically**. A failed attempt — wrong password,
+  timeout, cancellation, NetworkManager restarting — removes only profiles it provably
+  created (a UUID that did not exist before the attempt, holding this SSID), so
+  NetworkManager does not keep retrying a wrong password. If the list of profiles could not
+  be read before the attempt, nothing is deleted. Then it brings the previous profile back
+  (by UUID). Cleanup runs to the end even when the request is cancelled.
+- **Subprocesses**: on a timeout or a cancellation, `nmcli` is killed and reaped.
 
 ## When the network changes
 

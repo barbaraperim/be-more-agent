@@ -25,42 +25,94 @@ LOCAL = {"X-BMO-Local": "1"}
 
 
 class FakeNmcli:
-    """Answers nmcli calls like NetworkManager would; records argv and stdin."""
+    """Answers nmcli calls like NetworkManager would; records argv and stdin. Saved profiles
+    have a UUID, a NAME that need not be the SSID, and the real SSID."""
 
     def __init__(self) -> None:
         self.calls: list[tuple[list[str], str | None]] = []
-        self.saved = {"Casa"}
-        self.active = "Casa"
+        # uuid -> [name, ssid, active, timestamp]
+        self.profiles: dict[str, list[Any]] = {"u-casa": ["preconfigured", "Casa", True, 100]}
         self.connect_result: tuple[int, str] = (0, "")
+        self.scan_fails = False
+        self.device_fails: str | None = None
+        self.next_uuid = 0
+
+    @property
+    def saved(self) -> set[str]:
+        return {p[1] for p in self.profiles.values()}
+
+    @property
+    def active(self) -> str | None:
+        return next((p[1] for p in self.profiles.values() if p[2]), None)
+
+    def _new(self, ssid: str, active: bool) -> str:
+        self.next_uuid += 1
+        uuid = f"u-new-{self.next_uuid}"
+        names = {p[0] for p in self.profiles.values()}
+        name = ssid if ssid not in names else f"{ssid} 1"
+        if active:
+            for p in self.profiles.values():
+                p[2] = False
+        self.profiles[uuid] = [name, ssid, active, 200 + self.next_uuid]
+        return uuid
 
     async def __call__(self, argv: list[str], stdin: str | None, timeout: float) -> Any:
         self.calls.append((argv, stdin))
         a = argv[1:]
         if a[:4] == ["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"]:
-            return 0, "wlan0:wifi:connected:Casa\nlo:loopback:unmanaged:\n", ""
+            if self.device_fails == "timeout":
+                raise NetworkError("timeout", "-t")
+            if self.device_fails:
+                return 8, "", "Error: NetworkManager is not running."
+            return 0, "wlan0:wifi:connected:x\nlo:loopback:unmanaged:\n", ""
         if a[:3] == ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY"]:
+            if self.scan_fails:
+                return 1, "", "Error: Scanning not allowed while unavailable."
             rows = [
                 f"{'*' if self.active == 'Casa' else ' '}:Casa:80:WPA2",
                 " :Casa:40:WPA2",  # a second access point of the same network
-                " :Café\\: Esquina:60:",  # an open network with a colon in its name
+                f"{'*' if self.active == 'Café: Esquina' else ' '}:Café\\: Esquina:60:",
                 " ::70:WPA2",  # hidden: no name
             ]
             return 0, "\n".join(rows) + "\n", ""
-        if a[:4] == ["-t", "-f", "NAME,TYPE", "connection"]:
-            return 0, "".join(f"{n}:802-11-wireless\n" for n in self.saved) + "eth:ethernet\n", ""
+        if a[:4] == ["-t", "-f", "UUID,TYPE,ACTIVE,TIMESTAMP,NAME", "connection"]:
+            esc = lambda t: t.replace("\\", "\\\\").replace(":", "\\:")  # noqa: E731
+            lines = [
+                f"{u}:802-11-wireless:{'yes' if p[2] else 'no'}:{p[3]}:{esc(p[0])}"
+                for u, p in self.profiles.items()
+            ]
+            return 0, "\n".join([*lines, "u-eth:802-3-ethernet:yes:1:eth"]) + "\n", ""
+        if a[:2] == ["-g", "802-11-wireless.ssid"]:
+            p = self.profiles.get(a[-1])
+            if p is None:
+                return 10, "", "Error: no such connection"
+            return 0, p[1].replace("\\", "\\\\").replace(":", "\\:") + "\n", ""
         if a[:3] == ["networking", "connectivity", "check"]:
             return 0, "full\n", ""
         if "connect" in a and "wifi" in a:
+            ssid = a[a.index("connect") + 1]
             code, err = self.connect_result
             if code == 0:
-                self.active = a[a.index("connect") + 1]
-                self.saved.add(self.active)
-            else:
-                self.saved.add(a[a.index("connect") + 1])  # nmcli saves a failed profile too
+                self._new(ssid, True)
+            elif code != 10:
+                self._new(ssid, False)  # nmcli saves a failed profile too
+            if code == -1:
+                raise NetworkError("timeout", "connect")
             return code, "", err
-        if a[:3] == ["connection", "delete", "id"]:
-            self.saved.discard(a[3])
+        if "up" in a and "uuid" in a:
+            uuid = a[-1]
+            if uuid not in self.profiles:
+                return 10, "", "Error: unknown connection"
+            if a[0] == "--wait" and self.connect_result[0] != 0:
+                return self.connect_result[0], "", self.connect_result[1]
+            for u, p in self.profiles.items():
+                p[2] = u == uuid
             return 0, "", ""
+        if a[:3] == ["connection", "delete", "uuid"]:
+            self.profiles.pop(a[3], None)
+            return 0, "", ""
+        if "id" in a:
+            raise AssertionError(f"a profile was addressed by name: {argv}")
         return 0, "", ""
 
 
@@ -117,7 +169,7 @@ async def test_wrong_password_cleans_its_own_profile_and_goes_back() -> None:
     assert exc.value.code == "auth_failed" and SECRET not in str(exc.value)
     assert "Vizinha" not in fake.saved  # the profile it just created is gone
     assert "Casa" in fake.saved  # networks saved before are never deleted
-    assert ["nmcli", "connection", "up", "id", "Casa"] in [c[0] for c in fake.calls]
+    assert ["nmcli", "connection", "up", "uuid", "u-casa"] in [c[0] for c in fake.calls]
 
 
 async def test_a_saved_network_that_fails_is_not_deleted() -> None:
@@ -126,6 +178,146 @@ async def test_a_saved_network_that_fails_is_not_deleted() -> None:
     with pytest.raises(NetworkError):
         await NmcliNetwork(run=fake).connect("Casa", SECRET)
     assert "Casa" in fake.saved
+
+
+async def test_profiles_are_told_apart_by_uuid_and_real_ssid() -> None:
+    fake = FakeNmcli()
+    # The installer's profile is called "preconfigured"; a custom label hides "Biblioteca";
+    # another profile is *named* like a different network.
+    fake.profiles["u-bib"] = ["Rede da escola", "Biblioteca", False, 50]
+    fake.profiles["u-trap"] = ["Casa", "Café: Esquina", False, 10]
+    nm = NmcliNetwork(run=fake)
+    status = await nm.status()
+    assert status.ssid == "Casa" and status.signal == 80
+    nets = {n.ssid: n for n in await nm.scan()}
+    assert nets["Casa"].saved and nets["Café: Esquina"].saved
+    await nm.forget("Biblioteca")
+    assert set(fake.profiles) == {"u-casa", "u-trap"}  # by uuid, only that ssid
+    await nm.forget("Café: Esquina")
+    assert set(fake.profiles) == {"u-casa"}  # the one *named* "Casa" went, Casa stayed
+    with pytest.raises(NetworkError):
+        await nm.forget("Biblioteca")
+
+
+async def test_several_profiles_for_one_ssid() -> None:
+    fake = FakeNmcli()
+    fake.profiles["u-casa-old"] = ["Casa velha", "Casa", False, 5]
+    fake.profiles["u-cafe"] = ["Café", "Café: Esquina", False, 1]
+    fake.profiles["u-cafe2"] = ["Café 2", "Café: Esquina", False, 90]
+    nm = NmcliNetwork(run=fake)
+    await nm.connect("Café: Esquina", None)  # saved: the most recently used profile
+    assert fake.profiles["u-cafe2"][2] and not fake.profiles["u-cafe"][2]
+    assert not any("wifi" in c[0] and "connect" in c[0] for c in fake.calls)
+    await nm.forget("Casa")  # forgetting a network removes all of its profiles
+    assert set(fake.profiles) == {"u-cafe", "u-cafe2"}
+
+
+async def test_a_failure_keeps_profiles_that_existed_with_the_same_ssid() -> None:
+    fake = FakeNmcli()
+    fake.profiles["u-viz"] = ["Vizinha antiga", "Vizinha", False, 3]
+    fake.connect_result = (4, "Error: Secrets were required, but not provided.")
+    with pytest.raises(NetworkError):
+        await NmcliNetwork(run=fake).connect("Vizinha", SECRET)
+    assert "u-viz" in fake.profiles  # older profile for the same network: kept
+    assert [u for u in fake.profiles if u.startswith("u-new")] == []  # the new one: gone
+
+
+async def test_timeout_and_cancellation_clean_up_and_go_back() -> None:
+    import asyncio
+
+    fake = FakeNmcli()
+    fake.connect_result = (-1, "")  # the runner times out
+    nm = NmcliNetwork(run=fake)
+    with pytest.raises(NetworkError) as exc:
+        await nm.connect("Vizinha", SECRET)
+    assert exc.value.code == "timeout" and "Vizinha" not in fake.saved
+    assert fake.active == "Casa"
+
+    started = asyncio.Event()
+
+    async def hangs(argv: list[str], stdin: str | None, timeout: float) -> Any:
+        if "connect" in argv and "wifi" in argv:
+            fake.calls.append((argv, stdin))
+            fake._new("Vizinha", False)
+            started.set()
+            await asyncio.sleep(10)
+        return await fake(argv, stdin, timeout)
+
+    fake2 = fake
+    nm = NmcliNetwork(run=hangs)
+    task = asyncio.create_task(nm.connect("Vizinha", SECRET))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert "Vizinha" not in fake2.saved and fake2.active == "Casa"
+
+
+async def test_unknown_profiles_before_means_nothing_is_deleted() -> None:
+    fake = FakeNmcli()
+    fake.connect_result = (4, "Error: Secrets were required, but not provided.")
+    first = [True]
+
+    async def flaky(argv: list[str], stdin: str | None, timeout: float) -> Any:
+        if "UUID,TYPE,ACTIVE,TIMESTAMP,NAME" in argv and first[0]:
+            first[0] = False
+            return 1, "", "Error: temporary"
+        return await fake(argv, stdin, timeout)
+
+    with pytest.raises(NetworkError):
+        await NmcliNetwork(run=flaky).connect("Vizinha", SECRET)
+    assert "Vizinha" in fake.saved  # not provably ours: left alone (and logged)
+    assert not any("delete" in c[0] for c in fake.calls)
+
+
+async def test_a_real_subprocess_is_killed_on_timeout_and_cancel(tmp_path: Any) -> None:
+    import asyncio
+    import os
+
+    from app.network.manager import run_process
+
+    pidfile = tmp_path / "pid"
+    script = f"echo $$ > {pidfile}; exec sleep 30"
+    with pytest.raises(NetworkError) as exc:
+        await run_process(["/bin/sh", "-c", script], None, 0.3)
+    assert exc.value.code == "timeout"
+    pid = int(pidfile.read_text())
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)  # gone and reaped
+
+    pidfile.unlink()
+    task = asyncio.create_task(run_process(["/bin/sh", "-c", script], None, 30))
+    for _ in range(100):
+        if pidfile.exists() and pidfile.read_text().strip():
+            break
+        await asyncio.sleep(0.02)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    pid = int(pidfile.read_text())
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+
+
+async def test_status_survives_a_failing_scan_and_a_silent_manager() -> None:
+    fake = FakeNmcli()
+    fake.scan_fails = True
+    nm = NmcliNetwork(run=fake)
+    status = await nm.status()
+    assert status.connected and status.ssid == "Casa" and status.signal is None
+    svc = NetworkService(nm)
+    out = await svc.scan()
+    assert out["error"] == "scan_unavailable" and out["networks"] == []
+    first = await svc.status()
+    assert first["phase"] == "connected" and first["stale"] is False
+    assert first["lastError"] is None  # a failed scan is not a broken manager
+    fake.device_fails = "timeout"
+    later = await svc.status()
+    assert later["stale"] is True and later["ssid"] == "Casa" and later["phase"] == "connected"
+    assert (await NetworkService(nm).status())["phase"] == "unknown"  # nothing known yet
+    fake.device_fails = "down"
+    gone = await svc.status()
+    assert gone["phase"] == "manager_unavailable" and gone["stale"] is False
 
 
 async def test_without_nmcli_the_manager_is_unavailable() -> None:

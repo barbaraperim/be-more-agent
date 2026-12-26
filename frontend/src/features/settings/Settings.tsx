@@ -16,6 +16,7 @@ import {
   failureLine,
   networkApi,
   PHASE_LINES,
+  staleStatus,
   type NetworkStatus,
   type WifiNetwork,
 } from './network';
@@ -70,7 +71,7 @@ export function Settings({
       const next = await networkApi.status();
       if (alive.current) setStatus(next);
     } catch {
-      if (alive.current) setStatus(null);
+      if (alive.current) setStatus(staleStatus);
     }
   }, []);
 
@@ -298,6 +299,7 @@ function WifiStatus({ status }: { status: NetworkStatus | null }) {
         </>
       ) : null}
       {PHASE_LINES[status.phase]}
+      {status.stale && <span className="settings-aside"> (BMO está olhando de novo…)</span>}
       {status.simulated && <span className="settings-aside"> (simulado)</span>}
     </p>
   );

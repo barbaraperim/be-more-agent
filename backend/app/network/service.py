@@ -2,8 +2,11 @@
 happen when BMO changes networks (docs/network.md).
 
 States: ``disconnected``, ``scanning``, ``connecting``, ``connected``, ``auth_failed``,
-``unavailable`` (out of reach), ``no_internet`` (Wi-Fi without internet), and
-``manager_unavailable`` (no NetworkManager, no permission).
+``unavailable`` (out of reach), ``no_internet`` (Wi-Fi without internet),
+``manager_unavailable`` (no NetworkManager, no permission) and ``unknown`` (NetworkManager
+did not answer this time and there is no earlier answer). When it does not answer but did
+before, the last known state is returned with ``stale: true``. A scan that fails
+(``scan_unavailable``) says nothing about the connection.
 
 After a network change, things tied to the old address stop: photo share links and the
 Spotify QR code (their address is printed in a QR code), and services that use the internet
@@ -30,6 +33,7 @@ Phase = Literal[
     "unavailable",
     "no_internet",
     "manager_unavailable",
+    "unknown",
 ]
 OnChange = Callable[[NetworkStatus, NetworkStatus], Awaitable[None]]
 
@@ -58,12 +62,25 @@ class NetworkService:
         return self.manager.name
 
     async def status(self) -> dict[str, Any]:
-        status = await self.manager.status()
-        await self._changed(status)
-        phase: Phase = self._busy or phase_of(status)
+        stale = False
+        try:
+            status = await self.manager.status()
+        except NetworkError as exc:
+            log.info("wifi status unknown for now (%s)", exc.code)
+            if self._last is None:
+                status = NetworkStatus(available=True, connected=False, adapter=self.manager.name)
+                phase: Phase = self._busy or "unknown"
+                return self._json(status, phase, stale=True)
+            status, stale = self._last, True
+        else:
+            await self._changed(status)
+        return self._json(status, self._busy or phase_of(status), stale=stale)
+
+    def _json(self, status: NetworkStatus, phase: Phase, *, stale: bool) -> dict[str, Any]:
         return {
             **status.to_json(),
             "phase": phase,
+            "stale": stale,
             "lastError": self._last_error,
             "simulated": self.manager.name == "simulated",
         }
@@ -76,7 +93,8 @@ class NetworkService:
             try:
                 networks = await self.manager.scan(rescan=True)
             except NetworkError as exc:
-                self._last_error = "manager_unavailable"
+                if exc.code == "manager_unavailable":
+                    self._last_error = "manager_unavailable"
                 return {"networks": [], "error": exc.code}
             finally:
                 self._busy = None
