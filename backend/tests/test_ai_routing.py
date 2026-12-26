@@ -21,8 +21,14 @@ from app.assistant.providers.ollama import OllamaProvider
 from app.assistant.providers.router import AIProviderRouter, RouteEntry, RoutingPreferences
 from app.assistant.resources import ResourceMonitor, ResourcePolicy, ResourceThresholds
 from app.assistant.simulation import Simulation
-from app.assistant.speech.audio import AudioClip
-from app.assistant.speech.local import GroqSpeechToText, PiperTTS, WhisperCppSpeechToText
+from app.assistant.speech.audio import AudioClip, normalize_transcript
+from app.assistant.speech.local import (
+    VOCABULARY_PROMPT,
+    GroqSpeechToText,
+    PiperTTS,
+    WhisperCppSpeechToText,
+    drop_prompt_echo,
+)
 from app.assistant.speech.router import SpeechEntry, SpeechRouter
 from app.assistant.speech.stt import MockSpeechToText
 from app.assistant.types import (
@@ -868,6 +874,31 @@ async def test_whisper_cpp_and_piper_run_locally_when_installed(tmp_path: Path) 
     missing = PiperTTS("definitely-not-installed-piper", None)
     assert not missing.available and "Piper" in (missing.missing() or "")
     assert not WhisperCppSpeechToText("nope-whisper", None).capabilities().configured
+
+
+async def test_whisper_cpp_gets_the_name_hint_and_drops_its_echo(tmp_path: Path) -> None:
+    """The hint taught the base model the name (4 -> 34 of 48 clips, BE-85); echoes are cut."""
+    model = tmp_path / "model.bin"
+    model.write_bytes(b"x")
+    script = (
+        'while [ "$1" != "--prompt" ]; do shift; done\n'
+        'echo "$2" > "$(dirname "$0")/prompt.txt"\n'
+        'echo "BIMO (pronuncia-se Bimo), conta 9 vezes 6."\n'
+    )
+    whisper = WhisperCppSpeechToText(fake_bin(tmp_path, "whisper-cli", script), model)
+    clip = AudioClip(samples=array("h", [9000, -9000] * 8000), sample_rate=16000)
+    text = (await whisper.transcribe(clip, language="pt-BR")).text
+    assert (tmp_path / "prompt.txt").read_text().strip() == VOCABULARY_PROMPT
+    assert text == "BIMO, conta 9 vezes 6."
+    assert normalize_transcript(text) == "BMO, conta 9 vezes 6."
+
+
+def test_prompt_echo_is_dropped_and_nothing_else() -> None:
+    assert drop_prompt_echo("BMO, o console de Hora de Aventura. Que horas são?") == (
+        "BMO. Que horas são?"
+    )
+    assert drop_prompt_echo("  Oi,   BMO! ") == "Oi, BMO!"
+    assert drop_prompt_echo("como se pronuncia isso?") == "como se pronuncia isso?"
 
 
 async def test_speech_router_falls_back_and_respects_local_only() -> None:

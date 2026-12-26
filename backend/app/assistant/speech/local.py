@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -26,7 +27,18 @@ from app.assistant.speech.audio import AudioClip
 from app.assistant.speech.stt import SILENCE_RMS, STTCapabilities, Transcription
 from app.assistant.types import ProviderError
 
-GROQ_PROMPT = "BMO (pronuncia-se Bimo), o console de Hora de Aventura."
+# Whisper's vocabulary hint, for Groq and whisper.cpp alike. Without it whisper.cpp's base
+# model heard the name in 4 of 48 test clips ("Vimo", "Fimo", "Emo"); with it, 34 (BE-85).
+VOCABULARY_PROMPT = "BMO (pronuncia-se Bimo), o console de Hora de Aventura."
+# Now and then Whisper writes part of the hint back into the transcript.
+_PROMPT_ECHO = re.compile(
+    r"\s*\(\s*pronuncia-se\s[^)]*\)|,?\s*o console de hora de aventura\b", re.IGNORECASE
+)
+
+
+def drop_prompt_echo(text: str) -> str:
+    """``BMO (pronuncia-se Bimo), conta 9 vezes 6.`` -> ``BMO, conta 9 vezes 6.``"""
+    return " ".join(_PROMPT_ECHO.sub("", text).split())
 
 
 def _lang(language: str) -> str:
@@ -75,7 +87,7 @@ class GroqSpeechToText:
                         "language": _lang(language),
                         "response_format": "json",
                         "temperature": "0",
-                        "prompt": GROQ_PROMPT,
+                        "prompt": VOCABULARY_PROMPT,
                     },
                 )
         except httpx.TimeoutException as exc:
@@ -88,11 +100,11 @@ class GroqSpeechToText:
             text = str(resp.json().get("text", ""))
         except ValueError as exc:
             raise ProviderError("unknown", "groq stt: invalid JSON") from exc
-        return Transcription(text=text.strip(), provider="groq")
+        return Transcription(text=drop_prompt_echo(text), provider="groq")
 
 
 class WhisperCppSpeechToText:
-    """``whisper-cli -m MODEL -f clip.wav -l pt -nt -np``: the transcript on stdout."""
+    """``whisper-cli -m MODEL -f clip.wav -l pt --prompt HINT -nt -np``: transcript on stdout."""
 
     def __init__(
         self, binary: str, model: Path | None, *, threads: int = 4, timeout_s: float = 30.0
@@ -139,13 +151,15 @@ class WhisperCppSpeechToText:
                     _lang(language),
                     "-t",
                     str(self._threads),
+                    "--prompt",
+                    VOCABULARY_PROMPT,
                     "-nt",
                     "-np",
                 ],
                 timeout=self._timeout,
             )
         return Transcription(
-            text=" ".join(out.decode(errors="replace").split()), provider="whisper_cpp"
+            text=drop_prompt_echo(out.decode(errors="replace")), provider="whisper_cpp"
         )
 
 

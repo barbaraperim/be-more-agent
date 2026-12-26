@@ -315,7 +315,11 @@ transcribes without starting a conversation (dashboard microphone test);
 rewrites the spoken text only (the screen keeps "BMO"); in the other direction, voice
 transcripts that heard "Bimo"/"Beemo"/"Pimo" are normalized to "BMO" on the backend
 (`normalize_transcript`), so tools and memories always see the written name; "O Ibimo" ("Oi,
-Bimo" in one breath) becomes "Oi, BMO", so local commands still match.
+Bimo" in one breath) becomes "Oi, BMO", so local commands still match. Before that, both
+Groq and whisper.cpp get the same vocabulary hint ("BMO (pronuncia-se Bimo), o console de
+Hora de Aventura."). In a test with 48 synthetic clips, it raised whisper.cpp base from 4 to
+34 clips with the name heard, at no extra time. Whisper sometimes writes part of the hint
+back ("BMO (pronuncia-se Bimo), conta…"); `drop_prompt_echo` cuts it out.
 
 `TextToSpeechProvider` (frontend, `features/voice/tts.ts`): `BrowserTTSProvider`
 (speechSynthesis; prefers a pt-BR voice; pitch 1.35 for a small-robot voice), `TextOnlyTTSProvider`
