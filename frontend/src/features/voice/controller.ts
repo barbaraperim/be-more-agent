@@ -224,6 +224,7 @@ export class VoiceController {
     };
     this.queue = new SpeechQueue({
       provider: () => this.ttsProvider(),
+      fallback: (failed) => this.ttsFallback(failed),
       options: () => this.speakOptions(),
       focus: deps.focus,
       onActive: (talking) => this.patch({ talking }),
@@ -315,6 +316,13 @@ export class VoiceController {
     if (provider.available()) return provider;
     // Piper not installed: the browser's voices (only local ones in local-only mode).
     if (name === 'piper' && this.tts.browser.available()) return this.tts.browser;
+    return this.tts.text;
+  }
+
+  /** Piper failed mid-answer: the browser's voice if there is one, else text on screen. */
+  private ttsFallback(failed: TextToSpeechProvider): TextToSpeechProvider | null {
+    if (failed.name === 'text') return null;
+    if (failed.name === 'piper' && this.tts.browser.available()) return this.tts.browser;
     return this.tts.text;
   }
 

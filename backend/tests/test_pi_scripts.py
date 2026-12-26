@@ -93,7 +93,8 @@ def fake_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     real_py = sys.executable
     fake_py = f"""
 case "$1" in
-  -c) case "$2" in *version_info*) echo 3.11;; *find_spec*) exit 1;; esac; exit 0;;
+  -c) case "$2" in *version_info*) echo 3.11;; *find_spec*) exit 1;;
+        *pyworld*) [[ -z "${{FAKE_NO_PYWORLD:-}}" ]];; esac; exit $?;;
   -m) exit 0;;
   *envmigrate.py) exit 0;;
 esac
@@ -103,7 +104,7 @@ exec "{real_py}" "$@"
     venv = root / "backend" / ".venv" / "bin"
     venv.mkdir(parents=True)
     stub(venv, "python", fake_py)
-    stub(venv, "pip")
+    stub(venv, "pip", '[[ -n "${FAKE_NO_PYWORLD:-}" && "$*" == *pyworld* ]] && exit 1; exit 0')
     (root / "backend" / ".venv" / "pyvenv.cfg").write_text("include-system-site-packages = true\n")
     stub(bins, "sudo")  # recorded: an update must never get here
     stub(bins, "systemctl", '[[ "$*" == *is-failed* ]] && exit 1; exit 0')
@@ -218,3 +219,19 @@ def test_an_old_build_without_manifest_or_another_protocol_fails(tmp_path: Path)
     (dist / build.MANIFEST).write_text(json.dumps(data))
     out = run(root, env, "--update")
     assert out.returncode == 1 and "protocolo da tela" in out.stderr
+
+
+def test_voice_effect_is_optional_and_never_assumes_a_wheel(tmp_path: Path) -> None:
+    """No pyworld wheel and no compiler: Piper's own voice, a "!" line, never a ✘."""
+    root, env = fake_repo(tmp_path)
+    dist = root / "frontend" / "dist"
+    make_dist(dist)
+    build.write(dist, root)
+    out = run(root, env, "--update", FAKE_NO_PYWORLD="1")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "efeito de voz do BMO indisponível" in out.stdout
+    assert "✘" not in out.stdout
+    pip = [c for c in calls(env) if c.startswith("pip install") and "pyworld" in c]
+    assert pip and all("--only-binary=pyworld" in c for c in pip)  # no blind source build
+    ok = run(root, env, "--update")
+    assert "✔ efeito de voz do BMO (pyworld)" in ok.stdout

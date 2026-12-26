@@ -278,7 +278,7 @@ buttons, voice, music, photos, Wi-Fi, backups and what to do when something goes
 
 Not done yet, roughly in suggested order:
 
-1. **First boot on a real Pi** ([checklist](docs/raspberry-pi.md#7-first-boot-checklist)).
+1. **First boot on a real Pi** ([checklist](docs/raspberry-pi.md#7-physical-checklist-raspberry-pi-5)).
 2. **Assistant milestones 5, 7, 8** (the "Hey Bimo" model, measurements on the Pi, polish):
    see the roadmap in [docs/assistant.md](docs/assistant.md).
 

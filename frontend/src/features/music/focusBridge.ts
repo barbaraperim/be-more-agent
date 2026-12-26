@@ -14,24 +14,34 @@ export function startMusicFocusBridge(
   focus: AudioFocus = audioFocus,
   send: (state: FocusState) => Promise<unknown> = (state) =>
     screenCall('/api/music/focus', { state }),
+  retry: { firstMs: number; maxMs: number } = { firstMs: 2000, maxMs: 30000 },
 ): () => void {
   let wanted: FocusState = 'active';
   let sent: FocusState = 'active';
   let inFlight = false;
   let stopped = false;
+  let retryMs = retry.firstMs;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   const pump = async () => {
     if (inFlight) return;
     inFlight = true;
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
     try {
       while (!stopped && wanted !== sent) {
         const next = wanted;
         try {
           await send(next);
           sent = next;
+          retryMs = retry.firstMs;
         } catch {
-          // Backend away: try again on the next change (the backend restores on its own
-          // when the screen comes back and says "active").
+          // Backend away (restarting): try again a little later, so the music never stays
+          // ducked or paused because one request was lost.
+          if (!stopped) {
+            retryTimer = setTimeout(() => void pump(), retryMs);
+            retryMs = Math.min(retry.maxMs, retryMs * 2);
+          }
           break;
         }
       }
@@ -48,6 +58,7 @@ export function startMusicFocusBridge(
   });
   return () => {
     stopped = true;
+    if (retryTimer !== null) clearTimeout(retryTimer);
     lease.release();
     if (sent !== 'active') void send('active').catch(() => undefined);
   };

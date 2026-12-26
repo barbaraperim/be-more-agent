@@ -248,6 +248,22 @@ async def test_ducks_under_speech_and_restores(tmp_path: Path) -> None:
     assert receiver.volume == 60 and not receiver.paused
 
 
+async def test_a_receiver_hiccup_never_leaves_the_music_quiet(tmp_path: Path) -> None:
+    """go-librespot drops out just as BMO stops talking: the volume (and a pause BMO made)
+    are still owed, and come back as soon as the receiver answers again."""
+    receiver = FakeReceiver()
+    player = make_player(tmp_path, receiver, FakeWebApi(), [0.0])
+    await player.set_focus("suspended")
+    assert receiver.paused and receiver.volume == 18
+    receiver.up = False
+    await player.set_focus("active")  # lost: nothing could be restored
+    assert player.focus_view()["ducked"] and player.focus_view()["pausedByFocus"]
+    receiver.up = True
+    await player.state()  # the music mode's next poll (or the next focus change)
+    assert receiver.volume == 60 and not receiver.paused
+    assert not player.focus_view()["ducked"] and player.focus_view()["state"] == "active"
+
+
 async def test_speech_then_rhythm_then_both_end(tmp_path: Path) -> None:
     receiver = FakeReceiver()
     player = make_player(tmp_path, receiver, FakeWebApi(), [0.0])

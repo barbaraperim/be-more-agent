@@ -217,6 +217,26 @@ describe('speech queue', () => {
   });
 });
 
+describe('speech queue fallback', () => {
+  it('keeps talking with the fallback when the voice breaks mid-answer', async () => {
+    const broken = new MockTTSProvider(0, true);
+    const spare = new MockTTSProvider(0);
+    const events: SpeechPlaybackEvent[] = [];
+    const queue = new SpeechQueue({
+      provider: () => broken,
+      fallback: (failed) => (failed === broken ? spare : null),
+      options: () => ({ voiceId: null, rate: 1, pitch: 1, volume: 1, lang: 'pt-BR' }),
+      focus: new AudioFocus(),
+      onEvent: (e) => events.push(e),
+      onActive: () => undefined,
+    });
+    queue.update('r1', 'Oi! Tudo bem?', true);
+    await vi.waitFor(() => expect(events.at(-1)?.name).toBe('speech.completed'));
+    expect(spare.spoken).toEqual(['Oi!', 'Tudo bem?']);
+    expect(events.some((e) => e.name === 'speech.failed')).toBe(false);
+  });
+});
+
 describe('tts providers', () => {
   it('text-only waits a reading time and can be aborted', async () => {
     vi.useFakeTimers();
@@ -772,7 +792,16 @@ describe('hybrid routing: local voice and latency', () => {
       await expect(
         broken.speak('Oi', DEFAULT_OPTS, new AbortController().signal),
       ).rejects.toMatchObject({ reason: 'piper' });
+
+      // A speaker that never plays nor ends: a playback failure, not "talking" forever.
+      vi.useFakeTimers();
+      FakeAudio.prototype.play = () => Promise.resolve();
+      const stuck = p.speak('Oi', DEFAULT_OPTS, new AbortController().signal);
+      const failed = expect(stuck).rejects.toMatchObject({ reason: 'playback' });
+      await vi.advanceTimersByTimeAsync(9000);
+      await failed;
     } finally {
+      vi.useRealTimers();
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
     }

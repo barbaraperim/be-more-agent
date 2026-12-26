@@ -84,6 +84,10 @@ class MusicPlayer:
     async def state(self, *, fresh: bool = False) -> dict[str, Any]:
         """What the music mode shows. Never contains tokens."""
         local = await self._local()
+        if local is not None and self._focus_target != self._focus_applied:
+            # The receiver is back while BMO still owed it its volume (or a resume).
+            await self.set_focus(self._focus_target)
+            local = await self._local()
         if local is not None and local["item"] is not None:
             status = (
                 "loading" if local.get("loading") else "playing" if local["playing"] else "paused"
@@ -265,12 +269,15 @@ class MusicPlayer:
                 raise LibrespotUnavailable("not configured")
             raw = await self.librespot.status()
         except LibrespotUnavailable:
-            # Spotify plays elsewhere (or nowhere): never touch another device.
-            self._focus_applied = target
+            # Spotify plays elsewhere (or nowhere): never touch another device. A volume or
+            # a pause BMO still owes the receiver stays pending: retried when it answers.
+            if not self._owes(target):
+                self._focus_applied = target
             return
         view = parse_status(raw)
         try:
             if view is None or view["item"] is None:
+                self._focus_applied = target  # nothing playing here: nothing to do
                 return
             volume = int(view["volume"] or 0)
             if target in ("ducked", "suspended") and self._restore_volume is None:
@@ -283,14 +290,20 @@ class MusicPlayer:
                     self._paused_by_focus = True
             else:
                 if self._paused_by_focus:
-                    self._paused_by_focus = False
                     await self.librespot.resume()  # type: ignore[union-attr]
+                    self._paused_by_focus = False  # only once it really resumed
             if target == "active" and self._restore_volume is not None:
                 restore, ducked_to = self._restore_volume, self._ducked_to
-                self._restore_volume = self._ducked_to = None
                 if volume == ducked_to:  # the person did not change it meanwhile
                     await self.librespot.set_volume(restore)  # type: ignore[union-attr]
+                # Forgotten only once restored: a failed call keeps it for the next try.
+                self._restore_volume = self._ducked_to = None
         except LibrespotUnavailable:
             log.info("music focus: receiver went away while applying %s", target)
-        finally:
-            self._focus_applied = target
+            if self._owes(target):
+                return  # not applied yet: the next focus change or poll tries again
+        self._focus_applied = target
+
+    def _owes(self, target: FocusState) -> bool:
+        """Back to ``active`` with the receiver still ducked or paused by BMO."""
+        return target == "active" and (self._restore_volume is not None or self._paused_by_focus)

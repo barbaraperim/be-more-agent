@@ -61,6 +61,14 @@ The backend then acts **only on BMO's own receiver** (go-librespot, local API):
 - `active`: resumes only if focus paused it, and restores the volume only if it is still
   the ducked value.
 
+If the receiver does not answer just then (go-librespot restarting), the volume and the
+resume stay **owed**: they are forgotten only once the receiver really took them, and are
+retried on the next focus change or the music mode's next poll. On the screen, a focus
+change the backend did not get (backend restarting) is sent again after 2 s, 4 s, … up to
+every 30 s, until it arrives. A backend that crashes while the music is ducked forgets the
+old volume (it is kept in memory only): the music stays at the ducked level until the
+person changes it.
+
 The person always wins: pressing play, pause, next or changing the volume (buttons, voice,
 the Spotify app through BMO's controls) clears what focus remembered. A song paused by the
 person during an interruption stays paused. Music playing on **another device** (phone,

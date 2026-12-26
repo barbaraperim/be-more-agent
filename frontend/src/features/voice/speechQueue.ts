@@ -61,6 +61,11 @@ export interface SpeechQueueDeps {
   onActive: (active: boolean) => void;
   /** Sound of chunk `index` really started (latency metrics). */
   onAudioStart?: (requestId: string, index: number) => void;
+  /**
+   * Who speaks when `failed` breaks mid-answer (Piper down: the browser's voice, then text
+   * on screen). The rest of that answer stays with the fallback. None: the answer stops.
+   */
+  fallback?: (failed: TextToSpeechProvider) => TextToSpeechProvider | null;
 }
 
 export class SpeechQueue {
@@ -152,7 +157,7 @@ export class SpeechQueue {
   private async pump(): Promise<void> {
     const rid = this.requestId;
     if (!rid || this.playing) return;
-    const provider = this.deps.provider();
+    let provider = this.deps.provider();
     let chunk: string | undefined;
     while (this.requestId === rid && (chunk = this.queue.shift()) !== undefined) {
       if (!this.started) {
@@ -168,11 +173,22 @@ export class SpeechQueue {
       if (provider.audible) this.deps.onActive(true);
       try {
         const index = this.index - 1;
-        await provider.speak(
-          forSpeech(chunk),
-          { ...this.deps.options(), onStart: () => this.deps.onAudioStart?.(rid, index) },
-          abort.signal,
-        );
+        const options = {
+          ...this.deps.options(),
+          onStart: () => this.deps.onAudioStart?.(rid, index),
+        };
+        for (;;) {
+          try {
+            await provider.speak(forSpeech(chunk), options, abort.signal);
+            break;
+          } catch (err) {
+            const next = abort.signal.aborted ? null : this.deps.fallback?.(provider);
+            if (!next || next === provider) throw err;
+            // This sentence again with the fallback (and the rest of the answer with it).
+            provider = next;
+            if (!provider.audible) this.deps.onActive(false);
+          }
+        }
       } catch (err) {
         if (abort.signal.aborted || this.requestId !== rid) return; // cancelled or replaced
         this.deps.onEvent({
