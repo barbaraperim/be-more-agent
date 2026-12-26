@@ -226,6 +226,15 @@ depth: 1 credit per search; the free plan has 1,000 credits a month).
   Spotify" in a page does nothing.
 - **Less personal data out**: e-mails, CPF numbers and phone numbers are removed from the
   query before it leaves (`scrub_query`); a query that is only personal data is not sent.
+  This is a best-effort filter for a few obvious formats, **not anonymisation**: names,
+  addresses or anything else the model writes in the query still go to the search provider.
+  What keeps them out is the tool's own rules, not this filter.
+- **Web content gives no orders** (`backend/tests/test_tool_security.py`, over every tool):
+  turning BMO off or restarting it, deleting photos, exporting or restoring backups and
+  changing Wi-Fi are not assistant tools at all (only the screen, with a confirmation, does
+  them); tools that act either check the person's own words in this message or are refused
+  once a web result came into the interaction; memories change only on the person's words;
+  after the game's data was read, nothing goes out to the internet.
 - **Why not the providers' own search** (tried on 2026-12-24 with the free plans):
   Gemini's Google Search grounding returns 429 on the free tier for `gemini-3.5-flash-lite`
   (the same request without the tool works). Groq's `browser_search` on `gpt-oss-20b` works
@@ -244,14 +253,14 @@ carrying an outdated id is ignored, so a late answer can never change the curren
 | State            | Face                                   | Microphone (M2+)         | Cancellable                       | Leaves to                                             |
 | ---------------- | -------------------------------------- | ------------------------ | --------------------------------- | ----------------------------------------------------- |
 | `idle`           | relaxed, blinking (current expression) | wake word / push-to-talk | —                                 | listening, thinking, sleeping, offline                |
-| `sleeping`       | eyes closed                            | push-to-talk only        | —                                 | idle, listening, thinking                             |
+| `sleeping`       | eyes closed                            | wake word (if on)        | —                                 | idle, listening, thinking                             |
 | `listening`      | attentive eyes                         | open                     | yes                               | transcribing, thinking, idle                          |
 | `transcribing`   | attentive eyes                         | closed                   | yes                               | thinking, idle, error                                 |
 | `thinking`       | eyes up                                | closed                   | yes (B / cancel)                  | speaking, executing_tool, error, offline, interrupted |
 | `executing_tool` | eyes up                                | closed                   | yes                               | thinking, speaking, error, interrupted                |
 | `speaking`       | animated mouth                         | suspended (no echo)      | yes (B / push-to-talk interrupts) | idle, interrupted, listening                          |
 | `interrupted`    | neutral                                | closed                   | —                                 | idle, listening, thinking                             |
-| `offline`        | calm + small cloud icon                | wake word / push-to-talk | —                                 | idle, thinking, listening                             |
+| `offline`        | calm + small cloud icon                | wake word / push-to-talk | —                                 | idle, thinking, listening, sleeping                   |
 | `error`          | puzzled (asymmetric)                   | closed                   | —                                 | idle, thinking, listening, offline                    |
 
 Visuals are driven only by the state and validated events. The LLM can change the face only
@@ -350,8 +359,10 @@ shows it, the dashboard labels it. A camera capture (M4) is a short overlay, not
 - **Opening the RPG** goes through the existing lifecycle (`open_game` → `GameHost`), never a
   second Phaser instance. `resume: true` skips the title screen and continues the save
   (`TitleScene`, once). Leaving goes through the game's own exit, which flushes the save.
-- **Sleep**: `start_sleep_mode` (after BMO says good night). Any button or a tap wakes BMO; A
-  wakes it straight into push-to-talk.
+- **Sleep (resting)**: `start_sleep_mode` (after BMO says so), Configurações → Descanso, or by
+  himself after a chosen time (docs/rest-mode.md). The first button or a tap only wakes BMO
+  (A no longer starts push-to-talk from rest); "Hey BMO" wakes him into listening when the
+  wake word is on.
 - During a game the buttons belong to the game; push-to-talk is off.
 
 ## 4e. Long-term memory (M3)

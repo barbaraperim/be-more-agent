@@ -14,6 +14,8 @@ __pycache__/
 # Node
 node_modules/
 frontend/dist/
+frontend/dist.new/
+frontend/dist.prev/
 
 # Local data (never commit conversations, recordings, or databases)
 *.sqlite

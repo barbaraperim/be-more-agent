@@ -74,7 +74,8 @@ async def test_confirmation_needs_the_fresh_one_time_token() -> None:
     assert (await power.confirm(token))["error"] == "not_confirmed"  # single use, even if wrong
     token = power.request("poweroff")["token"]
     now[0] = 31.0
-    assert (await power.confirm(token))["error"] == "not_confirmed"  # expired
+    assert (await power.confirm(token))["error"] == "expired"  # said so, never renewed
+    assert (await power.confirm(token))["error"] == "not_confirmed"  # and gone
     assert power.adapter.calls == [] and rec.blocked == []  # type: ignore[attr-defined]
     token = power.request("reboot")["token"]
     power.cancel_request()
@@ -91,7 +92,7 @@ async def test_steps_run_in_order_and_optional_failures_do_not_stop_it() -> None
     ]
     power = service(rec, steps)
     out = await power.confirm(power.request("poweroff")["token"])
-    assert out["ok"] and out["phase"] == "done"
+    assert out["ok"] and out["phase"] == "accepted"
     assert rec.log == ["assistant", "flush"] and rec.blocked == [True]
     assert [(s["name"], s["ok"]) for s in out["steps"]] == [
         ("block", True),
@@ -127,6 +128,152 @@ async def test_the_power_command_is_retried_once_then_reported() -> None:
     power = service(rec, [], adapter=FailingPower(2))
     out = await power.confirm(power.request("reboot")["token"])
     assert out["error"] == "power_failed" and rec.blocked == [True, False]
+
+
+class Gate:
+    """A step that waits until the test lets it go (or cancels it)."""
+
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def run(self) -> None:
+        self.started.set()
+        await self.release.wait()
+
+
+async def test_a_cancelled_shutdown_task_wakes_bmo_and_can_try_again() -> None:
+    rec = Recorder()
+    gate = Gate()
+    power = service(rec, [Step("assistant", gate.run, 5.0)])
+    confirm = asyncio.create_task(power.confirm(power.request("poweroff")["token"]))
+    await gate.started.wait()
+    assert power.status()["phase"] == "running" and power.status()["step"] == "assistant"
+    assert power.request("poweroff") == {"ok": False, "error": "busy"}
+    power._task.cancel()  # type: ignore[union-attr]
+    with pytest.raises(asyncio.CancelledError):  # the cancellation is not swallowed
+        await confirm
+    assert power.phase == "failed" and power.error == "cancelled"
+    assert rec.blocked == [True, False] and power.adapter.calls == []  # type: ignore[attr-defined]
+    gate.release.set()
+    assert (await power.confirm(power.request("poweroff")["token"]))["ok"]  # usable again
+
+
+async def test_cancelled_while_blocking_or_retrying_the_power_command() -> None:
+    rec = Recorder()
+    blocking = asyncio.Event()
+
+    async def slow_block(value: bool) -> None:
+        rec.blocked.append(value)
+        if value:
+            blocking.set()
+            await asyncio.sleep(10)
+
+    power = PowerService(SimulatedPower(), lambda a: [], set_shutting_down=slow_block)
+    task = asyncio.create_task(power.confirm(power.request("poweroff")["token"]))
+    await blocking.wait()
+    power._task.cancel()  # type: ignore[union-attr]
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert power.phase == "failed" and rec.blocked == [True, False]
+
+    rec = Recorder()
+    retrying = asyncio.Event()
+
+    async def slow_sleep(_: float) -> None:
+        retrying.set()
+        await asyncio.sleep(10)
+
+    power = PowerService(
+        FailingPower(1), lambda a: [], set_shutting_down=rec.set_shutting_down, sleep=slow_sleep
+    )
+    task = asyncio.create_task(power.confirm(power.request("reboot")["token"]))
+    await retrying.wait()
+    assert power.step == "power"
+    power._task.cancel()  # type: ignore[union-attr]
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert power.phase == "failed" and rec.blocked == [True, False]
+
+
+async def test_a_client_that_goes_away_does_not_stop_a_confirmed_shutdown() -> None:
+    rec = Recorder()
+    gate = Gate()
+    power = service(rec, [Step("flush", gate.run, 5.0, critical=True)])
+    request = asyncio.create_task(power.confirm(power.request("poweroff")["token"]))
+    await gate.started.wait()
+    request.cancel()  # the HTTP request is gone
+    with pytest.raises(asyncio.CancelledError):
+        await request
+    assert power.phase == "running"
+    gate.release.set()
+    out = await power.wait()
+    assert out is not None and out["ok"] and power.phase == "accepted"
+    assert rec.blocked == [True] and power.adapter.calls == ["poweroff"]  # type: ignore[attr-defined]
+
+
+async def test_unexpected_errors_are_reported_and_recovered() -> None:
+    rec = Recorder()
+
+    def broken_steps(action: str) -> list[Step]:
+        raise KeyError("oops")
+
+    power = PowerService(SimulatedPower(), broken_steps, set_shutting_down=rec.set_shutting_down)
+    out = await power.confirm(power.request("poweroff")["token"])
+    assert out["ok"] is False and out["error"] == "unexpected" and rec.blocked == [True, False]
+
+    class Weird(SimulatedPower):
+        async def run(self, action: Any) -> None:
+            raise ValueError("not a PowerError")
+
+    rec = Recorder()
+    power = service(rec, [], adapter=Weird())
+    out = await power.confirm(power.request("poweroff")["token"])
+    assert out["error"] == "power_failed" and rec.blocked == [True, False]
+
+    async def cannot_unblock(value: bool) -> None:
+        if not value:
+            raise RuntimeError("controller gone")
+
+    power = PowerService(
+        SimulatedPower(),
+        lambda a: [Step("x", rec.step("x", fail=True).run, 1, critical=True)],
+        set_shutting_down=cannot_unblock,
+    )
+    out = await power.confirm(power.request("poweroff")["token"])
+    assert out["error"] == "x_failed" and power.phase == "failed"  # still answers
+
+
+async def test_after_the_system_accepted_nothing_wakes_bmo_up() -> None:
+    rec = Recorder()
+
+    async def accepts(argv: list[str], timeout: float) -> tuple[int, str, str]:
+        return 0, "", ""
+
+    power = PowerService(
+        SystemdPower(run_cmd=accepts),
+        lambda a: [],
+        set_shutting_down=rec.set_shutting_down,
+        sleep=_nosleep,
+    )
+    out = await power.confirm(power.request("poweroff")["token"])
+    assert out["phase"] == "accepted" and rec.blocked == [True]
+    assert power.request("poweroff") == {"ok": False, "error": "busy"}
+    assert (await power.confirm("x")) == {"ok": False, "error": "busy"}
+    await asyncio.sleep(0)
+    assert rec.blocked == [True]  # no simulated wake on a real adapter
+
+
+async def test_concurrent_confirmations_run_one_shutdown() -> None:
+    rec = Recorder()
+    gate = Gate()
+    power = service(rec, [Step("assistant", gate.run, 5.0)])
+    token = power.request("poweroff")["token"]
+    first = asyncio.create_task(power.confirm(token))
+    await gate.started.wait()
+    assert (await power.confirm(token)) == {"ok": False, "error": "busy"}
+    gate.release.set()
+    assert (await first)["ok"] and power.adapter.calls == ["poweroff"]  # type: ignore[attr-defined]
 
 
 async def test_systemd_adapter_uses_fixed_arguments_and_reads_logind() -> None:
@@ -187,7 +334,7 @@ def test_power_api_is_screen_only_and_needs_the_token() -> None:
                 "/api/power/request", json={"action": "poweroff"}, headers=LOCAL
             ).json()["token"]
             out = client.post("/api/power/confirm", json={"token": token}, headers=LOCAL).json()
-            assert out["ok"] and out["simulated"] and out["phase"] == "done"
+            assert out["ok"] and out["simulated"] and out["phase"] == "accepted"
             assert ws.receive_json() == {"type": "app_mode", "mode": "shutdown"}
         assert rt.shares._shares == {}  # share links revoked on the way down
         assert rt.power.adapter.calls == ["poweroff"]

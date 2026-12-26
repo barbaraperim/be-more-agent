@@ -12,10 +12,18 @@ export type NetworkPhase =
   | 'auth_failed'
   | 'unavailable'
   | 'no_internet'
-  | 'manager_unavailable';
+  | 'manager_unavailable'
+  | 'unknown';
 
 export type NetworkFailure =
-  'auth_failed' | 'unavailable' | 'manager_unavailable' | 'invalid' | 'timeout' | 'failed' | 'busy';
+  | 'auth_failed'
+  | 'unavailable'
+  | 'manager_unavailable'
+  | 'invalid'
+  | 'timeout'
+  | 'failed'
+  | 'busy'
+  | 'scan_unavailable';
 
 export interface WifiNetwork {
   ssid: string;
@@ -33,6 +41,8 @@ export interface NetworkStatus {
   internet: 'full' | 'limited' | 'portal' | 'none' | 'unknown';
   adapter: string;
   phase: NetworkPhase;
+  /** NetworkManager did not answer this time: this is the last known state. */
+  stale?: boolean;
   lastError: NetworkPhase | null;
   simulated: boolean;
 }
@@ -77,6 +87,7 @@ export const PHASE_LINES: Record<NetworkPhase, string> = {
   auth_failed: 'A senha não abriu a porta. Vamos tentar de novo?',
   unavailable: 'BMO não alcança essa rede daqui.',
   manager_unavailable: 'BMO não consegue mexer no Wi-Fi deste aparelho.',
+  unknown: 'BMO ainda não sabe como está o Wi-Fi. Já já ele olha de novo.',
 };
 
 export const FAILURE_LINES: Record<string, string> = {
@@ -86,9 +97,15 @@ export const FAILURE_LINES: Record<string, string> = {
   invalid: 'Essa senha não parece de Wi-Fi: precisa ter de 8 a 63 letras.',
   timeout: 'A rede demorou demais para responder.',
   busy: 'BMO ainda está ocupado com a rede. Espere um pouquinho.',
+  scan_unavailable: 'BMO não conseguiu procurar redes agora. Tente de novo daqui a pouco.',
   failed: 'BMO não conseguiu entrar na rede.',
 };
 
 export function failureLine(error: string): string {
   return FAILURE_LINES[error] ?? FAILURE_LINES.failed ?? '';
+}
+
+/** The status could not be fetched: keep what was known, marked as old. */
+export function staleStatus(previous: NetworkStatus | null): NetworkStatus | null {
+  return previous ? { ...previous, stale: true } : null;
 }

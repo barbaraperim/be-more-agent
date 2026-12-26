@@ -1,7 +1,9 @@
 /**
  * The power section (docs/power.md): Voltar, Reiniciar, Desligar, each with an explicit
  * confirmation whose safe answer ("Ainda não") is selected first. Turning off takes two
- * calls: `request` (a one-time token for this dialog) and `confirm` with it.
+ * calls: `request` (a one-time token for this dialog) and `confirm` with it. The token
+ * lasts `expiresInS`; when it runs out the dialog says so and the safe answer is selected
+ * again. Nothing asks for a new token by itself: trying again takes a button.
  */
 import type { ButtonName } from '../../protocol/events';
 import { screenCall } from '../../services/screenApi';
@@ -9,7 +11,9 @@ import { screenCall } from '../../services/screenApi';
 export type PowerAction = 'poweroff' | 'reboot';
 
 export interface PowerStatus {
-  phase: 'idle' | 'running' | 'failed' | 'done';
+  /** `running` (`step` says which part), `accepted` (the system took the command). */
+  phase: 'idle' | 'running' | 'accepted' | 'failed';
+  step?: string | null;
   action: PowerAction | null;
   steps: { name: string; ok: boolean; error?: string }[];
   error: string | null;
@@ -55,10 +59,25 @@ export const CONFIRM_TEXT: Record<
   },
 };
 
+export const EXPIRED_TEXT = {
+  question:
+    'BMO ficou esperando tanto tempo que esqueceu se era para dormir. Vamos tentar novamente?',
+  no: 'Ainda não',
+  yes: 'Tentar de novo',
+};
+
 export type PowerView =
   | { step: 'list'; index: number }
   | { step: 'asking'; action: PowerAction }
-  | { step: 'confirm'; action: PowerAction; token: string; yes: boolean };
+  | { step: 'confirm'; action: PowerAction; token: string; yes: boolean }
+  | { step: 'expired'; action: PowerAction; yes: boolean };
+
+/** The token ran out (the screen's timer or the backend said `expired`): ask again, with
+ * "Ainda não" selected. A view for another token is left alone. */
+export function powerExpired(view: PowerView, token: string): PowerView {
+  if (view.step !== 'confirm' || view.token !== token) return view;
+  return { step: 'expired', action: view.action, yes: false };
+}
 
 export type PowerEffect =
   | { kind: 'back' }
@@ -93,11 +112,17 @@ export function powerButton(
   }
   if (button !== 'a') return { view };
   if (!view.yes) return { view: list, effect: { kind: 'cancel' } };
+  if (view.step === 'expired') {
+    return {
+      view: { step: 'asking', action: view.action },
+      effect: { kind: 'request', action: view.action },
+    };
+  }
   return { view, effect: { kind: 'confirm', token: view.token } };
 }
 
 export function shutdownLine(action: PowerAction | null, phase: PowerStatus['phase']): string {
-  if (phase !== 'done') return 'BMO está guardando todas as coisas…';
+  if (phase !== 'accepted') return 'BMO está guardando todas as coisas…';
   return action === 'reboot'
     ? 'BMO está reiniciando. Já volta!'
     : 'BMO está desligando. Aguarde antes de desconectar a energia.';

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import struct
 from pathlib import Path
 from typing import Any
@@ -202,6 +203,38 @@ def test_failed_delete_in_the_same_process_is_consistent(
         store.delete(a.id)
     monkeypatch.undo()
     assert store.list() == []  # the commit point was passed: gone for good
+
+
+def test_delete_fsyncs_trash_creation_source_and_destination(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.photos.store as store_mod
+
+    store = PhotoStore(tmp_path / "photos")
+    photo = store.add(jpeg(10, 10), "image/jpeg", thumb=jpeg(4, 4))
+    events: list[str] = []
+    real_replace = os.replace
+    monkeypatch.setattr(store_mod, "_fsync_dir", lambda p: events.append(f"fsync {Path(p).name}"))
+
+    def replace(src: Any, dst: Any) -> None:
+        events.append(f"rename {Path(src).name} -> {Path(dst).parent.name}")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(store_mod.os, "replace", replace)
+    store.delete(photo.id)
+    photo_rename = events.index(f"rename {photo.id}.jpg -> .trash")
+    assert events[0] == "fsync photos"  # .trash was created: made durable first
+    assert events[photo_rename + 1 : photo_rename + 3] == ["fsync photos", "fsync .trash"]
+
+
+def test_half_written_files_are_removed_on_load(tmp_path: Path) -> None:
+    store = PhotoStore(tmp_path / "photos")
+    photo = store.add(jpeg(10, 10), "image/jpeg")
+    for name in ("20261224-101011-abcd.jpg.tmp", "index.json.tmp", "x.thumb.jpg.tmp"):
+        (store.root / name).write_bytes(b"half")
+    again = PhotoStore(store.root)
+    assert [p.id for p in again.list()] == [photo.id]
+    assert sorted(f.name for f in store.root.iterdir()) == [f"{photo.id}.jpg", "index.json"]
 
 
 def test_orphan_thumbnail_and_trash_are_cleaned(tmp_path: Path) -> None:

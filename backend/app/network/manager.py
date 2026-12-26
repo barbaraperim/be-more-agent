@@ -11,11 +11,17 @@ Two adapters behind one small interface:
 
 Wi-Fi and internet are different things: ``internet`` comes from NetworkManager's own
 connectivity check (``full``, ``limited``, ``portal``, ``none``).
+
+A saved network is a NetworkManager *profile*: its UUID (what every operation uses), its
+NAME (anything: the installer's "preconfigured", "Casa 1", a custom label) and the real SSID
+inside it (``802-11-wireless.ssid``). Names are never taken for SSIDs, and nothing is ever
+deleted or brought up by name. One SSID may have several profiles.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import shutil
@@ -27,7 +33,13 @@ log = logging.getLogger(__name__)
 
 Internet = Literal["full", "limited", "portal", "none", "unknown"]
 Failure = Literal[
-    "auth_failed", "unavailable", "manager_unavailable", "invalid", "timeout", "failed"
+    "auth_failed",
+    "unavailable",
+    "manager_unavailable",
+    "invalid",
+    "timeout",
+    "failed",
+    "scan_unavailable",
 ]
 
 
@@ -63,6 +75,17 @@ class NetworkStatus:
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class Profile:
+    """A saved Wi-Fi profile in NetworkManager."""
+
+    uuid: str
+    name: str
+    ssid: str | None  # None when NetworkManager could not say
+    active: bool = False
+    timestamp: int = 0  # last used (seconds), 0 = never
 
 
 class NetworkManager(Protocol):
@@ -111,7 +134,8 @@ Runner = Callable[[list[str], str | None, float], Awaitable[tuple[int, str, str]
 
 
 async def run_process(argv: list[str], stdin: str | None, timeout_s: float) -> tuple[int, str, str]:
-    """Run ``argv`` (no shell). ``stdin`` is written and closed (secrets travel here)."""
+    """Run ``argv`` (no shell). ``stdin`` is written and closed (secrets travel here). On a
+    timeout or a cancellation the process is killed and reaped, never left behind."""
     proc = await asyncio.create_subprocess_exec(
         *argv,
         stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL,
@@ -123,11 +147,20 @@ async def run_process(argv: list[str], stdin: str | None, timeout_s: float) -> t
         out, err = await asyncio.wait_for(
             proc.communicate(stdin.encode() if stdin is not None else None), timeout_s
         )
-    except asyncio.TimeoutError:
-        proc.kill()
-        await proc.wait()
-        raise NetworkError("timeout", argv[1] if len(argv) > 1 else "") from None
+    except BaseException as exc:  # timeout, cancellation, anything: no orphan nmcli
+        _kill(proc)
+        # Cancelled again while reaping: the original exception is still raised.
+        with contextlib.suppress(BaseException):
+            await asyncio.shield(proc.wait())
+        if isinstance(exc, asyncio.TimeoutError):
+            raise NetworkError("timeout", argv[1] if len(argv) > 1 else "") from None
+        raise
     return proc.returncode or 0, out.decode(errors="replace"), err.decode(errors="replace")
+
+
+def _kill(proc: asyncio.subprocess.Process) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        proc.kill()
 
 
 def split_terse(line: str) -> list[str]:
@@ -195,13 +228,24 @@ class NmcliNetwork:
         return None
 
     async def status(self) -> NetworkStatus:
+        """``available=False`` only when there is no manager (missing, not allowed) or no
+        Wi-Fi device; a timeout or a passing error raises, so the service can keep the last
+        known state. A scan that fails does not hide the status: only the signal goes."""
         try:
             device = await self._wifi_device()
-        except NetworkError:
-            return NetworkStatus(available=False, connected=False, adapter=self.name)
+        except NetworkError as exc:
+            if exc.code == "manager_unavailable":
+                return NetworkStatus(available=False, connected=False, adapter=self.name)
+            raise
         if device is None:
             return NetworkStatus(available=False, connected=False, adapter=self.name)
-        active = next((n for n in await self.scan(rescan=False) if n.active), None)
+        active = next((p for p in await self._profiles() if p.active), None)
+        signal: int | None = None
+        if active is not None and active.ssid:
+            with contextlib.suppress(NetworkError):  # no signal bars, the status still stands
+                signal = next(
+                    (n.signal for n in await self._scan_rows(rescan=False) if n.active), None
+                )
         internet: Internet = "unknown"
         try:
             value = (await self._ok("networking", "connectivity", "check", timeout_s=10)).strip()
@@ -212,21 +256,48 @@ class NmcliNetwork:
         return NetworkStatus(
             available=True,
             connected=active is not None,
-            ssid=active.ssid if active else None,
-            signal=active.signal if active else None,
+            ssid=(active.ssid or active.name) if active else None,
+            signal=signal,
             internet=internet,
             adapter=self.name,
         )
 
-    async def _saved(self) -> set[str]:
-        out = await self._ok("-t", "-f", "NAME,TYPE", "connection", "show")
-        return {
-            f[0]
-            for f in (split_terse(line) for line in out.splitlines())
-            if len(f) >= 2 and f[1] in ("802-11-wireless", "wifi")
-        }
+    async def _profiles(self) -> list[Profile]:
+        """Every saved Wi-Fi profile with its real SSID (one small call per profile)."""
+        out = await self._ok("-t", "-f", "UUID,TYPE,ACTIVE,TIMESTAMP,NAME", "connection", "show")
+        profiles: list[Profile] = []
+        for line in out.splitlines():
+            f = split_terse(line)
+            if len(f) < 5 or f[1] not in ("802-11-wireless", "wifi"):
+                continue
+            uuid = f[0]
+            ssid: str | None = None
+            try:
+                got = split_terse(
+                    (
+                        await self._ok(
+                            "-g", "802-11-wireless.ssid", "connection", "show", "uuid", uuid
+                        )
+                    ).rstrip("\n")
+                )
+                ssid = (got[0] or None) if got else None
+            except NetworkError:
+                log.info("could not read the ssid of a saved profile")
+            profiles.append(
+                Profile(
+                    uuid=uuid,
+                    name=f[4],
+                    ssid=ssid,
+                    active=f[2] == "yes",
+                    timestamp=int(f[3]) if f[3].isdigit() else 0,
+                )
+            )
+        return profiles
 
-    async def scan(self, rescan: bool = True) -> list[WifiNetwork]:
+    async def _saved(self) -> set[str]:
+        return {p.ssid for p in await self._profiles() if p.ssid}
+
+    async def _scan_rows(self, rescan: bool) -> list[WifiNetwork]:
         out = await self._ok(
             "-t",
             "-f",
@@ -238,54 +309,128 @@ class NmcliNetwork:
             "yes" if rescan else "no",
             timeout_s=30,
         )
-        saved = await self._saved()
-        best: dict[str, WifiNetwork] = {}
+        rows: list[WifiNetwork] = []
         for line in out.splitlines():
             f = split_terse(line)
             if len(f) < 4 or not f[1]:
                 continue  # hidden networks have no name to show
-            ssid = f[1]
-            net = WifiNetwork(
-                ssid=ssid,
-                signal=int(f[2]) if f[2].isdigit() else 0,
-                secure=f[3] not in ("", "--"),
-                saved=ssid in saved,
-                active=f[0].strip() == "*",
+            rows.append(
+                WifiNetwork(
+                    ssid=f[1],
+                    signal=int(f[2]) if f[2].isdigit() else 0,
+                    secure=f[3] not in ("", "--"),
+                    active=f[0].strip() == "*",
+                )
             )
-            old = best.get(ssid)
+        return rows
+
+    async def scan(self, rescan: bool = True) -> list[WifiNetwork]:
+        try:
+            rows = await self._scan_rows(rescan)
+        except NetworkError as exc:
+            if exc.code == "manager_unavailable":
+                raise
+            raise NetworkError("scan_unavailable", exc.code) from exc
+        saved = await self._saved()
+        best: dict[str, WifiNetwork] = {}
+        for row in rows:
+            net = WifiNetwork(**{**row.to_json(), "saved": row.ssid in saved})
+            old = best.get(net.ssid)
             # One row per name: the access point in use, else the strongest.
             if old is None or net.active or (not old.active and net.signal > old.signal):
-                best[ssid] = net
+                best[net.ssid] = net
         return sorted(best.values(), key=lambda n: (not n.active, -n.signal, n.ssid.lower()))
 
     async def connect(self, ssid: str, password: str | None, *, hidden: bool = False) -> None:
+        """A saved network without a new password: its most recently used profile, by UUID.
+        Otherwise ``device wifi connect`` (password on stdin). When it fails, times out or is
+        cancelled, only profiles provably created by this attempt (a UUID that was not there
+        before, holding this SSID) are removed, and the previous profile is brought back."""
         ssid = validate_ssid(ssid)
         password = validate_password(password)
-        existed = ssid in await self._saved()
-        before = await self.status()
-        args = ["--wait", str(int(self.connect_timeout_s))]
-        if password is not None:
-            args.append("--ask")  # the password is read from stdin, never from argv
-        args += ["device", "wifi", "connect", ssid]
-        if hidden:
-            args += ["hidden", "yes"]
-        code, _out, err = await self._nmcli(
-            *args,
-            stdin=(password + "\n") if password is not None else None,
-            timeout_s=self.connect_timeout_s + 10,
+        try:
+            before: list[Profile] | None = await self._profiles()
+        except NetworkError as exc:
+            if exc.code == "manager_unavailable":
+                raise
+            before = None  # unknown: nothing will be deleted afterwards
+        previous = next((p for p in before or [] if p.active), None)
+        mine = sorted(
+            (p for p in before or [] if p.ssid == ssid),
+            key=lambda p: p.timestamp,
+            reverse=True,
         )
-        if code == 0:
-            return
-        failure = classify_failure(code, err)
-        log.info("wifi connect failed (%s, exit %d)", failure, code)  # no ssid, no password
-        if not existed:
-            # nmcli saved a profile for the failed attempt (with the wrong password):
-            # remove it so it does not retry forever. Networks saved before are never touched.
-            await self._nmcli("connection", "delete", "id", ssid)
-        if before.connected and before.ssid and before.ssid != ssid:
-            # Back to where BMO was, if it can (best effort).
-            await self._nmcli("connection", "up", "id", before.ssid, timeout_s=30)
+        if password is None and mine and not hidden:
+            args = ["--wait", str(int(self.connect_timeout_s)), "connection", "up", "uuid"]
+            args.append(mine[0].uuid)
+        else:
+            args = ["--wait", str(int(self.connect_timeout_s))]
+            if password is not None:
+                args.append("--ask")  # the password is read from stdin, never from argv
+            args += ["device", "wifi", "connect", ssid]
+            if hidden:
+                args += ["hidden", "yes"]
+        failure: Failure
+        try:
+            code, _out, err = await self._nmcli(
+                *args,
+                stdin=(password + "\n") if password is not None else None,
+                timeout_s=self.connect_timeout_s + 10,
+            )
+        except NetworkError as exc:
+            failure = exc.code
+        except asyncio.CancelledError:
+            log.info("wifi connect cancelled: cleaning up")
+            await self._recover_shielded(ssid, before, previous)
+            raise
+        else:
+            if code == 0:
+                return
+            failure = classify_failure(code, err)
+        log.info("wifi connect failed (%s)", failure)  # no ssid, no password
+        await self._recover_shielded(ssid, before, previous)
         raise NetworkError(failure)
+
+    async def _recover_shielded(
+        self, ssid: str, before: list[Profile] | None, previous: Profile | None
+    ) -> None:
+        task = asyncio.ensure_future(self._recover(ssid, before, previous))
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            pass  # cancelled again: the cleanup still runs to its end in the background
+        except Exception:
+            log.exception("wifi recovery failed")
+
+    async def _recover(
+        self, ssid: str, before: list[Profile] | None, previous: Profile | None
+    ) -> None:
+        if before is None:
+            log.info("wifi recovery: profiles unknown before the attempt, nothing deleted")
+        else:
+            known = {p.uuid for p in before}
+            try:
+                after = await self._profiles()
+            except NetworkError as exc:
+                log.warning("wifi recovery: cannot list profiles (%s), nothing deleted", exc.code)
+                after = []
+            for p in after:
+                if p.uuid not in known and p.ssid == ssid:
+                    # Created by this attempt (with the wrong password, say): remove it so it
+                    # does not retry forever. Networks saved before are never touched.
+                    code, _o, _e = await self._nmcli("connection", "delete", "uuid", p.uuid)
+                    if code != 0:
+                        log.warning("wifi recovery: could not delete the failed profile")
+        if previous is not None and previous.ssid != ssid:
+            # Back to where BMO was, if it can.
+            try:
+                code, _o, _e = await self._nmcli(
+                    "connection", "up", "uuid", previous.uuid, timeout_s=30
+                )
+                if code != 0:
+                    log.warning("wifi recovery: the previous network did not come back")
+            except NetworkError as exc:
+                log.warning("wifi recovery: the previous network did not come back (%s)", exc)
 
     async def disconnect(self) -> None:
         device = self._device or await self._wifi_device()
@@ -294,10 +439,13 @@ class NmcliNetwork:
         await self._ok("device", "disconnect", device)
 
     async def forget(self, ssid: str) -> None:
+        """Every profile whose real SSID is this one, each by its UUID; nothing else."""
         ssid = validate_ssid(ssid)
-        if ssid not in await self._saved():
+        profiles = [p for p in await self._profiles() if p.ssid == ssid]
+        if not profiles:
             raise NetworkError("unavailable", "not saved")
-        await self._ok("connection", "delete", "id", ssid)
+        for p in profiles:
+            await self._ok("connection", "delete", "uuid", p.uuid)
 
 
 # --- simulated --------------------------------------------------------------------------------

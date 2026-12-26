@@ -19,8 +19,14 @@ Deleting must never bring a photo back. Its commit point is one atomic rename of
 into ``.trash/`` (fsynced): from then on the photo is gone even if the power drops, because
 reconciliation only adopts files in the album folder and drops index entries without one.
 Then the thumbnail follows, the index is rewritten and ``.trash/`` is emptied. Whatever a
-crash leaves behind (files in ``.trash/``, a thumbnail without its photo) is removed by the
-next ``load``.
+crash leaves behind (files in ``.trash/``, a thumbnail without its photo, a half-written
+``.tmp``) is removed by the next ``load``.
+
+Durability, in order: a new ``.trash/`` is fsynced into the album folder before anything is
+renamed into it; after the photo's rename both the album folder (source) and ``.trash/``
+(destination) are fsynced; the index is written with fsync (file and folder). These make the
+order survive a power cut on ext4; a microSD card that lies about flushing its cache can
+still lose the last moments before the cut (docs/photos.md).
 """
 
 from __future__ import annotations
@@ -202,13 +208,16 @@ class PhotoStore:
             if photo is None:
                 raise PhotoError("not_found", photo_id)
             trash = self.root / TRASH
-            trash.mkdir(exist_ok=True)
+            if not trash.is_dir():
+                trash.mkdir()
+                _fsync_dir(self.root)  # the folder exists on disk before anything goes in
             name = f"{photo.id}.{_EXT[photo.mime]}"
             try:
                 # 1. Commit point: the photo leaves the album folder in one rename.
                 if (self.root / name).exists():
                     os.replace(self.root / name, trash / name)
                     _fsync_dir(self.root)
+                    _fsync_dir(trash)
                 # 2. The rest can fail or be cut short: the next load finishes the job.
                 thumb = self.root / f"{photo.id}.thumb.jpg"
                 if thumb.exists():
@@ -263,6 +272,10 @@ class PhotoStore:
                     on_disk[m.group(1)] = _MIME[m.group(2)]
                 elif t := _THUMB.match(f.name):
                     thumbs.append((t.group(1), f))
+                elif f.name.endswith(".tmp") and f.is_file():
+                    # A write cut short (photo, thumbnail or index): never complete, never
+                    # shown. Writes hold the same lock, so none is in progress now.
+                    f.unlink(missing_ok=True)
         for pid, f in thumbs:
             if pid not in on_disk:  # the photo was deleted, the thumbnail was not yet
                 f.unlink(missing_ok=True)

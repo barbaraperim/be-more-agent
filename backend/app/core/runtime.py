@@ -1,10 +1,12 @@
 """Wires the long-lived objects together. One instance per running app."""
 
 import asyncio
+import getpass
 import logging
 import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -25,9 +27,13 @@ from app.assistant.spotify_pairing import PairingStatus, SpotifyPairing
 from app.assistant.tools import ToolRegistry, default_tools
 from app.assistant.usage import AIUsageManager
 from app.assistant.web_search import WebSearchService, create_web_search
+from app.backup.archive import DataDirs
+from app.backup.service import BackupService, Locks
 from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
+from app.device.rest import Backlight, RestPolicy
+from app.game.adventure import Acknowledger, AdventureLedger, acknowledgement
 from app.hardware import Hardware, MockHardware, create_hardware
 from app.music.librespot import LibrespotClient
 from app.music.player import MusicPlayer
@@ -171,6 +177,9 @@ class Runtime:
     power: PowerService = field(init=False)
     photos: PhotoAlbum = field(init=False)
     shares: PhotoShares = field(init=False)
+    backups: BackupService = field(init=False)
+    rest: RestPolicy = field(init=False)
+    backlight: Backlight = field(init=False)
     # Does the QR code's address answer? (tests replace it; app/photos/share.py)
     share_probe: Any = field(default=None, init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
@@ -181,6 +190,10 @@ class Runtime:
         self.controller = DeviceController(emit=self.emit)
         self.hardware = create_hardware(s)
         self.saves = SaveFileStore(s.save_dir)
+        # The adventure's read-only projection, and the small lines on the way back from it.
+        self.adventure = AdventureLedger(self.saves)
+        self.acknowledger = Acknowledger(self.saves.root)
+        self._adventure_before: dict[str, Any] | None = None
         self.device = RuntimeDevice(self)
 
         db = open_db(s.assistant_data_dir / "assistant.db")
@@ -294,6 +307,7 @@ class Runtime:
             services=ToolServices(
                 memory=self.memory,
                 game=RuntimeGame(self),
+                adventure=self.adventure,
                 camera=self.camera,
                 music=self.spotify,
                 music_pairing=self.spotify_pairing,
@@ -316,12 +330,31 @@ class Runtime:
             ),
         )
         self.controller.assistant = self.assistant
+        self.controller.on_game = self._game_changed
         self.power = PowerService(
             create_power(s.power_adapter, s.device_mode),
             self._shutdown_steps,
             set_shutting_down=self.controller.set_shutting_down,
             on_failed=self._power_failed,
         )
+        self.backups = BackupService(
+            DataDirs(s.save_dir, s.photos_dir, s.assistant_data_dir),
+            s.backup_dir,
+            db=lambda: db,
+            locks=Locks(
+                saves=self.saves._lock,
+                photos=self.photos.store._lock,
+                reset_photos=self._reset_photos,
+            ),
+            busy_reason=self._backup_busy,
+            usb_roots=[Path(r.replace("{user}", getpass.getuser())) for r in s.backup_usb_roots],
+        )
+        self.backups.recover_on_start()
+        # Resting (docs/rest-mode.md): the timer, the lines, the backlight.
+        self.rest = RestPolicy(s.assistant_data_dir, default_after_min=s.rest_after_min)
+        self.backlight = Backlight(s.backlight_dir)
+        self._was_resting = False
+        self.controller.on_activity = self.rest.activity
         caps = self.provider.capabilities()
         log.info(
             "assistant: provider=%s model=%s configured=%s", caps.name, caps.model, caps.configured
@@ -333,6 +366,7 @@ class Runtime:
         await self.hub.broadcast(event)
         if isinstance(event, AssistantStateEvent):
             await self.controller.sync_mode()
+            await self._rest_changed(event.state == "sleeping", event.state)
         if (
             isinstance(event, AppModeEvent)
             and event.mode == "game"
@@ -410,6 +444,7 @@ class Runtime:
 
         return [
             Step("screen", lambda: asyncio.sleep(1.5), 3.0),
+            Step("backup", self.backups.wait_idle, 120.0),  # one under way ends first
             Step("assistant", self.assistant.shutdown, 5.0),
             Step("camera", cancel_captures, 2.0),
             Step("shares", _async(self.shares.revoke_all), 1.0),
@@ -417,6 +452,101 @@ class Runtime:
             Step("music", self.music.pause_local, 4.0),
             Step("flush", flush, 15.0, critical=True),
         ]
+
+    async def _game_changed(self, opened: bool) -> None:
+        """The game opened (remember where the adventure was) or closed (maybe one line)."""
+        if opened:
+            self._adventure_before = await asyncio.to_thread(self.adventure.snapshot)
+            return
+        before, self._adventure_before = self._adventure_before, None
+        self._spawn(self._acknowledge(before))
+
+    async def _acknowledge(self, before: dict[str, Any] | None, wait_s: float = 2.0) -> None:
+        """At most one pre-written line for what is new since the game opened (docs/adventure.md
+        §15): never during a conversation, sleep or another screen, never the same milestone
+        twice, at most once per half hour."""
+        await asyncio.sleep(wait_s)  # the game's last save arrives right after it closes
+        cur = await asyncio.to_thread(self.adventure.current)
+        if cur["state"] != "ok" or self.controller.mode != "companion" or self.assistant.busy:
+            return
+        line = self.acknowledger.take(cur["saveId"], acknowledgement(before, cur["summary"]))
+        if line:
+            await self.emit(ShowMessageEvent(text=line))
+
+    # --- resting (docs/rest-mode.md) ---------------------------------------------------------
+
+    def rest_blocked(self) -> str | None:
+        """What keeps BMO from resting by himself now (None: nothing)."""
+        if self.controller.mode not in ("companion", "music", "photos"):
+            return self.controller.mode  # game, settings (Wi-Fi), shutdown, already resting
+        if self.assistant.state not in ("idle", "offline"):
+            return "assistant"  # a conversation, a recording
+        if self.camera.pending:
+            return "camera"
+        if self.backups.busy:
+            return "backup"
+        if self.power.busy:
+            return "shutdown"
+        if self.spotify_pairing.active:
+            return "spotify_login"
+        if self.network._busy is not None:
+            return "network"
+        return None
+
+    async def start_rest(self, *, auto: bool = False) -> bool:
+        """Rest now (asked, or ``auto`` after the inactivity time). From the settings, they
+        close first: waking comes back to BMO's face, or to the music."""
+        if auto and self.rest_blocked() is not None:
+            return False
+        if self.controller.state.overlay == "settings":
+            await self.controller.close_overlay("settings")
+        await self.assistant.sleep()
+        if self.assistant.state != "sleeping":
+            return False
+        line = self.rest.enter_line(auto)
+        if line:
+            await self.emit(ShowMessageEvent(text=line))
+        return True
+
+    async def _rest_changed(self, resting: bool, state: str) -> None:
+        """Entering rest dims the backlight (when allowed); leaving it restores it and, now
+        and then, BMO says something (not when he woke up to listen)."""
+        if resting == self._was_resting:
+            return
+        self._was_resting = resting
+        if resting:
+            await asyncio.to_thread(self.backlight.dim, self.settings.rest_dim_percent)
+            return
+        await asyncio.to_thread(self.backlight.restore)
+        self.rest.activity()
+        if state == "idle":
+            line = self.rest.wake_line()
+            if line:
+                await self.emit(ShowMessageEvent(text=line))
+
+    async def _watch_rest(self, every_s: float = 10.0) -> None:
+        while True:
+            await asyncio.sleep(every_s)
+            try:
+                if self.rest.due(self.rest_blocked()):
+                    await self.start_rest(auto=True)
+            except Exception:  # pragma: no cover - never let the watcher die
+                log.debug("rest watch failed", exc_info=True)
+
+    def _backup_busy(self) -> str | None:
+        """What a restore must not run over (docs/backup.md)."""
+        if self.controller.state.game_id is not None:
+            return "game"
+        if self.assistant.busy:
+            return "conversation"
+        if self.power.busy:
+            return "shutdown"
+        if self.camera.pending:
+            return "camera"
+        return None
+
+    def _reset_photos(self) -> None:
+        self.photos.store._photos = None
 
     async def _power_failed(self, action: PowerAction) -> None:
         verb = "desligar" if action == "poweroff" else "reiniciar"
@@ -451,6 +581,7 @@ class Runtime:
             self.hardware.start(self._on_hardware_button)
         if self.settings.ollama_enabled:
             self.local_models.start()
+        self._spawn(self._watch_rest())
         if self.network.adapter == "nmcli":
             # Notice a network change made outside the settings (a router reboot, a move).
             self._spawn(self._watch_network())

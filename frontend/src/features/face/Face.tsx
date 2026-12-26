@@ -7,6 +7,8 @@ interface FaceProps {
   speaking: boolean;
   animation: { name: string; id: number } | null;
   assistantState?: AssistantStateName;
+  /** Just started resting: a yawn before the eyes close (docs/rest-mode.md). */
+  yawning?: boolean;
   onTouch: () => void;
 }
 
@@ -15,8 +17,18 @@ const RIGHT = 270;
 const EYE_Y = 95;
 
 /** Placeholder face drawn with SVG. Swap for real artwork later; the props stay the same. */
-export function Face({ expression, speaking, animation, assistantState, onTouch }: FaceProps) {
-  const look = faceLook(expression, assistantState, speaking);
+export function Face({
+  expression,
+  speaking,
+  animation,
+  assistantState,
+  yawning = false,
+  onTouch,
+}: FaceProps) {
+  const base = faceLook(expression, assistantState, speaking);
+  const look = yawning
+    ? { ...base, eyes: 'closed' as const, mouth: 'open' as const, blink: false, label: 'bocejando' }
+    : base;
   return (
     <svg
       // Re-keying restarts the CSS animation when the same one is requested twice.
