@@ -265,6 +265,9 @@ screen and installs everything on the Pi: apt packages, systemd user service, Ch
 USB audio), the camera module and the diagnostics (`make diag`). Written and tested with fakes;
 not run on a real Pi yet.
 
+For the person who uses BMO (in Portuguese): [docs/manual-de-uso.md](docs/manual-de-uso.md),
+buttons, voice, music, photos, Wi-Fi, backups and what to do when something goes wrong.
+
 - **Screen**: the game renders at 400×240 and scales by 2× on an 800×480 panel. For other
   panels, `Scale.FIT` keeps the aspect ratio (adjust `GAME_WIDTH/HEIGHT` in
   `features/games/core/createGame.ts` to match the panel's ratio for crisp integer scaling).

@@ -270,3 +270,22 @@ Belly em O Impostor do UBA foram aprovadas, com duas mudanças:
   primo?", "Mandou bem, primo."
 
 A fala da Annie no pátio do UBA ("Luís, queridoo! Vamos rachar um litrão com a Babi!") já era sua.
+
+---
+
+## 5. Beijos e deitar juntinhos (2026-12-26, escritas por mim: troque se quiser)
+
+Em `frontend/src/features/games/affection/content.ts` (veja [affection.md](affection.md)).
+
+- **Beijar a Babi** (menu dela, em qualquer lugar): narração "Luís dá um beijo na Babi." e uma
+  resposta sua, em rodízio: "Hmm... mais um?" / "Eu podia te beijar por muito tempo..." / "Beijo de
+  guerreiro. Aprovado."
+- **Deitar juntinhos** (nos dois apartamentos): "Os dois deitam juntinhos." e, no cochilo, "Um
+  cochilo juntinhos. Ninguém tem pressa."
+- **Beijar o Lestat** (UBA, com o Luís de vampiro): "Luís dá um beijo no Lestat." e uma
+  resposta dele: "Mon Dieu. Dois séculos esperando por isso, Louis." / "Que ousadia, mon cher.
+  Gostei. Muito." / "Isso vai para as minhas memórias. Capítulo inteiro, com ilustrações."
+
+Sua versão:
+
+-

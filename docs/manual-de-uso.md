@@ -1,0 +1,180 @@
+# Manual do BMO
+
+Como usar, carregar e cuidar do BMO no dia a dia. Tudo se faz com os botões dele ou com a
+voz: não precisa de teclado, mouse nem computador.
+
+> Para quem monta ou mantém o BMO: a instalação e o checklist técnico estão em
+> [raspberry-pi.md](raspberry-pi.md). Este manual é para quem usa.
+
+## 1. Os botões
+
+| Botão                | No rosto do BMO                                     | Dentro do jogo                                       |
+| -------------------- | --------------------------------------------------- | ---------------------------------------------------- |
+| Cruz amarela ▲ ▼ ◀ ▶ | ▲ modo música · ▼ fotos · ▶ configurações           | andar, escolher nos menus                            |
+| Vermelho (A)         | **segure e fale** com o BMO                         | conversar, ler, abrir portas, avançar, confirmar     |
+| Verde (B)            | interromper o BMO enquanto ele pensa ou fala        | cancelar; sem nada aberto, volta para o rosto do BMO |
+| Triângulo azul       | **toque**: abre o jogo · **segure**: dormir/acordar | toque: menu do BMO · segure: pausa (salvar, opções)  |
+
+Regra geral em todas as telas: **vermelho confirma, verde volta**. Quando a tela mostra
+"▲", é um toque no triângulo; "segure ▲" é segurar por meio segundo.
+
+## 2. Ligar e desligar
+
+**Ligar:** conecte a energia (seção 3). O BMO liga sozinho e, depois de alguns instantes, aparece o
+rosto dele. Não precisa apertar nada.
+
+**Desligar:** ▶ (Configurações) → **Energia** → **Desligar**. O BMO pergunta se é para
+dormir; escolha **Boa noite, BMO** com ◀ ▶ e confirme com o vermelho. Ele guarda tudo antes
+de apagar. Também dá para dizer "BMO, desliga", mas ele só abre a pergunta: desligar sempre
+precisa de um botão.
+
+- **Espere a tela apagar antes de tirar a energia.** Tirar o cabo com ele ligado
+  normalmente não perde nada (os saves são guardados com cópia), mas é melhor evitar.
+- **Reiniciar** fica no mesmo menu, para quando algo parecer travado.
+- Se a pergunta ficar muito tempo parada, o BMO esquece e pergunta de novo. É de propósito.
+
+### Descansar não é desligar
+
+Quando ninguém mexe nele por um tempo, o BMO fecha os olhos e a tela escurece. Ele continua
+ligado, e a música continua tocando. **Qualquer botão** acorda o BMO; esse primeiro toque só
+acorda, não faz mais nada.
+
+- Para ele descansar agora: "BMO, vai descansar" ou ▶ → **Descanso** → **Descansar agora**.
+- Para mudar o tempo: ▶ → **Descanso** → **Descansar sozinho**: Nunca, 5, 10, 15 ou 30 min.
+
+## 3. Energia e recarga
+
+> **Pendente:** esta seção depende do power bank (BE-11) e da posição da porta de recarga
+> na carcaça (BE-74), que ainda não foram definidos. Completar com: qual cabo e carregador
+> usar, onde fica a porta, quanto tempo leva para carregar, quanto tempo dura a bateria, e
+> como saber que a bateria está acabando.
+
+Enquanto isso, o que já vale:
+
+- Use o carregador que veio com o BMO. Com um carregador fraco ele fica lento e a tela de
+  diagnóstico mostra "subtensão".
+- Não cubra as aberturas de ventilação enquanto ele estiver ligado.
+
+## 4. Conversar com o BMO
+
+**Segure o botão vermelho**, fale, e solte. Um aviso vermelho **Ouvindo** aparece na tela
+enquanto o microfone está aberto; fora disso o BMO não escuta nada. Para falar sem segurar,
+dê **um toque** no vermelho: ele grava até você ficar em silêncio por um instante. O
+**verde** cancela a gravação ou interrompe o que ele está dizendo.
+
+Coisas que ele entende (é só falar normalmente):
+
+| Peça                                   | O que acontece                                      |
+| -------------------------------------- | --------------------------------------------------- |
+| "BMO, toca Os Mutantes"                | toca no Spotify (seção 5)                           |
+| "BMO, tira uma foto"                   | faz uma contagem e tira a foto (seção 6)            |
+| "BMO, mostra as fotos"                 | abre o álbum                                        |
+| "BMO, olha isso" / "o que é isso?"     | olha pela câmera e responde (a foto não é guardada) |
+| "BMO, fica feliz"                      | muda a carinha                                      |
+| "BMO, vai descansar"                   | descansa                                            |
+| "BMO, desliga" / "reinicia"            | abre a pergunta de energia                          |
+| perguntas sobre o tempo, notícias etc. | procura na internet e responde                      |
+
+O BMO lembra de algumas coisas das conversas. Essas lembranças ficam guardadas **só dentro
+dele** e vão junto nos backups (seção 8).
+
+**"Hey BMO":** o BMO também pode acordar ouvindo "Hey BMO", sem botão. Quando isso está
+ligado, aparece uma bolinha verde **Hey BMO** no canto da tela.
+
+> **Pendente:** a palavra "Hey BMO" ainda está sendo treinada (BE-47) e não há opção para
+> ligá-la nas Configurações. Atualizar esta parte quando estiver pronta.
+
+### Sem internet
+
+O BMO continua funcionando sem internet: o jogo, as fotos, a música que já estiver tocando
+num aparelho, os comandos simples ("tira uma foto", "vai descansar", "mostra as fotos") e as
+lembranças. Para conversas livres e perguntas ele precisa de internet; sem ela, aparece uma
+nuvenzinha no rosto dele e ele avisa que não consegue pensar nisso agora.
+
+## 5. Música (Spotify)
+
+Precisa de uma conta **Spotify Premium** (é regra do Spotify).
+
+**Conectar a sua conta (uma vez):** diga "BMO, conecta o Spotify". Aparece um QR code na
+tela. Com o celular **no mesmo Wi-Fi do BMO**, escaneie, entre na sua conta e autorize. A
+tela mostra "Spotify conectado! 🎶". Para trocar de conta: "BMO, troca a conta do Spotify".
+
+**Ouvir:** peça por voz ("toca …", "pausa a música", "próxima") ou abra o Spotify no celular
+e escolha o aparelho **BMO** na lista de dispositivos.
+
+**Modo música** (▲ no rosto, ou "BMO, modo música"): o BMO dança junto e mostra a música.
+
+| Botão      | Faz                       |
+| ---------- | ------------------------- |
+| Vermelho   | tocar / pausar            |
+| ◀ ▶        | música anterior / próxima |
+| ▲ ▼        | volume                    |
+| Toque no △ | falar com o BMO           |
+| Verde      | voltar para o rosto       |
+
+Sair do modo música **não** para a música. Quando você fala com o BMO, a música abaixa e
+depois volta sozinha.
+
+## 6. Fotos
+
+"BMO, tira uma foto" (ou "tira uma selfie", "tira uma foto nossa"). As fotos ficam guardadas
+**só no BMO**, até 200 fotos.
+
+**Álbum** (▼ no rosto, ou "BMO, mostra as fotos"):
+
+- Cruz para escolher, vermelho abre, toque no △ tira uma foto nova, verde sai.
+- Com uma foto aberta: ◀ ▶ passam, vermelho abre as opções: **Mandar para o celular**,
+  **Mandar todas** ou **Apagar**.
+- **Mandar para o celular** mostra um QR code. Escaneie com o celular **no mesmo Wi-Fi** e
+  baixe a foto. O link para de funcionar quando você fecha o QR code.
+
+## 7. Wi-Fi
+
+▶ (Configurações) → **Wi-Fi**. Escolha a rede com ▲ ▼, vermelho para **Conectar**, e
+digite a senha no teclado da tela:
+
+- a cruz anda pelas teclas, o **vermelho** aperta, o **toque no △** apaga, o **verde** cancela;
+- **ABC / abc** troca maiúsculas e minúsculas; **?!@** e **#+=** mostram números e símbolos;
+- **mostrar** deixa ver a senha; **OK** conecta.
+
+Se a senha estiver errada, o teclado volta vazio para tentar de novo, e o BMO continua na
+rede anterior. Na mesma tela dá para **Desconectar**, **Esquecer esta rede** ou entrar numa
+**Rede oculta** (pede o nome e depois a senha).
+
+## 8. Backup: guardar as aventuras
+
+▶ (Configurações) → **Meus dados** → **Criar backup**. Pode salvar no próprio cartão do BMO
+ou num **pendrive** colocado numa das portas USB da frente (formatado em FAT32 ou exFAT).
+
+O backup leva: as aventuras do jogo, as fotos, as lembranças do BMO e as preferências dele.
+Não leva senhas do Wi-Fi nem a conta do Spotify (depois de restaurar, é só conectar de novo).
+
+- **Não tire o pendrive** enquanto o BMO estiver copiando.
+- O arquivo **não tem senha**: quem tiver o pendrive consegue ver as fotos e as lembranças.
+  Guarde-o num lugar seguro.
+- **Restaurar backup** traz tudo de volta, por exemplo num cartão novo. Se a energia cair no
+  meio, o BMO volta para os dados que tinha antes.
+- **Informações sobre armazenamento** mostra quanto espaço ainda tem.
+
+Vale fazer um backup no pendrive de vez em quando, principalmente depois de avançar no jogo.
+
+## 9. O jogo
+
+Toque no **triângulo** com o rosto do BMO na tela. O jogo salva sozinho e também pela pausa
+(segure o triângulo). Para sair, aperte o **verde** com nada aberto: o BMO volta para o rosto
+e a aventura continua de onde parou na próxima vez.
+
+Dentro do jogo, os botões são do jogo: para falar com o BMO, saia primeiro.
+
+## 10. Quando algo dá errado
+
+| O que acontece                        | O que fazer                                                                 |
+| ------------------------------------- | --------------------------------------------------------------------------- |
+| Tela escura, mas a luz da placa acesa | ele está descansando: aperte qualquer botão                                 |
+| Ele não entende o que eu falo         | segure o vermelho até terminar de falar; fale mais perto do BMO             |
+| Nuvenzinha no rosto                   | sem internet: confira ▶ → Wi-Fi                                             |
+| A música não toca                     | confira o Wi-Fi; diga "BMO, conecta o Spotify" se pedir para conectar       |
+| O QR code não abre no celular         | o celular precisa estar no **mesmo Wi-Fi** que o BMO                        |
+| Tudo travado, nenhum botão responde   | espere um minuto (ele se recupera sozinho); se não, ▶ → Energia → Reiniciar |
+| Nem as Configurações abrem            | tire e recoloque a energia: os saves ficam protegidos                       |
+| Algo estranho que se repete           | anote o que aconteceu e chame a Bárbara                                     |

@@ -1,6 +1,7 @@
 import type { SaveData } from '../state/save';
 import { completeConversation, completeEvent } from '../state/actions';
 import { preparedMeals } from '../cooking/service';
+import { LIE_TOGETHER } from '../affection/content';
 
 /**
  * Shared activities ("Fazer algo juntos"), as data. Each scene provides the handler that
@@ -84,6 +85,13 @@ export const ACTIVITIES: readonly ActivityDefinition[] = [
     locations: ['babi_apartment_interior'],
     participants: ['luis', 'babi'],
     anchor: 'babi_record_player',
+  },
+  {
+    // Both on the bed (its Seats for luis and babi). See affection/content.ts.
+    id: 'lie_together',
+    label: LIE_TOGETHER.activity,
+    locations: ['luis_apartment_interior', 'babi_apartment_interior'],
+    participants: ['luis', 'babi'],
   },
   {
     id: 'keep_company',

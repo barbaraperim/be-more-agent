@@ -1,0 +1,186 @@
+/**
+ * Dialogue portraits (docs/portraits.md): a 32x32 bust beside the dialogue box for Babi, Luís
+ * and BMO. The art is generated (game-design/generator/portraits.py); each sheet is a strip of
+ * frames in the order of its `expressions`.
+ *
+ * Who speaks comes from the dialogue box's title (the speaker's name); the expression from the
+ * line itself, by `EXPRESSION_LINES` (exact text). A line not listed there is `normal`.
+ */
+
+export type PortraitWho = 'babi' | 'luis' | 'bmo';
+
+export type PortraitSheetId =
+  'babi' | 'luis-finn' | 'luis-russian' | 'luis-louis' | 'luis-shower' | 'bmo';
+
+export const PORTRAIT_SIZE = 32;
+
+const BABI_EXPRESSIONS = ['normal', 'feliz', 'sapeca', 'brava', 'carinho', 'nojo'] as const;
+const LUIS_EXPRESSIONS = ['normal', 'feliz', 'sem_graca', 'surpreso'] as const;
+const BMO_EXPRESSIONS = ['normal', 'feliz', 'surpreso', 'confuso'] as const;
+
+export type BabiExpression = (typeof BABI_EXPRESSIONS)[number];
+export type LuisExpression = (typeof LUIS_EXPRESSIONS)[number];
+export type BmoExpression = (typeof BMO_EXPRESSIONS)[number];
+
+export interface PortraitSheet {
+  key: string;
+  url: string;
+  /** Frame order of the PNG strip (must match portraits.py). */
+  expressions: readonly string[];
+  /** The square behind the bust. */
+  tint: number;
+}
+
+const sheet = (id: PortraitSheetId, expressions: readonly string[], tint: number) => ({
+  key: `portrait-${id}`,
+  url: `assets/games/sprites/portraits/${id}.png`,
+  expressions,
+  tint,
+});
+
+export const PORTRAIT_SHEETS: Readonly<Record<PortraitSheetId, PortraitSheet>> = {
+  babi: sheet('babi', BABI_EXPRESSIONS, 0xf6dde2),
+  'luis-finn': sheet('luis-finn', LUIS_EXPRESSIONS, 0xdaeef8),
+  'luis-russian': sheet('luis-russian', LUIS_EXPRESSIONS, 0xdaeef8),
+  'luis-louis': sheet('luis-louis', LUIS_EXPRESSIONS, 0xf1dede),
+  'luis-shower': sheet('luis-shower', LUIS_EXPRESSIONS, 0xdaeef8),
+  bmo: sheet('bmo', BMO_EXPRESSIONS, 0xe2f5ec),
+};
+
+/** Speaker names (the dialogue box's title) that show a portrait. */
+export const PORTRAIT_SPEAKERS: Readonly<Record<string, PortraitWho>> = {
+  'Princesa Babi': 'babi',
+  Babi: 'babi',
+  'Babi (do outro lado)': 'babi',
+  Luís: 'luis',
+  // Luís's role name inside the Théâtre des Vampires: always the Louis look.
+  Louis: 'luis',
+  BMO: 'bmo',
+  'BMO (alto-falante)': 'bmo',
+};
+
+/** Luís's outfit (characters/registry.ts) → his sheet. Anything else: the Finn hood. */
+export const LUIS_OUTFIT_SHEETS: Readonly<Record<string, PortraitSheetId>> = {
+  finn: 'luis-finn',
+  russian: 'luis-russian',
+  louis: 'luis-louis',
+  shower: 'luis-shower',
+};
+
+/**
+ * Which face each line gets: the exact text of the line, as it is in the game's content. A line
+ * that is not here is `normal` (BMO's lines ending in "!" are `feliz`). To change a face, move
+ * the line to another list; to give a new line a face, copy its text here.
+ */
+export const EXPRESSION_LINES: {
+  babi: Partial<Record<BabiExpression, readonly string[]>>;
+  luis: Partial<Record<LuisExpression, readonly string[]>>;
+  bmo: Partial<Record<BmoExpression, readonly string[]>>;
+} = {
+  babi: {
+    feliz: [
+      'Vamos! Quero ver onde essa aventura vai levar.',
+      'Voltou! Vamos continuar?',
+      'Adoro dates com você! <3',
+      'Date em Roma, nadave?',
+      'Ebaaa, depois tem sobremesa :p',
+      'Nós podemos ter muitos dates!',
+      'Saúde, Lui!',
+      'Hoje o funk tá bom, sem aquele house repetitivo tocando.',
+      'Guerreiro! Esse lugar é perfeito para um date com você.',
+      'Ceviche peruano vai MUDAR SUA VIDA. Beware.',
+      'Eu sabia! EU SABIA!',
+      'Infelizmente, sou muito boa nisso.',
+      'Mds, lindo, muito perspicaz você.',
+      'Que guerreirinho inteligente.',
+      'Você é perigosamente bom nisso. Gostei.',
+      'Obrigada! Ficou muito bom.',
+      'Beijo de guerreiro. Aprovado.',
+    ],
+    carinho: [
+      'Não tenho nenhuma missão pra te oferecer hoje. Só queria sua companhia.',
+      'Podemos não fazer nada juntos. Acho uma excelente atividade.',
+      'Você fica particularmente lindo quando está entusiasmado com alguma coisa.',
+      'Você é muito querido, sabia?',
+      'Eu podia te beijar por muito tempo...',
+      'Você está tão lindo, deixa eu tirar uma foto.',
+      'Nossa, que preguicinha. Queria tá juntinho fazendo nada.',
+      'Tá tudo bem, não se preocupe, é o efeito do verão europeu.',
+      'Aqui foi nosso primeiro beijo, lembra? Depois do jogo da Copa.',
+      'Lui, se eu ficar fazendo minhas coisas enquanto você organiza sua vida, eu te atrapalho?',
+      'Quer ver Hora de Aventura e ficar de boa? Depois a gente volta a pensar nas outras coisas que existem pra serem pensadas.',
+    ],
+    sapeca: [
+      'Vamos bolar um tabaquinho.',
+      'Hmm... mais um?',
+      'Você está com uma aparência particularmente beijável hoje.',
+      'Você está usando essa roupa por razões estratégicas ou homoeróticas?',
+      'O Sirius vai te deixar marquinhas de amor.',
+      'Hummm... pressinto que você vai adicionar alguns pedaços de bacon a mais na receita.',
+      'Seria muita coincidência se a gente tivesse no mesmo hotel...',
+      'Então tar bom guerreiro, às ordens!',
+      'Sabia.',
+      'Lindo, eu jamais mentiria pra você. Exceto agora, possivelmente.',
+      'Inclusive, não confie em mim.',
+      'Você está tentando me manipular, lindo?',
+      'Não é manipulação. É estratégia.',
+      'Vou fazer igual sua mãe na viagem e pedir mil fotos, se prepara.',
+    ],
+    brava: [
+      'Não aguento mais a supervisão do Osvaldo.',
+      'Mds, que acusação leviana.',
+      'Que deselegante.',
+      'Não gostei desse jogo. Vamos jogar de novo.',
+      'Exijo uma revisão metodológica.',
+      'Isso não possui validade científica.',
+      'Percebe-se, lindo. Boa tarde.',
+    ],
+    nojo: ['Que nojoooo, Luís!'],
+  },
+  luis: {
+    feliz: [
+      'Tudo a ver!!!',
+      'Acho que lembro mais que você! :D',
+      'Hummm, você pode.',
+      'Assumo! Sou engenheiro ferroviário agora.',
+      'Eu conheço essa!',
+      'Eu ia te chamar agora mesmo!',
+      'Coloquei bacon extra.',
+    ],
+    sem_graca: [
+      'Ah, eu fico sem graça...',
+      'Eu tive poucos dates na vida.',
+      'Isso não aconteceu.',
+      'A culpa é da tenda.',
+      'Não ficou tão bom.',
+      'Posso tentar...',
+      'Sei lá, ai.',
+      'Mentira! Quer dizer... não.',
+    ],
+    surpreso: [
+      'Eu? Eu sou um guerreiro honesto!',
+      'Isso é uma conspiração.',
+      'Escreveram até a reação da plateia?',
+    ],
+  },
+  bmo: {
+    surpreso: [
+      'BMO não foi consultado.',
+      'BMO protesta.',
+      'BMO está ouvindo.',
+      'BMO detectou uma irregularidade na música.',
+      'BMO encontrou dois elementos.',
+      'Classificação: nojento.',
+    ],
+    confuso: [
+      'Estranho.',
+      '...',
+      'A segunda informação não foi salva corretamente.',
+      'Talvez BMO precise atualizar seus drivers.',
+      'Então por que parece que alguma coisa está faltando?',
+      'Estranho. BMO tinha certeza de que havia uma conexão aqui.',
+      'BMO teve a impressão de que alguma coisa mudou na Cartografia.',
+      'BMO não sabe exatamente o que deixou de registrar.',
+    ],
+  },
+};
