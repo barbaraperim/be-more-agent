@@ -16,7 +16,7 @@ import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, get_args
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -29,6 +29,7 @@ from app.assistant.types import ImageAttachment, ToolSpec
 from app.assistant.web_search import WebSearchError, WebSearchService
 from app.game.adventure import AdventureLedger, Topic, adventure_line, after_network, facts_for
 from app.photos import PhotoAlbum, PhotoError
+from app.protocol import Expression
 
 log = logging.getLogger(__name__)
 
@@ -225,7 +226,30 @@ async def _current_time(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
     }
 
 
-ToolExpression = Literal["neutral", "happy", "sad", "surprised", "sleepy", "confused"]
+# The faces the model may choose by itself to react to the conversation (docs/faces.md). The
+# others (angry, crying, the music's stars...) are for fixed moments of the device, or for
+# ``make_face`` when the person asks for one.
+ToolExpression = Literal[
+    "neutral",
+    "happy",
+    "laughing",
+    "sad",
+    "shy",
+    "loving",
+    "mischievous",
+    "skeptical",
+    "surprised",
+    "sparkly",
+    "shocked",
+    "hungry",
+    "confused",
+]
+EXPRESSION_GUIDE = (
+    "neutral (normal), happy (alegre), laughing (algo engraçado), sad (triste), shy (recebeu "
+    'um elogio), loving (carinho), mischievous (piada, brincadeira), skeptical ("sério '
+    'mesmo?"), surprised (surpresa), sparkly (surpresa boa, encantado), shocked (susto, '
+    "surpresa ruim), hungry (falando de comida), confused (não entendeu)"
+)
 
 
 class SetExpressionArgs(ToolArgs):
@@ -233,6 +257,109 @@ class SetExpressionArgs(ToolArgs):
 
 
 async def _set_expression(args: SetExpressionArgs, ctx: ToolContext) -> dict[str, Any]:
+    await ctx.set_expression(args.expression)
+    return {"expression": args.expression}
+
+
+# "BMO, faz cara de bravo": any face, but only when the person asks for one in this message.
+# Faces the model may not choose by itself also need the person's own word for them.
+FACE_WORDS: dict[str, tuple[str, ...]] = {
+    "neutral": ("normal", "neutro", "neutra", "tranquilo", "tranquila"),
+    "happy": ("feliz", "alegre", "contente", "alegria", "felicidade"),
+    "laughing": ("rindo", "risada", "riso", "gargalhada", "risonho", "risonha"),
+    "sad": ("triste", "tristinho", "tristinha", "tristeza"),
+    "surprised": ("surpreso", "surpresa", "espantado", "espantada", "espanto"),
+    "sleepy": ("sono", "sonolento", "sonolenta"),
+    "confused": ("confuso", "confusa", "duvida"),
+    "shy": (
+        "timido",
+        "timida",
+        "vergonha",
+        "envergonhado",
+        "envergonhada",
+        "encabulado",
+        "encabulada",
+    ),
+    "worried": ("preocupado", "preocupada", "preocupacao", "aflito", "aflita"),
+    "skeptical": ("desconfiado", "desconfiada", "desconfianca", "suspeito", "suspeita"),
+    "teary": ("emocionado", "emocionada", "emocao"),
+    "crying": ("choro", "chorando", "chorar", "chorao", "chorona", "choroso", "chorosa"),
+    "amazed": ("encantado", "encantada", "fofo", "fofa", "fofinho", "fofinha", "fofura"),
+    "hungry": ("fome", "faminto", "faminta", "esfomeado", "esfomeada", "comilao", "comilona"),
+    "calm": ("sereno", "serena", "calmo", "calma", "paz"),
+    "shocked": ("assustado", "assustada", "susto", "medo"),
+    "mischievous": (
+        "maroto",
+        "marota",
+        "sapeca",
+        "travesso",
+        "travessa",
+        "malandro",
+        "malandra",
+        "arteiro",
+        "arteira",
+    ),
+    "loving": ("carinho", "carinhoso", "carinhosa", "beijo", "beijinho"),
+    "starry": ("maravilhado", "maravilhada", "estrela", "estrelas", "estrelinha", "estrelinhas"),
+    "hearts": ("apaixonado", "apaixonada", "paixao", "coracao", "coracoes", "coracaozinho"),
+    "gloom": ("chocado", "chocada", "choque", "horrorizado", "horrorizada", "horror"),
+    "sparkly": ("deslumbrado", "deslumbrada", "brilho", "brilhando", "brilhante"),
+    "dizzy": ("tonto", "tonta", "zonzo", "zonza", "tontura"),
+    "angry": (
+        "bravo",
+        "brava",
+        "raiva",
+        "irritado",
+        "irritada",
+        "furioso",
+        "furiosa",
+        "bravinho",
+        "bravinha",
+    ),
+    "grumpy": (
+        "zangado",
+        "zangada",
+        "emburrado",
+        "emburrada",
+        "ranzinza",
+        "mal humorado",
+        "mal humorada",
+        "mau humor",
+    ),
+}
+
+
+# "faz cara de...", "mostra uma carinha...", or "fica" right before a face ("fica bravo").
+FACE_INTENT = re.compile(
+    r"\b(cara|carinha|careta\w*|carao|expressao|expressoes|rosto)\b"
+    r"|\bfi(?:ca|que|car)(?: (?:com|todo|toda|bem|muito|meio))* (?:"
+    + "|".join(sorted({n for names in FACE_WORDS.values() for n in names}, key=len, reverse=True))
+    + r")\b"
+)
+
+
+def face_named(text: str) -> str | None:
+    """The face a phrase names ("bravo", "com fome", "de choro"), if exactly one."""
+    words = fold(text)
+    found = {
+        face
+        for face, names in FACE_WORDS.items()
+        if any(re.search(rf"\b{name}\b", words) for name in names)
+    }
+    return found.pop() if len(found) == 1 else None
+
+
+class MakeFaceArgs(ToolArgs):
+    expression: Expression
+
+
+async def _make_face(args: MakeFaceArgs, ctx: ToolContext) -> dict[str, Any]:
+    _require(FACE_INTENT, ctx, "not_requested")
+    if args.expression not in get_args(ToolExpression) and not any(
+        re.search(rf"\b{name}\b", fold(ctx.user_text)) for name in FACE_WORDS[args.expression]
+    ):
+        # The model may not slip in a face the person did not ask for (angry, crying...).
+        raise ToolError("not_requested", hint="só a cara que a pessoa pediu")
     await ctx.set_expression(args.expression)
     return {"expression": args.expression}
 
@@ -673,6 +800,7 @@ async def _take_photo(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
             detail=CAMERA_FAILURES.get(exc.code, "a câmera falhou"),
             say="BMO não conseguiu tirar a foto. Você pode verificar se a câmera está conectada?",
         ) from exc
+    await ctx.set_expression("amazed")  # Rosto-13, once the photo is in the album
     return {
         "saved": True,
         "count": album.store.count(),
@@ -903,11 +1031,24 @@ def core_tools() -> list[ToolDefinition]:
             name="set_expression",
             safe_after_untrusted=True,
             description=(
-                "Muda a expressão do rosto do BMO na tela. Use quando a conversa pedir "
-                "uma reação visível (alegria, surpresa, sono...)."
+                "Muda a expressão do rosto do BMO na tela por alguns segundos. Use quando a "
+                "conversa pedir uma reação visível, no máximo uma por resposta: "
+                f"{EXPRESSION_GUIDE}."
             ),
             args=SetExpressionArgs,
             handler=_set_expression,
+            side_effect="device",
+        ),
+        ToolDefinition(
+            name="make_face",
+            intent_checked=True,
+            description=(
+                "Faz a cara que a pessoa pediu com as próprias palavras ('faz cara de bravo', "
+                "'mostra uma carinha triste'), inclusive bravo, zangado ou chorando, que só "
+                "valem quando pedidas. Só por alguns segundos, de brincadeira."
+            ),
+            args=MakeFaceArgs,
+            handler=_make_face,
             side_effect="device",
         ),
         ToolDefinition(

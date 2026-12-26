@@ -1,4 +1,17 @@
 .face {
+  /* Colors of the sheet of faces (docs/faces.md); lines are the screen's ink. */
+  --mouth: #1f6b3c;
+  --tongue: #a3c76f;
+  --teeth: #fff;
+  --blush-green: #4f9e6b;
+  --blush-pink: #f7b3c9;
+  --tear: #19c27a;
+  --stream: #00e0ab;
+  --gold: #ffc61a;
+  --spark: #ffa90a;
+  --heart: #f20d0d;
+  --heart-dark: #b3000a;
+  --gloom: #7b1fa8;
   width: 100%;
   height: 100%;
   touch-action: manipulation;
@@ -11,13 +24,113 @@
   stroke: var(--ink);
   stroke-width: 7;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.face .highlight {
-  fill: var(--screen);
+.face .stroke.thick {
+  stroke-width: 9;
+}
+.face .stroke.thin {
+  stroke-width: 5;
+}
+.face .stroke.fine {
+  stroke-width: 3.5;
+}
+.face .white {
+  fill: var(--teeth);
+}
+
+/* Eyes */
+.face .tear {
+  fill: var(--tear);
+}
+.face .star {
+  fill: var(--gold);
+  stroke: var(--gold);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+.face .twinkle {
+  fill: var(--spark);
+}
+.face .ring {
+  fill: var(--teeth);
+  stroke: var(--ink);
+  stroke-width: 8;
+}
+.face .px-ink {
+  fill: var(--ink);
+}
+.face .px-red {
+  fill: var(--heart);
+}
+.face .px-dark {
+  fill: var(--heart-dark);
+}
+/* No seams between the pixels. */
+.face .pixels path {
+  shape-rendering: crispEdges;
+}
+
+/* Mouths */
+.face .mouth-in {
+  fill: var(--mouth);
+}
+.face .tongue {
+  fill: var(--tongue);
+}
+.face .mouth-edge {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+}
+.face .horseshoe path {
+  fill: none;
+  stroke-linecap: round;
+}
+.face .horseshoe .edge {
+  stroke: var(--ink);
+  stroke-width: 20;
+}
+.face .horseshoe .inside {
+  stroke: var(--mouth);
+  stroke-width: 13;
+}
+.face .horseshoe .shine {
+  stroke: var(--teeth);
+  stroke-width: 3;
+}
+.face .squiggle .edge {
+  stroke-width: 17;
+}
+.face .squiggle .inside {
+  stroke-width: 10;
+}
+
+/* Extras */
+.face .blush ellipse {
+  filter: blur(3px);
+}
+.face .blush-green {
+  fill: var(--blush-green);
+  opacity: 0.85;
+}
+.face .blush-pink {
+  fill: var(--blush-pink);
+}
+.face .drops {
+  fill: var(--tear);
+}
+.face .streams {
+  fill: var(--stream);
+}
+.face .gloom {
+  stroke: var(--gloom);
+  stroke-width: 5;
 }
 
 /* Idle: relaxed blinking. Each eye squashes vertically around its own center. */
-.eyes.blink > g > * {
+.eyes.blink .eye {
   transform-box: fill-box;
   transform-origin: center;
   animation: blink 4.6s ease-in-out infinite;
@@ -33,13 +146,67 @@
   }
 }
 
-/* Thinking: eyes drift a little while looking up. */
-.eyes-up {
+/* Thinking: the eyes drift a little. */
+.eye-ponder {
   animation: ponder 2.4s ease-in-out infinite alternate;
 }
 @keyframes ponder {
   to {
-    transform: translateX(-8px);
+    transform: translateX(-6px);
+  }
+}
+
+/* Stars and sparkles twinkle, hearts beat, spirals turn, a startled BMO shakes. */
+.eye-star,
+.eye-twinkle,
+.eye-heart,
+.eye-spiral,
+.eye-shocked {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.eye-star,
+.eye-twinkle {
+  animation: twinkle 1.2s ease-in-out infinite alternate;
+}
+.eye-heart {
+  animation: beat 0.9s ease-in-out infinite;
+}
+.eye-spiral {
+  animation: spin 2.4s linear infinite;
+}
+.eye-shocked {
+  animation: shake 0.25s linear infinite;
+}
+@keyframes twinkle {
+  to {
+    transform: scale(0.85) rotate(8deg);
+  }
+}
+@keyframes beat {
+  0%,
+  60%,
+  100% {
+    transform: scale(1);
+  }
+  20% {
+    transform: scale(1.12);
+  }
+  40% {
+    transform: scale(0.96);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes shake {
+  25% {
+    transform: translateX(-1.5px);
+  }
+  75% {
+    transform: translateX(1.5px);
   }
 }
 
@@ -51,13 +218,14 @@
   opacity: 0.7;
 }
 
+/* Speaking: the open mouth closes and opens from its top edge. */
 .mouth-talk {
-  transform-origin: 200px 160px;
+  transform-origin: 200px 146px;
   animation: talk 0.18s ease-in-out infinite alternate;
 }
 @keyframes talk {
   to {
-    transform: scaleY(0.3);
+    transform: scaleY(0.35);
   }
 }
 
@@ -81,48 +249,11 @@
     transform: translateY(-12px);
   }
 }
+
+/* Reduced motion: the same faces, standing still. */
 @media (prefers-reduced-motion: reduce) {
   .face,
-  .face .highlight {
-    fill: var(--screen);
-  }
-
-  /* Idle: relaxed blinking. Each eye squashes vertically around its own center. */
-  .eyes.blink > g > * {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: blink 4.6s ease-in-out infinite;
-  }
-  @keyframes blink {
-    0%,
-    93%,
-    100% {
-      transform: scaleY(1);
-    }
-    96% {
-      transform: scaleY(0.12);
-    }
-  }
-
-  /* Thinking: eyes drift a little while looking up. */
-  .eyes-up {
-    animation: ponder 2.4s ease-in-out infinite alternate;
-  }
-  @keyframes ponder {
-    to {
-      transform: translateX(-8px);
-    }
-  }
-
-  .offline-icon path {
-    fill: none;
-    stroke: var(--ink);
-    stroke-width: 2.5;
-    stroke-linecap: round;
-    opacity: 0.7;
-  }
-
-  .mouth-talk {
+  .face * {
     animation: none !important;
   }
 }

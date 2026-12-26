@@ -157,9 +157,9 @@ export function danceFor(status: MusicStatus | null, step: number): Dance {
   switch (status) {
     case 'playing': {
       const move = DANCE_MOVES[step % DANCE_MOVES.length] ?? 'bob';
-      // Eyes closed in joy now and then, otherwise a focused, happy face.
+      // Eyes closed in joy, a focused smile, and starry eyes once in a while (Rosto-20).
       const expression: Expression =
-        step % 3 === 2 ? 'happy' : step % 3 === 1 ? 'neutral' : 'happy';
+        step % 6 === 5 ? 'starry' : step % 3 === 1 ? 'neutral' : 'happy';
       return { move, expression };
     }
     case 'loading':
@@ -169,7 +169,7 @@ export function danceFor(status: MusicStatus | null, step: number): Dance {
       return { move: 'still', expression: 'neutral' };
     case 'offline':
     case 'no_device':
-      return { move: 'still', expression: 'confused' };
+      return { move: 'still', expression: 'worried' };
     case 'not_connected':
     case 'not_configured':
       return { move: 'still', expression: 'neutral' };

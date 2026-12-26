@@ -5,6 +5,7 @@ It does not know about WebSockets or GPIO, only about protocol events and an
 ``emit`` function. The AI agent will later plug in here as another input source.
 """
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -42,6 +43,12 @@ log = logging.getLogger(__name__)
 Emit = Callable[[BaseModel], Awaitable[None]]
 
 START_GAME_ID = "overworld"  # what the START button opens
+
+# A face passes (docs/faces.md): after a while BMO settles back to his usual face. The
+# strong ones pass sooner. Neutral is where he rests; the START button's sleepy face stays.
+EXPRESSION_HOLD_S = 20.0
+STRONG_HOLD_S = 8.0
+STRONG_FACES: frozenset[str] = frozenset({"angry", "grumpy", "crying", "gloom", "shocked"})
 
 
 class AssistantInputs(Protocol):
@@ -97,9 +104,18 @@ def app_mode(
 
 
 class DeviceController:
-    def __init__(self, emit: Emit) -> None:
+    def __init__(
+        self,
+        emit: Emit,
+        *,
+        expression_hold_s: float = EXPRESSION_HOLD_S,
+        strong_hold_s: float = STRONG_HOLD_S,
+    ) -> None:
         self._emit = emit
         self.state = DeviceState()
+        self.expression_hold_s = expression_hold_s
+        self.strong_hold_s = strong_hold_s
+        self._settle: asyncio.Task[None] | None = None
         self.assistant: AssistantInputs | None = None  # set by the runtime
         self.on_fps: Callable[[float], None] | None = None  # resource monitor (runtime)
         # The game opened (True) or closed (False): the adventure's acknowledgements (runtime).
@@ -172,15 +188,39 @@ class DeviceController:
 
     # --- outputs ---------------------------------------------------------------------
 
-    async def set_expression(self, value: Expression) -> None:
+    async def set_expression(
+        self, value: Expression, *, hold_s: float | None = None, stay: bool = False
+    ) -> None:
+        """Show a face. It passes after ``hold_s`` (default: a while, shorter for the strong
+        ones) unless it is neutral or ``stay``; a newer face replaces the wait."""
+        self.cancel_settle()
         self.state.expression = value
         await self._emit(ExpressionEvent(value=value))
+        if value == "neutral" or stay:
+            return
+        if hold_s is None:
+            hold_s = self.strong_hold_s if value in STRONG_FACES else self.expression_hold_s
+        self._settle = asyncio.create_task(self._settle_later(value, hold_s))
+
+    async def _settle_later(self, value: Expression, delay_s: float) -> None:
+        await asyncio.sleep(delay_s)
+        if self.state.expression == value:
+            self._settle = None
+            self.state.expression = "neutral"
+            await self._emit(ExpressionEvent(value="neutral"))
+
+    def cancel_settle(self) -> None:
+        if self._settle is not None:
+            self._settle.cancel()
+            self._settle = None
 
     async def publish(self, event: BaseModel) -> None:
         """Send an arbitrary server event, keeping state in sync (used by dev tools)."""
         if isinstance(event, ExpressionEvent):
-            self.state.expression = event.value
-        elif isinstance(event, OpenGameEvent):
+            await self.set_expression(event.value)
+            await self.sync_mode()
+            return
+        if isinstance(event, OpenGameEvent):
             self.state.game_id = event.game_id
         elif isinstance(event, CloseGameEvent):
             self.state.game_id = None
@@ -259,4 +299,4 @@ class DeviceController:
             await self.open_overlay("settings")  # ▶ on the face: settings (Wi-Fi, power)
         elif button == "start":
             sleepy = self.state.expression == "sleepy"
-            await self.set_expression("neutral" if sleepy else "sleepy")
+            await self.set_expression("neutral" if sleepy else "sleepy", stay=True)

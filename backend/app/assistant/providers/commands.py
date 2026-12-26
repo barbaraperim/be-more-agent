@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator
 
 from app.assistant.providers.base import generate_from_stream
 from app.assistant.providers.mock import fold, tool_reply
+from app.assistant.tools import face_named
 from app.assistant.types import (
     Completed,
     LLMEvent,
@@ -137,6 +138,12 @@ _ADVENTURE: list[tuple[re.Pattern[str], str]] = [
     ),
 ]
 _POWER = re.compile(r"(desliga|desligar|desligue|reinicia|reiniciar|reinicie) o( aparelho)?")
+# "faz cara de bravo", "mostra uma carinha triste", "fica com fome" (docs/faces.md).
+_FACE = re.compile(
+    r"(?:(?:faz|faca|fazer|faze|mostra|mostre|mostrar|da|de)(?: uma| um| a| o| sua| tua)? )?"
+    r"(?:cara|carinha|careta|carao|expressao|rosto)(?: de| do| da)? (.+)"
+    r"|(?:fica|fique)(?: (?:com|todo|toda|bem|muito|meio))* (.+)"
+)
 
 
 def _clean(text: str) -> str:
@@ -172,6 +179,12 @@ def match_command(text: str, available: set[str] | None = None) -> ToolCall | No
         # Only opens the confirmation dialog ("BMO" itself was cleaned out: "desliga o").
         action = "reboot" if m.group(1).startswith("reinici") else "poweroff"
         return ToolCall(f"cmd-{NAME}", "open_power_menu", {"action": action})
+    m = _FACE.fullmatch(bare)
+    if m and ok("make_face"):
+        named = m.group(1) or m.group(2)
+        face = face_named(named) if len(named.split()) <= 3 else None
+        if face is not None:
+            return ToolCall(f"cmd-{NAME}", "make_face", {"expression": face})
     for pattern, name in _FIXED:
         if pattern.fullmatch(bare) and ok(name):
             return ToolCall(f"cmd-{NAME}", name, {})
