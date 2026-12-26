@@ -1,10 +1,12 @@
 """Wires the long-lived objects together. One instance per running app."""
 
 import asyncio
+import getpass
 import logging
 import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -25,6 +27,8 @@ from app.assistant.spotify_pairing import PairingStatus, SpotifyPairing
 from app.assistant.tools import ToolRegistry, default_tools
 from app.assistant.usage import AIUsageManager
 from app.assistant.web_search import WebSearchService, create_web_search
+from app.backup.archive import DataDirs
+from app.backup.service import BackupService, Locks
 from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
@@ -172,6 +176,7 @@ class Runtime:
     power: PowerService = field(init=False)
     photos: PhotoAlbum = field(init=False)
     shares: PhotoShares = field(init=False)
+    backups: BackupService = field(init=False)
     # Does the QR code's address answer? (tests replace it; app/photos/share.py)
     share_probe: Any = field(default=None, init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
@@ -329,6 +334,19 @@ class Runtime:
             set_shutting_down=self.controller.set_shutting_down,
             on_failed=self._power_failed,
         )
+        self.backups = BackupService(
+            DataDirs(s.save_dir, s.photos_dir, s.assistant_data_dir),
+            s.backup_dir,
+            db=lambda: db,
+            locks=Locks(
+                saves=self.saves._lock,
+                photos=self.photos.store._lock,
+                reset_photos=self._reset_photos,
+            ),
+            busy_reason=self._backup_busy,
+            usb_roots=[Path(r.replace("{user}", getpass.getuser())) for r in s.backup_usb_roots],
+        )
+        self.backups.recover_on_start()
         caps = self.provider.capabilities()
         log.info(
             "assistant: provider=%s model=%s configured=%s", caps.name, caps.model, caps.configured
@@ -417,6 +435,7 @@ class Runtime:
 
         return [
             Step("screen", lambda: asyncio.sleep(1.5), 3.0),
+            Step("backup", self.backups.wait_idle, 120.0),  # one under way ends first
             Step("assistant", self.assistant.shutdown, 5.0),
             Step("camera", cancel_captures, 2.0),
             Step("shares", _async(self.shares.revoke_all), 1.0),
@@ -444,6 +463,21 @@ class Runtime:
         line = self.acknowledger.take(cur["saveId"], acknowledgement(before, cur["summary"]))
         if line:
             await self.emit(ShowMessageEvent(text=line))
+
+    def _backup_busy(self) -> str | None:
+        """What a restore must not run over (docs/backup.md)."""
+        if self.controller.state.game_id is not None:
+            return "game"
+        if self.assistant.busy:
+            return "conversation"
+        if self.power.busy:
+            return "shutdown"
+        if self.camera.pending:
+            return "camera"
+        return None
+
+    def _reset_photos(self) -> None:
+        self.photos.store._photos = None
 
     async def _power_failed(self, action: PowerAction) -> None:
         verb = "desligar" if action == "poweroff" else "reiniciar"

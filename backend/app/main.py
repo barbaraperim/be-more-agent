@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api import (
     ai,
     assistant,
+    data,
     game,
     local,
     music,
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(player.router)
     app.include_router(network.router)
     app.include_router(power.router)
+    app.include_router(data.router)
     app.include_router(photos.router)
     app.include_router(share.router)
     if settings.dev_tools_enabled:

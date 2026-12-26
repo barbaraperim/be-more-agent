@@ -263,6 +263,12 @@ class Settings(BaseSettings):
     # "auto": systemd/logind in device mode, a simulation otherwise (never turns off the
     # development computer). "systemd" forces the real one.
     power_adapter: Literal["auto", "systemd", "simulated"] = "auto"
+    # --- Backups ("Meus dados"; docs/backup.md) ---
+    # Kept on the microSD (the last few, and the safety copy made before each restore).
+    backup_dir: Path = REPO_ROOT / "data" / "backups"
+    # Where USB drives are mounted (each drive's folder below one of these); "{user}" is the
+    # account BMO runs as. Backups go into a "BMO-backups" folder on the drive.
+    backup_usb_roots: list[str] = ["/media/{user}", "/run/media/{user}"]
     # --- Photo album ("BMO, tira uma foto"; docs/photos.md) ---
     # Photos the person asked BMO to keep: stored only here, never sent to an AI provider.
     photos_dir: Path = REPO_ROOT / "data" / "photos"

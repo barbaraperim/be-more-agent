@@ -15,6 +15,7 @@ def make_client(**overrides: object) -> TestClient:
     overrides.setdefault("llm_provider", "mock")
     overrides.setdefault("assistant_data_dir", tempfile.mkdtemp(prefix="bmo-test-"))
     overrides.setdefault("photos_dir", tempfile.mkdtemp(prefix="bmo-photos-"))
+    overrides.setdefault("backup_dir", tempfile.mkdtemp(prefix="bmo-backups-"))
     settings = Settings(_env_file=None, frontend_dist="/nonexistent", **overrides)  # type: ignore[call-arg]
     return TestClient(create_app(settings))
 

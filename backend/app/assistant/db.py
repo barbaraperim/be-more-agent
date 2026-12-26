@@ -46,9 +46,14 @@ def open_db(path: Path | str) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
+    migrate(conn)
+    return conn
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    """Bring the schema up to ``SCHEMA_VERSION`` (also after a backup is restored)."""
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     if version > SCHEMA_VERSION:
         raise RuntimeError(f"assistant.db is from a newer version ({version})")
     for v in range(version, SCHEMA_VERSION):
         conn.executescript("BEGIN;" + _SCHEMA[v] + f"PRAGMA user_version={v + 1};COMMIT;")
-    return conn
