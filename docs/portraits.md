@@ -1,7 +1,7 @@
 # Dialogue portraits
 
-Babi, Luís and BMO show a small portrait on the left of the dialogue box, and its face follows
-each line. Everyone else (and narration) keeps the box as it was: name tab and text only.
+Babi, Luís, BMO and their friends Annie, Vic, Belly and Gi show a small portrait on the left of
+the dialogue box, and its face follows each line. Everyone else (and narration) keeps the box as it was: name tab and text only.
 
 | What                         | Where                                                                         |
 | ---------------------------- | ----------------------------------------------------------------------------- |
@@ -16,7 +16,8 @@ each line. Everyone else (and narration) keeps the box as it was: name tab and t
 ## Who and which face
 
 - **Who** comes from the box's title, the speaker's name (`PORTRAIT_SPEAKERS`): "Princesa
-  Babi", "Babi", "Babi (do outro lado)", "Luís", "Louis", "BMO", "BMO (alto-falante)".
+  Babi", "Babi", "Babi (do outro lado)", "Luís", "Louis", "BMO", "BMO (alto-falante)", "Annie",
+  "Vic (bleeh)", "Belly", "Gi".
 - **Luís's sheet** follows his outfit (`LUIS_OUTFIT_SHEETS`): the Finn hood, "Vampiro russo"
   (with his fangs), Louis de Pointe du Lac (red glasses, burgundy suit), the shower (a towel).
   The theatre's "Louis" is always the Louis sheet. Babi has one sheet for every outfit.
@@ -27,6 +28,11 @@ each line. Everyone else (and narration) keeps the box as it was: name tab and t
   - Luís: `normal`, `feliz`, `sem_graca` (blush and a sweat drop), `surpreso`.
   - BMO: `normal`, `feliz`, `surpreso`, `confuso` (the anomalies, with a pixel of the Lich's
     green).
+  - Annie: `normal`, `feliz`, `sapeca`, `desconfiada`, `surpresa`. Vic and Belly: `normal`,
+    `feliz`, `desconfiada`, `surpresa` (mostly the Impostor table). Gi: `normal`, `feliz`,
+    `surpresa`, `brava` (her twenty one pilots quiz: a wrong answer gets `brava`).
+- The friends' looks come from their sprites (cast.py, town_cast.py), which came from the
+  owner's photos: only the look.
 - To give a line a face, copy its text into the right list. A test fails if a listed line no
   longer exists in the game (a reworded line would silently go back to `normal`).
 

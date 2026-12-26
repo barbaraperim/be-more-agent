@@ -44,8 +44,7 @@ export function portraitWho(speaker: string): PortraitWho | null {
 }
 
 export function sheetFor(who: PortraitWho, speaker: string, ctx: PortraitContext): PortraitSheetId {
-  if (who === 'babi') return 'babi';
-  if (who === 'bmo') return 'bmo';
+  if (who !== 'luis') return who;
   if (speaker.trim() === 'Louis') return 'luis-louis';
   return LUIS_OUTFIT_SHEETS[ctx.luisOutfit ?? ''] ?? 'luis-finn';
 }

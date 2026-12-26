@@ -9,6 +9,11 @@ game reads the same order from `frontend/src/features/games/portraits/content.ts
   the owner's photo); one sheet per outfit (the Finn hood, "Vampiro russo", Louis de Pointe du
   Lac, the shower's towel), the same face and expressions.
 - BMO: the teal console from the Transit app's mini face, the face on its screen.
+- Their friends, from their sprites (which came from the owner's photos; only the look): Annie
+  (a curly updo, green eyeshadow, silver hoops, the yellow-green lace top), Vic (long
+  strawberry-blonde hair, round glasses, red lipstick, a black band tee), Belly (wavy burgundy
+  hair with a lock over the forehead, pearl choker, white blouse with little stars) and Gi
+  (short, straight dark brown hair with curtain bangs, a black halter top).
 
 A base is a 32-row grid; an expression rewrites the face rows (10-17, columns 10-21) with a
 12-wide patch, so every expression of a character keeps the same head.
@@ -59,6 +64,12 @@ def _overlay(base: Grid, layer: dict[int, tuple[int, str]]) -> Grid:
                 row[x + i] = ch
         rows[y] = "".join(row)
     return _check(rows)
+
+
+def _sym(half: str) -> str:
+    """A 16-wide left half and its mirror: a symmetric 32-wide row."""
+    assert len(half) == SIZE // 2, (len(half), half)
+    return half + half[::-1]
 
 
 def _face(rows: list[str]) -> dict[int, str]:
@@ -313,9 +324,13 @@ _CURLS_FRONT = [
 ]
 
 
-def _curly_hair(head: list[str]) -> list[str]:
+def _curly_hair(
+    head: list[str],
+    back: list[tuple[float, float, float]] = _CURLS_BACK,
+    front: list[tuple[float, float, float]] = _CURLS_FRONT,
+) -> list[str]:
     """Paints each curl as a little ringlet, outlines the hair against the background, and
-    keeps the rest of the head."""
+    keeps the rest of the head. `back` curls stay behind the face; `front` ones cover it."""
     grid = [list(r) for r in head]
     rows = len(grid)
     hair = [[False] * SIZE for _ in range(rows)]
@@ -343,8 +358,8 @@ def _curly_hair(head: list[str]) -> list[str]:
                         grid[y][x] = "H"
                     hair[y][x] = True
 
-    paint(_CURLS_BACK, over_skin=False)
-    paint(_CURLS_FRONT, over_skin=True)
+    paint(back, over_skin=False)
+    paint(front, over_skin=True)
     for y in range(rows):
         for x in range(SIZE):
             if grid[y][x] != ".":
@@ -564,6 +579,475 @@ def _bmo_face(rows: list[str]) -> list[str]:
     return [r.replace("S", "M") for r in rows]
 
 
+# --- Friends: Gi, Annie, Vic, Belly ---------------------------------------------------------
+# Their looks come from their sprites (cast.py GI and ANNIE, town_cast.py vic and belly), which
+# came from photos the owner shared: only the look.
+
+# Gi: short, straight dark brown hair (cut just under the chin) with curtain bangs, a black
+# halter crop top.
+GI_PALETTE = {
+    "O": rgb("2e2a33"),
+    "S": rgb("eec2a2"),
+    "s": rgb("d6a688"),
+    "E": rgb("2a1a16"),
+    "W": rgb("ffffff"),
+    "H": rgb("2b1d1a"),
+    "h": rgb("4a3229"),
+    "B": rgb("3a2620"),
+    "p": rgb("e9a395"),
+    "m": rgb("c0686a"),
+    "K": rgb("1c1b21"),  # black halter top
+    "k": rgb("3a3842"),
+}
+
+GI_BASE = _check(
+    [
+        _sym(r)
+        for r in [
+            "................",
+            "...........OOOOO",
+            ".........OOHHHHH",
+            "........OHHHHhhH",
+            ".......OHHHhhHHH",
+            "......OHHHHHHHHH",
+            ".....OHHHHHHHHHH",
+            ".....OHHHHHHHHHh",
+            # curtain bangs: parted in the middle, the forehead an arch between them
+            "....OHHHHHHHHHHS",
+            "....OHHHHHHHHHSS",
+            "....OHHhHHHHHSSS",
+            "....OHHhHHHHSSSS",
+            "....OHHhHHHSSSSS",
+            "....OHHhHHSSSSSS",
+            "....OHHhHHSSSSSS",
+            "....OHHhHHSSSSSS",
+            "....OHHhHHSSSSSS",
+            "....OHHhHHSSSSSS",
+            "....OHHhHHOSSSSS",
+            "....OHHhHHHOSSSS",
+            "....OHHhHHHHOSSS",
+            # straight, cut just under the chin
+            ".....OOOOOOOOsSS",
+            "............OSSS",
+            # bare shoulders; the halter's straps open from the neck
+            "......OOOOOOSKSS",
+            "....OOSSSSSSKSSS",
+            "...OSSSSSSSKSSSS",
+            "..OSSSSSSSSKKKSS",
+            ".OSSSSSSSSKKKKKS",
+            ".OSSSSSSSKKKKKKK",
+            ".OSSSSSSOKKKKKKK",
+            ".OSsSSSOKKkKKKKK",
+            ".OSsSSSOKKkKKKKK",
+        ]
+    ]
+)
+
+# Gi's faces keep the ends of her bangs (H) on rows 11-12.
+GI_FACES: dict[str, list[str]] = {
+    "normal": [
+        "HHBBSSSSBBHH",
+        "HSSSSSSSSSSH",
+        "SSEWSSSSEWSS",
+        "SSEESSSSEESS",
+        "SpSSSSSSSSpS",
+        "SSSSSSSSSSSS",
+        "SSSSSmmSSSSS",
+    ],
+    "feliz": [
+        "HHBBSSSSBBHH",
+        "HSSSSSSSSSSH",
+        "SSESSSSSSESS",
+        "SESESSSSESES",
+        "SppSSSSSSppS",
+        "SSSmSSSSmSSS",
+        "SSSSmmmmSSSS",
+    ],
+    "surpresa": [
+        "HBBSSSSSSBBH",
+        "HSSSSSSSSSSH",
+        "SSEWSSSSEWSS",
+        "SSEESSSSEESS",
+        "SpEESSSSEEpS",
+        "SSSSSmmSSSSS",
+        "SSSSSmmSSSSS",
+    ],
+    "brava": [
+        "HBSSSSSSSSBH",
+        "HSBBSSSSBBSH",
+        "SSEESSSSEESS",
+        "SSEESSSSEESS",
+        "SpSSSSSSSSpS",
+        "SSSSSmmSSSSS",
+        "SSSSmSSmSSSS",
+    ],
+}
+
+# Annie: dark curls in a messy updo with lighter streaks and curly bangs, green eyeshadow, dark
+# lips, silver hoops, a black choker, a yellow-green lace top over black.
+ANNIE_PALETTE = {
+    "O": rgb("2e2a33"),
+    "S": rgb("f0c6a6"),
+    "s": rgb("dcae8e"),
+    "E": rgb("241816"),
+    "W": rgb("ffffff"),
+    "H": rgb("2a1d19"),
+    "h": rgb("5e4232"),
+    "l": rgb("a07850"),  # lighter streaks
+    "K": rgb("160f0d"),
+    "B": rgb("2a1d19"),
+    "Z": rgb("9cbf3a"),  # green eyeshadow
+    "p": rgb("e9a395"),
+    "m": rgb("7a2e34"),  # dark lips
+    "e": rgb("b4bcc7"),  # silver hoops
+    "k": rgb("141217"),  # choker
+    "Y": rgb("c9cf3c"),  # yellow-green lace
+    "y": rgb("2a2430"),  # black under the lace
+}
+
+_ANNIE_HEAD = [
+    _sym(r)
+    for r in [
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "...........OOOOO",
+        ".........OOHHHHH",
+        "........OHHHhHHH",
+        ".......OHHhHHHHH",
+        ".......OHhHSSSSS",
+        ".......OHHSSSSSS",
+        ".......OHHSSSSSS",
+        "........OHSSSSSS",
+        ".......OsSSSSSSS",
+        ".......OsSSSSSSS",
+        ".......OsSSSSSSS",
+        "........OSSSSSSS",
+        "........OSSSSSSS",
+        ".........OSSSSSS",
+        "..........OSSSSS",
+        "...........OOSSS",
+        "............Okkk",
+        "............OSSS",
+    ]
+]
+
+# The updo: a bun of curls on top (behind), curly bangs and two loose curls in front.
+_ANNIE_CURLS_BACK = [
+    (16.0, 2.6, 2.5), (13.0, 3.6, 2.0), (19.0, 3.6, 2.0), (14.6, 1.4, 1.4), (17.6, 1.4, 1.4),
+]
+_ANNIE_CURLS_FRONT = [
+    (10.8, 8.9, 1.5), (13.4, 8.4, 1.7), (16.0, 8.2, 1.7), (18.6, 8.4, 1.7), (21.2, 8.9, 1.5),
+    (9.3, 11.6, 1.1), (22.7, 11.6, 1.1),
+]
+
+_ANNIE_BODY = [
+    _sym(r)
+    for r in [
+        "......OOOOOOOSSS",
+        "....OOLLLLLLLOSS",
+        "...OLLLLLLLLLLOS",
+        "..OLLLLLLLLLLLyy",
+        ".OLLLLLLLLLLLLLy",
+        ".OLLLLLLLLLLLLLL",
+        ".OLLLLLLLLLLLLLL",
+        ".OLLLLLLLLLLLLLL",
+        ".OLLLLLLLLLLLLLL",
+    ]
+]
+
+
+def _lace(rows: list[str]) -> list[str]:
+    """'L' becomes the yellow-green lace, its holes showing the black top under it."""
+    out = []
+    for y, row in enumerate(rows):
+        out.append(
+            "".join(
+                ("y" if y % 2 == 0 and (x + y) % 4 == 0 else "Y") if ch == "L" else ch
+                for x, ch in enumerate(row)
+            )
+        )
+    return out
+
+
+ANNIE_BASE = _check(
+    _overlay(
+        _curly_hair(_ANNIE_HEAD, _ANNIE_CURLS_BACK, _ANNIE_CURLS_FRONT) + _lace(_ANNIE_BODY),
+        # silver hoops under the ears, and a few lighter streaks in the curls
+        {15: (7, "e________________e"), 16: (6, "e_e______________e_e"), 17: (7, "e________________e")}
+        | {2: (14, "l"), 3: (18, "l"), 4: (12, "l"), 8: (15, "l"), 7: (20, "l")},
+    )
+)
+
+ANNIE_FACES: dict[str, list[str]] = {
+    "normal": [
+        "SSBBSSSSBBSS",
+        "SSZZSSSSZZSS",
+        "SSEWSSSSEWSS",
+        "SSEESSSSEESS",
+        "SpSSSSSSSSpS",
+        "SSSSSSSSSSSS",
+        "SSSSSmmSSSSS",
+    ],
+    "feliz": [
+        "SSBBSSSSBBSS",
+        "SSZZSSSSZZSS",
+        "SSESSSSSSESS",
+        "SESESSSSESES",
+        "SppSSSSSSppS",
+        "SSSmSSSSmSSS",
+        "SSSSmmmmSSSS",
+    ],
+    "sapeca": [
+        "SSBBSSSSSSSS",
+        "SSZZSSSSBBBS",
+        "SSEWSSSSSSSS",
+        "SSEESSSSEEES",
+        "SpSSSSSSSSpS",
+        "SSSSSSSSmSSS",
+        "SSSSSmmmSSSS",
+    ],
+    "desconfiada": [
+        "SSSSSSSSSSSS",
+        "SBBBSSSSBBBS",
+        "SSZZSSSSZZSS",
+        "SSEESSSSEESS",
+        "SpSSSSSSSSpS",
+        "SSSSSSSSSSSS",
+        "SSSSSSmmmSSS",
+    ],
+    "surpresa": [
+        "SBBSSSSSSBBS",
+        "SSZZSSSSZZSS",
+        "SSEWSSSSEWSS",
+        "SSEESSSSEESS",
+        "SpSSSSSSSSpS",
+        "SSSSSmmSSSSS",
+        "SSSSSmmSSSSS",
+    ],
+}
+
+# Vic: long strawberry-blonde hair with a side part, round glasses, red lipstick, a black band
+# tee over a white shirt.
+VIC_PALETTE = {
+    "O": rgb("2e2a33"),
+    "S": rgb("f3d0b8"),
+    "s": rgb("dcae94"),
+    "E": rgb("1d1214"),
+    "W": rgb("ffffff"),
+    "H": rgb("d39a5c"),
+    "h": rgb("ecc38a"),
+    "B": rgb("a8703e"),
+    "p": rgb("f0a8a0"),
+    "m": rgb("c0262e"),  # red lipstick
+    "G": rgb("3a3036"),  # glasses
+    "C": rgb("2f2e33"),  # black band tee
+    "c": rgb("1f1e22"),
+    "w": rgb("f2efe8"),  # white shirt under it
+    "P": rgb("c9737a"),  # the band print
+}
+
+VIC_BASE = _check(
+    _overlay(
+        [
+            _sym(r)
+            for r in [
+                "................",
+                "...........OOOOO",
+                ".........OOHHHHH",
+                "........OHHHHHHH",
+                ".......OHHHHhHHH",
+                "......OHHHHhHHHH",
+                "......OHHHhHHHHH",
+                ".....OHHHhHHHHHH",
+                ".....OHHhHHHHHHH",
+                ".....OHHhHSSSSSS",
+                "....OHHhHHSSSSSS",
+                "....OHHhHHSSSSSS",
+                "....OHhHHHSSSSSS",
+                "....OHhHHHSSSSSS",
+                "....OHhHHHSSSSSS",
+                "....OHhHHHSSSSSS",
+                "....OHhHHHSSSSSS",
+                "....OhHHHHSSSSSS",
+                "....OhHHHHOSSSSS",
+                "....OhHHHHHOSSSS",
+                "....OHhHHHHHOSSS",
+                "....OHhHHHHHOsSS",
+                "...OHHhHHHHHOSSS",
+                "..OHHhHHHHHCwSSS",
+                ".OCHHhHHHHHCCwwS",
+                ".OCHHhHHHHHCCCww",
+                "OCcHHhHHHHCCCCCC",
+                "OCcCHhHHHOCCCCCC",
+                "OCcCOhHHOCCCCCCC",
+                "OCcCCOHOCCCCCCCC",
+                "OCcCCCOCCCCCCCCC",
+                "OCcCCCCCCCCCCCCC",
+            ]
+        ],
+        # the side part: her hair sweeps to the right over the forehead; the band print
+        {8: (12, "h"), 9: (16, "HHHhHH"), 27: (13, "PPPPPP"), 28: (13, "PCPPCP"), 29: (13, "PPPPPP"), 30: (14, "PCCP")},
+    )
+)
+
+# Round glasses, drawn over the eyes of every face.
+VIC_GLASSES = {
+    12: (11, "GGGG__GGGG"),
+    13: (10, "G____GG____G"),
+    14: (10, "G____GG____G"),
+    15: (11, "GGGG__GGGG"),
+}
+
+VIC_FACES: dict[str, list[str]] = {
+    "normal": [
+        "SSBBSSSSBBSS",
+        "SSSSSSSSSSSS",
+        "SSEWSSSSEWSS",
+        "SSEESSSSEESS",
+        "SpSSSSSSSSpS",
+        "SSSSSSSSSSSS",
+        "SSSSSmmSSSSS",
+    ],
+    "feliz": [
+        "SSBBSSSSBBSS",
+        "SSSSSSSSSSSS",
+        "SSESSSSSSESS",
+        "SESESSSSESES",
+        "SpSSSSSSSSpS",
+        "SSSmSSSSmSSS",
+        "SSSSmmmmSSSS",
+    ],
+    "desconfiada": [
+        "SBBBSSSSBBBS",
+        "SSSSSSSSSSSS",
+        "SSSSSSSSSSSS",
+        "SSEESSSSEESS",
+        "SpSSSSSSSSpS",
+        "SSSSSSSSSSSS",
+        "SSSSSSmmmSSS",
+    ],
+    "surpresa": [
+        "SSBBSSSSBBSS",
+        "SSSSSSSSSSSS",
+        "SSSSSSSSSSSS",
+        "SSEWSSSSEWSS",
+        "SSEESSSSEESS",
+        "SpSSSSSSSSpS",
+        "SSSSSmmSSSSS",
+        "SSSSSmmSSSSS",
+    ],
+}
+
+# Belly: wavy burgundy hair past the shoulders with a lock over the forehead and volume at the
+# sides, a pearl choker, a white blouse with little red and lilac stars, a tattoo on her arm.
+BELLY_PALETTE = {
+    "O": rgb("2e2a33"),
+    "S": rgb("deb08c"),
+    "s": rgb("c08f6c"),
+    "E": rgb("1d1214"),
+    "W": rgb("ffffff"),
+    "H": rgb("7a1f2e"),
+    "h": rgb("a3364a"),
+    "B": rgb("5a1a24"),
+    "p": rgb("e0957f"),
+    "m": rgb("a8645a"),
+    "e": rgb("f3eee2"),  # pearls
+    "f": rgb("cfc6b4"),
+    "X": rgb("f4f2f0"),  # white blouse
+    "x": rgb("d8d4d0"),
+    "r": rgb("e0503c"),  # red stars
+    "b": rgb("a99ad8"),  # lilac stars
+    "t": rgb("5a4434"),  # tattoo
+}
+
+BELLY_BASE = _check(
+    _overlay(
+        [
+            _sym(r)
+            for r in [
+                "................",
+                "..........OOOOOO",
+                "........OOHHHHHH",
+                ".......OHHHHHHHH",
+                "......OHHHHhHHHH",
+                ".....OHHHhHHHHHH",
+                "....OHHHhHHHHHHH",
+                "...OHHHhHHHHHHHH",
+                "...OHHhHHHHHHHHH",
+                "...OHHhHHHSSSSSS",
+                "..OHHhHHHHSSSSSS",
+                "..OHHHhHHHSSSSSS",
+                "..OHHHHhHHSSSSSS",
+                ".OHHHHHhHHSSSSSS",
+                ".OHHHHhHHHSSSSSS",
+                "..OHHhHHHHSSSSSS",
+                "..OHhHHHHHSSSSSS",
+                ".OHHhHHHHHSSSSSS",
+                ".OHHHhHHHHOSSSSS",
+                "..OHHHhHHHHOSSSS",
+                "..OHHHHhHHHHOSSS",
+                ".OHHHHHhHHHHOefe",
+                ".OHHHHhHHHHHOSSS",
+                ".OHHHhHHHXXXXSSS",
+                "OHHhHHHHXXXXXXSS",
+                "OHhHHHHXXXXXXXXS",
+                "OHHhHHHXXXXXXXXX",
+                "OHHHhHOXXXXXXXXX",
+                "OSOHhHOXXXXXXXXX",
+                "OSSOHOXXXXXXXXXX",
+                "OSSSOXXXXXXXXXXx",
+                "OSSSOXXXXXXXXXXx",
+            ]
+        ],
+        # the lock over her forehead, from the left; stars on the blouse; the tattoo
+        {9: (10, "HHHhHH"), 10: (10, "HHhH")}
+        | {25: (9, "r"), 26: (21, "b"), 27: (12, "b"), 28: (24, "r"), 29: (8, "b"), 30: (17, "r"), 31: (11, "r")},
+    )
+)
+BELLY_BASE = _overlay(BELLY_BASE, {26: (25, "r"), 29: (20, "b"), 28: (1, "t"), 29: (2, "t"), 30: (1, "t")})
+
+BELLY_FACES: dict[str, list[str]] = {
+    "normal": [
+        "SSBBSSSSBBSS",
+        "SSSSSSSSSSSS",
+        "SSEWSSSSEWSS",
+        "SSEESSSSEESS",
+        "SpSSSSSSSSpS",
+        "SSSSSSSSSSSS",
+        "SSSSSmmSSSSS",
+    ],
+    "feliz": [
+        "SSBBSSSSBBSS",
+        "SSSSSSSSSSSS",
+        "SSESSSSSSESS",
+        "SESESSSSESES",
+        "SppSSSSSSppS",
+        "SSSmSSSSmSSS",
+        "SSSSmmmmSSSS",
+    ],
+    "desconfiada": [
+        "SSSSSSSSSSSS",
+        "SBBBSSSSBBBS",
+        "SSSSSSSSSSSS",
+        "SSEESSSSEESS",
+        "SpSSSSSSSSpS",
+        "SSSSSSSSSSSS",
+        "SSSSSSmmmSSS",
+    ],
+    "surpresa": [
+        "SBBSSSSSSBBS",
+        "SSSSSSSSSSSS",
+        "SSEWSSSSEWSS",
+        "SSEESSSSEESS",
+        "SpEESSSSEEpS",
+        "SSSSSmmSSSSS",
+        "SSSSSmmSSSSS",
+    ],
+}
+
 # --- sheets ---------------------------------------------------------------------------------
 
 #: file → (base, faces, palette, layer drawn over the face). The order of `faces` is the order
@@ -580,6 +1064,10 @@ SHEETS: dict[str, tuple[Grid, dict[str, list[str]], dict, dict | None]] = {
     ),
     "luis-shower.png": (LUIS_SHOWER, LUIS_FACES, LUIS_PALETTE, HAIR_EXTRAS),
     "bmo.png": (BMO_BASE, {k: _bmo_face(v) for k, v in BMO_FACES.items()}, BMO_PALETTE, None),
+    "annie.png": (ANNIE_BASE, ANNIE_FACES, ANNIE_PALETTE, None),
+    "vic.png": (VIC_BASE, VIC_FACES, VIC_PALETTE, VIC_GLASSES),
+    "belly.png": (BELLY_BASE, BELLY_FACES, BELLY_PALETTE, None),
+    "gi.png": (GI_BASE, GI_FACES, GI_PALETTE, None),
 }
 
 EXPRESSIONS = {name: list(faces) for name, (_, faces, _, _) in SHEETS.items()}
