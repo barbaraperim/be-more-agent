@@ -21,6 +21,21 @@ export interface VoiceSettings {
   wakeWord: boolean;
   /** Wake word score (0..1) that counts as "Hey BMO": lower wakes more easily. */
   wakeThreshold: number;
+  /**
+   * Adjustments to BMO's voice effect on Piper (dashboard). Only what was changed is kept;
+   * the rest follows the backend's BMO_VOICE_* defaults.
+   */
+  bmoVoice: BmoVoiceOverrides;
+}
+
+/** BMO's voice effect (backend bmo_voice.py); every field optional = backend default. */
+export interface BmoVoiceOverrides {
+  enabled?: boolean;
+  pitchHz?: number;
+  intonation?: number;
+  timbre?: number;
+  presence?: boolean;
+  length?: number;
 }
 
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
@@ -34,6 +49,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   thinkingSounds: true,
   wakeWord: false,
   wakeThreshold: 0.5,
+  bmoVoice: {},
 };
 
 const KEY = 'bmo.voice.v1';

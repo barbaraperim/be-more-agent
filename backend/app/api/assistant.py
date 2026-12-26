@@ -172,6 +172,12 @@ def _speech_config(rt: Runtime) -> dict[str, object]:
         "backendStt": _camel(asdict(stt)),
         "ttsProvider": tts,
         "piper": {"available": rt.tts.available, "note": rt.tts.missing()},
+        # BMO's voice effect on Piper's output: its defaults (BMO_VOICE_*) for the dashboard.
+        "bmoVoice": {
+            "available": rt.tts.effect_available,
+            "note": None if rt.tts.effect_available else 'instale o extra "voice" (pyworld)',
+            "defaults": _camel(asdict(rt.tts.voice)),
+        },
         # Only voices that run on this machine (no online browser voices).
         "localOnly": local_only,
         "language": s.stt_language,
@@ -180,8 +186,24 @@ def _speech_config(rt: Runtime) -> dict[str, object]:
     }
 
 
+class BmoVoiceBody(_Body):
+    """The screen's adjustments to BMO's voice (dashboard); missing fields keep the defaults
+    (BMO_VOICE_*). Values are clamped to safe ranges by ``BmoVoice.with_overrides``."""
+
+    enabled: bool | None = None
+    pitch_hz: float | None = None
+    intonation: float | None = None
+    timbre: float | None = None
+    presence: bool | None = None
+    length: float | None = None
+
+    def overrides(self) -> dict[str, object]:
+        return self.model_dump(exclude_none=True)
+
+
 class SynthesizeBody(BaseModel):
     text: Annotated[str, Field(min_length=1, max_length=1000)]
+    voice: BmoVoiceBody | None = None
 
 
 @router.post("/speech/synthesize")
@@ -189,14 +211,21 @@ async def speech_synthesize(request: Request, body: SynthesizeBody) -> Response:
     """Piper (local): one sentence of BMO's answer as WAV, for the screen to play."""
     rt = _rt(request)
     try:
-        wav = await rt.tts.synthesize(re.sub(r"\bBMO\b", "Bimo", body.text))
+        wav = await rt.tts.synthesize(
+            re.sub(r"\bBMO\b", "Bimo", body.text),
+            body.voice.overrides() if body.voice else None,
+        )
     except ProviderError as exc:
         status = 503 if exc.kind == "not_configured" else 502
         raise HTTPException(status_code=status, detail=f"{exc.kind}: {exc.detail}") from exc
     return Response(
         content=wav,
         media_type="audio/wav",
-        headers={"X-Synthesis-Ms": str(rt.tts.last_latency_ms or 0), "Cache-Control": "no-store"},
+        headers={
+            "X-Synthesis-Ms": str(rt.tts.last_latency_ms or 0),
+            "X-Voice-Effect-Ms": str(rt.tts.last_effect_ms or 0),
+            "Cache-Control": "no-store",
+        },
     )
 
 

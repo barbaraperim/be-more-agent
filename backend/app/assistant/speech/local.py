@@ -21,6 +21,7 @@ from pathlib import Path
 
 import httpx
 
+from app.assistant.speech import bmo_voice
 from app.assistant.speech.audio import AudioClip
 from app.assistant.speech.stt import SILENCE_RMS, STTCapabilities, Transcription
 from app.assistant.types import ProviderError
@@ -173,16 +174,30 @@ async def _run(cmd: list[str], *, timeout: float, stdin: bytes | None = None) ->
 
 
 class PiperTTS:
-    """``piper --model M --output_file out.wav`` with the text on stdin."""
+    """``piper --model M --output_file out.wav`` with the text on stdin, then BMO's voice
+    effect (``bmo_voice``) when it is on and installed."""
 
     def __init__(
-        self, binary: str, model: Path | None, *, length_scale: float = 1.0, timeout_s: float = 20.0
+        self,
+        binary: str,
+        model: Path | None,
+        *,
+        length_scale: float = 1.0,
+        timeout_s: float = 20.0,
+        voice: bmo_voice.BmoVoice | None = None,
     ) -> None:
         self._bin = binary
         self._model = model
         self._length = length_scale
         self._timeout = timeout_s
+        #: The configured BMO voice (BMO_VOICE_*); the screen may adjust it per request.
+        self.voice = voice or bmo_voice.BmoVoice(enabled=False)
         self.last_latency_ms: int | None = None
+        self.last_effect_ms: int | None = None
+
+    @property
+    def effect_available(self) -> bool:
+        return bmo_voice.AVAILABLE
 
     def missing(self) -> str | None:
         if shutil.which(self._bin) is None:
@@ -195,10 +210,14 @@ class PiperTTS:
     def available(self) -> bool:
         return self.missing() is None
 
-    async def synthesize(self, text: str) -> bytes:
+    async def synthesize(self, text: str, voice: dict[str, object] | None = None) -> bytes:
+        """One sentence as WAV. ``voice``: the screen's adjustments to BMO's voice."""
         missing = self.missing()
         if missing:
             raise ProviderError("not_configured", missing)
+        effect = self.voice.with_overrides(voice)
+        on = effect.enabled and bmo_voice.AVAILABLE
+        length = self._length * (effect.length if on else 1.0)
         start = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="bmo-tts-") as tmp:
             path = Path(tmp) / "speech.wav"
@@ -210,11 +229,17 @@ class PiperTTS:
                     "--output_file",
                     str(path),
                     "--length_scale",
-                    f"{self._length:g}",
+                    f"{length:g}",
                 ],
                 timeout=self._timeout,
                 stdin=text.encode(),
             )
             data = path.read_bytes()
+        self.last_effect_ms = None
+        if on:
+            shaped = time.monotonic()
+            # CPU work (~0.1 s per second of speech on a laptop): off the event loop.
+            data = await asyncio.to_thread(bmo_voice.apply, data, effect)
+            self.last_effect_ms = int((time.monotonic() - shaped) * 1000)
         self.last_latency_ms = int((time.monotonic() - start) * 1000)
         return data
