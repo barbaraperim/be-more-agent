@@ -69,7 +69,17 @@ reboot.
 
 **Or on the Pi**, from a clone: `./scripts/pi/install.sh` (first time) or
 `./scripts/pi/install.sh --update` (what `deploy.sh` runs later). It builds the screen only if
-Node ≥ 22 is installed. Safe to run again; it never deletes `data/` or credentials:
+Node ≥ 22 is installed. Safe to run again; it never deletes `data/` or credentials.
+
+- **`--update` never uses sudo**: no apt, no kiosk, no polkit, linger or groups. It checks,
+  without sudo, whether the system part is current (the polkit rule's hash against
+  `~/.config/bmo/polkit-rule.sha256`, written when the rule was installed; linger; the
+  `gpio` group) and, if not, says "precisa de administrador … rode
+  `./scripts/pi/install.sh --admin`". An installation from before this check reports the rule
+  once, until `--admin` runs.
+- **`--admin`** does only the system permissions (polkit rule, linger, groups), with sudo.
+
+Steps of a full install:
 
 1. apt: `python3-venv`, `python3-gpiozero`, `python3-lgpio`, `python3-picamera2`, Chromium,
    `alsa-utils`, `network-manager`;
@@ -78,7 +88,15 @@ Node ≥ 22 is installed. Safe to run again; it never deletes `data/` or credent
    the system, system packages visible, `gpiozero`/`lgpio`/`picamera2` importable); an
    incompatible one is moved to `backend/.venv.old-<date>`, rebuilt, and put back if the
    rebuild fails;
-3. the screen (`frontend/dist`, its assets checked) and the wake word/VAD models;
+3. the screen and the wake word/VAD models. `scripts/pi/build-frontend.sh` (also used by
+   `deploy.sh`) builds into `frontend/dist.new`, writes `build-manifest.json` (commit, date,
+   protocol version, every file with size and SHA-256), verifies it and only then swaps it
+   for `frontend/dist`; a failed build leaves the old one untouched **and** is a ✘ in the
+   summary (the old screen does not match the new code). Without Node, the `frontend/dist`
+   that came with `deploy.sh` is verified the same way (`python3 backend/app/device/build.py
+   verify frontend/dist`): a missing manifest, a missing or changed file, or a different
+   protocol version from the backend's is a ✘. `/api/health` (`build`) and the diagnostics
+   show which build is served;
 4. `.env`: a new one from `.env.example` with `BMO_DEVICE_MODE=device`, `BMO_HARDWARE=gpio`,
    `BMO_HOST=0.0.0.0`, `BMO_LAN_ACCESS=share_only` and `BMO_CAMERA_SOURCE=picamera2` if a
    camera module answers. An **existing** `.env` is migrated by
@@ -89,8 +107,8 @@ Node ≥ 22 is installed. Safe to run again; it never deletes `data/` or credent
    `127.0.0.1` (photo QR codes will not open on phones) or `BMO_LAN_ACCESS=all` is reported
    in the summary for you to decide;
 5. the systemd **user** service `bmo-backend` (`deploy/pi/bmo-backend.service`,
-   `BMO_ENV=production`, restarts on failure), linger, the `gpio` and `video` groups, and the
-   polkit rule `deploy/pi/50-bmo.rules` (Wi-Fi and power off/restart from the screen, for
+   `BMO_ENV=production`, restarts on failure) and, not in `--update`: linger, the `gpio` and
+   `video` groups, and the polkit rule `deploy/pi/50-bmo.rules` (Wi-Fi and power off/restart from the screen, for
    this user only; [network.md](network.md), [power.md](power.md));
 6. the Spotify Connect receiver: go-librespot in `~/.local/bin`, its config
    `~/.config/go-librespot/config.yml` (copied once, never overwritten) and the user service

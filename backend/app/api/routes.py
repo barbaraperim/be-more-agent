@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
 
 from app.core.runtime import Runtime
+from app.device.build import summary as build_summary
 from app.hardware import MockHardware
 from app.protocol import PROTOCOL_VERSION, ButtonAction, ButtonName, server_event_adapter
 
@@ -23,6 +24,9 @@ async def health(request: Request) -> dict[str, object]:
         "env": runtime.settings.env,
         "hardware": runtime.settings.hardware,
         "clients": runtime.hub.client_count,
+        # Which screen build is served and whether it matches this backend (no checksums
+        # here: that is the installer's job).
+        "build": build_summary(runtime.settings.frontend_dist, PROTOCOL_VERSION),
     }
 
 

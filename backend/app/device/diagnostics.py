@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 from app.core.config import Settings
+from app.device.build import summary as build_summary
+from app.protocol import PROTOCOL_VERSION
 
 Status = Literal["ok", "warn", "fail", "info"]
 Run = Callable[[list[str]], "str | None"]
@@ -439,7 +441,21 @@ class Diagnostics:
     def frontend(self) -> Check:
         index = self.s.frontend_dist / "index.html"
         if index.is_file():
-            return Check("frontend", "Tela compilada", "ok", str(self.s.frontend_dist))
+            info = build_summary(self.s.frontend_dist, PROTOCOL_VERSION)
+            if info["compatible"]:
+                return Check(
+                    "frontend",
+                    "Tela compilada",
+                    "ok",
+                    f"commit {info['commit']}, {info['builtAt']}, protocolo {PROTOCOL_VERSION}",
+                )
+            return Check(
+                "frontend",
+                "Tela compilada",
+                "warn",
+                "; ".join(info["problems"]),
+                "PI=<user>@<host> ./scripts/pi/deploy.sh (ou scripts/pi/build-frontend.sh)",
+            )
         status: Status = "fail" if self.s.env == "production" else "info"
         return Check(
             "frontend",

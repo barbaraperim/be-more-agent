@@ -18,15 +18,15 @@ INSTALL=false
 cd "$ROOT"
 echo "== wake word and VAD models (into the build)"
 ./scripts/fetch-wakeword-models.sh
-echo "== building the screen"
-(cd frontend && npm run build)
+echo "== building the screen (into dist.new, swapped in only when complete)"
+./scripts/pi/build-frontend.sh
 
 echo "== copying to $PI:~/$DEST"
 ssh "$PI" "mkdir -p ~/$DEST"
 rsync -az --delete \
   --exclude .git/ --exclude '/.env' --exclude '/.env.bak-*' --exclude '/.env.tmp' \
   --exclude '/data/' --exclude '/backend/.venv/' --exclude '/backend/.venv.old-*/' \
-  --exclude 'frontend/node_modules/' \
+  --exclude 'frontend/node_modules/' --exclude 'frontend/dist.new/' --exclude 'frontend/dist.prev/' \
   --exclude '__pycache__/' --exclude '.pytest_cache/' --exclude '.ruff_cache/' \
   ./ "$PI:$DEST/"
 
