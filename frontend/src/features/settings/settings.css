@@ -207,3 +207,9 @@
     animation: none;
   }
 }
+
+.data-progress {
+  width: 70%;
+  height: 0.8em;
+  accent-color: currentColor;
+}

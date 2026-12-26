@@ -1,9 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buttons } from '../../services/input';
+import {
+  DATA_ITEMS,
+  DATA_TEXT,
+  dataApi,
+  dataButton,
+  dataError,
+  dataExpired,
+  forgetLocalGameCopies,
+  formatBytes,
+  formatDate,
+  type DataEffect,
+  type DataView,
+  type Storage,
+} from './data';
 import { keyLabel, keysFor, shownText } from './keyboard';
 import {
   ACTION_LABELS,
   MENU,
+  menuAt,
   networkActions,
   settingsButton,
   wifiRows,
@@ -33,9 +48,9 @@ import {
 import './settings.css';
 
 /**
- * BMO's settings (docs/network.md, docs/power.md), all by the physical buttons: Wi-Fi
- * (status, networks, hidden network, disconnect, forget, the on-screen keyboard) and power
- * (restart, turn off). A typed password lives only in this component's state, goes in one
+ * BMO's settings (docs/network.md, docs/backup.md, docs/power.md), all by the physical
+ * buttons: Wi-Fi (status, networks, hidden network, disconnect, forget, the on-screen
+ * keyboard), "Meus dados" (backup, restore, storage) and power (restart, turn off). A typed password lives only in this component's state, goes in one
  * request to the backend and is dropped.
  */
 export function Settings({
@@ -47,6 +62,9 @@ export function Settings({
 }) {
   const [view, setView] = useState<View>({ screen: 'menu', index: 0 });
   const [power, setPower] = useState<PowerView>({ step: 'list', index: 0 });
+  const [dataView, setDataView] = useState<DataView>({ step: 'list', index: 0 });
+  const [storage, setStorage] = useState<Storage | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
   const [status, setStatus] = useState<NetworkStatus | null>(null);
   const [networks, setNetworks] = useState<WifiNetwork[]>([]);
   const [busy, setBusy] = useState<'scanning' | 'connecting' | null>(null);
@@ -54,6 +72,10 @@ export function Settings({
   const alive = useRef(true);
   const viewRef = useRef(view);
   const powerRef = useRef(power);
+  const dataViewRef = useRef(dataView);
+  const storageRef = useRef(storage);
+  dataViewRef.current = dataView;
+  storageRef.current = storage;
   const dataRef = useRef<WifiData>({ status, networks, busy: busy !== null });
   viewRef.current = view;
   powerRef.current = power;
@@ -123,6 +145,110 @@ export function Settings({
       }
     }
   }, []);
+
+  const loadStorage = useCallback(async () => {
+    try {
+      const next = await dataApi.storage();
+      if (alive.current) setStorage(next);
+    } catch {
+      if (alive.current) setNotice('BMO não conseguiu olhar o armazenamento agora.');
+    }
+  }, []);
+
+  // While a backup or restore runs, its progress (the backend does the work).
+  const working = dataView.step === 'working';
+  useEffect(() => {
+    if (!working) {
+      setProgress(null);
+      return;
+    }
+    const t = setInterval(() => {
+      void dataApi
+        .status()
+        .then((s) => alive.current && setProgress(s.phase === 'idle' ? null : s.progress))
+        .catch(() => undefined);
+    }, 500);
+    return () => clearInterval(t);
+  }, [working]);
+
+  const dataExpiry = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(dataExpiry.current), []);
+
+  const runData = useCallback(
+    (effect: DataEffect) => {
+      const fail = (error?: string, reason?: string) =>
+        alive.current && setDataView({ step: 'result', text: dataError(error, reason) });
+      switch (effect.kind) {
+        case 'back':
+          setView(menuAt('data'));
+          setDataView({ step: 'list', index: 0 });
+          return;
+        case 'load':
+          void loadStorage();
+          return;
+        case 'create':
+          void dataApi
+            .create(effect.destination)
+            .then((out) => {
+              if (!out.ok) return fail(out.error);
+              if (!alive.current) return;
+              setDataView({
+                step: 'result',
+                text: `Pronto! BMO guardou a cópia (${formatBytes(out.sizeBytes)}).`,
+              });
+              void loadStorage();
+            })
+            .catch(() => fail());
+          return;
+        case 'prepare':
+          void dataApi
+            .prepare(effect.backup)
+            .then((out) => {
+              if (!out.ok) return fail(out.error);
+              if (!alive.current) return;
+              const token = out.token;
+              setDataView({
+                step: 'confirm',
+                backup: effect.backup,
+                token,
+                contents: out.backup,
+                yes: false,
+              });
+              clearTimeout(dataExpiry.current);
+              dataExpiry.current = setTimeout(
+                () => alive.current && setDataView((v) => dataExpired(v, token)),
+                Math.max(1, out.expiresInS - 1) * 1000,
+              );
+            })
+            .catch(() => fail());
+          return;
+        case 'cancel':
+          clearTimeout(dataExpiry.current);
+          void dataApi.cancel().catch(() => undefined);
+          return;
+        case 'confirm':
+          clearTimeout(dataExpiry.current);
+          void dataApi
+            .confirm(effect.token)
+            .then((out) => {
+              if (!out.ok) return fail(out.error, out.reason);
+              if (!alive.current) return;
+              try {
+                forgetLocalGameCopies(window.localStorage);
+              } catch {
+                // no storage: nothing to forget
+              }
+              setDataView({ step: 'result', text: DATA_TEXT.restored, reload: true });
+            })
+            .catch(() => fail('restore_failed'));
+          return;
+        case 'reload':
+          window.location.reload();
+          return;
+      }
+    },
+    [loadStorage],
+  );
 
   // Voice asked to turn BMO off: show the confirmation (the safe answer selected).
   const confirmId = powerConfirm?.id;
@@ -216,7 +342,7 @@ export function Settings({
           const effect = step.effect;
           if (!effect) return;
           if (effect.kind === 'back') {
-            setView({ screen: 'menu', index: 1 });
+            setView(menuAt('power'));
             setPower({ step: 'list', index: 0 });
           } else if (effect.kind === 'request') {
             void requestPower(effect.action);
@@ -238,12 +364,19 @@ export function Settings({
           }
           return;
         }
+        if (current.screen === 'data') {
+          const step = dataButton(dataViewRef.current, button, storageRef.current);
+          setDataView(step.view);
+          if (step.view.step !== dataViewRef.current.step) setNotice(null);
+          if (step.effect) runData(step.effect);
+          return;
+        }
         const step = settingsButton(current, button, dataRef.current);
         setView(step.view);
         if (step.view.screen !== current.screen) setNotice(null);
         if (step.effect) run(step.effect);
       }),
-    [requestPower, run],
+    [requestPower, run, runData],
   );
 
   return (
@@ -261,6 +394,9 @@ export function Settings({
       )}
       {view.screen === 'keyboard' && <KeyboardScreen view={view} />}
       {view.screen === 'power' && <PowerScreen view={power} />}
+      {view.screen === 'data' && (
+        <DataScreen view={dataView} storage={storage} progress={progress} />
+      )}
       {notice && (
         <p className="settings-notice" role="status">
           {notice}
@@ -454,4 +590,161 @@ function PowerScreen({ view }: { view: PowerView }) {
       <p className="settings-hint">◀ ▶: escolher · A: confirmar · B: voltar</p>
     </div>
   );
+}
+
+function DataScreen({
+  view,
+  storage,
+  progress,
+}: {
+  view: DataView;
+  storage: Storage | null;
+  progress: number | null;
+}) {
+  const hint = <p className="settings-hint">▲ ▼: escolher · A: confirmar · B: voltar</p>;
+  switch (view.step) {
+    case 'list':
+      return (
+        <>
+          <h2 className="settings-title">Meus dados</h2>
+          <p className="settings-status">{DATA_TEXT.intro}</p>
+          <ul className="settings-list">
+            {DATA_ITEMS.map((item, i) => (
+              <li key={item.id} className={i === view.index ? 'selected' : undefined}>
+                {item.label}
+              </li>
+            ))}
+          </ul>
+          {hint}
+        </>
+      );
+    case 'destinations': {
+      const dests = storage?.destinations ?? [];
+      return (
+        <>
+          <h2 className="settings-title">Criar backup</h2>
+          <p className="settings-status">{DATA_TEXT.privacy}</p>
+          <ul className="settings-list">
+            {dests.map((d, i) => (
+              <li key={d.id} className={i === view.index ? 'selected' : undefined}>
+                {d.kind === 'usb' ? `Pendrive ${d.label}` : d.label}
+                <span className="settings-aside">{formatBytes(d.freeBytes)} livres</span>
+              </li>
+            ))}
+            <li className={view.index >= dests.length ? 'selected' : undefined}>Voltar</li>
+          </ul>
+          {storage && !dests.some((d) => d.kind === 'usb') && (
+            <p className="settings-aside">Para levar a cópia, conecte um pendrive.</p>
+          )}
+          {hint}
+        </>
+      );
+    }
+    case 'backups': {
+      const list = storage?.backupList ?? [];
+      return (
+        <>
+          <h2 className="settings-title">Restaurar backup</h2>
+          {storage && list.length === 0 && <p className="settings-status">{DATA_TEXT.noBackups}</p>}
+          <ul className="settings-list settings-scroll">
+            {list.map((b, i) => (
+              <li
+                key={b.id}
+                className={i === view.index ? 'selected' : undefined}
+                ref={i === view.index ? scrollIntoView : undefined}
+              >
+                {backupLabel(b.name)}
+                {b.beforeRestore && ' (antes de restaurar)'}
+                <span className="settings-aside">
+                  {b.label} · {formatBytes(b.sizeBytes)}
+                </span>
+              </li>
+            ))}
+            <li className={view.index >= list.length ? 'selected' : undefined}>Voltar</li>
+          </ul>
+          {hint}
+        </>
+      );
+    }
+    case 'working':
+      return (
+        <div className="power-confirm" role="status">
+          <p className="power-question">{view.text}</p>
+          {progress !== null && (
+            <progress className="data-progress" max={1} value={progress}>
+              {Math.round(progress * 100)}%
+            </progress>
+          )}
+        </div>
+      );
+    case 'confirm':
+    case 'expired': {
+      const question = view.step === 'expired' ? DATA_TEXT.expired : DATA_TEXT.confirm;
+      const yes = view.step === 'expired' ? DATA_TEXT.retry : DATA_TEXT.yes;
+      return (
+        <div className="power-confirm" role="alertdialog" aria-label={question}>
+          {view.step === 'confirm' && (
+            <p className="power-detail">
+              Cópia de {formatDate(view.contents.createdAt)}: {view.contents.adventures}{' '}
+              {view.contents.adventures === 1 ? 'aventura' : 'aventuras'}, {view.contents.photos}{' '}
+              {view.contents.photos === 1 ? 'foto' : 'fotos'}
+              {view.contents.memories ? ' e as memórias' : ''}.
+            </p>
+          )}
+          <p className="power-question">{question}</p>
+          <div className="power-choices">
+            <span className={!view.yes ? 'selected' : undefined}>{DATA_TEXT.no}</span>
+            <span className={view.yes ? 'selected' : undefined}>{yes}</span>
+          </div>
+          <p className="settings-hint">◀ ▶: escolher · A: confirmar · B: voltar</p>
+        </div>
+      );
+    }
+    case 'storage':
+      return (
+        <>
+          <h2 className="settings-title">Armazenamento</h2>
+          {storage ? (
+            <ul className="settings-list">
+              <li>
+                Espaço livre
+                <span className="settings-aside">{formatBytes(storage.freeBytes)}</span>
+              </li>
+              <li>
+                {storage.adventures} {storage.adventures === 1 ? 'aventura' : 'aventuras'}
+                <span className="settings-aside">{formatBytes(storage.adventuresBytes)}</span>
+              </li>
+              <li>
+                {storage.photos} {storage.photos === 1 ? 'foto' : 'fotos'}
+                <span className="settings-aside">{formatBytes(storage.photosBytes)}</span>
+              </li>
+              <li>
+                Memórias
+                <span className="settings-aside">{formatBytes(storage.memoriesBytes)}</span>
+              </li>
+              <li>
+                Cópias encontradas
+                <span className="settings-aside">{storage.backups}</span>
+              </li>
+            </ul>
+          ) : (
+            <p className="settings-status">BMO está olhando…</p>
+          )}
+          <p className="settings-hint">A ou B: voltar</p>
+        </>
+      );
+    case 'result':
+      return (
+        <div className="power-confirm" role="status">
+          <p className="power-question">{view.text}</p>
+          <p className="settings-hint">A: continuar</p>
+        </div>
+      );
+  }
+}
+
+/** "bmo-backup-20261201-101010.zip" → "01/12/2026 10:10". */
+function backupLabel(name: string): string {
+  const m = name.match(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : name;
 }

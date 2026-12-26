@@ -10,12 +10,18 @@ import type { NetworkStatus, WifiNetwork } from './network';
 export const SSID_MAX = 32;
 export const PASSWORD_MAX = 64;
 
-export type MenuItem = 'wifi' | 'power' | 'back';
+export type MenuItem = 'wifi' | 'data' | 'power' | 'back';
 export const MENU: { id: MenuItem; label: string }[] = [
   { id: 'wifi', label: 'Wi-Fi' },
+  { id: 'data', label: 'Meus dados' },
   { id: 'power', label: 'Energia' },
   { id: 'back', label: 'Voltar' },
 ];
+
+/** The menu with this item selected (coming back from its screen). */
+export function menuAt(item: MenuItem): View {
+  return { screen: 'menu', index: MENU.findIndex((m) => m.id === item) };
+}
 
 export type NetworkAction = 'connect' | 'disconnect' | 'forget' | 'back';
 export type KeyboardPurpose = 'password' | 'hidden_ssid' | 'hidden_password';
@@ -30,7 +36,8 @@ export type View =
       ssid: string;
       keyboard: KeyboardState;
     }
-  | { screen: 'power' };
+  | { screen: 'power' }
+  | { screen: 'data' };
 
 export type Effect =
   | { kind: 'leave' }
@@ -96,13 +103,14 @@ export function settingsButton(view: View, button: ButtonName, data: WifiData): 
       const item = MENU[view.index]?.id;
       if (item === 'wifi') return { view: { screen: 'wifi', index: 0 }, effect: { kind: 'scan' } };
       if (item === 'power') return { view: { screen: 'power' } };
+      if (item === 'data') return { view: { screen: 'data' } };
       return { view, effect: { kind: 'leave' } };
     }
     case 'wifi': {
       const rows = wifiRows(data);
       const moved = updown(button, view.index, rows.length);
       if (moved !== null) return { view: { ...view, index: moved } };
-      if (button === 'b') return { view: { screen: 'menu', index: 0 } };
+      if (button === 'b') return { view: menuAt('wifi') };
       if (button !== 'a' || data.busy) return { view };
       const row = rows[Math.min(view.index, rows.length - 1)];
       if (!row || row.kind === 'refresh') return { view, effect: { kind: 'scan' } };
@@ -173,8 +181,9 @@ export function settingsButton(view: View, button: ButtonName, data: WifiData): 
       };
     }
     case 'power':
-      // The power screen handles its own buttons; B comes back here.
-      return button === 'b' ? { view: { screen: 'menu', index: 1 } } : { view };
+    case 'data':
+      // These screens handle their own buttons (power.ts, data.ts) and come back here.
+      return button === 'b' ? { view: menuAt(view.screen) } : { view };
   }
 }
 

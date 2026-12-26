@@ -118,7 +118,13 @@ describe('settings navigation', () => {
     });
     expect(press({ screen: 'menu', index: 0 }, 'b').effect).toEqual({ kind: 'leave' });
     expect(press({ screen: 'menu', index: 0 }, 'up', 'a').effect).toEqual({ kind: 'leave' });
-    expect(press({ screen: 'menu', index: 0 }, 'down', 'a').view).toEqual({ screen: 'power' });
+    expect(press({ screen: 'menu', index: 0 }, 'down', 'a').view).toEqual({ screen: 'data' });
+    expect(press({ screen: 'menu', index: 0 }, 'down', 'down', 'a').view).toEqual({
+      screen: 'power',
+    });
+    // Coming back selects the item the screen was opened from.
+    expect(press({ screen: 'power' }, 'b').view).toEqual({ screen: 'menu', index: 2 });
+    expect(press({ screen: 'data' }, 'b').view).toEqual({ screen: 'menu', index: 1 });
   });
 
   it('lists the networks, then refresh and hidden network', () => {
