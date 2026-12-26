@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.assistant.calculator import CalcError, calculate
 from app.assistant.camera import CameraBroker, CameraError
 from app.assistant.memory import MemoryCategory, MemoryFull, MemoryStore
 from app.assistant.spotify import Kind, SpotifyError, SpotifyService
@@ -223,6 +224,35 @@ async def _current_time(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
         "date": now.strftime("%d/%m/%Y"),
         "weekday": WEEKDAYS[now.weekday()],
         "timezone": ctx.timezone,
+    }
+
+
+class CalculateArgs(ToolArgs):
+    expression: str = Field(
+        min_length=1,
+        max_length=200,
+        description='A conta, com símbolos ("7*8", "(2+3)/4", "sqrt(81)", "2**10") ou em '
+        'palavras ("sete vezes oito", "15% de 200").',
+    )
+
+
+_CALC_SAY = {
+    "division_by_zero": "Dividir por zero? Nem o BMO consegue! Isso quebra a matemática.",
+    "too_big": "Esse número é grande demais até para os circuitos do BMO!",
+    "not_real": "Essa conta não tem resposta nos números que o BMO conhece.",
+    "not_arithmetic": "BMO não entendeu essa conta. Pode falar de outro jeito?",
+}
+
+
+async def _calculate(args: CalculateArgs, _: ToolContext) -> dict[str, Any]:
+    try:
+        expression, answer = calculate(args.expression)
+    except CalcError as exc:
+        raise ToolError(exc.code, say=_CALC_SAY[exc.code]) from None
+    return {
+        "expression": expression,
+        "result": answer.spoken(),
+        "approximate": answer.approximate,
     }
 
 
@@ -1026,6 +1056,16 @@ def core_tools() -> list[ToolDefinition]:
             description="Retorna a data e a hora atuais no fuso horário do aparelho.",
             args=NoArgs,
             handler=_current_time,
+        ),
+        ToolDefinition(
+            name="calculate",
+            description=(
+                "Faz uma conta exata: + - * / potência, raiz quadrada, porcentagem. Use sempre "
+                "que a pessoa pedir uma conta, em vez de calcular de cabeça, e responda com o "
+                "resultado que ela devolver."
+            ),
+            args=CalculateArgs,
+            handler=_calculate,
         ),
         ToolDefinition(
             name="set_expression",

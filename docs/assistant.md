@@ -123,17 +123,18 @@ The router implements the same `LLMProvider` protocol, so the orchestrator did n
 only passes `RouteHints` (interaction id, user text, app mode). For each model call it builds
 an ordered candidate list, skips what is unusable (with the reason), and tries at most 3:
 
-| Situation                                                  | Goes to                                                    |
-| ---------------------------------------------------------- | ---------------------------------------------------------- |
-| "Que horas são?", "toca Os Mutantes", "vai dormir"…        | local command router (`LOCAL_COMMANDS=true`), no model     |
-| ordinary conversation                                      | `PRIMARY_LLM_PROVIDER` (Groq)                              |
-| complex question (long, or "explica / por que / compare…") | `REASONING_PROVIDER` (Groq gpt-oss-120b), then the primary |
-| arithmetic ("quanto é sete vezes oito?", "15% de 200")     | the same, reason `conta`: the fast model gets sums wrong   |
-| a camera photo is in the request                           | `VISION_PROVIDER` (Gemini)                                 |
-| primary fails (rate limit, 5xx, timeout, budget, cooldown) | `SECONDARY_LLM_PROVIDER` (Gemini), then Ollama if usable   |
-| no internet                                                | Ollama if enabled, installed and allowed by resources      |
-| `LOCAL_ONLY_MODE=true`                                     | Ollama and local commands only; never a cloud provider     |
-| nothing usable                                             | a predefined BMO line explaining why (offline, budget, …)  |
+| Situation                                                  | Goes to                                                      |
+| ---------------------------------------------------------- | ------------------------------------------------------------ |
+| "Que horas são?", "toca Os Mutantes", "vai dormir"…        | local command router (`LOCAL_COMMANDS=true`), no model       |
+| "quanto é sete vezes oito?" (only a sum)                   | local command router: `calculate`, "BMO fez a conta: dá 56!" |
+| ordinary conversation                                      | `PRIMARY_LLM_PROVIDER` (Groq)                                |
+| complex question (long, or "explica / por que / compare…") | `REASONING_PROVIDER` (Groq gpt-oss-120b), then the primary   |
+| arithmetic in a longer question                            | the same, reason `conta`: the fast model gets sums wrong     |
+| a camera photo is in the request                           | `VISION_PROVIDER` (Gemini)                                   |
+| primary fails (rate limit, 5xx, timeout, budget, cooldown) | `SECONDARY_LLM_PROVIDER` (Gemini), then Ollama if usable     |
+| no internet                                                | Ollama if enabled, installed and allowed by resources        |
+| `LOCAL_ONLY_MODE=true`                                     | Ollama and local commands only; never a cloud provider       |
+| nothing usable                                             | a predefined BMO line explaining why (offline, budget, …)    |
 
 Rules that keep this safe:
 
@@ -386,6 +387,7 @@ turns it all off (tools hidden, nothing retrieved). `memory_changed` events carr
 | Tool                                                                               | Side effect | Notes                                                                              |
 | ---------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------- |
 | `get_current_time`, `get_device_status`                                            | none        | M1                                                                                 |
+| `calculate`                                                                        | none        | exact sums (`calculator.py`): words or symbols, AST walker, never `eval`           |
 | `set_expression`                                                                   | device      | fixed enum, a subset of the faces ([faces.md](faces.md)); passes after a while     |
 | `make_face`                                                                        | device      | the face the person asked for in this message (checked in code)                    |
 | `remember_information`, `forget_information`                                       | persistent  | explicit request only (checked in code); never guesses                             |
