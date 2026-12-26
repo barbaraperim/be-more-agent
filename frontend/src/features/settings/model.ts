@@ -10,10 +10,11 @@ import type { NetworkStatus, WifiNetwork } from './network';
 export const SSID_MAX = 32;
 export const PASSWORD_MAX = 64;
 
-export type MenuItem = 'wifi' | 'data' | 'power' | 'back';
+export type MenuItem = 'wifi' | 'data' | 'rest' | 'power' | 'back';
 export const MENU: { id: MenuItem; label: string }[] = [
   { id: 'wifi', label: 'Wi-Fi' },
   { id: 'data', label: 'Meus dados' },
+  { id: 'rest', label: 'Descanso' },
   { id: 'power', label: 'Energia' },
   { id: 'back', label: 'Voltar' },
 ];
@@ -37,7 +38,8 @@ export type View =
       keyboard: KeyboardState;
     }
   | { screen: 'power' }
-  | { screen: 'data' };
+  | { screen: 'data' }
+  | { screen: 'rest'; index: number };
 
 export type Effect =
   | { kind: 'leave' }
@@ -104,6 +106,7 @@ export function settingsButton(view: View, button: ButtonName, data: WifiData): 
       if (item === 'wifi') return { view: { screen: 'wifi', index: 0 }, effect: { kind: 'scan' } };
       if (item === 'power') return { view: { screen: 'power' } };
       if (item === 'data') return { view: { screen: 'data' } };
+      if (item === 'rest') return { view: { screen: 'rest', index: 0 } };
       return { view, effect: { kind: 'leave' } };
     }
     case 'wifi': {
@@ -182,6 +185,7 @@ export function settingsButton(view: View, button: ButtonName, data: WifiData): 
     }
     case 'power':
     case 'data':
+    case 'rest':
       // These screens handle their own buttons (power.ts, data.ts) and come back here.
       return button === 'b' ? { view: menuAt(view.screen) } : { view };
   }

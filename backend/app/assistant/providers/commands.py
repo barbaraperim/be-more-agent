@@ -33,7 +33,13 @@ _FIXED: list[tuple[re.Pattern[str], str]] = [
         re.compile(r"(que horas sao|que horas e|me diz as horas|que dia e hoje|que dia e hoje)"),
         "get_current_time",
     ),
-    (re.compile(r"(vai dormir|hora de dormir|dorme|modo descanso)"), "start_sleep_mode"),
+    (
+        re.compile(
+            r"(vai dormir|hora de dormir|dorme|modo (?:de )?(?:descanso|repouso)"
+            r"|(?:vai )?descansa(?:r)?(?: um pouco| um pouquinho| os olhos)?)"
+        ),
+        "start_sleep_mode",
+    ),
     (re.compile(r"(abre|abrir|abra) o jogo"), "open_game"),
     (re.compile(r"(continua|continuar|continue) (o jogo|a aventura)"), "resume_game"),
     (

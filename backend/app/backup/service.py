@@ -38,6 +38,7 @@ from typing import Any
 from app.assistant.db import SCHEMA_VERSION, migrate
 from app.backup import archive
 from app.backup.archive import BackupError, DataDirs
+from app.saves.store import atomic_write
 
 log = logging.getLogger(__name__)
 
@@ -385,12 +386,25 @@ class BackupService:
                 archive.snapshot_db(conn, db_before)
                 _copy_db(new_db, conn)
                 restored_db = True
+            prefs = stage["assistant"] / "preferences.json"
+            prefs_before = (
+                (self.dirs.assistant / "preferences.json").read_text("utf-8")
+                if (self.dirs.assistant / "preferences.json").exists()
+                else None
+            )
+            if prefs.exists():
+                atomic_write(self.dirs.assistant / "preferences.json", prefs.read_text("utf-8"))
             try:
                 # 4. Swap the folders, with nothing writing.
                 await asyncio.to_thread(self._swap, stage)
             except BaseException:
                 if restored_db and conn is not None:
                     _copy_db(db_before, conn)
+                live_prefs = self.dirs.assistant / "preferences.json"
+                if prefs.exists() and prefs_before is not None:
+                    atomic_write(live_prefs, prefs_before)
+                elif prefs.exists():
+                    live_prefs.unlink(missing_ok=True)
                 raise
             self.progress = 1.0
         finally:

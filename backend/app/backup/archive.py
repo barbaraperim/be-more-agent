@@ -8,6 +8,7 @@ What goes in (and nothing else):
     game/active-slot.json, acknowledged.json   which adventure was last played, BMO's notes
     photos/index.json, photos/<id>.jpg|png, photos/<id>.thumb.jpg
     assistant/assistant.db             memories (a consistent copy, SQLite's backup API)
+    assistant/preferences.json         BMO's own non-sensitive settings (when to rest)
 
 Never: Spotify tokens, API keys, ``.env``, Wi-Fi passwords (NetworkManager keeps them), caches,
 usage counters, models, the frontend build, dependencies, save backups/quarantine, temp files.
@@ -55,6 +56,7 @@ ALLOWED = [
     re.compile(rf"^photos/{_PHOTO}\.(jpg|png)$"),
     re.compile(rf"^photos/{_PHOTO}\.thumb\.jpg$"),
     re.compile(r"^assistant/assistant\.db$"),
+    re.compile(r"^assistant/preferences\.json$"),
 ]
 
 
@@ -125,6 +127,9 @@ def collect(dirs: DataDirs) -> list[tuple[str, Path]]:
         f = dirs.game / f"{n}.json"
         if f.is_file() and not f.is_symlink():
             out.append((f"game/{n}.json", f))
+    prefs = dirs.assistant / "preferences.json"  # BMO's own settings (resting)
+    if prefs.is_file() and not prefs.is_symlink():
+        out.append(("assistant/preferences.json", prefs))
     if dirs.photos.is_dir():
         for f in sorted(dirs.photos.iterdir()):
             name = f"photos/{f.name}"

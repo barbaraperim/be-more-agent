@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { ConnectionBadge } from './components/ConnectionBadge';
 import { DevPanel } from './components/DevPanel';
 import { MessageBubble } from './components/MessageBubble';
@@ -88,10 +88,12 @@ export function App() {
   const settingsOpen =
     !STANDALONE && status === 'open' && !state.gameId && state.mode === 'settings';
   const shuttingDown = !STANDALONE && state.mode === 'shutdown';
+  const resting = !STANDALONE && status === 'open' && state.mode === 'sleep';
+  const yawning = useYawn(resting);
 
   const speech = state.gameId ? null : state.assistant.speech;
   const screen = (
-    <main className="screen">
+    <main className={resting ? 'screen resting' : 'screen'}>
       {state.gameId ? (
         <GameHost
           key={state.gameId}
@@ -105,6 +107,7 @@ export function App() {
           expression={state.expression}
           speaking={state.speaking || voice.talking}
           animation={state.animation}
+          yawning={yawning}
           assistantState={
             (import.meta.env.DEV && preview) ||
             faceState(state.assistant.state, voice.talking, voice.tts !== 'text')
@@ -149,4 +152,19 @@ export function App() {
       </DevShell>
     </Suspense>
   );
+}
+
+/** True for a moment after BMO starts resting: he yawns, then closes his eyes. */
+function useYawn(resting: boolean, ms = 1400): boolean {
+  const [yawning, setYawning] = useState(false);
+  useEffect(() => {
+    if (!resting) {
+      setYawning(false);
+      return;
+    }
+    setYawning(true);
+    const t = setTimeout(() => setYawning(false), ms);
+    return () => clearTimeout(t);
+  }, [resting, ms]);
+  return yawning;
 }

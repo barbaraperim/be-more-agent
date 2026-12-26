@@ -69,7 +69,8 @@ TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
         {"idle", "interrupted", "listening", "thinking", "executing_tool", "error", "offline"}
     ),
     "interrupted": frozenset({*_START, "idle"}),
-    "offline": frozenset({*_START, "idle"}),
+    # Offline (the last answer could not reach a model) BMO may still rest (docs/rest-mode.md).
+    "offline": frozenset({*_START, "idle", "sleeping"}),
     "error": frozenset({*_START, "idle", "offline"}),
 }
 

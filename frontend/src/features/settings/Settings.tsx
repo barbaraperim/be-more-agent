@@ -45,12 +45,21 @@ import {
   type PowerAction,
   type PowerView,
 } from './power';
+import {
+  REST_ITEMS,
+  REST_TEXT,
+  restApi,
+  restButton,
+  restOptionLabel,
+  type RestStatus,
+} from './rest';
 import './settings.css';
 
 /**
  * BMO's settings (docs/network.md, docs/backup.md, docs/power.md), all by the physical
  * buttons: Wi-Fi (status, networks, hidden network, disconnect, forget, the on-screen
- * keyboard), "Meus dados" (backup, restore, storage) and power (restart, turn off). A typed password lives only in this component's state, goes in one
+ * keyboard), "Meus dados" (backup, restore, storage), Descanso (rest now, rest by himself)
+ * and power (restart, turn off). A typed password lives only in this component's state, goes in one
  * request to the backend and is dropped.
  */
 export function Settings({
@@ -65,6 +74,9 @@ export function Settings({
   const [dataView, setDataView] = useState<DataView>({ step: 'list', index: 0 });
   const [storage, setStorage] = useState<Storage | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
+  const [rest, setRest] = useState<RestStatus | null>(null);
+  const restRef = useRef(rest);
+  restRef.current = rest;
   const [status, setStatus] = useState<NetworkStatus | null>(null);
   const [networks, setNetworks] = useState<WifiNetwork[]>([]);
   const [busy, setBusy] = useState<'scanning' | 'connecting' | null>(null);
@@ -170,6 +182,16 @@ export function Settings({
     }, 500);
     return () => clearInterval(t);
   }, [working]);
+
+  // The rest settings, when their screen opens.
+  const restOpen = view.screen === 'rest';
+  useEffect(() => {
+    if (!restOpen) return;
+    void restApi
+      .status()
+      .then((r) => alive.current && setRest(r))
+      .catch(() => alive.current && setNotice('BMO não conseguiu ver isso agora.'));
+  }, [restOpen]);
 
   const dataExpiry = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(dataExpiry.current), []);
@@ -364,6 +386,25 @@ export function Settings({
           }
           return;
         }
+        if (current.screen === 'rest') {
+          const step = restButton(current.index, button, restRef.current?.afterMin ?? 10);
+          setView({ screen: 'rest', index: step.index });
+          const effect = step.effect;
+          if (!effect) return;
+          if (effect.kind === 'back') setView(menuAt('rest'));
+          else if (effect.kind === 'start')
+            // The backend closes the settings and BMO rests (back to the face on waking).
+            void restApi.start().catch(() => alive.current && setNotice('BMO não conseguiu.'));
+          else
+            void restApi
+              .set(effect.afterMin)
+              .then((out) => {
+                if (alive.current && restRef.current)
+                  setRest({ ...restRef.current, afterMin: out.afterMin });
+              })
+              .catch(() => alive.current && setNotice('BMO não conseguiu guardar isso.'));
+          return;
+        }
         if (current.screen === 'data') {
           const step = dataButton(dataViewRef.current, button, storageRef.current);
           setDataView(step.view);
@@ -394,6 +435,7 @@ export function Settings({
       )}
       {view.screen === 'keyboard' && <KeyboardScreen view={view} />}
       {view.screen === 'power' && <PowerScreen view={power} />}
+      {view.screen === 'rest' && <RestScreen index={view.index} status={rest} />}
       {view.screen === 'data' && (
         <DataScreen view={dataView} storage={storage} progress={progress} />
       )}
@@ -747,4 +789,29 @@ function DataScreen({
 function backupLabel(name: string): string {
   const m = name.match(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/);
   return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : name;
+}
+
+function RestScreen({ index, status }: { index: number; status: RestStatus | null }) {
+  return (
+    <>
+      <h2 className="settings-title">Descanso</h2>
+      <p className="settings-status">{REST_TEXT.explain}</p>
+      <ul className="settings-list">
+        {REST_ITEMS.map((item, i) => (
+          <li key={item} className={i === index ? 'selected' : undefined}>
+            {REST_TEXT[item]}
+            {item === 'auto' && (
+              <span className="settings-aside">
+                ◀ {status ? restOptionLabel(status.afterMin) : '…'} ▶
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {status?.brightness.control === 'visual' && (
+        <p className="settings-aside">{REST_TEXT.visual}</p>
+      )}
+      <p className="settings-hint">▲ ▼: escolher · ◀ ▶ ou A: mudar · B: voltar</p>
+    </>
+  );
 }

@@ -32,6 +32,7 @@ from app.backup.service import BackupService, Locks
 from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
+from app.device.rest import Backlight, RestPolicy
 from app.game.adventure import Acknowledger, AdventureLedger, acknowledgement
 from app.hardware import Hardware, MockHardware, create_hardware
 from app.music.librespot import LibrespotClient
@@ -177,6 +178,8 @@ class Runtime:
     photos: PhotoAlbum = field(init=False)
     shares: PhotoShares = field(init=False)
     backups: BackupService = field(init=False)
+    rest: RestPolicy = field(init=False)
+    backlight: Backlight = field(init=False)
     # Does the QR code's address answer? (tests replace it; app/photos/share.py)
     share_probe: Any = field(default=None, init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
@@ -347,6 +350,11 @@ class Runtime:
             usb_roots=[Path(r.replace("{user}", getpass.getuser())) for r in s.backup_usb_roots],
         )
         self.backups.recover_on_start()
+        # Resting (docs/rest-mode.md): the timer, the lines, the backlight.
+        self.rest = RestPolicy(s.assistant_data_dir, default_after_min=s.rest_after_min)
+        self.backlight = Backlight(s.backlight_dir)
+        self._was_resting = False
+        self.controller.on_activity = self.rest.activity
         caps = self.provider.capabilities()
         log.info(
             "assistant: provider=%s model=%s configured=%s", caps.name, caps.model, caps.configured
@@ -358,6 +366,7 @@ class Runtime:
         await self.hub.broadcast(event)
         if isinstance(event, AssistantStateEvent):
             await self.controller.sync_mode()
+            await self._rest_changed(event.state == "sleeping", event.state)
         if (
             isinstance(event, AppModeEvent)
             and event.mode == "game"
@@ -464,6 +473,66 @@ class Runtime:
         if line:
             await self.emit(ShowMessageEvent(text=line))
 
+    # --- resting (docs/rest-mode.md) ---------------------------------------------------------
+
+    def rest_blocked(self) -> str | None:
+        """What keeps BMO from resting by himself now (None: nothing)."""
+        if self.controller.mode not in ("companion", "music", "photos"):
+            return self.controller.mode  # game, settings (Wi-Fi), shutdown, already resting
+        if self.assistant.state not in ("idle", "offline"):
+            return "assistant"  # a conversation, a recording
+        if self.camera.pending:
+            return "camera"
+        if self.backups.busy:
+            return "backup"
+        if self.power.busy:
+            return "shutdown"
+        if self.spotify_pairing.active:
+            return "spotify_login"
+        if self.network._busy is not None:
+            return "network"
+        return None
+
+    async def start_rest(self, *, auto: bool = False) -> bool:
+        """Rest now (asked, or ``auto`` after the inactivity time). From the settings, they
+        close first: waking comes back to BMO's face, or to the music."""
+        if auto and self.rest_blocked() is not None:
+            return False
+        if self.controller.state.overlay == "settings":
+            await self.controller.close_overlay("settings")
+        await self.assistant.sleep()
+        if self.assistant.state != "sleeping":
+            return False
+        line = self.rest.enter_line(auto)
+        if line:
+            await self.emit(ShowMessageEvent(text=line))
+        return True
+
+    async def _rest_changed(self, resting: bool, state: str) -> None:
+        """Entering rest dims the backlight (when allowed); leaving it restores it and, now
+        and then, BMO says something (not when he woke up to listen)."""
+        if resting == self._was_resting:
+            return
+        self._was_resting = resting
+        if resting:
+            await asyncio.to_thread(self.backlight.dim, self.settings.rest_dim_percent)
+            return
+        await asyncio.to_thread(self.backlight.restore)
+        self.rest.activity()
+        if state == "idle":
+            line = self.rest.wake_line()
+            if line:
+                await self.emit(ShowMessageEvent(text=line))
+
+    async def _watch_rest(self, every_s: float = 10.0) -> None:
+        while True:
+            await asyncio.sleep(every_s)
+            try:
+                if self.rest.due(self.rest_blocked()):
+                    await self.start_rest(auto=True)
+            except Exception:  # pragma: no cover - never let the watcher die
+                log.debug("rest watch failed", exc_info=True)
+
     def _backup_busy(self) -> str | None:
         """What a restore must not run over (docs/backup.md)."""
         if self.controller.state.game_id is not None:
@@ -512,6 +581,7 @@ class Runtime:
             self.hardware.start(self._on_hardware_button)
         if self.settings.ollama_enabled:
             self.local_models.start()
+        self._spawn(self._watch_rest())
         if self.network.adapter == "nmcli":
             # Notice a network change made outside the settings (a router reboot, a move).
             self._spawn(self._watch_network())

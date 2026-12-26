@@ -1063,8 +1063,8 @@ def game_tools() -> list[ToolDefinition]:
         ToolDefinition(
             name="start_sleep_mode",
             description=(
-                "Coloca o BMO para dormir (tela calma) depois desta resposta. Qualquer botão "
-                "acorda."
+                "Coloca o BMO para descansar (olhos fechados, tela calma; não desliga) depois "
+                "desta resposta. Qualquer botão ou toque acorda."
             ),
             args=NoArgs,
             handler=_sleep_mode,

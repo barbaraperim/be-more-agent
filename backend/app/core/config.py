@@ -263,6 +263,13 @@ class Settings(BaseSettings):
     # "auto": systemd/logind in device mode, a simulation otherwise (never turns off the
     # development computer). "systemd" forces the real one.
     power_adapter: Literal["auto", "systemd", "simulated"] = "auto"
+    # --- Resting (docs/rest-mode.md) ---
+    # Minutes with nothing happening before BMO rests by himself, until the person picks
+    # another option in Configurações → Descanso (0 = never; 5, 10, 15 or 30).
+    rest_after_min: Literal[0, 5, 10, 15, 30] = 10
+    # While resting, the display's backlight at this percent (when this user may write it).
+    rest_dim_percent: int = Field(default=20, ge=1, le=100)
+    backlight_dir: Path = Path("/sys/class/backlight")
     # --- Backups ("Meus dados"; docs/backup.md) ---
     # Kept on the microSD (the last few, and the safety copy made before each restore).
     backup_dir: Path = REPO_ROOT / "data" / "backups"
