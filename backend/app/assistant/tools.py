@@ -237,10 +237,10 @@ class CalculateArgs(ToolArgs):
 
 
 _CALC_SAY = {
-    "division_by_zero": "Dividir por zero? Nem o BMO consegue! Isso quebra a matemática.",
-    "too_big": "Esse número é grande demais até para os circuitos do BMO!",
+    "division_by_zero": "BMO tentou dividir por zero. O universo não colaborou.",
+    "too_big": "Essa conta é grande demais para os pequenos circuitos de BMO.",
     "not_real": "Essa conta não tem resposta nos números que o BMO conhece.",
-    "not_arithmetic": "BMO não entendeu essa conta. Pode falar de outro jeito?",
+    "not_arithmetic": "BMO não conseguiu interpretar essa operação.",
 }
 
 
