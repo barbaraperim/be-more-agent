@@ -114,6 +114,13 @@ export const BY_EXPRESSION: Record<Expression, Look> = {
   dizzy: look('spiral', 'squiggle', 'tonto'), // 24
   angry: look('dot', 'shout', 'bravo', 'angry'), // 07
   grumpy: look('dot', 'bigFrown', 'zangado', 'angry'), // 10
+  // Waking up from rest (one at random, the serene `calm` most often; docs/faces.md).
+  morning: look('content', 'smile', 'de bom dia'),
+  groggy: look('sideEye', 'tiny', 'ainda grogue'),
+  twinkly: look('twinkle', 'gentle', 'com os olhinhos brilhando'),
+  excited: look('sparkle', 'wide', 'animado'),
+  stretching: look('squeeze', 'laugh', 'se espreguiçando'),
+  blushing: look('content', 'cat', 'corado', 'none', ['blushPink']),
 };
 
 /**

@@ -36,6 +36,13 @@ export const expressions = [
   'dizzy',
   'angry',
   'grumpy',
+  // only on waking up from rest (backend device/rest.py WAKE_FACES)
+  'morning',
+  'groggy',
+  'twinkly',
+  'excited',
+  'stretching',
+  'blushing',
 ] as const;
 export const assistantStates = [
   'idle',

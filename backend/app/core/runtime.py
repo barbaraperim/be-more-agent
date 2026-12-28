@@ -60,7 +60,7 @@ from app.saves import SaveFileStore
 
 log = logging.getLogger(__name__)
 
-WAKE_FACE_S = 6.0  # waking up: a serene face for a moment (docs/faces.md)
+WAKE_FACE_S = 6.0  # waking up: a face for a moment, the serene one most often (docs/faces.md)
 
 
 def _async(fn: Callable[[], Any]) -> Callable[[], Awaitable[None]]:
@@ -560,7 +560,7 @@ class Runtime:
         await asyncio.to_thread(self.backlight.restore)
         self.rest.activity()
         if state == "idle":
-            await self.controller.set_expression("calm", hold_s=WAKE_FACE_S)  # Rosto-15
+            await self.controller.set_expression(self.rest.wake_face(), hold_s=WAKE_FACE_S)
             line = self.rest.wake_line()
             if line:
                 await self.emit(ShowMessageEvent(text=line))

@@ -41,6 +41,13 @@ Expression = Literal[
     "dizzy",
     "angry",
     "grumpy",
+    # only on waking up from rest (device/rest.py WAKE_FACES), never chosen by the model
+    "morning",
+    "groggy",
+    "twinkly",
+    "excited",
+    "stretching",
+    "blushing",
 ]
 ButtonName = Literal["up", "down", "left", "right", "a", "b", "start", "select"]
 ButtonAction = Literal["press", "release"]

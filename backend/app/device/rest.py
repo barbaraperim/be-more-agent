@@ -25,6 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from app.protocol import Expression
 from app.saves.store import atomic_write
 
 log = logging.getLogger(__name__)
@@ -40,6 +41,16 @@ WAKE_LINES = (
     "BMO acordou!",
     "BMO estava sonhando com circuitos elétricos.",
     "Guerreiro! BMO estava economizando energia para novas aventuras.",
+)
+# Waking up: one face at random, for a moment (docs/faces.md). The serene one most often.
+WAKE_FACES: tuple[tuple[Expression, int], ...] = (
+    ("calm", 4),  # Rosto-15, sereno
+    ("morning", 1),  # bom dia feliz
+    ("groggy", 1),  # ainda grogue
+    ("twinkly", 1),  # olhinhos brilhando
+    ("excited", 1),  # animado em te ver
+    ("stretching", 1),  # espreguiçando
+    ("blushing", 1),  # bochechinha corada
 )
 
 
@@ -168,6 +179,11 @@ class RestPolicy:
             self._last_line = self._clock()
             return ENTER_LINES[0]
         return self._maybe(ENTER_LINES, self.enter_chance)
+
+    def wake_face(self) -> Expression:
+        """The face for waking up: one of WAKE_FACES at random, the serene one most often."""
+        faces, weights = zip(*WAKE_FACES, strict=True)
+        return self._rng.choices(faces, weights=weights)[0]
 
     def wake_line(self) -> str | None:
         return self._maybe(WAKE_LINES, self.wake_chance)

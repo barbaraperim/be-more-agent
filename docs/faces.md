@@ -15,35 +15,48 @@ stays sharp at any size and costs nothing to load.
 
 ## The faces
 
-| Face          | Rosto | Label (screen readers) | Shown when                                                    |
-| ------------- | ----- | ---------------------- | ------------------------------------------------------------- |
-| `neutral`     | 01    | tranquilo              | his usual face; every other face comes back to it             |
-| `happy`       | 04    | feliz                  | model; the game finished; a chapter done; dancing             |
-| `sad`         | 03    | triste                 | model                                                         |
-| `laughing`    | 02    | rindo                  | model (something funny)                                       |
-| `shy`         | 05    | tímido                 | model (a compliment)                                          |
-| `loving`      | 19    | carinhoso              | model (affection)                                             |
-| `mischievous` | 18    | maroto                 | model (a joke, a tease)                                       |
-| `skeptical`   | 08    | desconfiado            | model ("sério mesmo?"); after the first Impostor              |
-| `surprised`   | -     | surpreso               | model; a song loading                                         |
-| `sparkly`     | 23    | deslumbrado            | model (a good surprise)                                       |
-| `shocked`     | 17    | assustado              | model (a bad surprise)                                        |
-| `hungry`      | 14    | com fome               | model (talking about food)                                    |
-| `confused`    | -     | confuso                | model (did not understand)                                    |
-| `amazed`      | 13    | encantado              | right after "tira uma foto" kept a photo                      |
-| `calm`        | 15    | sereno                 | waking up from rest, for a few seconds                        |
-| `starry`      | 20    | maravilhado            | dancing (now and then); Spotify connected; a new railway line |
-| `teary`       | 11    | emocionado             | back from the game after the Lich (moved, not sobbing)        |
-| `worried`     | 06    | preocupado             | the music cannot play (offline, no speaker); power failed     |
-| `sleepy`      | -     | com sono               | holding the blue triangle (stays until held again)            |
-| `hearts`      | 21    | apaixonado             | only when asked                                               |
-| `gloom`       | 22    | chocado                | only when asked                                               |
-| `dizzy`       | 24    | tonto                  | only when asked (it is also the `error` state's face)         |
-| `crying`      | 12    | chorando               | only when asked                                               |
-| `angry`       | 07    | bravo                  | only when asked, never chosen by the model                    |
-| `grumpy`      | 10    | zangado                | only when asked, never chosen by the model                    |
+| Face          | Rosto | Label (screen readers)    | Shown when                                                    |
+| ------------- | ----- | ------------------------- | ------------------------------------------------------------- |
+| `neutral`     | 01    | tranquilo                 | his usual face; every other face comes back to it             |
+| `happy`       | 04    | feliz                     | model; the game finished; a chapter done; dancing             |
+| `sad`         | 03    | triste                    | model                                                         |
+| `laughing`    | 02    | rindo                     | model (something funny)                                       |
+| `shy`         | 05    | tímido                    | model (a compliment)                                          |
+| `loving`      | 19    | carinhoso                 | model (affection)                                             |
+| `mischievous` | 18    | maroto                    | model (a joke, a tease)                                       |
+| `skeptical`   | 08    | desconfiado               | model ("sério mesmo?"); after the first Impostor              |
+| `surprised`   | -     | surpreso                  | model; a song loading                                         |
+| `sparkly`     | 23    | deslumbrado               | model (a good surprise)                                       |
+| `shocked`     | 17    | assustado                 | model (a bad surprise)                                        |
+| `hungry`      | 14    | com fome                  | model (talking about food)                                    |
+| `confused`    | -     | confuso                   | model (did not understand)                                    |
+| `amazed`      | 13    | encantado                 | right after "tira uma foto" kept a photo                      |
+| `calm`        | 15    | sereno                    | waking up from rest (the most frequent of the waking faces)   |
+| `starry`      | 20    | maravilhado               | dancing (now and then); Spotify connected; a new railway line |
+| `teary`       | 11    | emocionado                | back from the game after the Lich (moved, not sobbing)        |
+| `worried`     | 06    | preocupado                | the music cannot play (offline, no speaker); power failed     |
+| `sleepy`      | -     | com sono                  | holding the blue triangle (stays until held again)            |
+| `hearts`      | 21    | apaixonado                | only when asked                                               |
+| `gloom`       | 22    | chocado                   | only when asked                                               |
+| `dizzy`       | 24    | tonto                     | only when asked (it is also the `error` state's face)         |
+| `crying`      | 12    | chorando                  | only when asked                                               |
+| `angry`       | 07    | bravo                     | only when asked, never chosen by the model                    |
+| `grumpy`      | 10    | zangado                   | only when asked, never chosen by the model                    |
+| `morning`     | -     | de bom dia                | waking up (at random); or when asked                          |
+| `groggy`      | -     | ainda grogue              | waking up (at random); or when asked                          |
+| `twinkly`     | -     | com os olhinhos brilhando | waking up (at random); or when asked                          |
+| `excited`     | -     | animado                   | waking up (at random); or when asked                          |
+| `stretching`  | -     | se espreguiçando          | waking up (at random); or when asked                          |
+| `blushing`    | -     | corado                    | waking up (at random); or when asked                          |
 
 Rosto-16 was left out (too close to 08).
+
+**Waking up from rest** shows one face for 6 s, drawn at random (`WAKE_FACES` in
+`backend/app/device/rest.py`): `calm` (sereno) with weight 4, about 40% of the time, and each of
+`morning` (∪ eyes and a big smile), `groggy` (half-lidded, a tiny mouth), `twinkly` (sparkle eyes,
+a soft smile), `excited` (big shiny eyes, a wide open smile), `stretching` (squeezed eyes, the
+end of a yawn) and `blushing` (∪ eyes, the shy mouth, pink cheeks) with weight 1, about 10% each.
+The model never picks these by itself; they can be asked for by name ("faz cara de grogue").
 
 ## A tap on the face: he dodges the finger
 
