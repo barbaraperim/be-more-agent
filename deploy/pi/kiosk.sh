@@ -3,8 +3,9 @@
 # autostart (scripts/pi/install.sh); managed with scripts/pi/bmo.sh (docs/production.md).
 #
 # One loop per session (a lock), which owns its Chromium:
-#   - waits up to 20 s for the backend; if it is not up by then, opens kiosk-start.html,
-#     which keeps trying (1 s growing to 10 s, forever) and opens BMO's screen once it answers
+#   - waits up to 3 s for the backend (longer showed the desktop meanwhile); if it is not up
+#     by then, opens kiosk-start.html, which keeps trying (1 s growing to 10 s, forever) and
+#     opens BMO's screen once it answers
 #   - reopens Chromium when it closes or crashes (2 s, growing to 30 s while it keeps failing)
 #   - watchdog: the backend answers but no screen has been connected for 60 s (Chromium stuck
 #     on an error page, say): Chromium is reopened
@@ -30,7 +31,7 @@ OFF_FLAG="$CONF/kiosk-off"
 MAINT_FLAG="$CONF/maintenance"
 POLICY="${BMO_CHROMIUM_POLICY:-/etc/chromium/policies/managed/bmo-kiosk.json}"
 START_PAGE="$ROOT/deploy/pi/kiosk-start.html"
-WAIT_S="${BMO_KIOSK_WAIT_S:-20}"
+WAIT_S="${BMO_KIOSK_WAIT_S:-3}"
 WATCHDOG_S="${BMO_KIOSK_WATCHDOG_S:-60}" # 0: no watchdog
 TICK_S="${BMO_KIOSK_TICK_S:-5}"
 PRINT=false

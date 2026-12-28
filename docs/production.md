@@ -143,6 +143,9 @@ With `deploy.sh`, roll back from the development computer: check out the older c
   Pi, Chromium 156 offered "inglês → português" over BMO's face.
 - **Relaunch.** Chromium is reopened 2 s after it closes, waiting longer (up to 30 s) while it
   keeps crashing within a minute.
+- **Backend late.** The loop waits at most 3 s for `/api/health` (`BMO_KIOSK_WAIT_S`), then
+  opens the waiting page, BMO's face with "Ligando…". With the 20 s it had at first, the Pi
+  showed its desktop (panel, wastebasket) all that time.
 - **Watchdog.** If the backend answers but no screen has been connected for 60 s, Chromium is
   reopened (`BMO_KIOSK_WATCHDOG_S`, 0 = off). This covers an error page, a blank page, or a
   waiting page that cannot see the backend.
@@ -210,19 +213,23 @@ automatically: removing access is never automatic.
 
 ## 9. Risks and what is not validated
 
-- **Not run on the Pi:** the service, the kiosk loop, the policy, the waiting page and the
-  watchdog have only run with fakes and on a development computer.
-- **The waiting page on Chromium 156:** it was verified on Chrome 158 (§10), where a local
-  file can reach `127.0.0.1` without CORS. If a Chromium on the Pi blocks that, the watchdog
-  takes over: within ~60 s of the backend answering, Chromium is reopened straight on BMO.
-- **The policy path:** Debian's Chromium reads `/etc/chromium/policies/managed/`. The Pi has no
-  such folder yet; check `chrome://policy` once (`bmo.sh kiosk off`, open Chromium with
-  `--user-data-dir=~/.config/bmo-kiosk`).
-- **The pointer:** CSS hides it once Chromium has the pointer. Check after a boot without
-  touching the screen. If labwc still draws one, it is labwc's own default cursor.
+- **Run on the Pi 5 on 2026-12-28, not all of it.** Results are in §11. The run found five
+  problems, all fixed in this change:
+  - a translate bubble over the face;
+  - labwc's arrow until the first touch;
+  - `journalctl --user` empty on Raspberry Pi OS;
+  - `bmo.sh kiosk restart` failing on the lock;
+  - the desktop showing while the kiosk waited 20 s for the backend.
+
+  The policy works in the Pi's Chromium 156. The waiting page reaches the backend from a local
+  file there (BMO opened 2 s after the backend answered).
+
+- **Not run on the Pi yet:** a power cut, an offline start, the 90 s state (checked on a PC),
+  update and rollback, an hour idle, a restart with music playing, a talk with BMO through the
+  kiosk.
 - **Desktop popups over the kiosk:** the panel (`wf-panel-pi`) and XDG autostart (an on-screen
-  keyboard `squeekboard`, `pwrkey`, `pprompt`) are the system's and left alone. Watch for any
-  that appears over BMO.
+  keyboard `squeekboard`, `pwrkey`, `pprompt`) are the system's and left alone. None showed over
+  BMO in the Pi tests; watch for one that does.
 - **Logs vanish on reboot:** Raspberry Pi OS keeps the journal in RAM (`Storage=volatile`,
   which spares the SD card). After a crash and a reboot, `bmo.sh logs` starts empty; the
   deployment history in `~/.local/state/bmo/` survives. Keeping logs is the owner's choice (a
@@ -238,13 +245,13 @@ automatically: removing access is never automatic.
 
 ## 10. Tests: what was run where
 
-| Kind                                   | What                                                                                                                                                                                                                                                                                      | Result      |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| Automated (pytest)                     | `tests/test_production.py` (serving, caching, types, fallback, warnings, diagnostics), `tests/test_kiosk.py` (the real `kiosk.sh` with a fake Chromium and backend), `tests/test_pi_scripts.py` (`install.sh`, `build-frontend.sh`, `bmo.sh` on a fake Pi, including a real git rollback) | pass        |
-| Automated (vitest)                     | `src/device/kiosk.test.ts` (pointer only on the production kiosk)                                                                                                                                                                                                                         | pass        |
-| Unit file                              | `systemd-analyze --user verify` on the rendered unit (systemd 249: `RestartSteps` ignored there, supported on the Pi's 257)                                                                                                                                                               | pass        |
-| Browser (headless Chrome 158, 800×480) | the production build from the backend; the waiting page opening BMO when the backend comes up; the 90 s state; maintenance; a non-local address refused; no pointer; no scroll; headers; SIGTERM in ≤ 5.2 s with a stalled client                                                         | 17/17       |
-| Hardware                               | §11 below and [raspberry-pi.md §7](raspberry-pi.md#7-physical-checklist-raspberry-pi-5)                                                                                                                                                                                                   | **pending** |
+| Kind                                   | What                                                                                                                                                                                                                                                                                      | Result       |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Automated (pytest)                     | `tests/test_production.py` (serving, caching, types, fallback, warnings, diagnostics), `tests/test_kiosk.py` (the real `kiosk.sh` with a fake Chromium and backend), `tests/test_pi_scripts.py` (`install.sh`, `build-frontend.sh`, `bmo.sh` on a fake Pi, including a real git rollback) | pass         |
+| Automated (vitest)                     | `src/device/kiosk.test.ts` (pointer only on the production kiosk)                                                                                                                                                                                                                         | pass         |
+| Unit file                              | `systemd-analyze --user verify` on the rendered unit (systemd 249: `RestartSteps` ignored there, supported on the Pi's 257)                                                                                                                                                               | pass         |
+| Browser (headless Chrome 158, 800×480) | the production build from the backend; the waiting page opening BMO when the backend comes up; the 90 s state; maintenance; a non-local address refused; no pointer; no scroll; headers; SIGTERM in ≤ 5.2 s with a stalled client                                                         | 17/17        |
+| Hardware                               | Pi 5, 2026-12-28: §11 (results after the table); [raspberry-pi.md §7](raspberry-pi.md#7-physical-checklist-raspberry-pi-5)                                                                                                                                                                | partial: §11 |
 
 ## 11. Hardware checklist for production (on the Pi)
 
@@ -253,16 +260,39 @@ In addition to [raspberry-pi.md §7](raspberry-pi.md#7-physical-checklist-raspbe
 
 | #   | What                   | How                                                                                             | Passes when                                                                                            | Result |
 | --- | ---------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------ |
-| P1  | Install from the clone | §2, then `bmo.sh status`                                                                        | SUMMARY without ✘; status: service active, health ok, no warnings, policy present                      | ☐      |
-| P2  | Cold boot              | power off and on; time it                                                                       | BMO's face without touching anything; no desktop, no Chromium dialog; note the seconds                 | ☐      |
-| P3  | Backend late           | `bmo.sh stop`, `bmo.sh kiosk restart`, wait 2 min, `bmo.sh start`                               | waiting page, then "não conseguiu acordar" at 90 s, then BMO opens by itself within ~10 s of the start | ☐      |
-| P4  | Policy                 | the kiosk's `chrome://policy` (see §9); talk to BMO; a sound on start                           | the three policies listed for 127.0.0.1:8000; no microphone prompt; sound without a tap                | ☐      |
-| P5  | Crash relaunch         | `pkill -f 'user-data-dir=.*bmo-kiosk'` three times in a row                                     | Chromium comes back each time; `bmo.sh logs kiosk` shows the growing delay                             | ☐      |
-| P6  | One kiosk              | run `deploy/pi/kiosk.sh` by hand while it runs                                                  | "already running"; still one Chromium                                                                  | ☐      |
-| P7  | Pointer and touch      | boot without a mouse; tap the face, menus and the game                                          | no arrow anywhere; every tap acts once                                                                 | ☐      |
+| P1  | Install from the clone | §2, then `bmo.sh status`                                                                        | SUMMARY without ✘; status: service active, health ok, no warnings, policy present                      | ✔      |
+| P2  | Cold boot              | power off and on; time it                                                                       | BMO's face without touching anything; no desktop, no Chromium dialog; note the seconds                 | ◐      |
+| P3  | Backend late           | `bmo.sh stop`, `bmo.sh kiosk restart`, wait 2 min, `bmo.sh start`                               | waiting page, then "não conseguiu acordar" at 90 s, then BMO opens by itself within ~10 s of the start | ◐      |
+| P4  | Policy                 | the kiosk's `chrome://policy` (see §9); talk to BMO; a sound on start                           | the three policies listed for 127.0.0.1:8000; no microphone prompt; sound without a tap                | ◐      |
+| P5  | Crash relaunch         | `pkill -f 'user-data-dir=.*bmo-kiosk'` three times in a row                                     | Chromium comes back each time; `bmo.sh logs kiosk` shows the growing delay                             | ◐      |
+| P6  | One kiosk              | run `deploy/pi/kiosk.sh` by hand while it runs                                                  | "already running"; still one Chromium                                                                  | ✔      |
+| P7  | Pointer and touch      | boot without a mouse; tap the face, menus and the game                                          | no arrow anywhere; every tap acts once                                                                 | ◐      |
 | P8  | No blanking            | leave it 1 h idle (rest mode off)                                                               | the screen stays on (BMO's own dimming only when rest is on)                                           | ☐      |
-| P9  | Maintenance            | `bmo.sh maintenance on`, `bmo.sh stop`, `bmo.sh start`, `bmo.sh maintenance off`                | "em manutenção" the whole time; BMO back afterwards; still in maintenance after a reboot in between    | ☐      |
+| P9  | Maintenance            | `bmo.sh maintenance on`, `bmo.sh stop`, `bmo.sh start`, `bmo.sh maintenance off`                | "em manutenção" the whole time; BMO back afterwards; still in maintenance after a reboot in between    | ◐      |
 | P10 | Kiosk off              | `bmo.sh kiosk off`; reboot; `bmo.sh kiosk on`                                                   | desktop after the reboot; BMO back after `on`                                                          | ☐      |
 | P11 | Update and rollback    | `git pull` + `bmo.sh update`; then `bmo.sh rollback`; then `git checkout main && bmo.sh update` | each step ends healthy; rollback offline uses `dist.prev`; `data/` intact                              | ☐      |
 | P12 | Offline start          | Wi-Fi off; reboot                                                                               | BMO's face and the game work; the face shows offline                                                   | ☐      |
-| P13 | Restart under load     | music playing in the kiosk; `bmo.sh restart`                                                    | back within seconds (never the 20 s stop timeout); the screen reconnects by itself                     | ☐      |
+| P13 | Restart under load     | music playing in the kiosk; `bmo.sh restart`                                                    | back within seconds (never the 20 s stop timeout); the screen reconnects by itself                     | ◐      |
+
+### Results on the Pi 5 (2026-12-28)
+
+Chromium 156.0.8078.159 and labwc 0.20.2, run over SSH, with screenshots of the real screen
+(`grim`). ✔ passed; ◐ partly run; ☐ pending.
+
+- **P1 ✔** Install and admin from the clone, then the install again: SUMMARY without ✘ both
+  times, `.env: nada a mudar` the second time, `bmo.sh status` healthy.
+- **P2 ◐** A reboot, not a power cut: BMO's face 27–32 s after boot, no dialog. After the fixes,
+  no translate bubble and no arrow.
+- **P3 ◐** Backend stopped for 35 s: the waiting page ("Ligando…"), then BMO 2 s after the
+  backend answered. The 90 s state was not waited for on the Pi.
+- **P4 ◐** A throwaway headless Chromium on the Pi, under the same machine policy: microphone
+  and sound without a prompt on `127.0.0.1:8000` and `localhost:8000`, refused on
+  `127.0.0.2:8000`. Talking to BMO through the kiosk is still to do.
+- **P5 ◐** Chromium killed once: reopened, the screen back in 4 s, no arrow.
+- **P6 ✔** `deploy/pi/kiosk.sh` by hand: "already running", still one Chromium.
+- **P7 ◐** No arrow after a boot, with the mouse receiver plugged in. Taps not checked.
+- **P9 ◐** The maintenance page through `stop` and `start`; BMO back 8 s after
+  `maintenance off`. Not checked across a reboot.
+- **P13 ◐** `bmo.sh restart` without music: answering in 3 s, the screen back in 5 s.
+- Also: `bmo.sh kiosk restart` twice in a row after the lock fix, the screen back in 5 s and
+  2 s. Spotify's Widevine module was in the kiosk profile a minute after the first boot.
