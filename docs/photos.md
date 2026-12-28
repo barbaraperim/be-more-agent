@@ -34,7 +34,7 @@ celular", below).
    nossa") is a deterministic local command (`providers/commands.py`): no model, works
    offline. A longer sentence may go to a model, which can call `take_photo`; the handler
    refuses (`not_requested`) unless the person's own message asks for a photo
-   (`PHOTO_INTENT`, checked in code). In the gallery, △ (triangle tap) takes one
+   (`PHOTO_INTENT`, checked in code). In the gallery, a triangle tap takes one
    (`POST /api/photos/capture`).
 2. **Before the camera opens**, `PhotoAlbum.take()` checks the album is not full, so a full
    album never opens the camera.
@@ -172,9 +172,9 @@ owns it and sends `app_mode`; the screen shows `PhotoGallery` over the face whil
 
 | Screen   | Buttons                                                                    |
 | -------- | -------------------------------------------------------------------------- |
-| grid     | D-pad moves (3 columns), A opens, △ (triangle tap) takes a photo, B leaves; empty album: A takes one |
+| grid     | D-pad moves (3 columns), A opens, a triangle tap takes a photo, B leaves; empty album: A takes one |
 | photo    | ◀ ▶ previous / next, A options, B back to the grid                          |
-| options  | ▲ ▼ choose "Mandar para o celular" / "Mandar todas" / "Apagar", A ok, B back |
+| options  | up/down choose "Mandar para o celular" / "Mandar todas" / "Apagar", A ok, B back |
 | confirm  | "Apagar essa foto?" A deletes, B keeps                                       |
 | QR code  | B closes (and revokes the links); expired: A makes another                  |
 
@@ -186,7 +186,7 @@ the gallery uses `POST /api/photos/capture`, so the same `keep` capture overlay 
 a shutter click (Web Audio, no flash), the thumbnail (canvas, JPEG 0.8) uploaded before the
 photo (JPEG 0.85). The dashboard's "last frame" only keeps BMO's `look` frames.
 
-Verified 2026-12-24 in headless Chrome with a fake camera: face → ▼ → empty gallery → △
+Verified 2026-12-24 in headless Chrome with a fake camera: face → down → empty gallery → triangle tap
 (countdown, saved) → grid → photo → options → QR code → delete → leave. The share page and
 download worked from the LAN address; the API answered 403 there. Not yet verified: scanning
 the QR code with a real phone.

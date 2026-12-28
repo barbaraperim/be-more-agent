@@ -237,7 +237,7 @@ export function VideoMenu({
           {account?.lost && !account.connected && (
             <p className="video-menu-note">O login do YouTube expirou: conecte de novo.</p>
           )}
-          <p className="video-menu-hint">▲ ▼: escolher · A: abrir · △: falar · B: voltar</p>
+          <p className="video-menu-hint">Setas: escolher · A: abrir · ▲: falar · B: voltar</p>
         </>
       )}
       {screen.kind === 'keyboard' && (
@@ -250,7 +250,7 @@ export function VideoMenu({
             onTap={(row, col) => tap({ kind: 'key', row, col })}
           />
           <p className="video-menu-hint">
-            ✚: mover · A: tecla · △: apagar · OK: buscar · B: voltar
+            Setas: mover · A: tecla · ▲: apagar · OK: buscar · B: voltar
           </p>
         </>
       )}
@@ -271,7 +271,7 @@ export function VideoMenu({
             rows={screen.items.map((v) => ({ key: v.id, title: v.title, detail: v.channel }))}
             onTap={(index) => tap({ kind: 'row', index })}
           />
-          <p className="video-menu-hint">▲ ▼: escolher · A: assistir · △: falar · B: voltar</p>
+          <p className="video-menu-hint">Setas: escolher · A: assistir · ▲: falar · B: voltar</p>
         </>
       )}
       {screen.kind === 'playlists' && (
@@ -286,7 +286,7 @@ export function VideoMenu({
             }))}
             onTap={(index) => tap({ kind: 'row', index })}
           />
-          <p className="video-menu-hint">▲ ▼: escolher · A: abrir · △: falar · B: voltar</p>
+          <p className="video-menu-hint">Setas: escolher · A: abrir · ▲: falar · B: voltar</p>
         </>
       )}
       {screen.kind === 'channels' && (
@@ -297,7 +297,7 @@ export function VideoMenu({
             rows={screen.items.map((c) => ({ key: c.id, title: c.title }))}
             onTap={(index) => tap({ kind: 'row', index })}
           />
-          <p className="video-menu-hint">▲ ▼: escolher · A: abrir · △: falar · B: voltar</p>
+          <p className="video-menu-hint">Setas: escolher · A: abrir · ▲: falar · B: voltar</p>
         </>
       )}
       {screen.kind === 'login' && <Login account={account} />}

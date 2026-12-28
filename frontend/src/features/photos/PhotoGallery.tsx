@@ -43,9 +43,9 @@ interface ShareState {
 }
 
 const HINTS: Record<GalleryState['view'], string> = {
-  grid: 'A: abrir · △: tirar foto · B: sair',
+  grid: 'A: abrir · ▲: tirar foto · B: sair',
   photo: '◀ ▶: passar · A: opções · B: voltar',
-  actions: '▲ ▼: escolher · A: ok · B: voltar',
+  actions: 'Setas: escolher · A: ok · B: voltar',
   confirm: 'A: apagar · B: não',
   share: 'B: fechar',
 };

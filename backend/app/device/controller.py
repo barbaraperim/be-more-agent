@@ -301,9 +301,9 @@ class DeviceController:
         if button == "select":
             await self.open_game(START_GAME_ID)
         elif button == "down":
-            await self.open_photos()  # ▼ on the face: BMO's photos
+            await self.open_photos()  # down on the face: BMO's photos
         elif button == "up":
-            await self.open_music()  # ▲ on the face: the music mode
+            await self.open_music()  # up on the face: the music mode
         elif button == "right":
             await self.open_overlay("settings")  # ▶ on the face: settings (Wi-Fi, power)
         elif button == "left" and self.on_video_menu is not None:

@@ -114,7 +114,7 @@ describe('the video menu', () => {
     expect(ids(CONNECTED)).toEqual(['search', 'playlists', 'likes', 'channels', 'disconnect']);
   });
 
-  it('opens the keyboard from the menu; B goes back to the face, △ talks', () => {
+  it('opens the keyboard from the menu; B goes back to the face, the triangle talks', () => {
     expect(top(press(newMenu(), null, 'a').state).kind).toBe('keyboard');
     expect(press(newMenu(), null, 'b').effects).toEqual([{ kind: 'leave' }]);
     expect(press(newMenu(), null, 'select').effects).toEqual([{ kind: 'talk' }]);
@@ -122,7 +122,7 @@ describe('the video menu', () => {
     expect(menuTap(newMenu(), null, { kind: 'row', index: 3 }).state).toEqual(newMenu());
   });
 
-  it('types with the buttons, △ deletes, and OK searches the tidied text', () => {
+  it('types with the buttons, the triangle deletes, and OK searches the tidied text', () => {
     // From "1" (row 1 col 0 is "q"): A types q, ▶ moves to w, A types w.
     const { state } = press(keyboard(), null, 'a', 'right', 'a', 'select', 'a');
     expect(state.keyboard.text).toBe('qw');
@@ -151,7 +151,7 @@ describe('the video menu', () => {
     expect(press(state, null, 'a').state.keyboard.text).toBe('queen');
   });
 
-  it('shows the results; ▲ ▼ choose, A or a tap plays that list, B goes back to the text', () => {
+  it('shows the results; up/down choose, A or a tap plays that list, B goes back to the text', () => {
     const state = results();
     expect(top(state)).toMatchObject({ kind: 'videos', title: '“queen”', list: 7, index: 0 });
     expect(press(state, null, 'down', 'a').effects).toEqual([{ kind: 'play', list: 7, index: 1 }]);

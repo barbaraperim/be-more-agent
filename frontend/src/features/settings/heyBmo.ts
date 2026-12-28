@@ -34,7 +34,7 @@ export const HEY_TEXT = {
     'Ele escuta aqui mesmo: nada sai do BMO antes de ele acordar.',
   sensitivityHelp: 'Alta acorda mais fácil, mas também pode acordar sem ninguém chamar.',
   failed: 'Da última vez, BMO não conseguiu ouvir:',
-  hint: '▲ ▼: escolher · ◀ ▶ ou A: mudar · B: voltar',
+  hint: 'Setas: escolher · ◀ ▶ ou A: mudar · B: voltar',
 };
 
 type WakePrefs = Pick<VoiceSettings, 'wakeWord' | 'wakeThreshold'>;

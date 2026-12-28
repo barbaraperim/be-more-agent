@@ -30,7 +30,7 @@ export type VideoEffect =
   | { kind: 'volume'; step: 1 | -1 }
   | { kind: 'none' };
 
-/** The music mode's convention: A play/pause, ◀▶ previous/next, ▲▼ volume, B back. The
+/** The music mode's convention: A play/pause, ◀▶ previous/next, up/down volume, B back. The
  * triangle's hold (START) does nothing here: the backend ignores it while an overlay is open. */
 export function videoButton(button: ButtonName): VideoEffect {
   switch (button) {

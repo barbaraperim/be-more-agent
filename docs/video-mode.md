@@ -34,15 +34,15 @@ menu; `VideoMode.tsx` + `videoPlayer.ts`: the player; `youtubeApi.ts`, `video.cs
 ◀ on the face, or B on a video. It has BMO's screen colours, like the settings.
 
 - **Buscar vídeo** opens BMO's on-screen keyboard (the Wi-Fi password's, `KeyboardView.tsx`):
-  ✚ moves, A types the key, △ deletes, **OK** searches, B goes back. A tap on a key (the
+  the D-pad moves, A types the key, the triangle deletes, **OK** searches, B goes back. A tap on a key (the
   touchscreen) types it too.
-- The 5 results (title and channel): ▲ ▼ choose, A (or a tap) plays the list **from that
+- The 5 results (title and channel): up/down choose, A (or a tap) plays the list **from that
   one**, B goes back to the keyboard with the text still there.
 - With her account connected (below): **Minhas playlists**, **Vídeos curtidos**,
   **Inscrições** and **Desconectar o YouTube**; without it, **Conectar o YouTube** (only when
   the login client is set up).
 - The screens stack: B goes back one, to the row she was on (a playlist's videos → her
-  playlists → the menu). A list shows 6 rows at a time and scrolls with ▲ ▼ (`11/50`
+  playlists → the menu). A list shows 6 rows at a time and scrolls with up/down (`11/50`
   under it).
 - B on a video picked here comes back to the list it was picked from. The typed text stays
   until the mode closes.

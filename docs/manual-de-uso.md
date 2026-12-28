@@ -9,12 +9,12 @@ voz: não precisa de teclado, mouse nem computador.
 
 ## 1. Os botões
 
-| Botão                | No rosto do BMO                                      | Dentro do jogo                                       |
-| -------------------- | ---------------------------------------------------- | ---------------------------------------------------- |
-| Cruz amarela ▲ ▼ ◀ ▶ | ▲ música · ▼ fotos · ◀ vídeos · ▶ configurações      | andar, escolher nos menus                            |
-| Vermelho (A)         | **segure e fale** com o BMO                          | conversar, ler, abrir portas, avançar, confirmar     |
-| Verde (B)            | interromper o BMO enquanto ele pensa ou fala         | cancelar; sem nada aberto, volta para o rosto do BMO |
-| Triângulo azul       | **toque**: abre o jogo · **segure**: carinha de sono | toque: menu do BMO · segure: pausa (salvar, opções)  |
+| Botão                | No rosto do BMO                                          | Dentro do jogo                                       |
+| -------------------- | -------------------------------------------------------- | ---------------------------------------------------- |
+| Cruz amarela (setas) | cima: música · baixo: fotos · ◀ vídeos · ▶ configurações | andar, escolher nos menus                            |
+| Vermelho (A)         | **segure e fale** com o BMO                              | conversar, ler, abrir portas, avançar, confirmar     |
+| Verde (B)            | interromper o BMO enquanto ele pensa ou fala             | cancelar; sem nada aberto, volta para o rosto do BMO |
+| Triângulo azul       | **toque**: abre o jogo · **segure**: carinha de sono     | toque: menu do BMO · segure: pausa (salvar, opções)  |
 
 Regra geral em todas as telas: **vermelho confirma, verde volta**. Quando a tela mostra
 "▲", é um toque no triângulo; "segure ▲" é segurar por meio segundo.
@@ -116,15 +116,16 @@ tela mostra "Spotify conectado! 🎶". Para trocar de conta: "BMO, troca a conta
 **Ouvir:** peça por voz ("toca …", "pausa a música", "próxima") ou abra o Spotify no celular
 e escolha o aparelho **BMO** na lista de dispositivos.
 
-**Modo música** (▲ no rosto, ou "BMO, modo música"): o BMO dança junto e mostra a música.
+**Modo música** (cruz para cima no rosto, ou "BMO, modo música"): o BMO dança junto e mostra a
+música.
 
-| Botão      | Faz                       |
-| ---------- | ------------------------- |
-| Vermelho   | tocar / pausar            |
-| ◀ ▶        | música anterior / próxima |
-| ▲ ▼        | volume                    |
-| Toque no △ | falar com o BMO           |
-| Verde      | voltar para o rosto       |
+| Botão              | Faz                       |
+| ------------------ | ------------------------- |
+| Vermelho           | tocar / pausar            |
+| ◀ ▶                | música anterior / próxima |
+| Cima / baixo       | volume                    |
+| Toque no triângulo | falar com o BMO           |
+| Verde              | voltar para o rosto       |
 
 Sair do modo música **não** para a música. Quando você fala com o BMO, a música abaixa e
 depois volta sozinha.
@@ -135,9 +136,9 @@ depois volta sozinha.
 no lugar do rosto do BMO. Ele procura alguns vídeos e passa um depois do outro.
 
 **Sem falar:** ◀ no rosto abre o menu **Vídeos** → **Buscar vídeo** → digite no teclado da
-tela (a cruz anda, vermelho digita a tecla, △ apaga; tocar na tecla também digita) → **OK**.
-Aparecem 5 vídeos: ▲ ▼ escolhem, vermelho (ou um toque) assiste. O verde volta: do vídeo para
-a lista, da lista para o teclado, e do menu para o rosto.
+tela (a cruz anda, vermelho digita a tecla, toque no triângulo apaga; tocar na tecla também
+digita) → **OK**. Aparecem 5 vídeos: a cruz escolhe, vermelho (ou um toque) assiste. O verde
+volta: do vídeo para a lista, da lista para o teclado, e do menu para o rosto.
 
 **Sua conta do YouTube:** no menu, **Conectar o YouTube** mostra um QR code e um código. No
 celular, abra google.com/device (ou aponte a câmera para o QR code), digite o código e
@@ -145,13 +146,13 @@ permita. Pronto: o menu passa a ter **Minhas playlists**, **Vídeos curtidos** e
 **Inscrições** (os canais que você segue). É uma vez só; para sair, **Desconectar o
 YouTube**. O BMO só vê a conta: não curte, não comenta, não muda nada.
 
-| Botão      | Faz                           |
-| ---------- | ----------------------------- |
-| Vermelho   | tocar / pausar                |
-| ◀ ▶        | vídeo anterior / próximo      |
-| ▲ ▼        | volume do vídeo               |
-| Toque no △ | falar com o BMO               |
-| Verde      | voltar ao menu (o vídeo para) |
+| Botão              | Faz                           |
+| ------------------ | ----------------------------- |
+| Vermelho           | tocar / pausar                |
+| ◀ ▶                | vídeo anterior / próximo      |
+| Cima / baixo       | volume do vídeo               |
+| Toque no triângulo | falar com o BMO               |
+| Verde              | voltar ao menu (o vídeo para) |
 
 - Quando você fala com o BMO, o vídeo pausa e o rosto dele volta; depois o vídeo continua.
   Também dá para pedir "pausa o vídeo", "continua o vídeo", "próximo vídeo" e "fecha o
@@ -164,9 +165,9 @@ YouTube**. O BMO só vê a conta: não curte, não comenta, não muda nada.
 "BMO, tira uma foto" (ou "tira uma selfie", "tira uma foto nossa"). As fotos ficam guardadas
 **só no BMO**, até 200 fotos.
 
-**Álbum** (▼ no rosto, ou "BMO, mostra as fotos"):
+**Álbum** (cruz para baixo no rosto, ou "BMO, mostra as fotos"):
 
-- Cruz para escolher, vermelho abre, toque no △ tira uma foto nova, verde sai.
+- Cruz para escolher, vermelho abre, toque no triângulo tira uma foto nova, verde sai.
 - Com uma foto aberta: ◀ ▶ passam, vermelho abre as opções: **Mandar para o celular**,
   **Mandar todas** ou **Apagar**.
 - **Mandar para o celular** mostra um QR code. Escaneie com o celular **no mesmo Wi-Fi** e
@@ -174,10 +175,11 @@ YouTube**. O BMO só vê a conta: não curte, não comenta, não muda nada.
 
 ## 7. Wi-Fi
 
-▶ (Configurações) → **Wi-Fi**. Escolha a rede com ▲ ▼, vermelho para **Conectar**, e
+▶ (Configurações) → **Wi-Fi**. Escolha a rede com a cruz, vermelho para **Conectar**, e
 digite a senha no teclado da tela:
 
-- a cruz anda pelas teclas, o **vermelho** aperta, o **toque no △** apaga, o **verde** cancela;
+- a cruz anda pelas teclas, o **vermelho** aperta, o **toque no triângulo** apaga, o **verde**
+  cancela;
 - **ABC / abc** troca maiúsculas e minúsculas; **?!@** e **#+=** mostram números e símbolos;
 - **mostrar** deixa ver a senha; **OK** conecta.
 
