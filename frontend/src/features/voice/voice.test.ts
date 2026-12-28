@@ -19,7 +19,13 @@ import { forSpeech } from './pronounce';
 import { MIC_ERROR_LINES, MicCancelled, MicError, type RecorderOptions } from './recorder';
 import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from './settings';
 import { SpeechQueue, takeSentences, type SpeechPlaybackEvent } from './speechQueue';
-import { BrowserTTSProvider, MockTTSProvider, PiperTTSProvider, TextOnlyTTSProvider } from './tts';
+import {
+  BrowserTTSProvider,
+  MockTTSProvider,
+  PiperTTSProvider,
+  TextOnlyTTSProvider,
+  type TextToSpeechProvider,
+} from './tts';
 import { EndOfSpeechDetector } from './vad';
 import { TARGET_RATE, concat, downsample, encodeWav, rms } from './wav';
 
@@ -234,6 +240,77 @@ describe('speech queue fallback', () => {
     await vi.waitFor(() => expect(events.at(-1)?.name).toBe('speech.completed'));
     expect(spare.spoken).toEqual(['Oi!', 'Tudo bem?']);
     expect(events.some((e) => e.name === 'speech.failed')).toBe(false);
+  });
+});
+
+/** A voice that takes a while to make each sentence (Piper on the Pi), driven by the test. */
+function slowVoice() {
+  let calls = 0;
+  let startSound = (): void => undefined;
+  let endSound = (): void => undefined;
+  const provider: TextToSpeechProvider = {
+    name: 'piper',
+    audible: true,
+    available: () => true,
+    voices: () => [],
+    speak: (_text, options, signal) =>
+      new Promise<void>((resolve, reject) => {
+        calls += 1;
+        startSound = () => options.onStart?.();
+        endSound = resolve;
+        signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError')));
+      }),
+  };
+  return {
+    provider,
+    calls: () => calls,
+    startSound: () => startSound(),
+    endSound: () => endSound(),
+  };
+}
+
+describe('mouth follows the sound', () => {
+  function queueWith(voice: TextToSpeechProvider) {
+    const active: boolean[] = [];
+    const events: SpeechPlaybackEvent[] = [];
+    const queue = new SpeechQueue({
+      provider: () => voice,
+      options: () => ({ voiceId: null, rate: 1, pitch: 1, volume: 1, lang: 'pt-BR' }),
+      focus: new AudioFocus(),
+      onEvent: (e) => events.push(e),
+      onActive: (a) => active.push(a),
+    });
+    return { queue, active, events };
+  }
+
+  it('stays still while the voice is being made, and moves only while it plays', async () => {
+    const v = slowVoice();
+    const q = queueWith(v.provider);
+    q.queue.update('r1', 'Oi! Tudo bem?', true);
+    await tick();
+    expect(v.calls()).toBe(1); // synthesizing the first sentence: silent
+    expect(q.active).not.toContain(true);
+    v.startSound();
+    expect(q.active.at(-1)).toBe(true);
+    v.endSound();
+    await vi.waitFor(() => expect(v.calls()).toBe(2));
+    // Between sentences (the next one is being made): still again.
+    expect(q.active.at(-1)).toBe(false);
+    v.startSound();
+    expect(q.active.at(-1)).toBe(true);
+    v.endSound();
+    await vi.waitFor(() => expect(q.events.at(-1)?.name).toBe('speech.completed'));
+    expect(q.active.at(-1)).toBe(false);
+  });
+
+  it('never starts moving for a sentence that was cancelled before its sound', async () => {
+    const v = slowVoice();
+    const q = queueWith(v.provider);
+    q.queue.update('r1', 'Uma resposta longa.', true);
+    await tick();
+    q.queue.cancel();
+    v.startSound(); // the audio element answers late
+    expect(q.active).not.toContain(true);
   });
 });
 
@@ -591,6 +668,29 @@ describe('voice controller', () => {
   });
 });
 
+describe('answer written on screen', () => {
+  it('is not written while BMO says it aloud', () => {
+    const h = makeController();
+    expect(h.c.get().showText).toBe(false);
+    h.c.speech({ requestId: 'r1', text: 'Oi! Tudo bem?', done: true });
+    expect(h.c.get().showText).toBe(false);
+  });
+
+  it('is written when there is no audible voice', () => {
+    const h = makeController({ settings: { tts: 'text' } });
+    expect(h.c.get().showText).toBe(true);
+  });
+
+  it('is written when the voice breaks, and the next answer is said aloud again', async () => {
+    const h = makeController({ deps: { ttsProviders: { mock: new MockTTSProvider(0, true) } } });
+    expect(h.c.get().showText).toBe(false);
+    h.c.speech({ requestId: 'r1', text: 'Oi! Tudo bem?', done: true });
+    await vi.waitFor(() => expect(h.c.get().showText).toBe(true));
+    h.c.speech({ requestId: 'r2', text: 'Outra coisa.', done: false });
+    expect(h.c.get().showText).toBe(false);
+  });
+});
+
 describe('face follows the voice', () => {
   it('talks while audio plays and rests between sentences', () => {
     expect(faceState('thinking', true, true)).toBe('speaking');
@@ -616,6 +716,23 @@ describe('pronunciation', () => {
   it('says BMO as "Bimo" and leaves other words alone', () => {
     expect(forSpeech('BMO acha que sim! O bmo, BMO.')).toBe('Bimo acha que sim! O Bimo, Bimo.');
     expect(forSpeech('BMOX e SUBMODO')).toBe('BMOX e SUBMODO');
+  });
+
+  it('hums "hmm" instead of spelling it', () => {
+    expect(forSpeech('Hmmm...')).toBe('Humm...');
+    expect(forSpeech('Hmm, boa pergunta!')).toBe('Humm, boa pergunta!');
+    expect(forSpeech('Hmmm, hmmm...')).toBe('Humm, Humm...');
+    expect(forSpeech('Mmm, que delícia')).toBe('Humm, que delícia');
+    expect(forSpeech('hm')).toBe('Humm');
+    // Words with a vowel are said as they are.
+    expect(forSpeech('Humm, deixa o BMO pensar...')).toBe('Humm, deixa o Bimo pensar...');
+    expect(forSpeech('Hum, hambúrguer a 5 km')).toBe('Hum, hambúrguer a 5 km');
+  });
+
+  it('leaves nothing for Piper to spell in the thinking sounds', () => {
+    for (const sound of THINKING_SOUNDS) {
+      expect(forSpeech(sound)).not.toMatch(/\bh+m+\b|\bm{3,}\b|\bBMO\b/i);
+    }
   });
 
   it('is applied to what the speech queue says, not to what it reports', async () => {
@@ -648,7 +765,7 @@ describe('thinking sounds', () => {
     expect(h.timers).toHaveLength(1);
     h.fire();
     expect(h.c.get().talking).toBe(true);
-    expect(THINKING_SOUNDS).toContain(h.tts.spoken[0]);
+    expect(THINKING_SOUNDS.map(forSpeech)).toContain(h.tts.spoken[0]); // said as pronounced
     // The answer arrives while BMO is still saying "hmm": it waits, it is not cut.
     h.c.speech({ requestId: 'r1', text: 'Oi! Tudo bem.', done: true });
     expect(h.speech).toEqual([]);
