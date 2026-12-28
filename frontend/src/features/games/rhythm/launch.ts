@@ -37,7 +37,7 @@ export interface RhythmOutcome {
   /** The last song played or listened to. */
   trackId: string | null;
   withBabi: boolean;
-  /** Babi danced a whole song with Luís (the shared activity happened). */
+  /** Babi danced with Luís, a whole song or part of one (the shared activity happened). */
   danced: boolean;
   /**
    * "Ouvir com a Babi no sofá" in the Coleção: this record goes on the record player and they
