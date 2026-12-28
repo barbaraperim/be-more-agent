@@ -1,6 +1,7 @@
-"""Music mode: playback state (local receiver first, Web API cached with backoff), the
-buttons, and audio focus applied only to BMO's own receiver. No network: fakes answer
-through httpx.MockTransport."""
+"""Music mode: playback state (the screen's own player first, the Web API cached with
+backoff), the buttons, and the screen's reports (its player, its audio focus, and what the
+person asked for, so focus never undoes it). No network: fakes answer through
+httpx.MockTransport."""
 
 from __future__ import annotations
 
@@ -13,59 +14,26 @@ import httpx
 import pytest
 
 from app.assistant.spotify import SpotifyService
-from app.music.librespot import LibrespotClient, parse_status
-from app.music.player import MusicPlayer
+from app.music.player import REPORT_TTL_S, MusicPlayer
 from tests.test_api import make_client
 
 pytestmark = pytest.mark.anyio
 
-
-class FakeReceiver:
-    """go-librespot's local API."""
-
-    def __init__(self, *, up: bool = True, session: bool = True) -> None:
-        self.up = up
-        self.paused = False
-        self.volume = 60  # of 100 steps
-        self.session = session
-        self.calls: list[tuple[str, Any]] = []
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        if not self.up:
-            raise httpx.ConnectError("refused")
-        body = json.loads(request.content) if request.content else None
-        path = request.url.path
-        if path != "/status":
-            self.calls.append((path, body))
-        if path == "/status":
-            return httpx.Response(
-                200,
-                json={
-                    "username": "luis" if self.session else "",
-                    "device_name": "BMO",
-                    "stopped": False,
-                    "paused": self.paused,
-                    "buffering": False,
-                    "volume": self.volume,
-                    "volume_steps": 100,
-                    "track": {
-                        "uri": "spotify:track:1",
-                        "name": "Baby",
-                        "artist_names": ["Os Mutantes"],
-                        "album_name": "Os Mutantes",
-                        "album_cover_url": "https://i.scdn.co/image/x",
-                        "position": 30_000,
-                        "duration": 180_000,
-                    },
-                },
-            )
-        if path == "/player/pause":
-            self.paused = True
-        elif path == "/player/resume":
-            self.paused = False
-        elif path == "/player/volume":
-            self.volume = body["volume"]
-        return httpx.Response(200)
+# What the screen's web player reports while it plays (features/music/webPlayer.ts).
+PLAYING: dict[str, Any] = {
+    "playing": True,
+    "loading": False,
+    "volume": 60,
+    "item": {
+        "name": "Baby",
+        "by": "Os Mutantes",
+        "album": "Os Mutantes",
+        "image": "https://i.scdn.co/image/x",
+        "durationMs": 180_000,
+        "progressMs": 30_000,
+        "uri": "spotify:track:1",
+    },
+}
 
 
 class FakeWebApi:
@@ -87,6 +55,7 @@ class FakeWebApi:
                     "is_playing": self.playing,
                     "progress_ms": 10_000,
                     "device": {
+                        "id": "p",
                         "name": "Pixel",
                         "type": "Smartphone",
                         "volume_percent": self.volume,
@@ -114,12 +83,17 @@ class FakeWebApi:
         return httpx.Response(204)
 
 
-def make_player(
-    tmp_path: Path, receiver: FakeReceiver | None, web: FakeWebApi, clock: list[float]
-) -> MusicPlayer:
+def make_player(tmp_path: Path, web: FakeWebApi, clock: list[float]) -> MusicPlayer:
     tokens = tmp_path / "spotify.json"
     tokens.write_text(
-        json.dumps({"access_token": "at", "refresh_token": "rt", "expires_at": time.time() + 999})
+        json.dumps(
+            {
+                "access_token": "at",
+                "refresh_token": "rt",
+                "expires_at": time.time() + 999,
+                "scope": "streaming user-read-email user-read-private",
+            }
+        )
     )
     spotify = SpotifyService(
         client_id="cid",
@@ -127,36 +101,60 @@ def make_player(
         token_file=tokens,
         transport=httpx.MockTransport(web),
     )
-    local = (
-        LibrespotClient("http://127.0.0.1:3678", transport=httpx.MockTransport(receiver))
-        if receiver is not None
-        else None
-    )
 
     async def no_sleep(_: float) -> None:
         return None
 
-    return MusicPlayer(spotify, local, poll_s=5, clock=lambda: clock[0], sleep=no_sleep)
+    return MusicPlayer(spotify, poll_s=5, clock=lambda: clock[0], sleep=no_sleep)
 
 
 # --- state -----------------------------------------------------------------------------------
 
 
-async def test_local_receiver_is_asked_first(tmp_path: Path) -> None:
+async def test_the_screens_player_is_used_first(tmp_path: Path) -> None:
     web = FakeWebApi()
-    player = make_player(tmp_path, FakeReceiver(), web, [0.0])
+    clock = [0.0]
+    player = make_player(tmp_path, web, clock)
+    player.report("web-1", PLAYING)
     state = await player.state()
     assert state["status"] == "playing" and state["local"] is True
     assert state["item"]["name"] == "Baby" and state["item"]["image"].startswith("https://")
-    assert state["device"]["isBmo"] is True and state["volume"] == 60
+    assert state["device"] == {"name": "BMO", "isBmo": True} and state["volume"] == 60
+    clock[0] += 4
+    assert (await player.state())["item"]["progressMs"] == 34_000  # estimated between reports
     assert web.calls == []  # no Web API call at all
     assert "token" not in json.dumps(state).lower()
+
+
+async def test_a_screen_that_went_quiet_is_forgotten(tmp_path: Path) -> None:
+    """The page reloaded without saying goodbye: past the TTL, the Web API is asked."""
+    web = FakeWebApi()
+    clock = [0.0]
+    player = make_player(tmp_path, web, clock)
+    player.report("web-1", PLAYING)
+    assert player.spotify.web_device_id == "web-1"
+    assert player.receiver_view()["player"] == "online"
+    clock[0] += REPORT_TTL_S + 1
+    state = await player.state()
+    assert state["local"] is False and state["item"]["name"] == "Ando Meio Desligado"
+    assert player.receiver_view() == {"player": "offline", "focus": None}
+
+
+async def test_a_player_that_is_gone_or_idle_says_so(tmp_path: Path) -> None:
+    web = FakeWebApi()
+    player = make_player(tmp_path, web, [0.0])
+    assert player.receiver_view()["player"] == "unknown"
+    player.report("web-1", None)  # ready, nothing loaded: the Web API tells what plays
+    assert (await player.state())["local"] is False
+    player.report(None, PLAYING)  # gone (the SDK said not_ready)
+    assert player.spotify.web_device_id is None
+    assert player.receiver_view()["player"] == "offline"
 
 
 async def test_web_api_is_cached_and_progress_estimated(tmp_path: Path) -> None:
     web = FakeWebApi()
     clock = [100.0]
-    player = make_player(tmp_path, FakeReceiver(up=False), web, clock)
+    player = make_player(tmp_path, web, clock)
     first = await player.state()
     assert first["status"] == "playing" and first["device"] == {
         "name": "Pixel",
@@ -176,7 +174,7 @@ async def test_web_api_is_cached_and_progress_estimated(tmp_path: Path) -> None:
 async def test_rate_limit_and_errors_back_off(tmp_path: Path) -> None:
     web = FakeWebApi()
     clock = [0.0]
-    player = make_player(tmp_path, None, web, clock)
+    player = make_player(tmp_path, web, clock)
     web.fail = httpx.Response(429, headers={"Retry-After": "20"})
     state = await player.state()
     assert state["status"] == "offline" and state["error"] == "rate_limited"
@@ -194,161 +192,118 @@ async def test_rate_limit_and_errors_back_off(tmp_path: Path) -> None:
 
 
 async def test_not_connected(tmp_path: Path) -> None:
-    player = make_player(tmp_path, None, FakeWebApi(), [0.0])
+    player = make_player(tmp_path, FakeWebApi(), [0.0])
     player.spotify.disconnect()
     assert (await player.state())["status"] == "not_connected"
-
-
-def test_status_without_a_session_is_none() -> None:
-    assert parse_status({"username": "", "track": None}) is None
 
 
 # --- buttons ---------------------------------------------------------------------------------
 
 
-async def test_buttons_use_the_local_receiver(tmp_path: Path) -> None:
-    receiver, web = FakeReceiver(), FakeWebApi()
-    player = make_player(tmp_path, receiver, web, [0.0])
-    state = await player.control("play_pause")
-    assert receiver.paused and state["status"] == "paused"
-    await player.control("volume_up")
-    assert receiver.volume == 70
-    await player.control("previous")
-    assert ("/player/prev", None) in receiver.calls
-    assert web.calls == []
-
-
-async def test_buttons_on_another_device_use_the_web_api(tmp_path: Path) -> None:
+async def test_buttons_use_the_web_api_and_count_as_the_persons(tmp_path: Path) -> None:
     web = FakeWebApi()
-    player = make_player(tmp_path, FakeReceiver(up=False), web, [0.0])
+    player = make_player(tmp_path, web, [0.0])
     await player.control("next")
     await player.control("volume_down")
     assert "POST /v1/me/player/next" in web.calls and web.volume == 40
     await player.control("play_pause")
     assert "PUT /v1/me/player/pause" in web.calls
+    # The screen learns it with its next report, so focus does not undo it.
+    assert player.report("web-1", None) == {"userActions": {"playback": 2, "volume": 1}}
+
+
+async def test_buttons_while_the_screen_plays(tmp_path: Path) -> None:
+    web = FakeWebApi()
+    player = make_player(tmp_path, web, [0.0])
+    player.report("web-1", PLAYING)
+    await player.control("volume_up")  # from the reported 60, not another device's 50
+    assert web.volume == 70
+    await player.control("play_pause")  # playing (reported): pause
+    assert "PUT /v1/me/player/pause" in web.calls
 
 
 async def test_no_device(tmp_path: Path) -> None:
     web = FakeWebApi()
-    player = make_player(tmp_path, None, web, [0.0])
+    player = make_player(tmp_path, web, [0.0])
     web.fail = httpx.Response(404, json={"error": {"reason": "NO_ACTIVE_DEVICE"}})
     state = await player.control("play")
     assert state["status"] in ("no_device", "offline")
 
 
-# --- audio focus -----------------------------------------------------------------------------
+# --- the screen's reports ---------------------------------------------------------------------
 
 
-async def test_ducks_under_speech_and_restores(tmp_path: Path) -> None:
-    receiver = FakeReceiver()
-    player = make_player(tmp_path, receiver, FakeWebApi(), [0.0])
-    await player.set_focus("ducked")
-    assert receiver.volume == 18  # 30 % of 60
-    await player.set_focus("active")
-    assert receiver.volume == 60 and not receiver.paused
-
-
-async def test_a_receiver_hiccup_never_leaves_the_music_quiet(tmp_path: Path) -> None:
-    """go-librespot drops out just as BMO stops talking: the volume (and a pause BMO made)
-    are still owed, and come back as soon as the receiver answers again."""
-    receiver = FakeReceiver()
-    player = make_player(tmp_path, receiver, FakeWebApi(), [0.0])
-    await player.set_focus("suspended")
-    assert receiver.paused and receiver.volume == 18
-    receiver.up = False
-    await player.set_focus("active")  # lost: nothing could be restored
-    assert player.focus_view()["ducked"] and player.focus_view()["pausedByFocus"]
-    receiver.up = True
-    await player.state()  # the music mode's next poll (or the next focus change)
-    assert receiver.volume == 60 and not receiver.paused
-    assert not player.focus_view()["ducked"] and player.focus_view()["state"] == "active"
-
-
-async def test_speech_then_rhythm_then_both_end(tmp_path: Path) -> None:
-    receiver = FakeReceiver()
-    player = make_player(tmp_path, receiver, FakeWebApi(), [0.0])
-    await player.set_focus("ducked")  # BMO talks
-    await player.set_focus("suspended")  # a rhythm song starts
-    assert receiver.paused and receiver.volume == 18
-    await player.set_focus("ducked")  # the song ends, BMO still talks
-    assert not receiver.paused and receiver.volume == 18
-    await player.set_focus("active")  # BMO is done
-    assert receiver.volume == 60 and not receiver.paused
-
-
-async def test_a_song_paused_by_the_person_stays_paused(tmp_path: Path) -> None:
-    receiver = FakeReceiver()
-    player = make_player(tmp_path, receiver, FakeWebApi(), [0.0])
-    await player.set_focus("suspended")  # the rhythm minigame starts
-    await player.control("play")  # the person presses play...
-    await player.control("pause")  # ...and pauses again, on purpose
-    await player.set_focus("active")
-    assert receiver.paused  # not resumed behind their back
-
-
-async def test_a_volume_the_person_chose_stays(tmp_path: Path) -> None:
-    receiver = FakeReceiver()
-    player = make_player(tmp_path, receiver, FakeWebApi(), [0.0])
-    await player.set_focus("ducked")
-    await player.control("volume_up")  # 18 -> 28
-    await player.set_focus("active")
-    assert receiver.volume == 28
-
-
-async def test_a_track_change_during_an_interruption(tmp_path: Path) -> None:
-    receiver = FakeReceiver()
-    player = make_player(tmp_path, receiver, FakeWebApi(), [0.0])
-    await player.set_focus("ducked")
-    await player.control("next")  # the person skips while BMO talks
-    await player.set_focus("active")
-    assert receiver.volume == 60  # the volume comes back for the new song
-    receiver.calls.clear()
-    await player.set_focus("suspended")
-    await player.control("next")  # skipping during a rhythm song is the person's choice
-    await player.set_focus("active")
-    assert "/player/resume" not in [c[0] for c in receiver.calls]  # not "resumed" twice
-
-
-async def test_nothing_playing_before_suspension_is_not_resumed(tmp_path: Path) -> None:
-    receiver = FakeReceiver()
-    receiver.paused = True
-    player = make_player(tmp_path, receiver, FakeWebApi(), [0.0])
-    await player.set_focus("suspended")
-    await player.set_focus("active")
-    assert receiver.paused
-
-
-async def test_another_device_is_never_touched(tmp_path: Path) -> None:
+async def test_voice_actions_are_counted_too(tmp_path: Path) -> None:
+    """ "pausa a música" goes through the Spotify service: counted like a button."""
     web = FakeWebApi()
-    player = make_player(tmp_path, FakeReceiver(up=False), web, [0.0])
-    for state in ("ducked", "suspended", "active"):
-        await player.set_focus(state)  # type: ignore[arg-type]
-    assert web.calls == [] and web.volume == 50
+    player = make_player(tmp_path, web, [0.0])
+    await player.spotify.pause()
+    await player.spotify.resume()
+    await player.spotify.set_volume(30)
+    assert player.report("web-1", PLAYING)["userActions"] == {"playback": 2, "volume": 1}
+
+
+async def test_the_screens_focus_shows_in_the_diagnostics_while_fresh(tmp_path: Path) -> None:
+    clock = [0.0]
+    player = make_player(tmp_path, FakeWebApi(), clock)
+    focus = {"state": "ducked", "pausedByFocus": False, "ducked": True}
+    player.report("web-1", PLAYING, focus)
+    assert player.receiver_view() == {"player": "online", "focus": focus}
+    clock[0] += REPORT_TTL_S + 1
+    assert player.receiver_view()["focus"] is None
+
+
+async def test_shutting_down_pauses_only_the_screens_player(tmp_path: Path) -> None:
+    web = FakeWebApi()
+    player = make_player(tmp_path, web, [0.0])
+    await player.pause_local()  # nothing reported: another device's music is not touched
+    assert web.calls == []
+    player.report("web-1", PLAYING)
+    await player.pause_local()
+    assert web.calls == ["PUT /v1/me/player/pause"]
+
+
+async def test_the_screens_player_is_bmos_device(tmp_path: Path) -> None:
+    web = FakeWebApi()
+    player = make_player(tmp_path, web, [0.0])
+    assert (await player.state())["device"]["isBmo"] is False  # "Pixel" is not BMO...
+    player.report("p", None)  # ...unless it is the screen's player, whatever its name
+    assert (await player.state(fresh=True))["device"]["isBmo"] is True
 
 
 # --- REST ------------------------------------------------------------------------------------
 
 
 def test_music_endpoints_and_screen_only_actions() -> None:
-    with make_client(librespot_url=None) as client:
+    with make_client() as client:
         state = client.get("/api/music/state").json()
         assert state["status"] == "not_configured"
-        # Focus and buttons need BMO's own screen: the header a cross-origin page can't add.
-        assert client.post("/api/music/focus", json={"state": "ducked"}).status_code == 403
+        body = {
+            "deviceId": "web-1",
+            "playback": PLAYING,
+            "focus": {"state": "ducked", "pausedByFocus": False, "ducked": True},
+        }
+        # Reports and buttons need BMO's own screen: the header a cross-origin page can't add.
+        assert client.post("/api/music/receiver", json=body).status_code == 403
         headers = {"X-BMO-Local": "1"}
-        ok = client.post("/api/music/focus", json={"state": "ducked"}, headers=headers)
-        assert ok.status_code == 200 and ok.json()["state"] == "ducked"
+        ok = client.post("/api/music/receiver", json=body, headers=headers)
+        assert ok.status_code == 200 and ok.json() == {"userActions": {"playback": 0, "volume": 0}}
+        rt = client.app.state.runtime  # type: ignore[attr-defined]
+        assert rt.music.receiver_view()["focus"]["ducked"] is True
         evil = {**headers, "Origin": "https://evil.example"}
-        assert (
-            client.post("/api/music/focus", json={"state": "active"}, headers=evil).status_code
-            == 403
-        )
+        assert client.post("/api/music/receiver", json=body, headers=evil).status_code == 403
+        bad = {**body, "playback": {**PLAYING, "volume": 900}}
+        assert client.post("/api/music/receiver", json=bad, headers=headers).status_code == 422
         assert (
             client.post(
                 "/api/music/control", json={"action": "explode"}, headers=headers
             ).status_code
             == 422
         )
+        assert client.post("/api/music/focus", json={"state": "ducked"}).status_code in (
+            404,
+            405,
+        )  # focus is applied on the screen now
 
 
 # --- Opening the music mode ------------------------------------------------------------------
@@ -399,7 +354,7 @@ async def test_a_song_opens_the_music_mode_only_over_the_idle_face(tmp_path: Pat
 def test_runtime_auto_open_respects_the_current_mode() -> None:
     import asyncio
 
-    with make_client(librespot_url=None) as client:
+    with make_client() as client:
         rt = client.app.state.runtime  # type: ignore[attr-defined]
         assert asyncio.run(rt.show_music(True)) is True
         assert rt.controller.mode == "music"

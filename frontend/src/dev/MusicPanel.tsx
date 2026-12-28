@@ -90,6 +90,12 @@ export function MusicPanel() {
               </button>
             )}
           </div>
+          {!status.canStream && (
+            <div className="dash-error">
+              Este login é de antes do player na tela: conecte de novo para o Spotify tocar no
+              próprio BMO (ele ainda controla outros aparelhos).
+            </div>
+          )}
           <div className="row">
             {TRIES.map((t) => (
               <button key={t} type="button" onClick={() => void assistantApi.send(t)}>

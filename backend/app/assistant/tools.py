@@ -612,6 +612,7 @@ MUSIC_INTENT = re.compile(
 
 MUSIC_FAILURES = {
     "not_connected": "o Spotify não está conectado (dá para conectar no painel)",
+    "needs_reconnect": "o Spotify precisa ser conectado de novo para tocar no BMO",
     "no_device": "nenhum aparelho do Spotify está ligado",
     "not_found": "o Spotify não achou nada com esse nome",
     "premium_required": "o Spotify só deixa controlar a música com uma conta Premium",

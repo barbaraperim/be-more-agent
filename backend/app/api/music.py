@@ -6,9 +6,10 @@ login runs in a browser on the same machine (or through an SSH tunnel to the Pi)
 
 from html import escape
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from app.api.player import screen_only
 from app.assistant.spotify import SpotifyError
 from app.core.runtime import Runtime
 
@@ -33,6 +34,20 @@ def _page(title: str, text: str) -> HTMLResponse:
 async def spotify_status(request: Request) -> dict[str, object]:
     rt = _rt(request)
     return {**rt.spotify.status(), "pairing": rt.spotify_pairing.available}
+
+
+@router.get("/player-token", dependencies=[Depends(screen_only)])
+async def spotify_player_token(request: Request) -> dict[str, object]:
+    """The access token for the Web Playback SDK on BMO's own screen (never the refresh
+    token). 409 ``not_connected`` / ``needs_reconnect`` (a login without ``streaming``)."""
+    spotify = _rt(request).spotify
+    if not spotify.connected:
+        raise HTTPException(status_code=409, detail="not_connected")
+    try:
+        return await spotify.player_token()
+    except SpotifyError as exc:
+        status = 409 if exc.code in ("not_connected", "needs_reconnect") else 503
+        raise HTTPException(status_code=status, detail=exc.code) from exc
 
 
 @router.get("/login")

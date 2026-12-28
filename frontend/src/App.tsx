@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ConnectionBadge } from './components/ConnectionBadge';
 import { DevPanel } from './components/DevPanel';
 import { MessageBubble } from './components/MessageBubble';
@@ -10,8 +10,8 @@ import { Face } from './features/face/Face';
 import { faceState } from './features/face/look';
 import { GameHost } from './features/games/core/GameHost';
 import type { GameEndReason } from './features/games/core/types';
-import { startMusicFocusBridge } from './features/music/focusBridge';
 import { MusicMode } from './features/music/MusicMode';
+import { startSpotifyWebPlayer, type SpotifyWebPlayer } from './features/music/webPlayer';
 import { checkRestore } from './features/settings/data';
 import { Settings } from './features/settings/Settings';
 import { ShutdownScreen } from './features/settings/ShutdownScreen';
@@ -35,11 +35,23 @@ export function App() {
   const preview = useFacePreview();
 
   useEffect(() => buttons.attachKeyboard(window), []);
-  // Spotify's seat in the audio focus: ducks under voices, pauses for rhythm songs.
-  useEffect(
-    () => (STANDALONE || status !== 'open' ? undefined : startMusicFocusBridge()),
-    [status],
-  );
+  // BMO's own Spotify speaker (the web player): started once, never on each reconnect (that
+  // would cut the music). It also holds Spotify's seat in the audio focus.
+  const spotify = useRef<SpotifyWebPlayer | null>(null);
+  useEffect(() => {
+    if (STANDALONE) return;
+    const player = startSpotifyWebPlayer();
+    spotify.current = player;
+    return () => {
+      player.stop();
+      spotify.current = null;
+    };
+  }, []);
+  // Just connected by QR code: start playing here now, not at the next minute's check.
+  const pairingStatus = state.pairing?.status;
+  useEffect(() => {
+    if (pairingStatus === 'connected') spotify.current?.refresh();
+  }, [pairingStatus]);
   // A restore that ended while this screen was away (reloaded, disconnected, or BMO finished
   // it when starting again): drop the game's browser copies once, and reload so no game in
   // memory holds the old adventure (docs/backup.md).

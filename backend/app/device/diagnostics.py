@@ -9,6 +9,7 @@ cannot be read is reported as such. Nothing is sent anywhere. Run it from the da
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import os
@@ -25,6 +26,10 @@ from app.device.build import summary as build_summary
 from app.protocol import PROTOCOL_VERSION
 
 Status = Literal["ok", "warn", "fail", "info"]
+# Where the kiosk's Chromium (deploy/pi/kiosk.sh) notes the Widevine it downloaded by itself.
+KIOSK_WIDEVINE_HINT = (
+    Path.home() / ".config" / "bmo-kiosk" / "WidevineCdm" / "latest-component-updated-widevine-cdm"
+)
 Run = Callable[[list[str]], "str | None"]
 Read = Callable[[str], "str | None"]
 
@@ -120,7 +125,7 @@ class Diagnostics:
             self.services,
             self.voice,
             self.voice_models,
-            self.spotify_receiver,
+            self.spotify_player,
             self.audio_focus,
             self.wifi,
             self.shutdown,
@@ -560,48 +565,53 @@ class Diagnostics:
             )
         return Check("voice_models", "Silero + wake word", "ok", ", ".join(parts))
 
-    def spotify_receiver(self) -> Check:
-        """go-librespot (BMO as a Spotify Connect speaker). Never prints the account."""
-        active = self._run(["systemctl", "--user", "is-active", "bmo-librespot.service"])
-        focus = getattr(getattr(self._rt, "music", None), "focus_view", None)
-        receiver = focus()["receiver"] if callable(focus) else "unknown"
-        if active is None:
-            enabled = self._run(["systemctl", "--user", "is-enabled", "bmo-librespot.service"])
-            if enabled is None:
-                return Check(
-                    "spotify_receiver",
-                    "Receptor Spotify",
-                    "warn" if self._is_pi() else "info",
-                    "bmo-librespot não instalado (BMO não aparece como alto-falante)",
-                    "scripts/pi/install.sh (passo 5b)" if self._is_pi() else None,
-                )
+    def spotify_player(self) -> Check:
+        """Spotify on BMO's own screen (the Web Playback SDK, docs/spotify.md §2): Chromium's
+        Widevine in the kiosk profile, and whether the screen's player reported in. Never
+        prints the account."""
+        music = getattr(self._rt, "music", None)
+        player = music.receiver_view()["player"] if music is not None else "unknown"
+        hint = self._read(str(KIOSK_WIDEVINE_HINT))
+        version = None
+        if hint:
+            with contextlib.suppress(ValueError, AttributeError, TypeError):
+                version = Path(json.loads(hint)["Path"]).name
+        if self._is_pi() and self.s.device_mode == "device" and not hint:
             return Check(
-                "spotify_receiver",
-                "Receptor Spotify",
+                "spotify_player",
+                "Spotify na tela",
                 "warn",
-                f"bmo-librespot {enabled.strip()}, mas parado",
-                "journalctl --user -u bmo-librespot -n 30",
+                "o Chromium do kiosk ainda não baixou o Widevine",
+                "ele baixa sozinho com internet, alguns minutos depois de abrir;"
+                " sem ele o Spotify não toca no BMO",
             )
-        detail = f"bmo-librespot {active.strip()}"
-        if receiver == "offline":
-            return Check(
-                "spotify_receiver",
-                "Receptor Spotify",
-                "warn",
-                detail + " · a API local não responde",
-                f"confira BMO_LIBRESPOT_URL ({self.s.librespot_url})",
-            )
-        return Check("spotify_receiver", "Receptor Spotify", "ok", detail + f" · API {receiver}")
+        widevine = f"Widevine {version}" if version else None
+        if player == "online":
+            detail = ", ".join(x for x in ("player da tela pronto", widevine) if x)
+            return Check("spotify_player", "Spotify na tela", "ok", detail)
+        detail = {
+            "offline": "o player da tela não está pronto",
+            "unknown": "a tela ainda não abriu o player",
+        }[player]
+        return Check(
+            "spotify_player",
+            "Spotify na tela",
+            "info",
+            ", ".join(x for x in (detail, widevine) if x),
+            "precisa do Spotify conectado (com a permissão de tocar) e da tela aberta",
+        )
 
     def audio_focus(self) -> Check:
         music = getattr(self._rt, "music", None)
         if music is None:
             return Check("audio_focus", "Foco de áudio", "info", "backend fora do ar")
-        v = music.focus_view()
+        v = music.receiver_view()["focus"]
+        if v is None:
+            return Check("audio_focus", "Foco de áudio", "info", "Spotify não toca na tela")
         detail = f"Spotify: {v['state']}"
-        if v["pausedByFocus"]:
+        if v.get("pausedByFocus"):
             detail += " · pausado pelo foco (volta sozinho)"
-        if v["ducked"]:
+        if v.get("ducked"):
             detail += " · volume abaixado (volta sozinho)"
         return Check("audio_focus", "Foco de áudio", "info", detail)
 

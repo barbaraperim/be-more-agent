@@ -37,7 +37,6 @@ from app.device.rest import Backlight, RestPolicy
 from app.device.volume import VolumeAdapter, create_volume
 from app.game.adventure import ACK_FACES, Acknowledger, AdventureLedger, acknowledgement
 from app.hardware import Hardware, MockHardware, create_hardware
-from app.music.librespot import LibrespotClient
 from app.music.player import MusicPlayer
 from app.network.manager import NetworkStatus, create_network
 from app.network.service import NetworkService, internet_missing
@@ -233,9 +232,7 @@ class Runtime:
         )
         self.music = MusicPlayer(
             self.spotify,
-            LibrespotClient(s.librespot_url) if s.librespot_url else None,
             poll_s=s.music_poll_s,
-            duck_ratio=s.music_duck_ratio,
         )
         self.network = NetworkService(
             create_network(s.network_adapter, s.device_mode),

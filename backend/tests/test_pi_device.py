@@ -391,7 +391,7 @@ def _diag_with(commands: dict[tuple[str, ...], str | None], runtime: Any = None,
     return {c["id"]: c for c in d.report()["checks"]}
 
 
-def test_diagnostics_for_wifi_shutdown_and_the_spotify_receiver(tmp_path: Any) -> None:
+def test_diagnostics_for_wifi_shutdown_and_the_spotify_player(tmp_path: Any) -> None:
     models = tmp_path / "models" / "wakeword"
     models.mkdir(parents=True)
     for name in ("silero_vad.onnx", "melspectrogram.onnx", "embedding_model.onnx"):
@@ -409,12 +409,12 @@ def test_diagnostics_for_wifi_shutdown_and_the_spotify_receiver(tmp_path: Any) -
         nm: "wlan0:wifi:connected\nlo:loopback:unmanaged\n",
         ("nmcli", "networking", "connectivity"): "portal\n",
         can: 's "challenge"\n',
-        ("systemctl", "--user", "is-active", "bmo-librespot.service"): "active\n",
     }
 
     class Music:
-        def focus_view(self) -> dict[str, Any]:
-            return {"state": "ducked", "pausedByFocus": False, "ducked": True, "receiver": "online"}
+        def receiver_view(self) -> dict[str, Any]:
+            focus = {"state": "ducked", "pausedByFocus": False, "ducked": True}
+            return {"player": "online", "focus": focus}
 
     class Rt:
         music = Music()
@@ -423,18 +423,33 @@ def test_diagnostics_for_wifi_shutdown_and_the_spotify_receiver(tmp_path: Any) -
     wifi = checks["wifi"]
     assert wifi["status"] == "warn" and "portal" in wifi["detail"] and "portal" in wifi["hint"]
     assert checks["shutdown"]["status"] == "warn" and "challenge" in checks["shutdown"]["detail"]
-    assert checks["spotify_receiver"]["status"] == "ok"
+    # No Widevine yet in the kiosk profile: Spotify cannot play on the screen.
+    spotify = checks["spotify_player"]
+    assert spotify["status"] == "warn" and "Widevine" in spotify["detail"]
     assert "volume abaixado" in checks["audio_focus"]["detail"]
     voice = checks["voice_models"]
     assert voice["status"] == "warn" and "wake word" in voice["detail"]
     (models / "hey_bimo.onnx").write_bytes(b"x")
     commands[can] = 's "yes"\n'
     commands[("nmcli", "networking", "connectivity")] = "full\n"
-    checks = _diag_with(commands, Rt(), device_mode="device", frontend_dist=tmp_path)
+    # Chromium downloaded Widevine by itself (the hint it writes in the kiosk profile).
+    from app.device.diagnostics import KIOSK_WIDEVINE_HINT
+
+    hint = '{"Path":"/home/bmo/.config/bmo-kiosk/WidevineCdm/4.10.3112.0"}'
+    PI_FILES[str(KIOSK_WIDEVINE_HINT)] = hint
+    try:
+        checks = _diag_with(commands, Rt(), device_mode="device", frontend_dist=tmp_path)
+    finally:
+        del PI_FILES[str(KIOSK_WIDEVINE_HINT)]
     assert (
         checks["voice_models"]["status"] == "ok" and "Hey BMO" in checks["voice_models"]["detail"]
     )
     assert checks["shutdown"]["status"] == "ok" and checks["wifi"]["status"] == "ok"
+    assert checks["spotify_player"] == {
+        **checks["spotify_player"],
+        "status": "ok",
+        "detail": "player da tela pronto, Widevine 4.10.3112.0",
+    }
     # Outside device mode Wi-Fi and power are simulated, and say so.
     checks = _diag_with({}, None, device_mode="browser")
     assert "simulado" in checks["wifi"]["detail"] and "simulado" in checks["shutdown"]["detail"]
