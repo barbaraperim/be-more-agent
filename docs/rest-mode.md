@@ -34,7 +34,8 @@ assistant's `sleeping` state and `app_mode: sleep` (which already existed): rest
 by himself** while any of these is under way, and the wait starts again once it ends: the
 game (RPG and minigames), the settings (e.g. typing a Wi-Fi password), a conversation or a
 recording, a photo, a Wi-Fi scan or connection, the Spotify login, a backup or restore, a
-shutdown. Music playing does **not** count: BMO rests and the music goes on.
+shutdown, a YouTube video playing ([video-mode.md](video-mode.md); a paused or finished one
+does not count). Music playing does **not** count: BMO rests and the music goes on.
 
 When BMO rests: he yawns, his eyes close, his face is calm, the screen dims (below), and
 the face's animations stop. Nothing on the screen polls while he rests (the music mode,
@@ -50,8 +51,10 @@ running (BMO only rests when he is not answering). What wakes him keeps running.
   never changes that setting. BMO wakes straight into listening.
 
 Waking comes back to where BMO was: the face, or the **music mode** if it was open (the
-music never stopped). Awake, his face shows one waking expression for a few seconds, drawn at
-random, the serene one most often ([faces.md](faces.md)). Now and then (about one in three, at most every two hours, never when
+music never stopped). A video mode is closed when he starts resting (a video never plays
+behind a resting BMO), so he wakes on his face. Awake, his face shows one waking expression
+for a few seconds, drawn at random, the serene one most often ([faces.md](faces.md)). Now and
+then (about one in three, at most every two hours, never when
 he wakes up to listen) BMO says "BMO acordou!", "BMO estava sonhando com circuitos
 elétricos." or "Guerreiro! BMO estava economizando energia para novas aventuras."
 

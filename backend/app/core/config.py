@@ -248,6 +248,10 @@ class Settings(BaseSettings):
     # Music mode: how often the Web API may be asked for the playback state (seconds). What
     # the screen's own player reports is used in between (it costs nothing).
     music_poll_s: float = Field(default=5.0, ge=2.0, le=60.0)
+    # --- Video mode (docs/video-mode.md) ---
+    # A YouTube Data API v3 key (console.cloud.google.com, restricted to that API). Searches
+    # only; the videos play in YouTube's own player. Without it the video tools do not exist.
+    youtube_api_key: str | None = Field(default=None, validation_alias=_alias("YOUTUBE_API_KEY"))
     # --- Wi-Fi from the screen (docs/network.md) ---
     # "auto": NetworkManager (nmcli) in device mode when present, a simulation otherwise.
     network_adapter: Literal["auto", "nmcli", "simulated"] = "auto"

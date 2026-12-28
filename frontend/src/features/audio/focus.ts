@@ -17,13 +17,15 @@
  * or higher priorities are never affected by a new request.
  */
 
-export type AudioOwner = 'microphone' | 'speech' | 'rhythm' | 'game' | 'music' | 'effects';
+export type AudioOwner =
+  'microphone' | 'speech' | 'rhythm' | 'video' | 'game' | 'music' | 'effects';
 
 /** Higher wins. The microphone outranks BMO's own voice. */
 export const PRIORITY: Record<AudioOwner, number> = {
   microphone: 80,
   speech: 70,
   rhythm: 60,
+  video: 50,
   game: 40,
   music: 20,
   effects: 10,
@@ -34,8 +36,11 @@ type Reaction = 'duck' | 'suspend' | 'stop';
 
 /** How `owner` reacts to a higher `by`. Missing pairs stop (the old, simple behaviour). */
 const POLICY: Partial<Record<AudioOwner, Partial<Record<AudioOwner, Reaction>>>> = {
-  // Spotify: quieter while someone talks; paused for a rhythm song.
-  music: { microphone: 'duck', speech: 'duck', game: 'duck', rhythm: 'suspend' },
+  // Spotify: quieter while someone talks; paused for a rhythm song or a video (under a video
+  // it stays paused afterwards: the web player's choice, docs/video-mode.md).
+  music: { microphone: 'duck', speech: 'duck', game: 'duck', rhythm: 'suspend', video: 'suspend' },
+  // A YouTube video pauses (and BMO's face comes back) while someone talks.
+  video: { microphone: 'suspend', speech: 'suspend' },
   // The RPG's music: quieter under voices.
   game: { microphone: 'duck', speech: 'duck' },
   // A rhythm song keeps its clock under BMO's voice and the microphone.

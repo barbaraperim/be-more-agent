@@ -60,7 +60,11 @@
       { "type": "assistant_route", "requestId": null, "provider": "whisper_cpp", "model": null, "reason": "transcrição da fala", "cloud": false, "sends": ["audio"], "fallbackFrom": "groq" },
       { "type": "assistant_model_call", "requestId": "3f2a9c1b7d4e", "provider": "ollama", "model": "qwen2.5:1.5b", "ok": true, "error": null, "ttftMs": 820, "totalMs": 2400, "inputTokens": 512, "outputTokens": 30, "tokensPerSecond": 14.2 },
       { "type": "assistant_model_call", "requestId": "3f2a9c1b7d4e", "provider": "groq", "model": null, "ok": false, "error": "rate_limit", "ttftMs": null, "totalMs": 120, "inputTokens": null, "outputTokens": null, "tokensPerSecond": null },
-      { "type": "assistant_error", "requestId": "3f2a9c1b7d4e", "kind": "local_unavailable", "message": "BMO não consegue pensar sozinho agora.", "detail": null }
+      { "type": "assistant_error", "requestId": "3f2a9c1b7d4e", "kind": "local_unavailable", "message": "BMO não consegue pensar sozinho agora.", "detail": null },
+      { "type": "app_mode", "mode": "video" },
+      { "type": "video_queue", "seq": 1, "items": [{ "id": "fJ9rUzIMcZQ", "title": "Queen – Bohemian Rhapsody (Official Video Remastered)", "channel": "Queen Official" }, { "id": "dQw4w9WgXcQ", "title": "Rick Astley - Never Gonna Give You Up", "channel": "Rick Astley" }], "index": 0 },
+      { "type": "video_control", "action": "pause" },
+      { "type": "video_control", "action": "next" }
     ],
     "invalid": [
       {},
@@ -95,7 +99,11 @@
       { "type": "assistant_response_completed", "requestId": "abc", "text": "oi", "fallback": "no" },
       { "type": "assistant_tool_failed", "requestId": "abc", "callId": "c", "name": "x", "arguments": {}, "durationMs": 1, "status": "exploded", "result": {} },
       { "type": "assistant_tool_completed", "requestId": "abc", "callId": "c", "name": "x", "arguments": {}, "durationMs": -1, "result": {} },
-      { "type": "assistant_error", "requestId": null, "kind": "meltdown", "message": "x", "detail": null }
+      { "type": "assistant_error", "requestId": null, "kind": "meltdown", "message": "x", "detail": null },
+      { "type": "video_queue", "seq": 1, "items": [], "index": 0 },
+      { "type": "video_queue", "seq": 1, "items": [{ "id": "javascript:x", "title": "x", "channel": "" }], "index": 0 },
+      { "type": "video_queue", "seq": 0, "items": [{ "id": "dQw4w9WgXcQ", "title": "x", "channel": "" }], "index": 0 },
+      { "type": "video_control", "action": "seek" }
     ]
   },
   "clientToServer": {
@@ -115,7 +123,10 @@
       { "type": "push_to_talk", "action": "start" },
       { "type": "push_to_talk", "action": "end" },
       { "type": "push_to_talk", "action": "cancel" },
-      { "type": "screen_metrics", "fps": 29.7 }
+      { "type": "screen_metrics", "fps": 29.7 },
+      { "type": "overlay_closed", "overlay": "video" },
+      { "type": "video_state", "seq": 1, "index": 0, "status": "playing" },
+      { "type": "video_state", "seq": 3, "index": 4, "status": "failed" }
     ],
     "invalid": [
       {},
@@ -133,7 +144,10 @@
       { "type": "assistant_listening", "active": "yes" },
       { "type": "push_to_talk", "action": "hold" },
       { "type": "push_to_talk" },
-      { "type": "screen_metrics", "fps": -3 }
+      { "type": "screen_metrics", "fps": -3 },
+      { "type": "video_state", "seq": 1, "index": 0, "status": "rewinding" },
+      { "type": "video_state", "seq": 1, "index": 10, "status": "playing" },
+      { "type": "overlay_closed", "overlay": "photos" }
     ]
   }
 }

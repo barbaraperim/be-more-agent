@@ -42,8 +42,9 @@ precisa de um botão.
 ### Descansar não é desligar
 
 Quando ninguém mexe nele por um tempo, o BMO fecha os olhos e a tela escurece. Ele continua
-ligado, e a música continua tocando. **Qualquer botão** acorda o BMO; esse primeiro toque só
-acorda, não faz mais nada.
+ligado, e a música continua tocando (um vídeo fecha; enquanto um vídeo passa, ele não
+descansa sozinho). **Qualquer botão** acorda o BMO; esse primeiro toque só acorda, não faz
+mais nada.
 
 - Para ele descansar agora: "BMO, vai descansar" ou ▶ → **Descanso** → **Descansar agora**.
 - Para mudar o tempo: ▶ → **Descanso** → **Descansar sozinho**: Nunca, 5, 10, 15 ou 30 min.
@@ -73,6 +74,7 @@ Coisas que ele entende (é só falar normalmente):
 | Peça                                   | O que acontece                                      |
 | -------------------------------------- | --------------------------------------------------- |
 | "BMO, toca Os Mutantes"                | toca no Spotify (seção 5)                           |
+| "BMO, mostra o clipe de Os Mutantes"   | passa o vídeo do YouTube na tela (seção 5)          |
 | "BMO, tira uma foto"                   | faz uma contagem e tira a foto (seção 6)            |
 | "BMO, mostra as fotos"                 | abre o álbum                                        |
 | "BMO, olha isso" / "o que é isso?"     | olha pela câmera e responde (a foto não é guardada) |
@@ -97,7 +99,7 @@ num aparelho, os comandos simples ("tira uma foto", "vai descansar", "mostra as 
 lembranças. Para conversas livres e perguntas ele precisa de internet; sem ela, aparece uma
 nuvenzinha no rosto dele e ele avisa que não consegue pensar nisso agora.
 
-## 5. Música (Spotify)
+## 5. Música e vídeos
 
 Precisa de uma conta **Spotify Premium** (é regra do Spotify).
 
@@ -120,6 +122,25 @@ e escolha o aparelho **BMO** na lista de dispositivos.
 
 Sair do modo música **não** para a música. Quando você fala com o BMO, a música abaixa e
 depois volta sozinha.
+
+### Vídeos (YouTube)
+
+"BMO, mostra o clipe de …", "põe um vídeo de …" ou "toca … no YouTube": o vídeo ocupa a tela
+no lugar do rosto do BMO. Ele procura alguns vídeos e passa um depois do outro.
+
+| Botão      | Faz                      |
+| ---------- | ------------------------ |
+| Vermelho   | tocar / pausar           |
+| ◀ ▶        | vídeo anterior / próximo |
+| ▲ ▼        | volume do vídeo          |
+| Toque no △ | falar com o BMO          |
+| Verde      | sair (o vídeo para)      |
+
+- Quando você fala com o BMO, o vídeo pausa e o rosto dele volta; depois o vídeo continua.
+  Também dá para pedir "pausa o vídeo", "continua o vídeo", "próximo vídeo" e "fecha o
+  vídeo".
+- Se o Spotify estiver tocando, ele pausa quando o vídeo começa (e fica pausado).
+- Os anúncios são do YouTube; o BMO não mexe neles. Vídeo só com internet.
 
 ## 6. Fotos
 
@@ -184,6 +205,7 @@ Dentro do jogo, os botões são do jogo: para falar com o BMO, saia primeiro.
 | Ele não entende o que eu falo         | segure o vermelho até terminar de falar; fale mais perto do BMO             |
 | Nuvenzinha no rosto                   | sem internet: confira ▶ → Wi-Fi                                             |
 | A música não toca                     | confira o Wi-Fi; diga "BMO, conecta o Spotify" se pedir para conectar       |
+| O vídeo não passa                     | confira o Wi-Fi; alguns clipes só passam no YouTube: o BMO pula para outro  |
 | O QR code não abre no celular         | o celular precisa estar no **mesmo Wi-Fi** que o BMO                        |
 | Tudo travado, nenhum botão responde   | espere um minuto (ele se recupera sozinho); se não, ▶ → Energia → Reiniciar |
 | Nem as Configurações abrem            | tire e recoloque a energia: os saves ficam protegidos                       |

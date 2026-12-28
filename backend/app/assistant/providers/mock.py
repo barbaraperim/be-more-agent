@@ -126,6 +126,13 @@ _FAILURE_REPLIES = {
     "music_rate_limited": "O Spotify pediu para BMO esperar um pouquinho.",
     "music_auth_failed": "O login do Spotify deu problema. Conecta de novo no painel?",
     "music_unavailable": "O Spotify não respondeu agora. Tenta de novo daqui a pouco?",
+    "video_not_configured": "O YouTube ainda não foi configurado neste BMO.",
+    "video_no_network": "BMO precisa de internet para mostrar vídeos.",
+    "video_quota_exceeded": "BMO já procurou vídeos demais hoje. Amanhã o YouTube deixa de novo!",
+    "video_key_rejected": "O YouTube não aceitou a chave do BMO. "
+    "Alguém precisa olhar as configurações.",
+    "video_unavailable": "O YouTube não respondeu agora. Tenta de novo daqui a pouco?",
+    "video_not_open": "Não tem nenhum vídeo aberto agora.",
     "camera_unavailable": "BMO está sem conseguir enxergar agora. "
     "Você pode verificar se a câmera está conectada?",
     "photos_full": "Minha memória de fotos está cheia! Apaga alguma na galeria e BMO tira outra.",
@@ -207,6 +214,16 @@ def _tool_reply(result: ToolResult) -> str:
             return "Não tem nada tocando agora."
         by = f", de {data['by']}" if data.get("by") else ""
         return f"Está tocando {data['name']}{by}."
+    if name == "play_video":
+        return f"Lá vai {data.get('title') or 'o vídeo'}!"
+    if name == "pause_video":
+        return "Vídeo pausado."
+    if name == "resume_video":
+        return "E o vídeo continua!"
+    if name == "next_video":
+        return "Próximo vídeo!"
+    if name == "close_video":
+        return "Pronto, fechei o vídeo."
     if name == "take_photo":
         return "Click! Guardei na galeria do BMO."
     if name == "get_adventure":
@@ -238,9 +255,9 @@ def default_reply(request: LLMRequest) -> Message:
             tool_calls=(ToolCall(id=f"mock-{name}", name=name, arguments=dict(args)),),
         )
     # Music: the same anchored commands as the local router (lazy: it imports this module).
-    from app.assistant.providers.commands import MUSIC_TOOLS, match_command
+    from app.assistant.providers.commands import MUSIC_TOOLS, VIDEO_TOOLS, match_command
 
-    music = match_command(last.text, available & (MUSIC_TOOLS | {"get_adventure"}))
+    music = match_command(last.text, available & (MUSIC_TOOLS | VIDEO_TOOLS | {"get_adventure"}))
     if music is not None:
         return Message(
             role="assistant",

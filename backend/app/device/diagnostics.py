@@ -135,6 +135,7 @@ class Diagnostics:
             self.voice,
             self.voice_models,
             self.spotify_player,
+            self.youtube,
             self.audio_focus,
             self.wifi,
             self.shutdown,
@@ -677,6 +678,41 @@ class Diagnostics:
             ", ".join(x for x in (detail, widevine) if x),
             "precisa do Spotify conectado (com a permissão de tocar) e da tela aberta",
         )
+
+    def youtube(self) -> Check:
+        """The video mode's YouTube key (docs/video-mode.md): set or not, and how the last
+        search went. Never the key nor what was searched."""
+        label = "Vídeos (YouTube)"
+        if not self.s.youtube_api_key:
+            return Check(
+                "youtube",
+                label,
+                "info",
+                "sem YOUTUBE_API_KEY: o modo vídeo fica desligado",
+                "docs/video-mode.md explica como criar a chave",
+            )
+        video = getattr(self._rt, "video", None)
+        last = video.view()["lastSearch"] if video is not None else None
+        if last == "key_rejected":
+            return Check(
+                "youtube",
+                label,
+                "warn",
+                "o YouTube recusou a chave",
+                "confira a chave e se a YouTube Data API v3 está ativada no projeto",
+            )
+        if last == "quota_exceeded":
+            return Check(
+                "youtube",
+                label,
+                "warn",
+                "as buscas de hoje acabaram (cota do YouTube)",
+                "a cota volta à meia-noite do horário do Pacífico",
+            )
+        if last in ("no_network", "unavailable"):
+            return Check("youtube", label, "info", "chave configurada; a última busca não chegou")
+        detail = "última busca ok" if last == "ok" else "nenhuma busca ainda"
+        return Check("youtube", label, "ok", f"chave configurada · {detail}")
 
     def audio_focus(self) -> Check:
         music = getattr(self._rt, "music", None)
