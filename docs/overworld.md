@@ -226,6 +226,19 @@ Borghese) has a vendor beside it (`sorveteiro`, a fictional town character:
 - either way, Luís leaves with a flocos cone in his hand (drawn in code, it follows his hand
   in the four directions) until it is gone after 90 s or he changes map.
 
+## Daylight
+
+The town follows the device's clock (`core/daylight.ts`, the game's one source for the time of
+day): **day** 06:00–16:59, **sunset** 17:00–18:59, **night** 19:00–05:59. Day draws the map as
+it is; sunset and night lay a full-screen wash over the world (`DAYLIGHT_WASH`: one rectangle
+with the MULTIPLY blend, warm peach or moonlit blue), above the map and the characters and
+below the UI, dialogue and the brightness veil. It is checked once a minute and a change of
+phase fades in over 4 s, so the town gets dark while Luís walks around at 19:00.
+
+The same clock drives the view from the train ([transit.md](transit.md)) and the balconies
+([apartment.md](apartment.md): sunset there still counts as day). Interiors keep their own
+light, and the UBA stays at night ([uba-taverna.md](uba-taverna.md)).
+
 ## Not yet implemented
 
 Quests, NPC dialogue, relationship systems, schedules and most interiors. Five doors already

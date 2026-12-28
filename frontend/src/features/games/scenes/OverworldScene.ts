@@ -26,6 +26,8 @@ import { FORTIES, FORTIES_FRIENDS, MURAL } from '../unesp/content';
 import { THEATRE_DOOR, THEATRE_SITE } from '../theatre/content';
 import { hasTicket } from '../theatre/model';
 import { MuralView } from '../unesp/views';
+import { DAYLIGHT_WASH, daylightAt, type Daylight } from '../core/daylight';
+import { UI_DEPTH } from '../overworld/ui';
 import { ExplorationScene, type Actor } from './ExplorationScene';
 
 /**
@@ -44,6 +46,12 @@ export class OverworldScene extends ExplorationScene {
   /** Lover at Goethe's feet: keeps playing while Luís stays around, fades when he leaves. */
   private readonly goetheAudio = new LocalAudio();
   private goetheSpot: { x: number; y: number } | null = null;
+  /** The town's light by the device's clock (core/daylight.ts): a wash over the world. */
+  private daylight: {
+    phase: Daylight;
+    wash: Phaser.GameObjects.Rectangle;
+    fade: Phaser.Tweens.Tween | null;
+  } | null = null;
 
   constructor() {
     super({
@@ -427,11 +435,71 @@ export class OverworldScene extends ExplorationScene {
     });
   }
 
+  /**
+   * Day, sunset or night over the town, by the device's clock: a full-screen MULTIPLY wash
+   * (one rectangle: cheap on the Pi) above the world and below the UI and the brightness veil.
+   * Checked once a minute; a change of phase fades in over a few seconds.
+   */
+  private startDaylight(): void {
+    const { width, height } = this.scale;
+    const wash = this.add
+      .rectangle(0, 0, width, height, 0xffffff, 1)
+      .setOrigin(0)
+      .setScrollFactor(0)
+      .setDepth(UI_DEPTH - 60)
+      .setBlendMode(Phaser.BlendModes.MULTIPLY);
+    const phase = daylightAt(new Date());
+    this.daylight = { phase, wash, fade: null };
+    this.paintDaylight(phase, 0);
+    this.time.addEvent({
+      delay: 60_000,
+      loop: true,
+      callback: () => {
+        const now = daylightAt(new Date());
+        if (!this.daylight || now === this.daylight.phase) return;
+        this.daylight.phase = now;
+        this.paintDaylight(now, 4000);
+      },
+    });
+  }
+
+  private paintDaylight(phase: Daylight, ms: number): void {
+    const light = this.daylight;
+    if (!light) return;
+    const { wash } = light;
+    const to = DAYLIGHT_WASH[phase] ?? 0xffffff;
+    light.fade?.stop();
+    light.fade = null;
+    if (ms <= 0) {
+      wash.setFillStyle(to).setVisible(to !== 0xffffff);
+      return;
+    }
+    const from = Phaser.Display.Color.ValueToColor(wash.visible ? wash.fillColor : 0xffffff);
+    const target = Phaser.Display.Color.ValueToColor(to);
+    wash.setVisible(true);
+    light.fade = this.tweens.addCounter({
+      from: 0,
+      to: 100,
+      duration: ms,
+      onUpdate: (tw) => {
+        const c = Phaser.Display.Color.Interpolate.ColorWithColor(
+          from,
+          target,
+          100,
+          tw.getValue() ?? 0,
+        );
+        wash.setFillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b));
+      },
+      onComplete: () => wash.setVisible(to !== 0xffffff),
+    });
+  }
+
   protected override preloadExtra(): void {
     this.load.image(THEATRE_SITE.facade.key, THEATRE_SITE.facade.url);
   }
 
   protected override createContent(): void {
+    this.startDaylight();
     this.drawParkMapSign();
     this.drawTheatre();
     const wineVendor = this.createWineStand();
