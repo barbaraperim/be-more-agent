@@ -8,16 +8,18 @@ dependencies = [
   "uvicorn[standard]>=0.30,<1",
   "pydantic>=2.7,<3",
   "pydantic-settings>=2.3,<3",
+  # Spotify, YouTube, Groq, web search and Ollama calls (it used to arrive only through
+  # google-genai and the dev extra).
+  "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
 dev = [
   "pytest>=8",
-  "httpx>=0.27",
   "ruff>=0.6",
 ]
-# Google Gemini (the default online LLM provider). Optional: without it the backend still
-# runs (mock provider, or BMO says it is offline).
+# Google Gemini (fallback LLM, vision and speech-to-text fallback; Groq is the default).
+# Optional: without it the backend still runs (the router skips Gemini).
 gemini = [
   "google-genai>=2.33,<3",
 ]
@@ -29,7 +31,8 @@ voice = [
   # pyworld 0.3.x imports pkg_resources, which setuptools 81 removed.
   "setuptools<81",
 ]
-# Installed on the Raspberry Pi only, once real GPIO support lands.
+# The GPIO buttons (app/hardware/gpio.py). On the Pi, scripts/pi/install.sh takes gpiozero and
+# lgpio from apt (a venv with system site packages) instead of this extra.
 pi = [
   "gpiozero>=2.0",
 ]

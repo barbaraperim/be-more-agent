@@ -26,7 +26,8 @@
 #   6. kiosk: Chromium full screen at login (labwc autostart), screen blanking off
 #   7. checks: the backend answers, the screen is built, then the diagnostics
 #
-# Never touches data/ (saves, photos, memories), the Spotify tokens or the API keys. A system
+# Never changes or deletes what is in data/ (saves, photos, memories), the Spotify and YouTube
+# logins or the API keys; it only makes data/ private to this user (modes). A system
 # or desktop file it changes is backed up first (<file>.bak-<date>). Never runs git.
 # Ends with a summary; exits 1 if something BMO cannot work without failed. A successful run
 # is noted in ~/.local/state/bmo/deployments.log (what scripts/pi/bmo.sh rollback goes back to).
@@ -105,9 +106,14 @@ admin_setup() {
   fi
   sudo loginctl enable-linger "$USER" || optional "linger não ligado: BMO só inicia depois do login"
   # The gpio group gives /dev/gpiochip* access without root (Pi OS adds the first user).
-  if ! id -nG "$USER" | grep -qw gpio; then
-    sudo usermod -aG gpio,video "$USER" && optional "$USER entrou nos grupos gpio,video: reinicie uma vez"
-  fi
+  # One group at a time: a system without one of them still gets the other.
+  local group added=()
+  for group in gpio video; do
+    getent group "$group" >/dev/null || continue
+    id -nG "$USER" | grep -qw "$group" && continue
+    sudo usermod -aG "$group" "$USER" && added+=("$group")
+  done
+  [[ ${#added[@]} -eq 0 ]] || optional "$USER entrou nos grupos ${added[*]}: reinicie uma vez"
 }
 # What the system part still needs (printed, one per line), checked without sudo.
 admin_needed() {
@@ -268,6 +274,16 @@ case $? in
 esac
 grep -qE '^(GROQ_API_KEY|GEMINI_API_KEY)=.+' .env 2>/dev/null ||
   optional "sem GROQ_API_KEY/GEMINI_API_KEY no .env: BMO conversa só no modo local"
+# data/ (saves, photos, memories, conversation history, the Spotify and YouTube logins): this
+# user only. Modes only, never contents. What the service writes is already private (UMask=0077);
+# this closes files from before, or copied in by hand.
+if [[ -d data ]] && [[ -n "$(find data -perm /077 -print -quit 2>/dev/null)" ]]; then
+  if find data -perm /077 -exec chmod go-rwx {} + 2>/dev/null; then
+    ok "data/: agora só $USER lê (mudaram só as permissões)"
+  else
+    optional "data/: não consegui fechar as permissões (chmod -R go-rwx data)"
+  fi
+fi
 
 # --- 5. systemd ---------------------------------------------------------------------------
 say "5/7 systemd user service"

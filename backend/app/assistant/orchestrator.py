@@ -152,7 +152,7 @@ class OrchestratorConfig:
     retry_max_s: float = 8.0
     max_model_iterations: int = 3
     max_tool_calls: int = 4
-    speech_safety_timeout_s: float = 45.0
+    speech_safety_timeout_s: float = 180.0  # like Settings: room for a long answer
     stt_language: str = "pt-BR"
     stt_max_seconds: float = 15.0
 
@@ -328,6 +328,11 @@ class ConversationOrchestrator:
         """The screen reports how the answer's presentation went."""
         if not self.sm.is_current(request_id) or status == "started":
             return
+        if status == "cancelled":
+            # The screen stopped BMO (to listen: A, the triangle or "Hey BMO"): an interrupted
+            # answer does not act. "failed" still does: the voice broke, and the screen shows
+            # the text.
+            self._after_speech.pop(request_id, None)
         await self._finish_speech(request_id)
 
     async def handle_button(self, button: str) -> bool:

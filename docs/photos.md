@@ -14,14 +14,14 @@ which looks at something once and stores nothing.
 
 ## Status
 
-| Step                                                               | State       |
-| ------------------------------------------------------------------ | ----------- |
-| 1. This document                                                   | **done**    |
-| 2. Backend: `PhotoStore`, `PhotoAlbum`, `take_photo`, `/api/photos` | **done**    |
-| 3. Backend: send to a phone (QR code link, LAN guard)              | **done**    |
-| 4. Screen: `keep` capture UI (countdown, thumbnail upload)         | **done**    |
-| 5. Screen: gallery over BMO's face, with the QR code               | **done**    |
-| 6. Pi: Picamera2 implements the same `keep` contract (assistant M6) |             |
+| Step                                                                | State                                                                        |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 1. This document                                                    | **done**                                                                     |
+| 2. Backend: `PhotoStore`, `PhotoAlbum`, `take_photo`, `/api/photos` | **done**                                                                     |
+| 3. Backend: send to a phone (QR code link, LAN guard)               | **done**                                                                     |
+| 4. Screen: `keep` capture UI (countdown, thumbnail upload)          | **done**                                                                     |
+| 5. Screen: gallery over BMO's face, with the QR code                | **done**                                                                     |
+| 6. Pi: Picamera2 implements the same `keep` contract (assistant M6) | implemented, tested with a fake camera; not validated (no camera module yet) |
 
 Decided 2026-12-24: the gallery shows over BMO's face, outside the RPG (the game's BMO menu
 and the Rede de Afetos are untouched, for now); the limit is 200 photos; no flash effect on

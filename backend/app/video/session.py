@@ -117,7 +117,7 @@ class VideoSession:
         return await self.show(self.found, index)
 
     async def control(self, action: VideoAction) -> None:
-        if not self.open:
+        if not self.open or not self.items:  # the menu alone has nothing to pause or skip
             raise VideoError("not_open")
         await self._emit(VideoControlEvent(action=action))
 

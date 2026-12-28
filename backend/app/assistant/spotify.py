@@ -31,6 +31,21 @@ import httpx
 
 log = logging.getLogger(__name__)
 
+
+def _fsync_dir(path: Path) -> None:
+    """Makes the rename durable (not available everywhere; best effort)."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
 AUTH_URL = "https://accounts.spotify.com/authorize"
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 API = "https://api.spotify.com/v1"
@@ -144,7 +159,12 @@ class SpotifyService:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
             json.dump(self._tokens, f)
+            # On disk before it counts: a power cut right after a login (a portable BMO) must
+            # not leave an empty file or lose the login (like app/saves/store.py).
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, self._file)
+        _fsync_dir(self._file.parent)
 
     def disconnect(self) -> None:
         self._tokens = {}

@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.protocol import ButtonAction, ButtonName
 
@@ -13,3 +13,7 @@ class Hardware(Protocol):
     def start(self, on_button: ButtonCallback) -> None: ...
 
     def stop(self) -> None: ...
+
+    def describe(self) -> dict[str, Any]:
+        """For the diagnostics: ``{"adapter": "gpio" | "mock", ...}``. Never personal data."""
+        ...

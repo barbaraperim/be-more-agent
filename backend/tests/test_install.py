@@ -103,3 +103,21 @@ def test_install_script_validates_before_saying_done() -> None:
     assert "envmigrate.py" in script
     # A summary with critical and optional parts, and a failing exit code.
     assert "SUMMARY" in script and "exit 1" in script
+
+
+def test_env_and_its_backups_are_kept_private_even_when_nothing_changes(tmp_path: Path) -> None:
+    """They hold the API keys and the YouTube login secret. A file copied in by hand (or an old
+    backup) with 644 is closed by the next install or update, which runs the migration."""
+    env = tmp_path / ".env"
+    migrate(env, EXAMPLE, device_wants("screen"))
+    old_backup = tmp_path / ".env.bak-voz-20261228-021447"
+    old_backup.write_text("GROQ_API_KEY=x\n")
+    for path in (env, old_backup):
+        os.chmod(path, 0o644)
+    report = migrate(env, EXAMPLE, device_wants("screen"))
+    assert not report.changed and report.backup is None  # nothing to migrate...
+    for path in (env, old_backup):
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600, path  # ...but private again
+    os.chmod(env, 0o644)
+    migrate(env, EXAMPLE, device_wants("screen"), dry_run=True)
+    assert stat.S_IMODE(env.stat().st_mode) == 0o644  # a dry run changes nothing at all

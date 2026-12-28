@@ -22,7 +22,14 @@ def _is_pi() -> bool:
     return "raspberry pi" in model.lower()
 
 
-def production_warnings(s: Settings, *, is_pi: Callable[[], bool] = _is_pi) -> list[str]:
+def production_warnings(
+    s: Settings,
+    *,
+    is_pi: Callable[[], bool] = _is_pi,
+    hardware_error: str | None = None,
+) -> list[str]:
+    """``hardware_error``: why the GPIO adapter fell back to the mock, if it did (the
+    runtime knows it; the settings alone cannot)."""
     if s.env != "production":
         return []
     found: list[str] = []
@@ -47,4 +54,16 @@ def production_warnings(s: Settings, *, is_pi: Callable[[], bool] = _is_pi) -> l
         ):
             if value == "simulated":
                 found.append(f"{name}=simulated: essa parte do aparelho não funciona de verdade")
+    if hardware_error:
+        found.append(
+            "BMO_HARDWARE=gpio, mas o GPIO não abriu: os botões físicos estão desligados "
+            f"(adaptador simulado; bmo.sh diag): {hardware_error}"
+        )
+    elif s.hardware == "mock" and is_pi():
+        found.append("BMO_HARDWARE=mock num Raspberry Pi: os botões físicos não funcionam")
+    if s.lan_access == "all" and s.host not in ("127.0.0.1", "localhost", "::1"):
+        found.append(
+            "BMO_LAN_ACCESS=all: qualquer aparelho da rede abre a tela, a API e os dados do BMO "
+            "(o normal é share_only: só as fotos compartilhadas)"
+        )
     return found

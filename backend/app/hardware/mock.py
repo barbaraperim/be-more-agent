@@ -1,4 +1,5 @@
 import logging
+from typing import Any
 
 from app.hardware.base import ButtonCallback
 from app.protocol import ButtonAction, ButtonName
@@ -18,6 +19,9 @@ class MockHardware:
 
     def stop(self) -> None:
         self._on_button = None
+
+    def describe(self) -> dict[str, Any]:
+        return {"adapter": "mock", "open": self._on_button is not None}
 
     def simulate_button(self, button: ButtonName, action: ButtonAction = "press") -> None:
         if self._on_button is None:

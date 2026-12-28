@@ -55,7 +55,8 @@ export type MusicEffect =
 
 /**
  * The buttons (the project's convention: red = A confirms, green = B goes back; the
- * triangle's tap is SELECT, its hold START stays "sleep" everywhere):
+ * triangle's tap is SELECT; its hold, START, does nothing here: the backend ignores it while
+ * an overlay is open):
  * A play/pause · ◀ ▶ previous/next · ▲ ▼ volume · △ tap: talk to BMO · B back to the face.
  * Leaving never stops the music.
  */

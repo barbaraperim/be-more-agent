@@ -17,7 +17,11 @@ export function useBmo() {
   useEffect(() => {
     if (STANDALONE) return; // no backend on a static host
     const socket = new BmoSocket(defaultSocketUrl(), {
-      onStatus: setStatus,
+      onStatus: (next) => {
+        setStatus(next);
+        // A GPIO release cannot arrive without the backend: never leave a button stuck down.
+        if (next !== 'open') buttons.releaseHardware();
+      },
       onEvent: (event) => {
         if (event.type === 'button') buttons.emit(event.button, event.action, 'hardware');
         else if (event.type === 'error') console.warn('[bmo] backend error:', event.message);

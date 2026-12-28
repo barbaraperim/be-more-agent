@@ -26,7 +26,7 @@ menu; `VideoMode.tsx` + `videoPlayer.ts`: the player; `youtubeApi.ts`, `video.cs
 - B on the video goes back to the menu and **the video stops** (YouTube forbids playing in
   the background); B on the menu goes back to the face. "fecha o vídeo" goes straight to the
   face after BMO's answer.
-- Resting closes it, however it starts (by himself, asked, the triangle held): waking up
+- Resting closes it, however it starts (by himself or asked): waking up
   comes back to BMO's face, never to a video.
 
 ## The menu
@@ -60,14 +60,14 @@ menu; `VideoMode.tsx` + `videoPlayer.ts`: the player; `youtubeApi.ts`, `video.cs
 
 On a video, the project's convention, as in the music mode:
 
-| Button         | Does                                              |
-| -------------- | ------------------------------------------------- |
-| A (red)        | play/pause; "try again" when YouTube did not load |
-| ◀ ▶            | previous / next video of the list                 |
-| ▲ ▼            | the video's volume (10 steps, remembered)         |
-| △ tap (SELECT) | talk to BMO ("Hey BMO" also works in this mode)   |
-| △ hold (START) | sleep, as everywhere                              |
-| B (green)      | back to the menu; the video stops                 |
+| Button                | Does                                              |
+| --------------------- | ------------------------------------------------- |
+| A (red)               | play/pause; "try again" when YouTube did not load |
+| ◀ ▶                   | previous / next video of the list                 |
+| up / down             | the video's volume (10 steps, remembered)         |
+| triangle tap (SELECT) | talk to BMO ("Hey BMO" also works in this mode)   |
+| triangle hold (START) | nothing (ignored while an overlay is open)        |
+| B (green)             | back to the menu; the video stops                 |
 
 By voice: "pausa o vídeo", "continua o vídeo", "próximo vídeo" (also "pula esse vídeo"),
 "fecha o vídeo".
@@ -103,7 +103,8 @@ BMO's own:
    allowed, or the code ran out: it says so, A asks for a new code. B cancels.
 
 The login is kept (`data/assistant/youtube.json`, mode 600, never in a backup) and renewed
-by itself; it survives restarts. **Desconectar o YouTube** asks first, then revokes it at
+by itself. That it survives a reboot is not confirmed: on the Pi it was lost after one
+(2026-12-28, under investigation). **Desconectar o YouTube** asks first, then revokes it at
 Google and forgets it.
 
 - **Minhas playlists:** her playlists (up to 50); A opens one, its videos (up to 50) play
@@ -184,7 +185,8 @@ Examples in `contracts/examples.json`.
 2. APIs & Services → Library → **YouTube Data API v3** → Enable.
 3. Credentials → Create credentials → **API key**; restrict it to the YouTube Data API v3.
    (An application restriction by IP would break at the next home IP change; leave it.)
-4. `YOUTUBE_API_KEY=…` in `.env` (the Pi's and the PC's); `make diag` → Vídeos (YouTube) ✔.
+4. `YOUTUBE_API_KEY=…` in `.env` (the Pi's and the PC's); restart; `make diag` → Vídeos
+   (YouTube) ✔.
 
 Without the key the video tools do not exist and "mostra o clipe" goes to a model, which
 says it cannot.
@@ -221,6 +223,9 @@ A throwaway page on `localhost` with the same player settings, in a separate kio
   throttling.
 
 Checklist row 29 in [raspberry-pi.md](raspberry-pi.md) checks the real mode on the device.
+She reported the mode and her account's login and lists working on the Pi on 2026-12-28
+(rows 29 and 30, partly run). The login was gone after the next boot, so it surviving a
+restart or a reboot is not validated (under investigation).
 
 ## Known limits
 

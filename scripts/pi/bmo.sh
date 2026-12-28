@@ -14,6 +14,8 @@
 #   scripts/pi/bmo.sh install | admin         scripts/pi/install.sh [--admin] (asks for sudo)
 #   scripts/pi/bmo.sh uninstall [--admin] [-y]  removes the service and the kiosk's autostart
 #   scripts/pi/bmo.sh diag                    diagnostics, as the service sees them
+#   scripts/pi/bmo.sh buttons [seconds]       the physical buttons one by one, as the running
+#                                             service sees them (read-only, no GPIO opened)
 #
 # Never runs git pull or touches git credentials (rollback only checks out a commit you
 # already have, after asking). Never deletes data/, .env or the code. sudo only in install,
@@ -213,6 +215,12 @@ line = "  saúde: ok · %s · telas conectadas: %s · tela servida: %s" % (
 if not b.get("compatible", True):
     line += " (incompatível: " + "; ".join(b.get("problems") or []) + ")"
 print(line)
+active, wanted = d.get("hardwareActive"), d.get("hardware")
+if active == "gpio":
+    print("  botões físicos: GPIO real (bmo.sh buttons testa um por um)")
+elif active:
+    why = "o GPIO não abriu, veja os avisos" if wanted == "gpio" else "BMO_HARDWARE=" + str(wanted)
+    print("  botões físicos: SIMULADOS (" + why + ")")
 for w in d.get("warnings") or []:
     print("  ! " + w)
 ' 2>/dev/null || echo "  saúde: ok"
@@ -378,6 +386,11 @@ cmd_uninstall() {
   echo "Pronto. O linger continua ligado (sudo loginctl disable-linger $USER para desligar)."
 }
 
+cmd_buttons() {
+  # Read-only: asks the running backend (GET /api/device/buttons); without it, `pinctrl get`.
+  (cd backend && .venv/bin/python -m app.hardware.check "$@")
+}
+
 cmd_diag() {
   # The running backend's own report when it answers; otherwise as the service would see it
   # (the unit sets BMO_ENV=production over the .env).
@@ -404,6 +417,7 @@ case "$cmd" in
   status) cmd_status ;;
   logs) cmd_logs "$@" ;;
   diag) cmd_diag ;;
+  buttons) cmd_buttons "$@" ;;
   start | stop | restart) needs_pi "$cmd" && cmd_service "$cmd" ;;
   enable) needs_pi enable && cmd_enable ;;
   disable) needs_pi disable && cmd_disable ;;

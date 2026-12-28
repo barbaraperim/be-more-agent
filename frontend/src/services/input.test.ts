@@ -50,6 +50,26 @@ describe('ButtonInput', () => {
     expect(input.isDown('start')).toBe(true);
   });
 
+  it('lets go of GPIO buttons when the backend connection drops (never stuck down)', () => {
+    const input = new ButtonInput();
+    const win = fakeWindow();
+    input.attachKeyboard(win as unknown as Window);
+    const seen: string[] = [];
+    input.subscribe((b, a, s) => seen.push(`${b}:${a}:${s}`));
+    input.emit('right', 'press', 'hardware'); // held on the D-pad when the socket closed
+    input.emit('start', 'press', 'hardware'); // the triangle held as START
+    input.emit('a', 'press', 'hardware');
+    input.emit('a', 'release', 'hardware'); // already released: nothing to undo
+    win.fire('keydown', { code: 'KeyX' }); // a keyboard press is not the backend's
+    input.releaseHardware();
+    expect(input.isDown('right')).toBe(false);
+    expect(input.isDown('start')).toBe(false);
+    expect(input.isDown('b')).toBe(true);
+    expect(seen.slice(-2)).toEqual(['right:release:hardware', 'start:release:hardware']);
+    input.releaseHardware(); // twice: nothing more
+    expect(seen.slice(-2)).toEqual(['right:release:hardware', 'start:release:hardware']);
+  });
+
   it('ignores keys typed into text fields (the dev dashboard)', () => {
     // Minimal DOM classes for the node test environment.
     class FakeElement {

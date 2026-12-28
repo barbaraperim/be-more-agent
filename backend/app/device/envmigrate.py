@@ -153,6 +153,8 @@ def migrate(
                 "as páginas de fotos na rede, use BMO_HOST=0.0.0.0 com BMO_LAN_ACCESS=share_only."
             )
 
+    if not dry_run:
+        _keep_private(env)  # also when nothing changes: a file copied in by hand
     if text == original and not report.created:
         return report
     if dry_run:
@@ -172,6 +174,16 @@ def migrate(
     os.replace(tmp, env)
     os.chmod(env, 0o600)
     return report
+
+
+def _keep_private(env: Path) -> None:
+    """The .env and its backups hold the API keys and OAuth secrets: this user only."""
+    for path in (env, *env.parent.glob(env.name + ".bak*")):
+        try:
+            if path.is_file() and path.stat().st_mode & 0o077:
+                os.chmod(path, 0o600)
+        except OSError:  # pragma: no cover - not ours to fix; diag shows the mode
+            pass
 
 
 def main(argv: list[str] | None = None) -> int:

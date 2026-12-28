@@ -36,7 +36,7 @@ push-to-talk and shows BMO dozing off. Then, each with a timeout:
 | `camera`    | cancels a pending capture                                        | 2 s     | no       |
 | `shares`    | revokes photo share links                                        | 1 s     | no       |
 | `pairing`   | cancels a Spotify pairing (closes its local listener)            | 3 s     | no       |
-| `music`     | pauses BMO's **own** receiver if it plays (other devices: never) | 4 s     | no       |
+| `music`     | pauses BMO's **own** player when it plays (other devices: never) | 4 s     | no       |
 | `flush`     | `sync`: everything on the card (saves are already fsynced)       | 15 s    | yes      |
 | power       | `systemctl poweroff` / `reboot`, retried once                    | 15 s    | —        |
 
@@ -54,8 +54,8 @@ simulated adapter "wakes" after a few seconds). A second confirmation while one 
 
 A failing optional step is reported and skipped. A failing critical step or power command
 aborts: `app_mode` goes back to normal and BMO says "BMO não conseguiu desligar. Ele continua
-acordado." Then systemd stops the services (GPIO and local models are released by the backend's
-normal stop).
+acordado." Once the command is accepted, systemd stops the services (GPIO and local models are
+released by the backend's normal stop).
 
 - The RPG cannot be open (the settings never show over a game), and its saves are written
   atomically with fsync on every save, so there is nothing to ask the game for.

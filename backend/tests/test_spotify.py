@@ -141,6 +141,7 @@ async def test_login_with_pkce_stores_tokens_privately(tmp_path: Path) -> None:
     assert sp.connected
     token_file = tmp_path / "spotify.json"
     assert token_file.stat().st_mode & 0o777 == 0o600
+    assert not (tmp_path / "spotify.tmp").exists()
     # A state works once.
     with pytest.raises(SpotifyError):
         await sp.finish_login("code", q["state"][0])
@@ -638,3 +639,23 @@ async def test_not_connected_suggests_the_qr_code(tmp_path: Path) -> None:
     assert out.data["error"] == "music_not_connected"
     line = tool_reply(ToolResult(call_id="c", name="play_music", ok=False, data=out.data))
     assert "conecta o Spotify" in line
+
+
+def test_the_login_is_on_disk_before_it_counts(tmp_path: Path, monkeypatch: Any) -> None:
+    """A portable BMO can lose power right after a login: the token file and the rename are
+    flushed (fsync of the file, then of the folder), like the game saves."""
+    import os
+
+    synced: list[int] = []
+    real = os.fsync
+
+    def fsync(fd: int) -> None:
+        synced.append(fd)
+        real(fd)
+
+    sp = service(tmp_path, FakeSpotify(), connected=True)
+    monkeypatch.setattr(os, "fsync", fsync)
+    sp._tokens = {**sp._tokens, "access_token": "new"}
+    sp._save()
+    assert len(synced) == 2  # the file, then its folder
+    assert json.loads((tmp_path / "spotify.json").read_text())["access_token"] == "new"

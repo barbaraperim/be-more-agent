@@ -4,9 +4,11 @@ import asyncio
 
 import pytest
 
+from app.assistant.orchestrator import ConversationOrchestrator, OrchestratorConfig, speech_time_s
 from app.assistant.providers import FaultInjectingProvider, MockLLMProvider, UnavailableProvider
 from app.assistant.simulation import Simulation
 from app.assistant.types import Message, ToolCall
+from app.core.config import Settings
 from tests.assistant_helpers import (
     FailingProvider,
     HangingProvider,
@@ -232,6 +234,32 @@ async def test_speech_safety_timeout_returns_to_rest() -> None:
     assert orch.state == "speaking"
     await asyncio.sleep(0.1)  # the screen never reports the end of the speech
     assert orch.state == "idle" and not orch.busy
+
+
+async def test_speech_safety_timer_lets_a_long_answer_finish(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A story near BMO's output limit (400 tokens, ~1600 characters in Portuguese) takes a
+    couple of minutes to say on the Pi. The safety timer only covers a screen that never
+    reports the end: with the production cap it must not stop BMO mid-story."""
+    delays: list[float] = []
+
+    async def record(_self: ConversationOrchestrator, _rid: str, delay: float) -> None:
+        delays.append(delay)  # how the timer fires is tested above
+
+    monkeypatch.setattr(ConversationOrchestrator, "_speech_safety", record)
+    cap = Settings.model_fields["speech_safety_timeout_s"].default
+    assert OrchestratorConfig().speech_safety_timeout_s == cap
+    story = Message(role="assistant", text=" ".join(["Era uma vez um BMO que cantava."] * 52))
+    orch, rec, _ = make_orchestrator(
+        MockLLMProvider([story], chunk_delay_s=0), speech_safety_timeout_s=cap
+    )
+    rid = await orch.submit_text("conta uma história")
+    await run_to_completion(orch)
+    reply = rec.of("assistant_response_completed")[0].text
+    assert len(reply) >= 1600
+    assert delays == [pytest.approx(speech_time_s(reply))]  # its own length, not the cap
+    await orch.speech_event(rid, "completed")
 
 
 async def test_listening_from_the_ui_never_interrupts() -> None:

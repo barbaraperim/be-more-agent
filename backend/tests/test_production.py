@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
@@ -111,9 +112,11 @@ def test_production_warns_about_mocks_and_simulations(tmp_path: Path) -> None:
         env="production",
         frontend_dist=dist,
         device_mode="device",
+        hardware="gpio",
         llm_provider="groq",
         stt_provider="groq",
         tts_provider="piper",
+        host="0.0.0.0",
     )
     assert production_warnings(clean, is_pi=lambda: True) == []
     noisy = settings(
@@ -139,6 +142,88 @@ def test_production_warns_about_mocks_and_simulations(tmp_path: Path) -> None:
     assert production_warnings(browser_on_pi, is_pi=lambda: False) == []  # make start, a PC
     # Development uses the mocks on purpose: nothing to say.
     assert production_warnings(settings(env="development", llm_provider="mock")) == []
+
+
+def test_production_warns_when_the_buttons_or_the_network_are_not_as_on_the_device(
+    tmp_path: Path,
+) -> None:
+    base = {
+        "env": "production",
+        "frontend_dist": make_dist(tmp_path),
+        "device_mode": "device",
+        "llm_provider": "groq",
+        "host": "0.0.0.0",
+    }
+    gpio = settings(**base, hardware="gpio")
+    # The GPIO did not open: the runtime fell back to the mock (only it knows why).
+    found = production_warnings(gpio, is_pi=lambda: True, hardware_error="GPIO busy")
+    assert len(found) == 1 and "o GPIO não abriu" in found[0] and "GPIO busy" in found[0]
+    mock = settings(**base, hardware="mock")
+    assert "BMO_HARDWARE=mock num Raspberry Pi" in production_warnings(mock, is_pi=lambda: True)[0]
+    assert production_warnings(mock, is_pi=lambda: False) == []  # a PC has no buttons
+    # The whole API and screen on the network: only on purpose, and said out loud.
+    open_lan = settings(**base, hardware="gpio", lan_access="all")
+    assert "BMO_LAN_ACCESS=all" in production_warnings(open_lan, is_pi=lambda: True)[0]
+    loopback = settings(**{**base, "host": "127.0.0.1"}, hardware="gpio", lan_access="all")
+    assert production_warnings(loopback, is_pi=lambda: True) == []  # nothing is reachable
+
+
+class _BrokenGpio:
+    """A GPIO adapter whose pins do not open (busy, no permission, no gpiozero)."""
+
+    def start(self, on_button: Any) -> None:
+        raise RuntimeError("could not open the GPIO pins: GPIO busy")
+
+    def stop(self) -> None:
+        pass
+
+    def describe(self) -> dict[str, Any]:
+        return {"adapter": "gpio", "open": False}
+
+
+def test_health_and_the_buttons_endpoint_show_a_gpio_fallback(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    monkeypatch.setattr("app.core.runtime.create_hardware", lambda s: _BrokenGpio())
+    with make_client(make_dist(tmp_path), env="production", hardware="gpio") as c:
+        health = c.get("/api/health").json()
+        buttons = c.get("/api/device/buttons").json()
+    assert health["status"] == "ok"  # the screen still comes up
+    assert health["hardware"] == "gpio" and health["hardwareActive"] == "mock"
+    assert any("o GPIO não abriu" in w and "GPIO busy" in w for w in health["warnings"])
+    assert buttons["adapter"] == "mock" and buttons["configured"] == "gpio"
+    assert "GPIO busy" in buttons["error"]
+    with make_client(env="development") as c:
+        assert c.get("/api/health").json()["hardwareActive"] == "mock"
+
+
+def test_logs_keep_the_path_but_never_the_query() -> None:
+    """Query strings can carry what she searched for or asked BMO to remember, or a one-time
+    login code: uvicorn's access log keeps the path only, and httpx (which logs every URL it
+    calls at INFO) only its warnings."""
+    import logging
+
+    make_client()  # create_app sets the loggers up
+    assert logging.getLogger("httpx").level == logging.WARNING
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:50000", "GET", "/api/memory?q=segredo&code=abc", "1.1", 200),
+        None,
+    )
+    assert logging.getLogger("uvicorn.access").filter(record)
+    message = record.getMessage()
+    assert "segredo" not in message and "abc" not in message
+    assert '"GET /api/memory?… HTTP/1.1" 200' in message
+    plain = logging.LogRecord(
+        "uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:50000", "GET", "/api/health", "1.1", 200), None,
+    )  # fmt: skip
+    logging.getLogger("uvicorn.access").filter(plain)
+    assert "/api/health HTTP/1.1" in plain.getMessage()
 
 
 def test_health_lists_the_warnings(tmp_path: Path) -> None:
@@ -194,7 +279,13 @@ def test_production_check(tmp_path: Path) -> None:
     prod = diag({}, {}, env="production", frontend_dist=dist, llm_provider="mock")["production"]
     assert prod["status"] == "warn" and "BMO_LLM_PROVIDER=mock" in prod["detail"]
     fine = diag(
-        {}, {}, env="production", frontend_dist=dist, device_mode="device", llm_provider="groq"
+        {},
+        {},
+        env="production",
+        frontend_dist=dist,
+        device_mode="device",
+        hardware="gpio",
+        llm_provider="groq",
     )["production"]
     assert fine["status"] == "ok"
 
@@ -202,9 +293,18 @@ def test_production_check(tmp_path: Path) -> None:
 # --- secrets never reach the screen ------------------------------------------------------
 
 REPO = Path(__file__).resolve().parents[2]
-# Shapes of the provider keys BMO uses (Groq, Google for Gemini and YouTube, Tavily). Their names
-# may appear in help texts; their values never.
-KEY_SHAPES = (r"gsk_[A-Za-z0-9]{20,}", r"AIza[0-9A-Za-z_-]{30,}", r"tvly-[A-Za-z0-9]{20,}")
+# Shapes of the secrets BMO uses. Their names may appear in help texts; their values never.
+# (2026-12-28 audit: the Gemini key, the YouTube login secret and the Tavily key in use had
+# shapes the first version of this list missed.)
+KEY_SHAPES = (
+    r"gsk_[A-Za-z0-9]{20,}",  # Groq
+    r"AIza[0-9A-Za-z_-]{30,}",  # Google API key (Gemini, YouTube Data API)
+    r"AQ\.[0-9A-Za-z_-]{40,}",  # Google AI Studio key, newer format (Gemini)
+    r"GOCSPX-[0-9A-Za-z_-]{20,}",  # Google OAuth client secret (the YouTube login)
+    r"tvly-[A-Za-z0-9_-]{20,}",  # Tavily
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----",  # an SSH or TLS private key
+)
+TEXT_SUFFIXES = {".ts", ".tsx", ".js", ".mjs", ".cjs", ".css", ".html", ".json", ".map", ".svg"}
 
 
 def test_no_secret_can_reach_the_frontend_bundle() -> None:
@@ -213,11 +313,41 @@ def test_no_secret_can_reach_the_frontend_bundle() -> None:
     src = REPO / "frontend" / "src"
     names = set()
     for f in src.rglob("*.ts*"):
-        names |= set(re.findall(r"import\.meta\.env\.(VITE_[A-Z0-9_]+)", f.read_text()))
-    assert names <= {"VITE_STANDALONE"}, names
+        # Also `import.meta.env?.X` and `import.meta.env["X"]`.
+        names |= set(re.findall(r"import\.meta\.env\??\.\[?['\"]?(VITE_[A-Z0-9_]+)", f.read_text()))
+    assert names <= {"VITE_STANDALONE", "VITE_APP_VERSION"}, names
     shapes = re.compile("|".join(KEY_SHAPES))
-    files = [*src.rglob("*.ts*"), *(REPO / "frontend" / "dist").rglob("*.js")]
+    roots = [src, REPO / "frontend" / "public", REPO / "frontend" / "dist", REPO / "deploy"]
+    files = [f for root in roots for f in root.rglob("*") if f.suffix in TEXT_SUFFIXES]
     leaks = [str(f) for f in files if shapes.search(f.read_text(errors="replace"))]
+    assert leaks == []
+
+
+def test_no_secret_is_versioned() -> None:
+    """No tracked file carries a key, a login secret or a private key (the repository is
+    public). Example values in .env.example and the docs must not look like real ones."""
+    import subprocess
+
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True, timeout=30
+        ).stdout.decode()
+    except (OSError, subprocess.SubprocessError):
+        pytest.skip("no git checkout here")
+    shapes = re.compile("|".join(KEY_SHAPES))
+    # Made-up values the redaction tests need (a key shape that is obviously not a key).
+    fake = {"gsk_abcdefghijklmnopqrstuv"}
+    leaks = []
+    for name in filter(None, listed.split("\0")):
+        path = REPO / name
+        if not path.is_file() or path.stat().st_size > 2_000_000:
+            continue
+        data = path.read_bytes()
+        if b"\0" in data[:4096]:
+            continue  # binary: images, audio, models
+        found = {m.group(0) for m in shapes.finditer(data.decode(errors="replace"))}
+        if found - fake:
+            leaks.append(name)
     assert leaks == []
 
 

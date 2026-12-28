@@ -230,6 +230,55 @@ describe('the web player', () => {
     player.stop();
   });
 
+  it('replaces the player of the login from before after a QR code (maybe another account)', async () => {
+    const t = await playing();
+    const token = (p: FakePlayer) => new Promise<string>((done) => p.options.getOAuthToken(done));
+    expect(await token(t.sdkPlayer)).toBe('at-1');
+    t.player.refresh(); // the QR code connected a login (App.tsx)
+    await settle();
+    expect(t.sdkPlayer.disconnected).toBe(true); // never plays on for the old login
+    expect(t.reports).toContainEqual({ deviceId: null, playback: null, focus: null });
+    expect(FakePlayer.all).toHaveLength(2);
+    const next = nth(FakePlayer.all, 1);
+    expect(await token(next)).toBe('at-2'); // the new login's token, not the one kept
+    next.emit('ready', { device_id: 'web-2' });
+    await settle();
+    t.sdkPlayer.emit('not_ready', { device_id: 'web-1' }); // late news from the old player
+    await settle();
+    expect(nth(t.reports, -1).deviceId).toBe('web-2');
+    t.player.stop();
+  });
+
+  it('lets the player go when Spotify is disconnected, until a new login', async () => {
+    const t = await playing();
+    t.status.connected = false; // "Desconectar" on the dashboard
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    expect(t.sdkPlayer.disconnected).toBe(true); // the old login stops playing here
+    expect(nth(t.reports, -1)).toEqual({ deviceId: null, playback: null, focus: null });
+    await vi.advanceTimersByTimeAsync(CHECK_MS);
+    expect(FakePlayer.all).toHaveLength(1); // no login, no player: asks again every minute
+    t.status.connected = true; // a new login by QR code
+    t.player.refresh();
+    await settle();
+    expect(FakePlayer.all).toHaveLength(2);
+    t.player.stop();
+  });
+
+  it('lets the player go when the backend has no token for it anymore', async () => {
+    const t = await playing();
+    vi.mocked(t.api.token).mockRejectedValueOnce(new Error('409 not_connected'));
+    const done = vi.fn();
+    t.sdkPlayer.options.getOAuthToken(done); // the SDK asks for a new token
+    await settle();
+    expect(done).not.toHaveBeenCalled();
+    expect(t.sdkPlayer.disconnected).toBe(true);
+    expect(t.logs).toContain('token: 409 not_connected');
+    expect(nth(t.reports, -1).deviceId).toBeNull();
+    await vi.advanceTimersByTimeAsync(CHECK_MS); // tries again later, like any failure
+    expect(FakePlayer.all).toHaveLength(2);
+    t.player.stop();
+  });
+
   it('starts over later when Chromium has no Widevine yet', async () => {
     const t = await started();
     t.sdkPlayer.emit('initialization_error', { message: 'Failed to initialize player' });

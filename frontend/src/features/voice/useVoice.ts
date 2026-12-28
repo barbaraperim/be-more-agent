@@ -120,6 +120,17 @@ export function useVoice(
     });
   }, [controller, enabled, gameOpen]);
 
+  // On a screen over the face (or resting) B belongs to that screen, but a recording made there
+  // (the triangle or "Hey BMO" in the music and video modes) still ends on B, as the face says: discarded,
+  // while the screen still gets its B (the music mode closes). Never in a game: B is the game's.
+  const overFace = enabled && gameOpen && state.gameId === null;
+  useEffect(() => {
+    if (!overFace) return;
+    return buttons.subscribe((button, action) => {
+      if (button === 'b' && action === 'press' && controller.listening) controller.cancel(false);
+    });
+  }, [controller, overFace]);
+
   // "Hey BMO" (rules.ts): also wakes BMO from rest, if the person turned it on.
   const wakeAllowed = wakeWordAllowed(enabled, state.gameId, state.mode, state.assistant.state);
   useEffect(() => {
