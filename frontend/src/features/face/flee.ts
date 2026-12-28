@@ -26,8 +26,6 @@ export const FLEE = {
   /** Each dodge goes at least this far, at most this far. */
   minStep: 55,
   maxStep: 95,
-  /** Up to this much off the straight "away from the finger" line, either side (radians). */
-  jitter: Math.PI / 3,
   /** How far the eyes shift towards the finger. */
   lookReach: 15,
   /** A tap this close to an eye's center pokes it (a finger is wide). */
@@ -54,18 +52,19 @@ export function fleeFrom(
   const face = { x: FLEE.center.x + from.x, y: FLEE.center.y + from.y };
   const vx = face.x - touch.x;
   const vy = face.y - touch.y;
-  // Away from the finger, a bit to one side; a tap right on his nose: any direction.
-  const away = Math.hypot(vx, vy) < 12 ? rng() * 2 * Math.PI : Math.atan2(vy, vx);
-  const angle = away + (rng() * 2 - 1) * FLEE.jitter;
+  // Sideways he always goes AWAY from the finger (a tap on his left: right); a tap right on
+  // his middle picks a side. Up or down follows the finger too, with some randomness.
+  const side = Math.abs(vx) < 8 ? (rng() < 0.5 ? -1 : 1) : Math.sign(vx);
+  const vertical = Math.abs(vy) < 8 ? rng() * 2 - 1 : Math.sign(vy) * (0.3 + 0.7 * rng());
   const step = FLEE.minStep + rng() * (FLEE.maxStep - FLEE.minStep);
-  let x = clamp(from.x + Math.cos(angle) * step, FLEE.maxX);
-  let y = clamp(from.y + Math.sin(angle) * step * 0.6, FLEE.maxY);
-  // Cornered against an edge (barely moved): slip out to the other side instead.
-  if (Math.hypot(x - from.x, y - from.y) < FLEE.minStep / 2) {
-    // the other side of the screen from the edge he is stuck against (darting past the finger)
-    const side = from.x > 0 ? -1 : from.x < 0 ? 1 : touch.x >= FLEE.center.x ? -1 : 1;
-    x = side * FLEE.maxX * (0.6 + 0.4 * rng());
-    y = clamp((rng() * 2 - 1) * FLEE.maxY, FLEE.maxY);
+  let x = clamp(from.x + side * step * (0.7 + 0.3 * rng()), FLEE.maxX);
+  let y = clamp(from.y + vertical * step * 0.5, FLEE.maxY);
+  // Cornered against the edge on the far side: he never darts back past the finger, he
+  // slips up or down along that edge instead.
+  if (Math.abs(x - from.x) < FLEE.minStep / 3) {
+    x = side * FLEE.maxX;
+    const up = from.y > 0 ? -1 : from.y < 0 ? 1 : rng() < 0.5 ? -1 : 1;
+    y = up * FLEE.maxY * (0.6 + 0.4 * rng());
   }
   const lean = x >= from.x ? 1 : -1;
   return {
