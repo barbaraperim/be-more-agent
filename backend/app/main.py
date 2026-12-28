@@ -19,6 +19,7 @@ from app.api import (
     rest,
     routes,
     share,
+    video,
     volume,
     ws,
 )
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(volume.router)
     app.include_router(photos.router)
     app.include_router(share.router)
+    app.include_router(video.router)
     if settings.dev_tools_enabled:
         app.include_router(routes.dev_router)
         app.include_router(assistant.dev_router)

@@ -17,7 +17,7 @@ import {
   type DataView,
   type Storage,
 } from './data';
-import { keyLabel, keysFor, shownText } from './keyboard';
+import { KeyboardView } from './KeyboardView';
 import {
   ACTION_LABELS,
   MENU,
@@ -669,11 +669,6 @@ function NetworkScreen({
 
 function KeyboardScreen({ view }: { view: Extract<View, { screen: 'keyboard' }> }) {
   const secret = view.purpose !== 'hidden_ssid';
-  const kb = view.keyboard;
-  const rows = keysFor(kb.layer, secret);
-  // The selected key, clamped like `currentKey` does.
-  const selRow = Math.min(kb.row, rows.length - 1);
-  const selCol = Math.min(kb.col, (rows[selRow]?.length ?? 1) - 1);
   const title =
     view.purpose === 'hidden_ssid'
       ? 'Nome da rede oculta'
@@ -683,24 +678,7 @@ function KeyboardScreen({ view }: { view: Extract<View, { screen: 'keyboard' }> 
   return (
     <>
       <h2 className="settings-title">{title}</h2>
-      <div className="kb-field" aria-label={secret ? 'Senha' : 'Texto'}>
-        {shownText(kb, secret)}
-        <span className="kb-caret" />
-      </div>
-      <div className="kb" role="group" aria-label="Teclado">
-        {rows.map((row, r) => (
-          <div key={r} className="kb-row">
-            {row.map((key, c) => (
-              <span
-                key={c}
-                className={`kb-key kb-${key.kind}${r === selRow && c === selCol ? ' selected' : ''}`}
-              >
-                {keyLabel(key, kb.reveal)}
-              </span>
-            ))}
-          </div>
-        ))}
-      </div>
+      <KeyboardView state={view.keyboard} secret={secret} label={secret ? 'Senha' : 'Texto'} />
       <p className="settings-hint">✚: mover · A: tecla · △: apagar · B: cancelar</p>
     </>
   );

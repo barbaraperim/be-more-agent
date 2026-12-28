@@ -10,7 +10,7 @@ voz: não precisa de teclado, mouse nem computador.
 
 | Botão                | No rosto do BMO                                     | Dentro do jogo                                       |
 | -------------------- | --------------------------------------------------- | ---------------------------------------------------- |
-| Cruz amarela ▲ ▼ ◀ ▶ | ▲ modo música · ▼ fotos · ▶ configurações           | andar, escolher nos menus                            |
+| Cruz amarela ▲ ▼ ◀ ▶ | ▲ música · ▼ fotos · ◀ vídeos · ▶ configurações     | andar, escolher nos menus                            |
 | Vermelho (A)         | **segure e fale** com o BMO                         | conversar, ler, abrir portas, avançar, confirmar     |
 | Verde (B)            | interromper o BMO enquanto ele pensa ou fala        | cancelar; sem nada aberto, volta para o rosto do BMO |
 | Triângulo azul       | **toque**: abre o jogo · **segure**: dormir/acordar | toque: menu do BMO · segure: pausa (salvar, opções)  |
@@ -128,13 +128,18 @@ depois volta sozinha.
 "BMO, mostra o clipe de …", "põe um vídeo de …" ou "toca … no YouTube": o vídeo ocupa a tela
 no lugar do rosto do BMO. Ele procura alguns vídeos e passa um depois do outro.
 
-| Botão      | Faz                      |
-| ---------- | ------------------------ |
-| Vermelho   | tocar / pausar           |
-| ◀ ▶        | vídeo anterior / próximo |
-| ▲ ▼        | volume do vídeo          |
-| Toque no △ | falar com o BMO          |
-| Verde      | sair (o vídeo para)      |
+**Sem falar:** ◀ no rosto abre o menu **Vídeos** → **Buscar vídeo** → digite no teclado da
+tela (a cruz anda, vermelho digita a tecla, △ apaga; tocar na tecla também digita) → **OK**.
+Aparecem 5 vídeos: ▲ ▼ escolhem, vermelho (ou um toque) assiste. O verde volta: do vídeo para
+a lista, da lista para o teclado, e do menu para o rosto.
+
+| Botão      | Faz                           |
+| ---------- | ----------------------------- |
+| Vermelho   | tocar / pausar                |
+| ◀ ▶        | vídeo anterior / próximo      |
+| ▲ ▼        | volume do vídeo               |
+| Toque no △ | falar com o BMO               |
+| Verde      | voltar ao menu (o vídeo para) |
 
 - Quando você fala com o BMO, o vídeo pausa e o rosto dele volta; depois o vídeo continua.
   Também dá para pedir "pausa o vídeo", "continua o vídeo", "próximo vídeo" e "fecha o

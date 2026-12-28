@@ -125,6 +125,8 @@ class DeviceController:
         self.on_activity: Callable[[], None] | None = None
         # The video mode's player changed state (runtime: app/video/session.py).
         self.on_video_state: Callable[[VideoStateEvent], None] | None = None
+        # ◀ on the face: the video mode's menu (runtime: app/video/session.py).
+        self.on_video_menu: Callable[[], Awaitable[object]] | None = None
         self._mode: AppMode = "companion"
 
     @property
@@ -304,6 +306,8 @@ class DeviceController:
             await self.open_music()  # ▲ on the face: the music mode
         elif button == "right":
             await self.open_overlay("settings")  # ▶ on the face: settings (Wi-Fi, power)
+        elif button == "left" and self.on_video_menu is not None:
+            await self.on_video_menu()  # ◀ on the face: the videos (search, keyboard)
         elif button == "start":
             sleepy = self.state.expression == "sleepy"
             await self.set_expression("neutral" if sleepy else "sleepy", stay=True)

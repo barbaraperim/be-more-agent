@@ -18,7 +18,8 @@ import { ShutdownScreen } from './features/settings/ShutdownScreen';
 import { SpotifyPairing } from './features/music/SpotifyPairing';
 import { PhotoGallery } from './features/photos/PhotoGallery';
 import { faceNeeded } from './features/video/videoPlayer';
-import { VideoMode } from './features/video/VideoMode';
+import { VideoScreen } from './features/video/VideoScreen';
+import { screenCall } from './services/screenApi';
 import { MicIndicator } from './features/voice/MicIndicator';
 import { useVoice, voiceController } from './features/voice/useVoice';
 import { useBmo } from './hooks/useBmo';
@@ -106,13 +107,18 @@ export function App() {
   const leaveMusic = useCallback(() => send({ type: 'overlay_closed', overlay: 'music' }), [send]);
   const musicOpen = !STANDALONE && status === 'open' && !state.gameId && state.mode === 'music';
   const leaveVideo = useCallback(() => send({ type: 'overlay_closed', overlay: 'video' }), [send]);
+  // B on the player: the video stops, the menu shows; the backend forgets the list.
+  const videoMenu = useCallback(() => {
+    dispatch({ type: 'video_menu' });
+    void screenCall('/api/video/menu', {}).catch(() => undefined);
+  }, [dispatch]);
   const reportVideo = useCallback(
     (seq: number, index: number, status: VideoStatus) =>
       send({ type: 'video_state', seq, index, status }),
     [send],
   );
   // Not tied to the connection like the others: a short reconnect must not stop the video.
-  const video = !STANDALONE && !state.gameId && state.mode === 'video' ? state.video : null;
+  const videoOpen = !STANDALONE && !state.gameId && state.mode === 'video';
   // BMO's face is needed: the video pauses and hides (docs/video-mode.md).
   const videoBlocked = faceNeeded({
     assistant: state.assistant.state,
@@ -164,13 +170,14 @@ export function App() {
         />
       )}
       {musicOpen && <MusicMode onLeave={leaveMusic} onTalk={talk} say={say} />}
-      {video && (
-        <VideoMode
-          queue={video}
+      {videoOpen && (
+        <VideoScreen
+          queue={state.video}
           control={state.videoControl}
           blocked={videoBlocked}
           wakeListening={voice.wake === 'listening'}
           onLeave={leaveVideo}
+          onMenu={videoMenu}
           onTalk={talk}
           report={reportVideo}
         />
