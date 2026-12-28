@@ -266,9 +266,3 @@
 .face .face-body.fleeing {
   transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
-.face .sweat path {
-  fill: #8fd8ff;
-  stroke: var(--ink);
-  stroke-width: 3;
-  stroke-linejoin: round;
-}

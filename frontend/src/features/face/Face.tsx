@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import type { AssistantStateName, Expression } from '../../protocol/events';
-import { canFlee, FLEE, fleeFrom, toViewBox, type FleeOffset } from './flee';
-import { faceLook, FLEEING, type Brows, type Extra, type Eyes, type Mouth } from './look';
+import { canFlee, FLEE, fleeFrom, hitEye, toViewBox, type FleeOffset } from './flee';
+import { faceLook, FLEEING, POKED, type Brows, type Extra, type Eyes, type Mouth } from './look';
 import './face.css';
 
 interface FaceProps {
@@ -34,25 +34,44 @@ export function Face({
   fleeOnTouch = false,
 }: FaceProps) {
   const [flee, setFlee] = useState<FleeOffset | null>(null);
+  const [poke, setPoke] = useState<Side | null>(null);
   const back = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unpoke = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
       if (back.current) clearTimeout(back.current);
+      if (unpoke.current) clearTimeout(unpoke.current);
     },
     [],
   );
   // Busy (listening, thinking, talking) or resting: he stops dodging and comes back.
-  const fleeing = flee !== null && canFlee(assistantState) && !yawning;
+  const free = canFlee(assistantState) && !yawning;
+  const fleeing = flee !== null && free;
+  const poked = poke !== null && free ? poke : null;
   const touch = (e: PointerEvent<SVGSVGElement>) => {
     onTouch();
-    if (!fleeOnTouch || yawning || !canFlee(assistantState)) return;
+    if (!fleeOnTouch || !free) return;
     const at = toViewBox({ x: e.clientX, y: e.clientY }, e.currentTarget.getBoundingClientRect());
-    setFlee((now) => fleeFrom(at, fleeing ? now : null));
     if (back.current) clearTimeout(back.current);
     back.current = setTimeout(() => setFlee(null), FLEE.returnMs);
+    // A finger right in his eye: "ai!", that eye squeezed shut (he stays where he is).
+    const eye = hitEye(at, fleeing ? flee : null);
+    if (eye !== null) {
+      setPoke(eye);
+      if (unpoke.current) clearTimeout(unpoke.current);
+      unpoke.current = setTimeout(() => setPoke(null), FLEE.pokeMs);
+      return;
+    }
+    setPoke(null);
+    setFlee((now) => fleeFrom(at, fleeing ? now : null));
   };
   const base = faceLook(expression, assistantState, speaking);
-  const shown = fleeing ? { ...base, ...FLEEING, blink: false } : base;
+  const shown =
+    poked !== null
+      ? { ...base, ...POKED, blink: false }
+      : fleeing
+        ? { ...base, ...FLEEING, blink: false }
+        : base;
   const look = yawning
     ? {
         ...shown,
@@ -84,22 +103,23 @@ export function Face({
         }}
       >
         {look.extras.map((e) => (BEHIND.has(e) ? <ExtraShape key={e} extra={e} /> : null))}
-        <g className={look.blink ? 'eyes blink' : 'eyes'}>
+        <g
+          className={look.blink ? 'eyes blink' : 'eyes'}
+          transform={
+            offset && poked === null ? `translate(${offset.look.x} ${offset.look.y})` : undefined
+          }
+        >
           {([-1, 1] as const).map((side) => (
             <g key={side} transform={`translate(${side < 0 ? LEFT : RIGHT} ${EYE_Y})`}>
               <g className={`eye eye-${look.eyes}`}>
-                <EyeShape eyes={look.eyes} side={side} />
+                <EyeShape eyes={poked === side ? 'wince' : look.eyes} side={side} />
               </g>
             </g>
           ))}
         </g>
         {look.brows !== 'none' && <BrowsShape brows={look.brows} />}
         <MouthShape mouth={look.mouth} />
-        {look.extras.map((e) =>
-          BEHIND.has(e) ? null : (
-            <ExtraShape key={e} extra={e} trailing={offset && offset.x > 0 ? -1 : 1} />
-          ),
-        )}
+        {look.extras.map((e) => (BEHIND.has(e) ? null : <ExtraShape key={e} extra={e} />))}
       </g>
       {look.offline && <OfflineIcon />}
     </svg>
@@ -120,6 +140,13 @@ function EyeShape({ eyes, side }: { eyes: Eyes; side: Side }) {
   switch (eyes) {
     case 'dot':
       return <ellipse className="fill" rx={11} ry={13} />;
+    case 'wince': // poked: squeezed shut, a little wrinkled swirl
+      return (
+        <path
+          className="stroke fine"
+          d="M -18 -4 Q -10 -12 -2 -5 Q 6 2 14 -6 M -14 6 Q -6 -1 3 5 Q 10 10 17 4"
+        />
+      );
     case 'wide':
       return <ellipse className="fill" rx={15} ry={17} />;
     case 'content':
@@ -333,7 +360,6 @@ const LINES: Partial<Record<Mouth, string>> = {
   wavy: 'M 168 162 Q 180 152 192 162 T 216 162 T 236 160',
   sleepy: 'M 180 165 Q 200 158 220 165',
   open: 'M 185 160 a 15 15 0 1 0 30 0 a 15 15 0 1 0 -30 0',
-  nervous: 'M 174 162 Q 186 170 198 164 Q 212 158 226 168',
 };
 
 interface Open {
@@ -383,6 +409,11 @@ const OPEN: Partial<Record<Mouth, Open>> = {
   },
   oval: { d: 'M 189 176 a 11 16 0 1 0 22 0 a 11 16 0 1 0 -22 0 Z' },
   tiny: { d: 'M 189 166 a 11 6 0 1 0 22 0 a 11 6 0 1 0 -22 0 Z' },
+  // "ai!": a poked eye (a rounded mouth, tilted, the tongue filling its lower half)
+  ouch: {
+    d: 'M 186 166 C 184 152 208 146 214 156 L 222 182 C 226 196 200 204 194 190 Z',
+    tongue: { cx: 208, cy: 192, rx: 20, ry: 15 },
+  },
 };
 
 function MouthShape({ mouth }: { mouth: Mouth }) {
@@ -423,6 +454,13 @@ function MouthShape({ mouth }: { mouth: Mouth }) {
           <path className="edge" d="M 178 178 Q 200 160 222 178" />
           <path className="inside" d="M 178 178 Q 200 160 222 178" />
         </g>
+      );
+    case 'smirk': // dodging a tap: a thin little smile, its ends curled up
+      return (
+        <path
+          className="stroke thin"
+          d="M 168 150 Q 168 158 175 159 Q 200 170 225 159 Q 232 158 232 150"
+        />
       );
     case 'kiss': // 19: "3"
       return <path className="stroke thin" d={KISS} />;
@@ -467,8 +505,7 @@ function OpenMouth({ d, teeth, tongue }: Open) {
 /** Drawn under the eyes (the others go on top of everything). */
 const BEHIND: ReadonlySet<Extra> = new Set(['streams', 'blushGreen', 'blushPink']);
 
-/** `trailing`: the side he is running away from (the sweat flies behind him). */
-function ExtraShape({ extra, trailing = 1 }: { extra: Extra; trailing?: Side }) {
+function ExtraShape({ extra }: { extra: Extra }) {
   switch (extra) {
     case 'blushGreen': // 05
       return (
@@ -506,13 +543,6 @@ function ExtraShape({ extra, trailing = 1 }: { extra: Extra; trailing?: Side }) 
       );
     case 'gloom': // 22: gloomy lines in the corner
       return <path className="gloom" d="M 8 0 V 100 M 28 0 V 100 M 48 0 V 100" />;
-    case 'sweat': // '': two sweat drops flying behind him while he dodges a tap
-      return (
-        <g className="sweat">
-          <path d={drop(trailing > 0 ? RIGHT + 50 : LEFT - 50, EYE_Y - 52, 1)} />
-          <path d={drop(trailing > 0 ? RIGHT + 74 : LEFT - 74, EYE_Y - 30, 0.75)} />
-        </g>
-      );
     case 'pixelBlush': // 21
       return (
         <g className="pixel-blush">
@@ -525,12 +555,6 @@ function ExtraShape({ extra, trailing = 1 }: { extra: Extra; trailing?: Side }) 
         </g>
       );
   }
-}
-
-/** A sweat drop, pointed at the top, its tip at (x, y). */
-function drop(x: number, y: number, s: number): string {
-  const r = 9 * s;
-  return `M ${x} ${y} C ${x + r * 0.9} ${y + r * 1.4} ${x + r} ${y + r * 1.8} ${x + r} ${y + r * 2.2} A ${r} ${r} 0 0 1 ${x - r} ${y + r * 2.2} C ${x - r} ${y + r * 1.8} ${x - r * 0.9} ${y + r * 1.4} ${x} ${y} Z`;
 }
 
 /** A wavy stream of tears from an eye down to the bottom of the screen. */
