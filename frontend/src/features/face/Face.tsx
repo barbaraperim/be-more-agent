@@ -118,7 +118,7 @@ export function Face({
           ))}
         </g>
         {look.brows !== 'none' && <BrowsShape brows={look.brows} />}
-        <MouthShape mouth={look.mouth} />
+        <MouthShape mouth={look.mouth} towards={offset && offset.x > 0 ? 1 : -1} />
         {look.extras.map((e) => (BEHIND.has(e) ? null : <ExtraShape key={e} extra={e} />))}
       </g>
       {look.offline && <OfflineIcon />}
@@ -416,7 +416,8 @@ const OPEN: Partial<Record<Mouth, Open>> = {
   },
 };
 
-function MouthShape({ mouth }: { mouth: Mouth }) {
+/** `towards`: the side he is running to (the smirk's dimple goes there). */
+function MouthShape({ mouth, towards = -1 }: { mouth: Mouth; towards?: Side }) {
   switch (mouth) {
     case 'talk':
       return (
@@ -455,8 +456,14 @@ function MouthShape({ mouth }: { mouth: Mouth }) {
           <path className="inside" d="M 178 178 Q 200 160 222 178" />
         </g>
       );
-    case 'smirk': // dodging a tap: a thin, shallow, lopsided smile with a little dimple on the left
-      return <path className="stroke thin" d="M 159 150 Q 160 157 166 158 Q 200 170 240 155" />;
+    case 'smirk': // dodging a tap: thin, shallow, lopsided, a curled dimple on the side he runs to
+      return (
+        <path
+          className="stroke thin"
+          d="M 162 148 C 154 150 154 161 164 160 Q 200 170 240 155"
+          transform={towards > 0 ? 'translate(400 0) scale(-1 1)' : undefined}
+        />
+      );
     case 'kiss': // 19: "3"
       return <path className="stroke thin" d={KISS} />;
     case 'pixel': // 21
