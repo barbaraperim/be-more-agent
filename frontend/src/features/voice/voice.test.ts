@@ -790,6 +790,11 @@ describe('thinking sounds', () => {
     return { ...h, fire: () => timers.splice(0).forEach((f) => f()), timers };
   }
 
+  it('has thinking sounds that also fit a command, not only a question', () => {
+    // "BMO, feche o vídeo" once got "Hmm, boa pergunta!" before the video closed.
+    for (const sound of THINKING_SOUNDS) expect(sound).not.toMatch(/pergunta|perguntou/i);
+  });
+
   it('sometimes says a short "hmm" when thinking takes a moment, then the answer', async () => {
     const h = thinker(0);
     h.c.thinking('r1');
