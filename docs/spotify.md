@@ -1,22 +1,26 @@
 # Música: BMO + Spotify
 
 BMO toca música do Spotify por voz ("BMO, toca Os Mutantes", "pausa a música", "próxima").
-BMO não toca o áudio sozinho: ele **controla** um aparelho Spotify Connect.
+A música sai da própria tela do BMO: a página roda o player oficial do Spotify (Web Playback
+SDK) e aparece na conta como o aparelho Spotify Connect **BMO**. O backend busca e manda
+tocar pela Web API.
 
 ```mermaid
 flowchart LR
   Voice["'toca X'"] --> Orch["Orquestrador<br/>(comando local ou modelo)"]
   Orch --> Tool["play_music"]
   Tool -->|"Web API (OAuth PKCE)"| Spotify["Spotify"]
-  Spotify --> Device["Aparelho Connect<br/>(go-librespot 'BMO' no Pi,<br/>ou o app no celular/PC)"]
+  Spotify --> Device["Aparelho Connect<br/>(o player 'BMO' na tela,<br/>ou o app no celular/PC)"]
 ```
 
-- **Precisa de Spotify Premium**: é regra do Spotify para controlar a reprodução.
-- Os tokens ficam só no backend, em `data/assistant/spotify.json` (permissão 600). Não vão
-  para a tela nem para o repositório. É PKCE, então não existe client secret.
-- Qual aparelho toca: primeiro o chamado `SPOTIFY_DEVICE_NAME` (padrão `BMO`), se estiver
-  online. Senão, o aparelho que já está tocando. Senão, o único aparelho que existir. Durante
-  o desenvolvimento, basta deixar o Spotify aberto no PC ou no celular.
+- **Precisa de Spotify Premium**: é regra do Spotify para tocar e controlar a reprodução.
+- Os tokens ficam no backend, em `data/assistant/spotify.json` (permissão 600), nunca no
+  repositório. É PKCE, então não existe client secret. Só o token de acesso (vale 1 hora) vai
+  para a tela desta máquina, porque o player do Spotify precisa dele (§2). O token de
+  renovação nunca sai do backend.
+- Qual aparelho toca: primeiro o player da tela, se estiver pronto; senão um aparelho
+  chamado `SPOTIFY_DEVICE_NAME` (padrão `BMO`); senão o aparelho que já está tocando; senão
+  o único aparelho que existir.
 
 ## 1. Criar o app no Spotify (uma vez)
 
@@ -73,34 +77,51 @@ Configuração:
 Revogou o acesso? Na próxima chamada o backend apaga os tokens e o painel volta a mostrar
 "Conectar".
 
-## 2. O alto-falante do BMO: go-librespot (Pi)
+## 2. O alto-falante do BMO: o player na tela
 
-[go-librespot](https://github.com/devgianlu/go-librespot) faz o Pi aparecer no Spotify como
-um aparelho chamado "BMO". O `scripts/pi/install.sh` (passo 5b) instala tudo:
+`frontend/src/features/music/webPlayer.ts` carrega o
+[Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk) do Spotify
+na própria página do BMO. A página vira um aparelho Spotify Connect chamado `BMO`
+(`SPOTIFY_DEVICE_NAME`), e o som sai pela mesma saída da voz do BMO (PipeWire no Pi).
 
-- o binário (release v0.10.8, `linux_arm64`) em `~/.local/bin/go-librespot`;
-- a configuração `deploy/pi/go-librespot.yml` → `~/.config/go-librespot/config.yml`
-  (copiada uma vez; suas mudanças não são sobrescritas): nome "BMO", `pulseaudio`
-  (PipeWire), zeroconf com credenciais guardadas, e a API local **só em 127.0.0.1:3678**;
-- o serviço de usuário `bmo-librespot` (`deploy/pi/bmo-librespot.service`), que reinicia
-  sozinho se cair e espera a rede.
+- **Permissões**: o login pede também `streaming`, `user-read-email` e `user-read-private`,
+  que o SDK exige. Um login feito antes disso continua controlando outros aparelhos, mas não
+  toca na tela: o painel avisa, e o BMO pede para conectar de novo pelo QR code
+  (`music_needs_reconnect`).
+- **Token**: `GET /api/spotify/player-token` (só a tela desta máquina, cabeçalho
+  `X-BMO-Local`) devolve o token de acesso e quando ele expira, renovado pelo backend se
+  preciso. O player pede de novo um minuto antes de expirar.
+- **Relatos**: o player avisa o backend (`POST /api/music/receiver`) quando fica pronto ou
+  some, a cada mudança de faixa ou pausa, e a cada 15 s. O backend usa isso no modo música
+  (sem chamar a Web API) e para escolher o aparelho do `play_music`. Sem relato por 45 s, o
+  backend esquece o player (página recarregada ou fechada).
+- **Começo**: o player só carrega o SDK quando o Spotify está conectado com essas
+  permissões. Até lá, pergunta de novo a cada minuto; depois do QR code, começa na hora.
+- **Widevine**: o Spotify protege o áudio com DRM, então o Chromium precisa do Widevine. No
+  Pi, o Chromium do Raspberry Pi baixa sozinho, alguns minutos depois de abrir com internet
+  (no perfil `~/.config/bmo-kiosk`, em `WidevineCdm/`). Testado em 28/12/2026 num Pi 5
+  (kernel de páginas de 16K) com o Widevine 4.10.3112.0 baixado assim. O pacote
+  `libwidevinecdm0` em `/opt/WidevineCdm` não é usado por um perfil novo. Sem Widevine, o
+  SDK falha ao iniciar (`initialization_error`) e o player tenta de novo depois (1 min,
+  2 min… até 10 min).
+- **Autoplay**: o kiosk já abre com `--autoplay-policy=no-user-gesture-required`, então a
+  música começa por voz, sem toque na tela. Num Chromium comum (`make dev`), basta ter
+  clicado na página uma vez.
+- **Offline**: o SDK vem do CDN do Spotify. Sem internet ele não carrega e o player tenta de
+  novo mais tarde; o resto do BMO não depende dele.
+- **Duas telas abertas** (o Pi e o navegador do PC, por exemplo) são dois aparelhos `BMO` na
+  conta. O backend usa o último que se apresentou.
 
-**Parear**: na primeira vez, abra o Spotify no celular, na mesma rede, e escolha o
-aparelho **BMO**. As credenciais ficam guardadas pelo go-librespot: depois de reiniciar, o
-BMO reaparece sem parear de novo. Para trocar de conta, pare o serviço, apague as credenciais guardadas pelo go-librespot em
-`~/.config/go-librespot/` (o arquivo de estado; o `config.yml` fica) e pareie de novo.
+**Diagnóstico**: `make diag` mostra "Spotify na tela": se o Widevine do kiosk já foi baixado
+e se o player da tela está pronto (nunca a conta).
 
-**Diagnóstico**: `make diag` mostra se o serviço está ativo e se a API local responde
-(nunca a conta). Logs: `journalctl --user -u bmo-librespot -f`.
-
-O backend usa a API local (`BMO_LIBRESPOT_URL`, padrão `http://127.0.0.1:3678`) para o
-estado instantâneo do modo música e para o foco de áudio ([audio-focus.md](audio-focus.md)).
-Sem o go-librespot, tudo funciona pela Web API, mas o volume nunca é abaixado (o BMO não
-mexe no volume de outro aparelho).
-
-A configuração e os nomes dos endpoints (`/status`, `/player/pause`, `/player/resume`,
-`/player/next`, `/player/prev`, `/player/volume`) seguem a documentação do go-librespot e
-**ainda não foram testados num Pi**.
+**Por que não go-librespot**: até dezembro de 2026 o BMO usava o
+[go-librespot](https://github.com/devgianlu/go-librespot) como alto-falante. O pareamento
+funcionava, mas o Spotify recusava a chave de áudio de toda faixa
+(`failed retrieving aes key with code 1`) e o receptor pulava as músicas. Segundo o autor do
+go-librespot (issue #279), o Spotify está desativando esse tipo de aparelho (eSDK legado) e
+não habilita contas novas. O `install.sh` remove o receptor antigo, inclusive as credenciais
+que ele guardava em `~/.config/go-librespot`.
 
 ## 2b. Pareamento pelo QR code: ciclo de vida
 
@@ -109,7 +130,7 @@ número de geração. Pedir de novo fecha a anterior. O servidor local fecha em 
 caminhos (sucesso, erro, expirado, cancelado, falha ao abrir, troca de rede, desligamento).
 Um callback repetido responde 409 e não troca o código duas vezes; um callback de uma sessão
 antiga é recusado (`superseded`). PKCE e `state` continuam obrigatórios. Tokens nunca vão
-para a tela nem para os logs.
+para os logs; para a tela, só o token de acesso do player (§2).
 
 ## 3. O que o BMO entende
 
@@ -137,4 +158,3 @@ Tela "tocando agora" com o BMO dançando: [music-mode.md](music-mode.md).
 ## Próximos passos
 
 - Playlists da própria conta ("minha playlist X"): precisa do escopo `playlist-read-private`.
-- go-librespot `device_auth`: mostrar o código de pareamento na tela do BMO, sem celular.

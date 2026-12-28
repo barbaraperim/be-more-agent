@@ -38,6 +38,9 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     try:
         await runtime.hub.send(ws, runtime.controller.snapshot())
         await runtime.hub.send(ws, runtime.assistant.state_event())
+        queue = runtime.video.queue_event() if runtime.video.open else None
+        if queue is not None:  # the list before the mode, as when it opened
+            await runtime.hub.send(ws, queue)
         await runtime.hub.send(ws, runtime.controller.mode_event())
         pairing = runtime.spotify_pairing.view()
         if pairing["active"]:  # a screen (re)connecting while the QR code is up
@@ -52,7 +55,8 @@ async def websocket_endpoint(ws: WebSocket) -> None:
             try:
                 event = parse_client_event(raw)
             except ValidationError as exc:
-                log.warning("invalid client event: %s", raw[:200])
+                # Never the raw text: a "speech" event may carry what the person said.
+                log.warning("invalid client event (%d bytes): %s", len(raw), _short_error(exc))
                 await runtime.hub.send(ws, ErrorEvent(message=_short_error(exc)))
                 continue
             await runtime.controller.handle_client_event(event)

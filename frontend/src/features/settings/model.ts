@@ -10,9 +10,11 @@ import type { NetworkStatus, WifiNetwork } from './network';
 export const SSID_MAX = 32;
 export const PASSWORD_MAX = 64;
 
-export type MenuItem = 'wifi' | 'data' | 'rest' | 'power' | 'back';
+export type MenuItem = 'wifi' | 'volume' | 'hey' | 'data' | 'rest' | 'power' | 'back';
 export const MENU: { id: MenuItem; label: string }[] = [
   { id: 'wifi', label: 'Wi-Fi' },
+  { id: 'volume', label: 'Volume' },
+  { id: 'hey', label: 'Hey BMO' },
   { id: 'data', label: 'Meus dados' },
   { id: 'rest', label: 'Descanso' },
   { id: 'power', label: 'Energia' },
@@ -39,7 +41,9 @@ export type View =
     }
   | { screen: 'power' }
   | { screen: 'data' }
-  | { screen: 'rest'; index: number };
+  | { screen: 'rest'; index: number }
+  | { screen: 'hey'; index: number }
+  | { screen: 'volume' };
 
 export type Effect =
   | { kind: 'leave' }
@@ -107,6 +111,8 @@ export function settingsButton(view: View, button: ButtonName, data: WifiData): 
       if (item === 'power') return { view: { screen: 'power' } };
       if (item === 'data') return { view: { screen: 'data' } };
       if (item === 'rest') return { view: { screen: 'rest', index: 0 } };
+      if (item === 'hey') return { view: { screen: 'hey', index: 0 } };
+      if (item === 'volume') return { view: { screen: 'volume' } };
       return { view, effect: { kind: 'leave' } };
     }
     case 'wifi': {
@@ -186,7 +192,9 @@ export function settingsButton(view: View, button: ButtonName, data: WifiData): 
     case 'power':
     case 'data':
     case 'rest':
-      // These screens handle their own buttons (power.ts, data.ts) and come back here.
+    case 'hey':
+    case 'volume':
+      // These screens handle their own buttons (power.ts, data.ts...) and come back here.
       return button === 'b' ? { view: menuAt(view.screen) } : { view };
   }
 }

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import os
 import re
 import shutil
@@ -26,6 +27,8 @@ from app.assistant.speech import bmo_voice
 from app.assistant.speech.audio import AudioClip
 from app.assistant.speech.stt import SILENCE_RMS, STTCapabilities, Transcription
 from app.assistant.types import ProviderError
+
+log = logging.getLogger(__name__)
 
 # Whisper's vocabulary hint, for Groq and whisper.cpp alike. Without it whisper.cpp's base
 # model heard the name in 4 of 48 test clips ("Vimo", "Fimo", "Emo"); with it, 34 (BE-85).
@@ -208,6 +211,8 @@ class PiperTTS:
         self.voice = voice or bmo_voice.BmoVoice(enabled=False)
         self.last_latency_ms: int | None = None
         self.last_effect_ms: int | None = None
+        #: Times the optional voice effect failed and the plain Piper voice was used.
+        self.effect_failures = 0
 
     @property
     def effect_available(self) -> bool:
@@ -252,8 +257,13 @@ class PiperTTS:
         self.last_effect_ms = None
         if on:
             shaped = time.monotonic()
-            # CPU work (~0.1 s per second of speech on a laptop): off the event loop.
-            data = await asyncio.to_thread(bmo_voice.apply, data, effect)
-            self.last_effect_ms = int((time.monotonic() - shaped) * 1000)
+            try:
+                # CPU work (~0.1 s per second of speech on a laptop): off the event loop.
+                data = await asyncio.to_thread(bmo_voice.apply, data, effect)
+                self.last_effect_ms = int((time.monotonic() - shaped) * 1000)
+            except Exception as exc:  # noqa: BLE001 - optional effect: never lose the speech
+                # The effect is optional: BMO keeps talking with Piper's own voice.
+                self.effect_failures += 1
+                log.warning("bmo voice effect failed, using Piper's voice: %s", exc)
         self.last_latency_ms = int((time.monotonic() - start) * 1000)
         return data

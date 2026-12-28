@@ -246,6 +246,22 @@ async def test_simple_commands_need_no_model_and_stay_local() -> None:
     text, _ = await collect(router, follow)
     assert "10:00" in text and groq.calls == 0
 
+    # "Que dia é hoje?": the same clock, but the date in the answer (not the time).
+    clock = {"time": "10:00", "date": "26/12/2026", "weekday": "sábado"}
+    for question in ("BMO, que dia é hoje?", "qual a data de hoje?"):
+        _, done = await collect(router, req(question))
+        assert done.message.tool_calls[0].name == "get_current_time"
+        follow = req(question)
+        follow.messages += [
+            done.message,
+            Message(
+                role="tool",
+                tool_results=(ToolResult("cmd-commands", "get_current_time", True, clock),),
+            ),
+        ]
+        text, _ = await collect(router, follow)
+        assert "sábado, 26/12/2026" in text and "10:00" not in text
+
 
 async def test_offline_uses_the_local_model() -> None:
     sim = Simulation(internet_loss=True)

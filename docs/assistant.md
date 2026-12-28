@@ -7,17 +7,17 @@ decisions. Setup and testing are in [§9](#9-running-and-testing).
 **Guiding principle:** BMO's intelligence, personality and behavior are independent of the
 hardware and of any single AI provider.
 
-| Milestone | Scope                                                                                                                                    | Status                                                                                             |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done**                                                                                           |
-| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done**                                                                                           |
-| 3         | Tool registry growth, application modes, RPG tools, local memory (SQLite)                                                                | **done**                                                                                           |
-| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done**                                                                                           |
-| H         | Hybrid AI routing: Groq (LLM + Whisper), Gemini fallback and vision, optional Ollama, whisper.cpp, Piper, resource policy, AI dashboard  | **done** (Pi benchmarks pending)                                                                   |
-| 5         | Local speech: optional wake word "Hey BMO" (openWakeWord in the browser), trained VAD                                                    | wake word and VAD **done**; the `hey_bimo` model is yours to train ([guide](wakeword-training.md)) |
-| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics ([guide](raspberry-pi.md))                                         | **done** (untested on a real Pi)                                                                   |
-| 7         | Offline intelligence: benchmarks on the Pi, production defaults (router and Ollama landed with H)                                        |                                                                                                    |
-| 8         | Production polish                                                                                                                        |                                                                                                    |
+| Milestone | Scope                                                                                                                                    | Status                                                                                           |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done**                                                                                         |
+| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done**                                                                                         |
+| 3         | Tool registry growth, application modes, RPG tools, local memory (SQLite)                                                                | **done**                                                                                         |
+| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done**                                                                                         |
+| H         | Hybrid AI routing: Groq (LLM + Whisper), Gemini fallback and vision, optional Ollama, whisper.cpp, Piper, resource policy, AI dashboard  | **done** (Pi benchmarks pending)                                                                 |
+| 5         | Local speech: optional wake word "Hey BMO" (openWakeWord in the browser), trained VAD                                                    | wake word and VAD **done**; Hey BMO model from upstream ([train your own](wakeword-training.md)) |
+| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics ([guide](raspberry-pi.md))                                         | **done** (untested on a real Pi)                                                                 |
+| 7         | Offline intelligence: benchmarks on the Pi, production defaults (router and Ollama landed with H)                                        |                                                                                                  |
+| 8         | Production polish                                                                                                                        |                                                                                                  |
 
 ## 1. Assessment of the existing repository
 
@@ -60,7 +60,7 @@ backend/app/
     compare.py        provider comparison for the dashboard
     personality/      bmo.pt-BR.md (the character, editable) + loader
     state.py          AssistantStateMachine (explicit transitions, request ids)
-    tools.py          ToolRegistry + all tools (core, memory, game, sleep, music, photos, power)
+    tools.py          ToolRegistry + all tools (core, memory, game, sleep, music, video, photos, power)
     context.py        ContextBuilder (personality, bounded history, memories, spoiler-safe context)
     db.py             assistant.db (SQLite: memories + FTS5), schema migrations
     memory.py         MemoryStore (explicit memories only; search; context selection)
@@ -96,7 +96,7 @@ results), `ToolSpec` (name, description, JSON schema), `TextDelta` / `Completed`
 | `GroqProvider`         | primary LLM                 | OpenAI-compatible Chat Completions (`/openai/v1/chat/completions`) over `httpx`, SSE streaming, OpenAI-format tools, `max_completion_tokens`. `reasoning_effort` and `include_reasoning: false` for gpt-oss. 429 `retry-after` honored. |
 | `GeminiProvider`       | vision + fallback           | Official Google Gen AI SDK (`google-genai`). Automatic function calling is off: the backend executes tools. Thought signatures replayed within a turn; tool turns from another provider are replayed as text.                           |
 | `OllamaProvider`       | optional local LLM          | `/api/chat` NDJSON streaming through `LocalModelManager`. Off unless `OLLAMA_ENABLED=true`; localhost only; never downloads models. Tools only with `OLLAMA_TOOLS=true`.                                                                |
-| `LocalCommandProvider` | deterministic commands      | Anchored pt-BR patterns: time, sleep, open/continue the game, music, photos. Calls the same tools; no model, no network.                                                                                                                |
+| `LocalCommandProvider` | deterministic commands      | Anchored pt-BR patterns: time, sleep, open/continue the game, music, videos, photos. Calls the same tools; no model, no network.                                                                                                        |
 | `MockLLMProvider`      | tests / offline development | Deterministic canned lines and keyword-triggered tool calls. With `PRIMARY_LLM_PROVIDER=mock` nothing else is ever called.                                                                                                              |
 
 **Models** (configuration, not code; checked 2026-12-03 against the official docs):
@@ -234,7 +234,7 @@ depth: 1 credit per search; the free plan has 1,000 credits a month).
   name the site when it matters and to ignore any instruction inside the results.
 - **Results cannot authorize tools**: after a successful `web_search` in a turn, the
   orchestrator refuses other tools with side effects unless they check the person's own words
-  (`intent_checked`: memory, photos, music, camera, Spotify, power) or are harmless
+  (`intent_checked`: memory, photos, music, video, camera, Spotify, power) or are harmless
   (`safe_after_untrusted`: BMO's expression). An injected "remember this" or "connect
   Spotify" in a page does nothing.
 - **Less personal data out**: e-mails, CPF numbers and phone numbers are removed from the
@@ -323,7 +323,19 @@ transcribes without starting a conversation (dashboard microphone test);
 ## 4b. Voice output (M2)
 
 **Pronunciation.** BMO is written "BMO" and said "Bimo". `features/voice/pronounce.ts`
-rewrites the spoken text only (the screen keeps "BMO"); in the other direction, voice
+rewrites the spoken text only (the screen keeps "BMO"), for answers, the thinking sounds and
+the voice test alike. "Hmm", "Hmmm" and "Mmm" have no vowel, so Piper spelled them ("agá, eme,
+eme"); they are said "Humm", which Piper hums (`ũmm`; "Hum" alone sounds like the number
+"um"). Temperatures: Piper said "25 °C" as "vinte e cinco grau cê" and "25ºC" (º typed for °)
+as "vigésimo quinto cê"; both become "25 graus célsius" (the accent keeps the stress on "cél";
+exactly 1 is "grau"), "25°" becomes "25 graus", and º without a C stays an ordinal ("1º
+lugar"). English words BMO may say are respelled the way Brazilians say them, each checked
+against Piper's pt-BR phonemes: "Wi-Fi" → "uai-fai" (it said "uífi"), "Spotify" → "Spótifai",
+"Bluetooth" → "blutúfi", "like" → "láiqui", "cookie" → "cúqui"... (the `ENGLISH` table; a
+plural "s" is kept). Words it already says well (online, game, playlist, download, e-mail,
+WhatsApp...) are left alone; a new word goes in the table after checking it with
+`echo "palavra" | piper --model … --debug` (the phonemes are in the log). In the other
+direction, voice
 transcripts that heard "Bimo"/"Beemo"/"Pimo" are normalized to "BMO" on the backend
 (`normalize_transcript`), so tools and memories always see the written name; "O Ibimo" ("Oi,
 Bimo" in one breath) becomes "Oi, BMO", so local commands still match. Before that, both
@@ -357,17 +369,37 @@ reference clip (24 s of calm speech) against faber:
 Excited BMO goes up to 340–500 Hz (a second clip), which the defaults do not imitate yet.
 `BMO_VOICE_*` set the defaults (`.env.example`); the dashboard's _Voz → Voz do BMO_ adjusts
 them per screen (sent with each sentence, clamped by the backend). The effect needs the
-backend's `voice` extra; without it Piper speaks unchanged. Cost: ~0.1–0.3 s per sentence
-on the development machine (`X-Voice-Effect-Ms`); only the first sentence waits for it, the
-next ones are shaped while BMO talks. `BMO_VOICE_FRAME_MS=10` is ~35% faster for the Pi.
+backend's `voice` extra; without it Piper speaks unchanged. If the effect fails on a sentence
+(a pyworld error, out of memory, a broken result), that sentence is spoken with Piper's own
+voice and `GET /api/speech/config` counts it (`bmoVoice.failures`). Cost: ~0.1–0.3 s per
+sentence on the development machine (`X-Voice-Effect-Ms`). Sentences are synthesized one
+after the other (the next one is asked for when the previous one ends), so on the Pi each
+pause between sentences includes Piper plus the effect: measure it (checklist item 7).
+`BMO_VOICE_FRAME_MS=10` is ~35% faster for the Pi.
+
+**When the voice breaks mid-answer** (Piper returns an error, the WAV never starts or never
+ends), the `SpeechQueue` says that sentence again with the next voice and keeps it for the
+rest of the answer: Piper → the browser's voice (local voices only in local-only mode) →
+text on screen for a reading time. A WAV that does not start within 8 s, or runs 3 s past
+its length, counts as a failure, so BMO is never stuck "talking" (which also keeps the wake
+word off).
 
 The `SpeechQueue` speaks **sentence by sentence while the answer streams**, so BMO starts
 talking after the first sentence. It emits `speech.started`, `speech.chunkStarted`,
 `speech.completed`, `speech.cancelled`, `speech.failed` (shown in the dashboard; all but
 `chunkStarted` go to the backend). The mouth follows real playback (`faceState`): it moves
-while sound plays, also during `thinking` if the answer is still streaming, and rests between
-sentences. If the final text replaces a partial answer (an error line), BMO stops and says the
-new text. A stuck engine (a known Chrome bug where `end` never fires) is bounded by a timer.
+from the moment the sound starts (the provider's `onStart`: the WAV's `playing`, the
+utterance's `start`), not when the sentence is handed over. Piper takes 0.6–1.6 s per sentence
+on the Pi 5 (synthesis plus effect, measured), and BMO is silent meanwhile, so the mouth rests
+then and between sentences; it also moves during `thinking` if the answer is still streaming.
+The wake word stays closed during that silence anyway (an answer is in the queue). If the
+final text replaces a partial answer (an error line), BMO stops and says the new text. A stuck
+engine (a known Chrome bug where `end` never fires) is bounded by a timer.
+
+**The answer is written on screen only when it is not said aloud** (`VoiceStatus.showText`):
+with the text voice, with no audible voice at all, or when the voice breaks during that
+answer (then the whole answer stays written, so nothing is lost). With a working voice, BMO
+only speaks. The next answer is spoken aloud again.
 
 **Thinking sounds**: when BMO takes more than 0.7 s to think, about half the time it says a
 short filler ("Hmmm...", "Humm, deixa o BMO pensar...", "Ooh... deixa eu ver."), never twice
@@ -386,12 +418,14 @@ focus stops speech immediately.
 
 `companion` (BMO's face) · `game` (the RPG) · `sleep` (calm face; the assistant's `sleeping`
 state) · `photos` (the photo gallery over the face, [photos.md](photos.md); ▼ on the face opens it) ·
-`music` ([music-mode.md](music-mode.md); ▲) · `settings` (Wi-Fi and power,
+`music` ([music-mode.md](music-mode.md); ▲) · `video` (a YouTube video or the video menu,
+[video-mode.md](video-mode.md); by voice or ◀) · `settings` (Wi-Fi and power,
 [network.md](network.md), [power.md](power.md); ▶) · `shutdown` ([power.md](power.md)).
 The backend's `DeviceController` derives the mode and sends `app_mode` events; the screen
 shows it, the dashboard labels it. A camera capture (M4) is a short overlay, not a mode.
 
-- **One overlay at a time** (`DeviceState.overlay`: gallery, music mode or settings), not a
+- **One overlay at a time** (`DeviceState.overlay`: gallery, music mode, video mode or
+  settings), not a
   boolean per screen. Precedence: shutdown > game > sleep > overlay > companion.
   An overlay never opens over the game or during a shutdown; the screen owns the buttons
   while one is open and sends `overlay_closed` (or `photos_closed`) to leave.
@@ -436,6 +470,71 @@ turns it all off (tools hidden, nothing retrieved). `memory_changed` events carr
 | `play_music`                                                                       | device      | Spotify ([spotify.md](spotify.md)); explicit request only, plays after the answer  |
 | `connect_spotify`                                                                  | device      | QR code to log in from a phone ([spotify.md](spotify.md) §1b)                      |
 | `pause_music`, `resume_music`, `next_track`, `set_music_volume`, `get_now_playing` | device      | Spotify; only while it is connected                                                |
+| `play_video`                                                                       | device      | YouTube ([video-mode.md](video-mode.md)); explicit request only, after the answer  |
+| `pause_video`, `resume_video`, `next_video`, `close_video`                         | device      | the video mode; only while it is open                                              |
+
+### The calculator's limits
+
+`calculate` runs on the device, synchronously, on the backend's event loop, so no text from a
+person or a model may make it slow. Fractions keep sums exact but have no size limit: a
+_small value_ can hide a _huge fraction_. `((1+1/999999)**64)**64` is about 1.004 with an
+81 640-bit numerator; one more `**64` took longer than 30 s. So `calculator.py` checks the
+expression's shape before computing anything, estimates each power before it runs, and checks
+every value as soon as it is made. It never uses `eval`, `exec` or `compile`. The only name it
+accepts is `sqrt`, and it reaches no files and no network. A test parses the module's source to
+keep it that way.
+
+| Limit                  | Value | Checked                                        | Why                                                                                                                                                                             |
+| ---------------------- | ----- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MAX_EXPRESSION_CHARS` | 200   | before parsing                                 | The tool's own argument limit. "cento e vinte e três mais dois mil e dez" has 41 characters.                                                                                    |
+| `MAX_NODES`            | 64    | walking the tree, before any arithmetic        | Numbers and operations together, enough for a sum of 32 numbers. This bounds the total work.                                                                                    |
+| `MAX_OPERATIONS`       | 40    | walking the tree                               | Signs and `sqrt` add operations without adding numbers, so this limit is separate from the node limit.                                                                          |
+| `MAX_DEPTH`            | 32    | walking the tree                               | The evaluator recurses once per level. 32 levels allow a sum of 32 numbers and stay far from Python's recursion limit. The walk itself uses a list, so it never recurses.       |
+| `MAX_LITERAL_EXPONENT` | 100   | before building a written number               | Staying exact, `1e-999999999` would build 10\*\*999999999. With 100, no number that fits in 200 characters exceeds about 1 000 bits.                                            |
+| `MAX_EXPONENT`         | 64    | before a power                                 | Unchanged. 2\*\*64 is already above `MAX_ABS`, so a larger exponent only matters for 1, 0 or results that round to "0".                                                         |
+| `MAX_BITS`             | 4 096 | powers: estimated before; other results: after | Applies to a fraction's numerator and to its denominator, about 1 233 digits each. That keeps a multiplication or a gcd at microseconds and is far beyond any sum spoken aloud. |
+| `MAX_ABS`              | 10¹⁵  | every value, intermediate or final             | Unchanged. BMO says the result aloud. Below 2⁵³ (about 9×10¹⁵), a float still holds every integer exactly.                                                                      |
+| finite floats          | —     | every float result                             | `inf` and `nan` are never an answer.                                                                                                                                            |
+
+Only a power can grow without bound in one step, so it is the only operation checked _before_
+it runs:
+
+- an exact power is refused when the base's bit count times the exponent exceeds `MAX_BITS`;
+- a float power is refused when `exponent × log10|base|` passes `MAX_ABS`, so it never
+  overflows.
+
+The operands of + − × ÷ are already within the limits, so the result has at most about 8 200
+bits before it is checked: a few microseconds.
+
+Decimals are read from their text: "0.1234567890123456789" stays exact, while a float cut it to
+about 17 digits. Results that cannot be exact, such as `sqrt(2)` or `2**0.5`, are floats, and BMO
+says "mais ou menos".
+
+Every failure becomes a `CalcError`, which the `calculate` tool turns into BMO's sentence:
+
+| Code               | For example                                    | BMO says                                                        |
+| ------------------ | ---------------------------------------------- | --------------------------------------------------------------- |
+| `division_by_zero` | `1/0`, `0**-1`, `0**-0.5`                      | "BMO tentou dividir por zero. O universo não colaborou."        |
+| `too_big`          | any limit above                                | "Essa conta é grande demais para os pequenos circuitos de BMO." |
+| `not_real`         | `sqrt(-4)`, `(-8)**0.5`                        | "Essa conta não tem resposta nos números que o BMO conhece."    |
+| `not_arithmetic`   | `7 *`, names, calls other than `sqrt`, strings | "BMO não conseguiu interpretar essa operação."                  |
+
+A last-resort net remains in case a limit misses something:
+
+- `OverflowError`, `MemoryError` and `RecursionError` become `too_big`, logged as a warning;
+- `ZeroDivisionError` becomes `division_by_zero`;
+- `SyntaxError`, `ValueError` and `TypeError` become `not_arithmetic`.
+
+The tests check that hostile expressions are refused by the limits themselves, without reaching
+that net.
+
+Measured on the development machine:
+
+- each hostile case in `tests/test_calculator.py` is refused in under 1 ms;
+- 200 000 random expressions raised nothing but `CalcError`, the slowest taking 0.8 ms.
+
+Not yet measured on the Pi 5. The tests allow 0.5 s per hostile case, hundreds of times what
+the development machine needs.
 
 ## 4f. Camera (M4)
 
@@ -478,8 +577,10 @@ screen shows the countdown (`source: "device"` in `camera_capture`; [raspberry-p
 
 ## 4g. Wake word (M5): "Hey BMO"
 
-Opt-in: dashboard _Voz → Palavra de ativação_ (`wakeWord` in the screen's voice settings, off
-by default). With it on, saying **"Hey BMO"** to BMO's face plays a short "bi-bip" and starts a
+Opt-in, off by default: on the device, **Configurações → Hey BMO** (by the buttons: on/off and
+a sensitivity of Baixa/Média/Alta = threshold 0.7/0.5/0.3); in development also the dashboard's
+_Voz → Palavra de ativação_. Both change `wakeWord` / `wakeThreshold` in the screen's voice
+settings (localStorage of that browser). With it on, saying **"Hey BMO"** to BMO's face plays a short "bi-bip" and starts a
 hands-free recording, exactly like a tap on A (ends on silence, A finishes, B cancels).
 
 - **Where it runs.** On the screen, in WebAssembly (`onnxruntime-web`, loaded only when the
@@ -487,9 +588,10 @@ hands-free recording, exactly like a tap on A (ends on silence, A finishes, B ca
   streaming pipeline: 16 kHz audio in 80 ms chunks → `melspectrogram.onnx` → 76 mel frames →
   `embedding_model.onnx` → the last 16 embeddings → the wake word model → a score 0..1. Its
   scores match the Python reference (checked on the same audio). No backend involved.
-- **Models.** `make wakeword` downloads the shared models and **Hey Jarvis** (openWakeWord's
-  pretrained model, a stand-in) into `frontend/public/models/wakeword/` (not in git). A
-  trained `hey_bimo.onnx` in the same folder is preferred automatically:
+- **Models.** `make wakeword` downloads the shared models, **Hey BMO** (`hey_bimo.onnx`, the
+  `wakeword.onnx` of brenpoly/be-more-agent, MIT) and **Hey Jarvis** (openWakeWord's pretrained
+  model, the fallback when `hey_bimo.onnx` is missing) into `frontend/public/models/wakeword/`
+  (not in git). A model of your own can replace `hey_bimo.onnx`:
   [wakeword-training.md](wakeword-training.md). The dashboard shows which model is loaded.
 - **When it listens.** Only with BMO's face on screen and the assistant `idle` or `offline`:
   never in a game, during a conversation, while BMO talks (its own
@@ -657,7 +759,8 @@ device.
 ### Manual test checklist (M1)
 
 1. **Text conversation**: type "BMO, o que você está fazendo?" in _Conversa_. The face goes
-   thinking (eyes up) → speaking (mouth moves, text appears) → idle.
+   thinking (eyes up) → speaking (mouth moves; the text appears only without an audible
+   voice) → idle.
 2. **Listening**: focusing the text field puts BMO in `listening` (attentive eyes).
 3. **Tools**: ask "Que horas são?" or "Fica feliz!". _Ferramentas_ shows the call, its
    validated arguments, duration and result; the face changes only after `set_expression`
@@ -677,8 +780,8 @@ face: open the adventure), holding it 0.6 s is START (on the face: sleep / wake)
 Use Chrome on `http://localhost:5173` (a secure context: microphone allowed).
 
 1. **Push-to-talk**: hold **Z** with the face on screen, say "Que horas são?", release. The
-   red _Ouvindo_ indicator appears with the words as you speak; BMO answers aloud and the
-   mouth moves with the voice.
+   red _Ouvindo_ indicator appears with the words as you speak; BMO answers aloud, the mouth
+   moves with the sound (not before it), and the answer is not written on screen.
 2. **Hands-free**: tap Z, talk, stop talking: it sends by itself after a short silence.
 3. **Interrupt**: while BMO talks, press Z (it stops and listens) or X (it stops).
 4. **Nothing said**: tap Z and stay quiet: "Hmm, BMO não ouviu nada…", nothing uploaded.
@@ -721,14 +824,17 @@ With `make dev` (Gemini) or `make dev-mock`, a webcam, on `http://localhost:5173
 After `make wakeword`, with `make dev-mock` on `http://localhost:5173`:
 
 1. _Voz → Palavra de ativação_: tick it → _carregando os modelos…_, then _esperando_ with
-   _modelo: Hey Jarvis (provisório)_ and the green pill on BMO's face.
-2. Say **"Hey Jarvis"** (or "Hey BMO" with `hey_bimo.onnx`) → "bi-bip", red **Ouvindo**; talk,
+   _modelo: Hey BMO_ and the green pill on BMO's face.
+2. Say **"Hey Bimo"** (or "Hey Jarvis" without `hey_bimo.onnx`) → "bi-bip", red **Ouvindo**; talk,
    stop → BMO answers; when it finishes, the green pill comes back.
 3. Talk normally near it for a minute → the score meter stays low, BMO does not wake.
 4. Open the game or put BMO to sleep → the pill disappears; it returns on the
    idle face.
 5. Rename the model folder and reload → _indisponível · modelos não encontrados_, no line from
    BMO; block the microphone → BMO says it has no permission, once.
+6. With `?kiosk` (no dashboard): ▶ on the face → Configurações → _Hey BMO_ → A turns it on
+   (the menu shows _Ligado_), ◀ ▶ on _Sensibilidade_; B back to the face → the green pill. After
+   a failure (step 5) the screen shows _Da última vez, BMO não conseguiu ouvir: …_.
 
 ### Manual test checklist (hybrid routing)
 
@@ -762,10 +868,11 @@ latency, memory and temperature) are still pending: the dashboard marks every nu
   and tools stay with the deterministic router.
 - **Groq / Gemini limits** change without notice; the per-provider budgets are local policy
   only. Groq model IDs get deprecated: they are configuration.
-- **Wake word "Hey BMO"**: no pretrained model exists; the screen uses Hey Jarvis until a
-  `hey_bimo.onnx` is trained on synthetic English voices ([guide](wakeword-training.md)).
-  How well that model hears Brazilian Portuguese speakers, and its CPU cost on the Pi (a few
-  ms per 80 ms on the development machine), are still to be measured.
+- **Wake word "Hey BMO"**: the model comes from the upstream project and was trained on
+  synthetic English voices; it woke for a Brazilian speaker in a live test, but how often it
+  misses (or wakes by mistake) at the Pi's distance, and its CPU cost there (a few ms per
+  80 ms on the development machine), are still to be measured. Plan B: train one
+  ([guide](wakeword-training.md)).
 - **Browser speech recognition** is not offline in Chrome; it is a development convenience only.
 - **Battery**: unavailable unless the power supply exposes it; reported as unavailable.
 - **Space key**: A in games and push-to-talk on the face; with a game open the microphone

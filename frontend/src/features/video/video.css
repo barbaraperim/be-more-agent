@@ -1,0 +1,181 @@
+/* The video mode (docs/video-mode.md): the player on top, one line under it. Above every
+   badge and bubble of the screen (nothing may cover a YouTube player); hidden, not removed,
+   while BMO's face is needed, so the paused video goes on afterwards. */
+.video {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 30px;
+  background: #000;
+  color: #e9fff5;
+  font-size: 14px;
+}
+.video-hidden {
+  visibility: hidden;
+}
+.video-frame {
+  position: relative;
+  min-height: 0;
+}
+.video-frame > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.video-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0 0.6em;
+  overflow: hidden;
+  white-space: nowrap;
+  background: #0c1512;
+}
+.video-state {
+  width: 1.2em;
+  text-align: center;
+}
+.video-index,
+.video-volume {
+  opacity: 0.8;
+}
+.video-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.video-wake {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  opacity: 0.85;
+}
+
+/* The menu (no list open): BMO's screen colours, like the settings. Same layer as the video. */
+.video-menu {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  padding: 0.8em 1.2em 0.6em;
+  background: var(--screen);
+  color: var(--ink);
+  font-size: clamp(12px, 4.4cqh, 24px);
+}
+.video-menu-title {
+  margin: 0;
+  font-size: 1.25em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.video-menu-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+}
+.video-menu-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  padding: 0.3em 0.6em;
+  border: 3px solid transparent;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.video-menu-list li.selected {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.video-result-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.video-result-channel {
+  flex-shrink: 0;
+  max-width: 35%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.75em;
+  font-weight: 600;
+  opacity: 0.75;
+}
+.video-menu-error {
+  margin: auto 0;
+  text-align: center;
+  font-weight: 700;
+}
+.video-menu-hint {
+  margin: auto 0 0;
+  text-align: center;
+  font-size: 0.75em;
+  font-weight: 600;
+  opacity: 0.8;
+}
+.video-menu-note {
+  margin: 0;
+  text-align: center;
+  font-size: 0.8em;
+  font-weight: 700;
+}
+.video-menu-count {
+  margin: 0;
+  text-align: right;
+  font-size: 0.7em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+/* Her YouTube login, like a TV's: QR code + the code to type at google.com/device. */
+.video-login {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5%;
+}
+.video-login-qr {
+  height: 92%;
+  aspect-ratio: 1;
+}
+.video-login-qr svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+}
+.video-login-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  max-width: 50%;
+}
+.video-login-text strong {
+  font-size: 1.2em;
+}
+.video-login-code {
+  font-size: 1.8em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+.video-login-time {
+  font-size: 0.8em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}

@@ -7,14 +7,17 @@ import {
   dataButton,
   dataError,
   dataExpired,
-  forgetLocalGameCopies,
+  createdText,
   formatBytes,
   formatDate,
+  markRestored,
+  resumedResult,
+  resumeView,
   type DataEffect,
   type DataView,
   type Storage,
 } from './data';
-import { keyLabel, keysFor, shownText } from './keyboard';
+import { KeyboardView } from './KeyboardView';
 import {
   ACTION_LABELS,
   MENU,
@@ -53,13 +56,25 @@ import {
   restOptionLabel,
   type RestStatus,
 } from './rest';
+import {
+  VOLUME_TEXT,
+  volumeApi,
+  volumeBar,
+  volumeButton,
+  volumeLabel,
+  type VolumeStatus,
+} from './volume';
+import { voiceSettings, useVoiceSettings } from '../voice/settings';
+import { useVoiceStatus } from '../voice/useVoice';
+import { wakeChime } from '../voice/wakeword/chime';
+import { HEY_ITEMS, HEY_TEXT, heyButton, SENSITIVITY, sensitivityIndex } from './heyBmo';
 import './settings.css';
 
 /**
  * BMO's settings (docs/network.md, docs/backup.md, docs/power.md), all by the physical
  * buttons: Wi-Fi (status, networks, hidden network, disconnect, forget, the on-screen
- * keyboard), "Meus dados" (backup, restore, storage), Descanso (rest now, rest by himself)
- * and power (restart, turn off). A typed password lives only in this component's state, goes in one
+ * keyboard), Volume (the speaker), Hey BMO (the wake word), "Meus dados" (backup, restore,
+ * storage), Descanso (rest now, rest by himself) and power (restart, turn off). A typed password lives only in this component's state, goes in one
  * request to the backend and is dropped.
  */
 export function Settings({
@@ -75,6 +90,10 @@ export function Settings({
   const [storage, setStorage] = useState<Storage | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [rest, setRest] = useState<RestStatus | null>(null);
+  const [volume, setVolume] = useState<VolumeStatus | null>(null);
+  const [volumeFailed, setVolumeFailed] = useState(false);
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
   const restRef = useRef(rest);
   restRef.current = rest;
   const [status, setStatus] = useState<NetworkStatus | null>(null);
@@ -167,7 +186,28 @@ export function Settings({
     }
   }, []);
 
-  // While a backup or restore runs, its progress (the backend does the work).
+  // This browser saw a restore end: forget the game's copies, remember which restore it was.
+  const rememberRestore = useCallback((restoreId: string | null | undefined) => {
+    try {
+      markRestored(window.localStorage, restoreId);
+    } catch {
+      // no storage: nothing to forget
+    }
+  }, []);
+
+  // "Meus dados" opens while a backup or restore still runs (the screen reloaded mid-way):
+  // show it working again.
+  const dataOpen = view.screen === 'data';
+  useEffect(() => {
+    if (!dataOpen) return;
+    void dataApi
+      .status()
+      .then((s) => alive.current && setDataView((v) => resumeView(v, s)))
+      .catch(() => undefined);
+  }, [dataOpen]);
+
+  // While a backup or restore runs, its progress (the backend does the work); one found
+  // running when the screen came back shows its result when it ends.
   const working = dataView.step === 'working';
   useEffect(() => {
     if (!working) {
@@ -177,11 +217,32 @@ export function Settings({
     const t = setInterval(() => {
       void dataApi
         .status()
-        .then((s) => alive.current && setProgress(s.phase === 'idle' ? null : s.progress))
+        .then((s) => {
+          if (!alive.current) return;
+          setProgress(s.phase === 'idle' ? null : s.progress);
+          const current = dataViewRef.current;
+          const next = resumedResult(current, s);
+          if (next === current) return;
+          if (next.step === 'result' && next.reload) rememberRestore(s.restoreId);
+          setDataView(next);
+        })
         .catch(() => undefined);
     }, 500);
     return () => clearInterval(t);
-  }, [working]);
+  }, [working, rememberRestore]);
+
+  // The speaker's volume: shown beside "Volume" in the menu, read again when its screen opens.
+  const volumeOpen = view.screen === 'volume';
+  useEffect(() => {
+    void volumeApi
+      .status()
+      .then((v) => {
+        if (!alive.current) return;
+        setVolume(v);
+        setVolumeFailed(false);
+      })
+      .catch(() => alive.current && setVolumeFailed(true));
+  }, [volumeOpen]);
 
   // The rest settings, when their screen opens.
   const restOpen = view.screen === 'rest';
@@ -214,10 +275,7 @@ export function Settings({
             .then((out) => {
               if (!out.ok) return fail(out.error);
               if (!alive.current) return;
-              setDataView({
-                step: 'result',
-                text: `Pronto! BMO guardou a cópia (${formatBytes(out.sizeBytes)}).`,
-              });
+              setDataView({ step: 'result', text: createdText(out.sizeBytes) });
               void loadStorage();
             })
             .catch(() => fail());
@@ -255,11 +313,7 @@ export function Settings({
             .then((out) => {
               if (!out.ok) return fail(out.error, out.reason);
               if (!alive.current) return;
-              try {
-                forgetLocalGameCopies(window.localStorage);
-              } catch {
-                // no storage: nothing to forget
-              }
+              rememberRestore(out.restoreId);
               setDataView({ step: 'result', text: DATA_TEXT.restored, reload: true });
             })
             .catch(() => fail('restore_failed'));
@@ -269,7 +323,7 @@ export function Settings({
           return;
       }
     },
-    [loadStorage],
+    [loadStorage, rememberRestore],
   );
 
   // Voice asked to turn BMO off: show the confirmation (the safe answer selected).
@@ -386,6 +440,39 @@ export function Settings({
           }
           return;
         }
+        if (current.screen === 'volume') {
+          const effect = volumeButton(button, volumeRef.current);
+          if (!effect) return;
+          if (effect.kind === 'back') setView(menuAt('volume'));
+          else if (effect.kind === 'test') void wakeChime(0.6);
+          else {
+            // shown at once (the buttons feel instant); the backend's answer is the truth
+            const before = volumeRef.current;
+            if (before)
+              setVolume({ ...before, percent: effect.percent, muted: effect.percent === 0 });
+            void volumeApi
+              .set(effect.percent)
+              .then((out) => {
+                if (!alive.current) return;
+                setVolume(out);
+                // a little "bi-bip" at the new volume, so the person hears where it is
+                if (out.percent > 0) void wakeChime(0.6);
+              })
+              .catch(() => {
+                if (!alive.current) return;
+                setVolume(before);
+                setNotice('BMO não conseguiu mudar o volume.');
+              });
+          }
+          return;
+        }
+        if (current.screen === 'hey') {
+          const step = heyButton(current.index, button, voiceSettings.get());
+          setView({ screen: 'hey', index: step.index });
+          if (step.effect?.kind === 'back') setView(menuAt('hey'));
+          else if (step.effect) voiceSettings.set(step.effect.patch);
+          return;
+        }
         if (current.screen === 'rest') {
           const step = restButton(current.index, button, restRef.current?.afterMin ?? 10);
           setView({ screen: 'rest', index: step.index });
@@ -422,7 +509,8 @@ export function Settings({
 
   return (
     <div className="settings" role="region" aria-label="Configurações">
-      {view.screen === 'menu' && <Menu index={view.index} status={status} />}
+      {view.screen === 'menu' && <Menu index={view.index} status={status} volume={volume} />}
+      {view.screen === 'volume' && <VolumeScreen status={volume} failed={volumeFailed} />}
       {view.screen === 'wifi' && (
         <WifiScreen index={view.index} data={{ status, networks, busy: busy !== null }} />
       )}
@@ -436,6 +524,7 @@ export function Settings({
       {view.screen === 'keyboard' && <KeyboardScreen view={view} />}
       {view.screen === 'power' && <PowerScreen view={power} />}
       {view.screen === 'rest' && <RestScreen index={view.index} status={rest} />}
+      {view.screen === 'hey' && <HeyScreen index={view.index} />}
       {view.screen === 'data' && (
         <DataScreen view={dataView} storage={storage} progress={progress} />
       )}
@@ -448,7 +537,16 @@ export function Settings({
   );
 }
 
-function Menu({ index, status }: { index: number; status: NetworkStatus | null }) {
+function Menu({
+  index,
+  status,
+  volume,
+}: {
+  index: number;
+  status: NetworkStatus | null;
+  volume: VolumeStatus | null;
+}) {
+  const { wakeWord } = useVoiceSettings();
   return (
     <>
       <h2 className="settings-title">Configurações</h2>
@@ -458,6 +556,12 @@ function Menu({ index, status }: { index: number; status: NetworkStatus | null }
             {item.label}
             {item.id === 'wifi' && (
               <span className="settings-aside">{status?.ssid ?? 'sem rede'}</span>
+            )}
+            {item.id === 'volume' && volume && (
+              <span className="settings-aside">{volumeLabel(volume)}</span>
+            )}
+            {item.id === 'hey' && (
+              <span className="settings-aside">{wakeWord ? HEY_TEXT.yes : HEY_TEXT.no}</span>
             )}
           </li>
         ))}
@@ -565,11 +669,6 @@ function NetworkScreen({
 
 function KeyboardScreen({ view }: { view: Extract<View, { screen: 'keyboard' }> }) {
   const secret = view.purpose !== 'hidden_ssid';
-  const kb = view.keyboard;
-  const rows = keysFor(kb.layer, secret);
-  // The selected key, clamped like `currentKey` does.
-  const selRow = Math.min(kb.row, rows.length - 1);
-  const selCol = Math.min(kb.col, (rows[selRow]?.length ?? 1) - 1);
   const title =
     view.purpose === 'hidden_ssid'
       ? 'Nome da rede oculta'
@@ -579,24 +678,7 @@ function KeyboardScreen({ view }: { view: Extract<View, { screen: 'keyboard' }> 
   return (
     <>
       <h2 className="settings-title">{title}</h2>
-      <div className="kb-field" aria-label={secret ? 'Senha' : 'Texto'}>
-        {shownText(kb, secret)}
-        <span className="kb-caret" />
-      </div>
-      <div className="kb" role="group" aria-label="Teclado">
-        {rows.map((row, r) => (
-          <div key={r} className="kb-row">
-            {row.map((key, c) => (
-              <span
-                key={c}
-                className={`kb-key kb-${key.kind}${r === selRow && c === selCol ? ' selected' : ''}`}
-              >
-                {keyLabel(key, kb.reveal)}
-              </span>
-            ))}
-          </div>
-        ))}
-      </div>
+      <KeyboardView state={view.keyboard} secret={secret} label={secret ? 'Senha' : 'Texto'} />
       <p className="settings-hint">✚: mover · A: tecla · △: apagar · B: cancelar</p>
     </>
   );
@@ -791,6 +873,27 @@ function backupLabel(name: string): string {
   return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : name;
 }
 
+function VolumeScreen({ status, failed }: { status: VolumeStatus | null; failed: boolean }) {
+  return (
+    <>
+      <h2 className="settings-title">{VOLUME_TEXT.title}</h2>
+      <p className="settings-status">{VOLUME_TEXT.explain}</p>
+      {failed && !status ? (
+        <p className="settings-status">{VOLUME_TEXT.unavailable}</p>
+      ) : (
+        <p className="settings-volume" aria-label={`Volume ${volumeLabel(status)}`}>
+          ◀ <span className="settings-volume-bar">{volumeBar(status?.percent ?? 0)}</span> ▶{' '}
+          <strong>{volumeLabel(status)}</strong>
+          {status?.adapter === 'simulated' && (
+            <span className="settings-aside"> {VOLUME_TEXT.simulated}</span>
+          )}
+        </p>
+      )}
+      <p className="settings-hint">{VOLUME_TEXT.hint}</p>
+    </>
+  );
+}
+
 function RestScreen({ index, status }: { index: number; status: RestStatus | null }) {
   return (
     <>
@@ -809,9 +912,44 @@ function RestScreen({ index, status }: { index: number; status: RestStatus | nul
         ))}
       </ul>
       {status?.brightness.control === 'visual' && (
-        <p className="settings-aside">{REST_TEXT.visual}</p>
+        <p className="settings-help">{REST_TEXT.visual}</p>
       )}
       <p className="settings-hint">▲ ▼: escolher · ◀ ▶ ou A: mudar · B: voltar</p>
+    </>
+  );
+}
+
+function HeyScreen({ index }: { index: number }) {
+  const settings = useVoiceSettings();
+  const voice = useVoiceStatus();
+  const level = SENSITIVITY[sensitivityIndex(settings.wakeThreshold)];
+  // The listener stays off in the settings; a failure from the last try is still shown.
+  const failed = settings.wakeWord && (voice.wake === 'unavailable' || voice.wake === 'error');
+  return (
+    <>
+      <h2 className="settings-title">{HEY_TEXT.title}</h2>
+      <p className="settings-status">{HEY_TEXT.explain}</p>
+      <ul className="settings-list">
+        {HEY_ITEMS.map((item, i) => (
+          <li key={item} className={i === index ? 'selected' : undefined}>
+            {HEY_TEXT[item]}
+            {item === 'on' && (
+              <span className="settings-aside">
+                ◀ {settings.wakeWord ? HEY_TEXT.yes : HEY_TEXT.no} ▶
+              </span>
+            )}
+            {item === 'sensitivity' && <span className="settings-aside">◀ {level?.label} ▶</span>}
+          </li>
+        ))}
+      </ul>
+      {failed ? (
+        <p className="settings-status">
+          {HEY_TEXT.failed} {voice.wakeError}
+        </p>
+      ) : (
+        <p className="settings-help">{HEY_TEXT.sensitivityHelp}</p>
+      )}
+      <p className="settings-hint">{HEY_TEXT.hint}</p>
     </>
   );
 }

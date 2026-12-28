@@ -14,7 +14,8 @@ Nobody fails a song: there is no health bar and no game over. Results are a clas
 ## How it plays
 
 1. Record player: **Ver coleção de discos** only (Ouvir and Dançar are inside; with Babi
-   around, a record also offers **Dançar com a Babi**, which counts as "Dançando na sala", and
+   around, a record also offers **Dançar com a Babi**, which counts as "Dançando na sala" as soon as the song starts, even
+   if Luís leaves before the end, and
    **Ouvir com a Babi no sofá**: the record goes on and they sit together, the shared "Ouvir
    música juntos" that completes Chapter II's "um disco"). Speaker:
    **Dançar** (when she is with Luís, then "Com quem?": **Com a Babi** / **Sozinho**). Challenges

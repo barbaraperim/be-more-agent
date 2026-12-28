@@ -14,6 +14,12 @@ import type { ButtonName } from '../../../protocol/events';
 import { createCharacterAnimations, preloadCharacters } from '../characters/assets';
 import type { AccessoryId } from '../characters/types';
 import { getBridge, getSession } from '../core/createGame';
+import {
+  DAYLIGHT_CHOICES,
+  DAYLIGHT_MENU,
+  effectiveDaylight,
+  type Daylight,
+} from '../core/daylight';
 import { COOKING_SCENE, type CookingInput, type CookingOutcome } from '../cooking/launch';
 import { PAGE_TEXT, pageAt } from '../cooking/pages';
 import { SHARED_MEAL } from '../cooking/content';
@@ -1168,6 +1174,35 @@ export abstract class ExplorationScene extends Phaser.Scene {
    * Luís's titles (titles/titles.ts): earned ones by name (A: wear it), the others as "???"
    * with a hint. The worn one is marked and named in the header.
    */
+  /** The light outside now: the one chosen in BMO's menu, or the clock's (core/daylight.ts). */
+  protected get daylight(): Daylight {
+    return effectiveDaylight(this.settings.data.daylight, new Date());
+  }
+
+  /** The balconies' sky (day or night; sunset still counts as day there). */
+  protected get skyTime(): 'day' | 'night' {
+    return this.daylight === 'night' ? 'night' : 'day';
+  }
+
+  /** BMO's "Luz do dia": follow the clock (default) or hold day, sunset or night. */
+  private async daylightMenu(): Promise<void> {
+    const now = this.settings.data.daylight;
+    const items = [
+      ...DAYLIGHT_CHOICES.map((id) => ({
+        id,
+        label: `${DAYLIGHT_MENU.options[id]}${id === now ? ` ${DAYLIGHT_MENU.current}` : ''}`,
+      })),
+      { id: 'back', label: DAYLIGHT_MENU.back },
+    ];
+    const pick = await this.choose(items, {
+      title: DAYLIGHT_MENU.title,
+      placement: 'center',
+      cursor: Math.max(0, DAYLIGHT_CHOICES.indexOf(now)),
+    });
+    const choice = DAYLIGHT_CHOICES.find((c) => c === pick);
+    if (choice && choice !== now) this.settings.update({ daylight: choice });
+  }
+
   private async titlesMenu(): Promise<void> {
     let cursor = 0;
     for (;;) {
@@ -1379,6 +1414,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
         ...(knownItems(this.save.data.inventory.items).length
           ? [{ id: 'items', label: ITEMS_MENU.label, icon: 'items' as const }]
           : []),
+        { id: 'daylight', label: DAYLIGHT_MENU.label, icon: 'daylight' },
         ...this.extraBmoItems(),
         // Only once the ending was seen: watch the message again.
         ...(canReplayEnding(this.save.data)
@@ -1437,6 +1473,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
       }
       if (choice === 'items') {
         await this.itemsMenu();
+        continue;
+      }
+      if (choice === 'daylight') {
+        await this.daylightMenu();
         continue;
       }
       if (choice === 'missions') {
@@ -2833,6 +2873,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
       now: new Date(),
       rng: Math.random,
       babiWithLuis,
+      light: this.daylight,
     });
     if (!plan || !location?.arrival || !this.canTravel(location).ok) return;
     const { width, height } = this.scale;

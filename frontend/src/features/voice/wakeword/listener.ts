@@ -11,10 +11,10 @@ import { CHUNK, Resampler, WAKE_RATE, WakeWordPipeline, type WakeModels } from '
 
 /** Where the models are served from (frontend/public/models/wakeword, not in git). */
 export const WAKE_MODEL_DIR = 'models/wakeword/';
-/** The real wake word first; "Hey Jarvis" (openWakeWord's pretrained model) as a stand-in. */
+/** "Hey BMO" first; "Hey Jarvis" (openWakeWord's pretrained model) if it is missing. */
 export const WAKE_MODELS = [
   { file: 'hey_bimo.onnx', label: 'Hey BMO' },
-  { file: 'hey_jarvis_v0.1.onnx', label: 'Hey Jarvis (provisório)' },
+  { file: 'hey_jarvis_v0.1.onnx', label: 'Hey Jarvis (reserva)' },
 ] as const;
 export const DEFAULT_WAKE_THRESHOLD = 0.5;
 /** More audio than this waiting for the models (a slow device): drop the oldest. */

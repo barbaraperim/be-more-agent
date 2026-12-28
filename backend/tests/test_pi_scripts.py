@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from app.device import build
+from app.device import build, labwc
 from app.protocol import PROTOCOL_VERSION
 
 REPO = Path(__file__).resolve().parents[2]
@@ -79,6 +79,9 @@ def fake_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
         "frontend/src/protocol/events.ts",
         "deploy/pi/bmo-backend.service",
         "deploy/pi/50-bmo.rules",
+        "deploy/pi/chromium-policy.json",
+        "scripts/pi/bmo.sh",
+        "backend/app/device/labwc.py",
     ):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / rel, root / rel)
@@ -93,7 +96,8 @@ def fake_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     real_py = sys.executable
     fake_py = f"""
 case "$1" in
-  -c) case "$2" in *version_info*) echo 3.11;; *find_spec*) exit 1;; esac; exit 0;;
+  -c) case "$2" in *version_info*) echo 3.11;; *find_spec*) exit 1;;
+        *pyworld*) [[ -z "${{FAKE_NO_PYWORLD:-}}" ]];; esac; exit $?;;
   -m) exit 0;;
   *envmigrate.py) exit 0;;
 esac
@@ -103,7 +107,7 @@ exec "{real_py}" "$@"
     venv = root / "backend" / ".venv" / "bin"
     venv.mkdir(parents=True)
     stub(venv, "python", fake_py)
-    stub(venv, "pip")
+    stub(venv, "pip", '[[ -n "${FAKE_NO_PYWORLD:-}" && "$*" == *pyworld* ]] && exit 1; exit 0')
     (root / "backend" / ".venv" / "pyvenv.cfg").write_text("include-system-site-packages = true\n")
     stub(bins, "sudo")  # recorded: an update must never get here
     stub(bins, "systemctl", '[[ "$*" == *is-failed* ]] && exit 1; exit 0')
@@ -128,7 +132,6 @@ echo '<script src="./assets/new.js"></script>' >"$out/index.html"
         "HOME": str(home),
         "USER": os.environ.get("USER", "bmo"),
         "FAKE_LOG": str(tmp_path / "calls.log"),
-        "BMO_SKIP_LIBRESPOT": "1",
         "LANG": "C.UTF-8",
     }
     (tmp_path / "calls.log").write_text("")
@@ -164,7 +167,8 @@ def test_build_swaps_in_only_a_complete_build(tmp_path: Path) -> None:
     assert good.returncode == 0, good.stderr
     assert (old / "assets" / "new.js").exists() and not (old / "assets" / "app.js").exists()
     assert build.verify(old, PROTOCOL_VERSION) == []
-    assert not (root / "frontend" / "dist.prev").exists()
+    # The replaced build is kept for bmo.sh rollback (only the last one).
+    assert (root / "frontend" / "dist.prev" / "assets" / "app.js").read_text() == "old"
 
 
 def test_update_never_uses_sudo_and_says_when_admin_is_needed(tmp_path: Path) -> None:
@@ -178,6 +182,7 @@ def test_update_never_uses_sudo_and_says_when_admin_is_needed(tmp_path: Path) ->
     assert "BUG: sudo" not in out.stderr
     assert "install.sh --admin" in out.stdout and "linger desligado" in out.stdout
     assert "regra do polkit nova" in out.stdout  # never installed from here
+    assert "política do Chromium nova" in out.stdout
     assert (root / "data" / "save.json").read_text() == '{"keep": true}'
 
 
@@ -189,9 +194,15 @@ def test_admin_installs_the_rule_and_update_then_sees_it(tmp_path: Path) -> None
     out = run(root, env, "--admin")
     assert out.returncode == 0, out.stderr
     assert any(c.startswith("sudo tee /etc/polkit-1/rules.d/50-bmo.rules") for c in calls(env))
+    # The kiosk's narrow permissions: a policy that names only BMO's address.
+    policy = "/etc/chromium/policies/managed/bmo-kiosk.json"
+    assert "sudo install -d -m 755 /etc/chromium/policies/managed" in calls(env)
+    assert f"sudo tee {policy}.tmp" in calls(env)
+    assert "Chromium: microfone, câmera e som liberados só para a tela do BMO" in out.stdout
     Path(env["FAKE_LOG"]).write_text("")
     out = run(root, env, "--update")
     assert "regra do polkit nova" not in out.stdout
+    assert "política do Chromium nova" not in out.stdout
     assert not [c for c in calls(env) if c.startswith("sudo")]
 
 
@@ -218,3 +229,262 @@ def test_an_old_build_without_manifest_or_another_protocol_fails(tmp_path: Path)
     (dist / build.MANIFEST).write_text(json.dumps(data))
     out = run(root, env, "--update")
     assert out.returncode == 1 and "protocolo da tela" in out.stderr
+
+
+def test_voice_effect_is_optional_and_never_assumes_a_wheel(tmp_path: Path) -> None:
+    """No pyworld wheel and no compiler: Piper's own voice, a "!" line, never a ✘."""
+    root, env = fake_repo(tmp_path)
+    dist = root / "frontend" / "dist"
+    make_dist(dist)
+    build.write(dist, root)
+    out = run(root, env, "--update", FAKE_NO_PYWORLD="1")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "efeito de voz do BMO indisponível" in out.stdout
+    assert "✘" not in out.stdout
+    pip = [c for c in calls(env) if c.startswith("pip install") and "pyworld" in c]
+    assert pip and all("--only-binary=pyworld" in c for c in pip)  # no blind source build
+    ok = run(root, env, "--update")
+    assert "✔ efeito de voz do BMO (pyworld)" in ok.stdout
+
+
+def test_update_removes_the_old_spotify_receiver(tmp_path: Path) -> None:
+    """Spotify refuses go-librespot the audio keys: an update stops and removes it (its folder
+    holds the paired account's credentials), and leaves the rest alone."""
+    root, env = fake_repo(tmp_path)
+    dist = root / "frontend" / "dist"
+    make_dist(dist)
+    build.write(dist, root)
+    home = Path(env["HOME"])
+    unit = home / ".config" / "systemd" / "user" / "bmo-librespot.service"
+    binary = home / ".local" / "bin" / "go-librespot"
+    state = home / ".config" / "go-librespot" / "state.json"
+    for f in (unit, binary, state):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x")
+    out = run(root, env, "--update")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "receptor go-librespot antigo removido" in out.stdout
+    assert "systemctl --user disable --now bmo-librespot.service" in calls(env)
+    assert not unit.exists() and not binary.exists() and not state.parent.exists()
+    assert (root / "data" / "save.json").read_text() == '{"keep": true}'
+    # Nothing to remove the next time: no line about it.
+    again = run(root, env, "--update")
+    assert "go-librespot" not in again.stdout
+
+
+def test_a_successful_install_is_recorded_for_rollback(tmp_path: Path) -> None:
+    root, env = fake_repo(tmp_path)
+    dist = root / "frontend" / "dist"
+    make_dist(dist)
+    commit = build.write(dist, root)["commit"]
+    history = Path(env["HOME"]) / ".local" / "state" / "bmo" / "deployments.log"
+    assert run(root, env, "--update").returncode == 0
+    line = history.read_text().splitlines()[-1].split("\t")
+    assert line[1:] == ["update", "-", commit]  # not a git checkout: no code commit
+    failed = run(root, env, "--update", FAKE_NODE="v22.1.0", FAKE_NPM_FAIL="1")
+    assert failed.returncode == 1
+    assert len(history.read_text().splitlines()) == 1  # a failed update is not a deployment
+
+
+# --- scripts/pi/bmo.sh -----------------------------------------------------------------------
+
+
+def bmo(root: Path, env: dict[str, str], *args: str, stdin: str = "", **extra: str):
+    return subprocess.run(
+        ["bash", str(root / "scripts/pi/bmo.sh"), *args],
+        env={**env, "BMO_ALLOW_NON_PI": "1", **extra},
+        input=stdin,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def bmo_env(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    root, env = fake_repo(tmp_path)
+    bins = Path(env["PATH"].split(":")[0])
+    stub(bins, "pgrep", "exit 1")  # nothing running
+    stub(bins, "setsid")
+    env["BMO_KIOSK_START_WAIT_S"] = "1"
+    return root, env
+
+
+def test_bmo_switches_the_kiosk_and_maintenance(tmp_path: Path) -> None:
+    root, env = bmo_env(tmp_path)
+    conf = Path(env["HOME"]) / ".config" / "bmo"
+    out = bmo(root, env, "kiosk", "off")
+    assert out.returncode == 0, out.stderr
+    assert (conf / "kiosk-off").exists()
+    assert "desligado (bmo.sh kiosk on)" in bmo(root, env, "status").stdout
+    out = bmo(root, env, "kiosk", "on")
+    assert not (conf / "kiosk-off").exists()
+    assert any(c.startswith("setsid -f") and c.endswith("deploy/pi/kiosk.sh") for c in calls(env))
+    bmo(root, env, "maintenance", "on")
+    assert (conf / "maintenance").exists()
+    assert "em manutenção" in bmo(root, env, "status").stdout
+    bmo(root, env, "maintenance", "off")
+    assert not (conf / "maintenance").exists()
+
+
+def test_bmo_changes_nothing_off_a_pi(tmp_path: Path) -> None:
+    root, env = bmo_env(tmp_path)
+    out = bmo(root, env, "kiosk", "off", BMO_ALLOW_NON_PI="0")
+    assert out.returncode == 1 and "não parece um Raspberry Pi" in out.stderr
+    assert not (Path(env["HOME"]) / ".config" / "bmo" / "kiosk-off").exists()
+    assert bmo(root, env, "status", BMO_ALLOW_NON_PI="0").returncode == 0  # reading is fine
+
+
+def test_bmo_update_never_runs_git(tmp_path: Path) -> None:
+    root, env = bmo_env(tmp_path)
+    bins = Path(env["PATH"].split(":")[0])
+    stub(bins, "git", "exit 1")
+    dist = root / "frontend" / "dist"
+    make_dist(dist)
+    build.write(dist, root)
+    out = bmo(root, env, "update")
+    assert out.returncode == 0, out.stdout + out.stderr
+    gits = [c for c in calls(env) if c.startswith("git ")]
+    assert not [c for c in gits if any(w in c.split() for w in ("pull", "fetch", "checkout"))]
+    assert "systemctl --user restart bmo-backend.service" in calls(env)
+
+
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.invalid",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.invalid",
+}
+
+
+def git(root: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(root), *args],
+        env={**os.environ, **GIT_ENV},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def screen(dist: Path, commit: str, js: str) -> None:
+    make_dist(dist, js=js)
+    (dist / build.MANIFEST).write_text(json.dumps({"format": 1, "commit": commit}))
+
+
+def test_bmo_rollback_goes_back_to_the_previous_deployment(tmp_path: Path) -> None:
+    root, env = bmo_env(tmp_path)
+    (root / ".gitignore").write_text("frontend/dist*/\nbackend/.venv/\ndata/\n")
+    git(root, "init", "-q", "-b", "main")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "A")
+    a = git(root, "rev-parse", "--short=12", "HEAD")
+    (root / "README.md").write_text("B\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "B")
+    b = git(root, "rev-parse", "--short=12", "HEAD")
+    screen(root / "frontend" / "dist", b, "new")
+    screen(root / "frontend" / "dist.prev", a, "old")
+    history = Path(env["HOME"]) / ".local" / "state" / "bmo" / "deployments.log"
+    history.parent.mkdir(parents=True)
+    history.write_text(f"t1\tinstall\t{a}\t{a}\nt2\tupdate\t{b}\t{b}\n")
+    unit = Path(env["HOME"]) / ".config" / "systemd" / "user" / "bmo-backend.service"
+    unit.parent.mkdir(parents=True)
+    unit.write_text("[Service]\n")
+
+    asked = bmo(root, env, "rollback")  # no answer: nothing changes
+    assert asked.returncode == 1 and "nada mudou" in asked.stderr
+    assert git(root, "rev-parse", "--short=12", "HEAD") == b
+    assert f"{b} -> {a}" in asked.stdout and "sem compilar" in asked.stdout
+
+    done = bmo(root, env, "rollback", "-y")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert git(root, "rev-parse", "--short=12", "HEAD") == a
+    assert (root / "frontend" / "dist" / "assets" / "app.js").read_text() == "old"
+    assert (root / "frontend" / "dist.prev" / "assets" / "app.js").read_text() == "new"
+    assert "systemctl --user restart bmo-backend.service" in calls(env)
+    assert history.read_text().splitlines()[-1].split("\t")[1:] == ["rollback", a, a]
+    assert "git checkout main" in done.stdout
+    assert (root / "data" / "save.json").read_text() == '{"keep": true}'
+
+    with (root / "deploy" / "pi" / "50-bmo.rules").open("a") as f:
+        f.write("// local change\n")
+    dirty = bmo(root, env, "rollback", "-y")
+    assert dirty.returncode == 1 and "mudanças locais" in dirty.stderr
+
+
+def test_bmo_uninstall_keeps_data_and_backs_up_the_autostart(tmp_path: Path) -> None:
+    root, env = bmo_env(tmp_path)
+    home = Path(env["HOME"])
+    unit = home / ".config" / "systemd" / "user" / "bmo-backend.service"
+    unit.parent.mkdir(parents=True)
+    unit.write_text("[Service]\n")
+    autostart = home / ".config" / "labwc" / "autostart"
+    autostart.parent.mkdir(parents=True)
+    kiosk_line = f"{root}/deploy/pi/kiosk.sh &"
+    autostart.write_text(f"swaybg -c '#000' &\n{kiosk_line}\n")
+    rcxml = autostart.parent / "rc.xml"
+    rcxml.write_text(labwc.add_rule(TOUCH_RC) or "")
+    (root / ".env").write_text("GROQ_API_KEY=keep\n")
+
+    assert bmo(root, env, "uninstall").returncode == 1  # asks first
+    assert unit.exists()
+    out = bmo(root, env, "uninstall", "-y")
+    assert out.returncode == 0, out.stderr
+    assert not unit.exists()
+    assert "systemctl --user disable --now bmo-backend.service" in calls(env)
+    assert autostart.read_text() == "swaybg -c '#000' &\n"
+    backups = list(autostart.parent.glob("autostart.bak-*"))
+    assert len(backups) == 1 and kiosk_line in backups[0].read_text()
+    assert rcxml.read_text() == TOUCH_RC  # the cursor rule is gone, the touch setting stays
+    assert len(list(rcxml.parent.glob("rc.xml.bak-*"))) == 1
+    assert (root / ".env").read_text() == "GROQ_API_KEY=keep\n"
+    assert (root / "data" / "save.json").read_text() == '{"keep": true}'
+    assert not [c for c in calls(env) if c.startswith("sudo")]
+
+
+# --- the pointer: labwc's window rule (backend/app/device/labwc.py) ---------------------------
+
+TOUCH_RC = """<?xml version="1.0"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+\t<touch deviceName="11-0038 generic ft5x06 (00)" mapToOutput="DSI-2" mouseEmulation="yes"/>
+</openbox_config>
+"""
+
+
+def test_install_hides_the_pointer_when_the_kiosk_opens(tmp_path: Path) -> None:
+    """The full install adds the rule to the user's rc.xml once, keeping what Raspberry Pi OS
+    wrote there and a backup; bmo.sh status reports it."""
+    root, env = fake_repo(tmp_path)
+    make_dist(root / "frontend" / "dist")
+    build.write(root / "frontend" / "dist", root)
+    rcxml = Path(env["HOME"]) / ".config" / "labwc" / "rc.xml"
+    rcxml.parent.mkdir(parents=True)
+    rcxml.write_text(TOUCH_RC)
+    for _ in range(2):  # safe to repeat
+        out = run(root, env)
+        assert out.returncode == 0, out.stdout + out.stderr
+    text = rcxml.read_text()
+    assert text.count('identifier="bmo-kiosk"') == 1 and '<action name="HideCursor" />' in text
+    assert 'mouseEmulation="yes"' in text
+    assert [b.read_text() for b in rcxml.parent.glob("rc.xml.bak-*")] == [TOUCH_RC]
+    bins = Path(env["PATH"].split(":")[0])
+    stub(bins, "pgrep", "exit 1")
+    status = bmo(root, env, "status")
+    assert "cursor: escondido quando o kiosk abre" in status.stdout
+
+
+def test_labwc_rule_is_added_and_removed_without_touching_the_rest() -> None:
+    added = labwc.add_rule(TOUCH_RC)
+    assert added is not None and labwc.is_valid(added) and labwc.has_rule(added)
+    assert added.startswith(TOUCH_RC.split("</openbox_config>")[0])
+    assert labwc.add_rule(added) == added  # once
+    assert labwc.remove_rule(added) == TOUCH_RC
+    new = labwc.add_rule("")
+    assert new is not None and labwc.is_valid(new) and labwc.has_rule(new)
+    assert labwc.add_rule("<something_else/>") is None  # not a labwc config: left alone
+    # Reformatted by another tool: still found and removed, the other rules stay.
+    other = '<labwc_config><windowRules><windowRule identifier="Kodi" serverDecoration="yes"/>'
+    messy = other + '<windowRule  identifier="bmo-kiosk"><action name="HideCursor"/></windowRule>'
+    cleaned = labwc.remove_rule(messy + "</windowRules></labwc_config>")
+    assert not labwc.has_rule(cleaned) and 'identifier="Kodi"' in cleaned
+    assert labwc.is_valid(cleaned)

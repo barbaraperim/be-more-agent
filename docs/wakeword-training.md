@@ -2,9 +2,23 @@
 
 The screen listens for the wake word with [openWakeWord](https://github.com/dscripka/openWakeWord)
 models running in the browser ([assistant.md §4g](assistant.md#4g-wake-word-m5-hey-bmo)).
-openWakeWord ships no model for "BMO", so the screen uses **Hey Jarvis** as a stand-in until
-`hey_bimo.onnx` exists. This page explains how to train that model. Training needs a GPU, so it
-runs on Google Colab (free tier, about an hour), not on the Pi or the development machine.
+`make wakeword` already downloads a "Hey BMO" model: `wakeword.onnx` from
+[brenpoly/be-more-agent](https://github.com/brenpoly/be-more-agent) (MIT), the project this one
+was forked from, saved as `hey_bimo.onnx`. It woke for us in a live test (2026-12-28). With
+synthetic voices it reacted to "Hey Bimo" but not to every variant, so if it misses real people
+too often, lower the threshold in the dashboard first, then train your own model as below.
+Training needs a GPU, so it runs on Google Colab (free tier, about an hour), not on the Pi or
+the development machine. Your own `hey_bimo.onnx` replaces the downloaded one; `make wakeword`
+keeps it.
+
+> **Colab in late 2026 (Python 3.13).** The training notebook pins packages that no longer
+> install there. What it needed: `pip install piper-phonemize-fix` instead of
+> `piper-phonemize`; `piper-sample-generator` checked out at `213d4d5` (newer versions moved
+> `generate_samples.py`); no `torch==2.5.0`/`torchvision==0.20.0` pins (use Colab's torch, with
+> `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`); `datasets==2.14.6` with `pyarrow<21`; `git-lfs` (from
+> apt); and patches for the new torchaudio (`info`/`load` removed), scipy (`sph_harm`
+> removed), CMUdict ("beemo" is missing and DeepPhonemizer's download is gone) and the ONNX
+> export (torch ≥ 2.9 writes a separate `.onnx.data` file unless `external_data=False`).
 
 ## 1. Check the pronunciation first
 

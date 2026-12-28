@@ -600,9 +600,6 @@ export const JOURNEY = {
   chatterChance: 0.3,
   /** Journeys after a remark before another one may come (most trips stay quiet). */
   chatterCooldownTrips: 2,
-  /** Night outside the window between these hours (the device's clock). */
-  nightFrom: 19,
-  nightUntil: 6,
   rainChance: 0.15,
 } as const;
 

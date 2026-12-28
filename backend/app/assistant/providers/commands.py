@@ -25,6 +25,7 @@ from app.assistant.types import (
     ProviderError,
     TextDelta,
     ToolCall,
+    ToolResult,
     Usage,
 )
 
@@ -32,7 +33,10 @@ NAME = "commands"
 _PLEASE = r"(?: (?:por favor|pra mim|para mim))?"
 _FIXED: list[tuple[re.Pattern[str], str]] = [
     (
-        re.compile(r"(que horas sao|que horas e|me diz as horas|que dia e hoje|que dia e hoje)"),
+        re.compile(
+            r"(que horas sao|que horas e|me diz as horas|que dia e hoje"
+            r"|(que|qual) (e )?a? ?data( de)? hoje|que dia da semana e hoje)"
+        ),
         "get_current_time",
     ),
     (
@@ -75,6 +79,21 @@ _FIXED: list[tuple[re.Pattern[str], str]] = [
         re.compile(r"(que|qual) musica (e essa|e esta|esta tocando|ta tocando|e)"),
         "get_now_playing",
     ),
+    (re.compile(r"(pausa|pausar|pause|para|parar|pare) (o )?video"), "pause_video"),
+    (re.compile(r"(continua|continuar|continue|despausa|solta) (o )?video"), "resume_video"),
+    (
+        re.compile(
+            r"(proximo video|outro video|pula (esse |este |o )?video|passa (esse|este) video)"
+        ),
+        "next_video",
+    ),
+    (
+        re.compile(
+            r"(fecha|fechar|feche|desliga|desligar|tira|sai|sair) (o |do |da )?"
+            r"(video|youtube|modo (de )?video)"
+        ),
+        "close_video",
+    ),
     (
         re.compile(
             r"(conecta|conectar|conecte|liga|loga|logar|entra|entrar|troca|trocar|muda|mudar)"
@@ -100,6 +119,22 @@ _PLAY_KIND: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(?:musicas|algo|alguma coisa|um pouco) (?:de|do|da|dos|das) (.+)"), "artist"),
     (re.compile(r"(?:a )?musica (.+)"), "track"),
 ]
+# "mostra o clipe de Anitta", "põe um vídeo de gatinhos", "toca Bohemian Rhapsody no YouTube"
+# (docs/video-mode.md). Checked before "toca X", which would search Spotify for "o clipe de".
+VIDEO_TOOLS = {"play_video", "pause_video", "resume_video", "next_video", "close_video"}
+_VIDEO_VERB = (
+    r"(?:mostra|mostre|mostrar|poe|coloca|bota|abre|abra|toca|toque|tocar|passa|procura|busca"
+    r"|quero ver|ver|ve|assistir|assiste)"
+)
+_VIDEO = re.compile(
+    _VIDEO_VERB + r"(?: (?:o|a|um|uma|uns|umas))? (?:video|videos|clipe|clipes|clip|videoclipe)"
+    r"(?: (?:de|do|da|dos|das|com|sobre))? (.+)"
+)
+_YOUTUBE = re.compile(_VIDEO_VERB + r" (.+?) no youtube")
+_VIDEO_WORDS = re.compile(r"\b(video|videos|clipe|clipes|clip|videoclipe|youtube)\b")
+_VIDEO_VAGUE = re.compile(
+    r"\b(algum|alguma|qualquer|aquele|aquela|nosso|nossa|meu|minha|favorit\w*|novo)\b"
+)
 _VAGUE = re.compile(
     r"\b(alguma|algo|qualquer|nossa|nosso|minha|meu|aquela|aquele|gosto|favorit\w*|"
     r"calm\w*|anim\w*|triste|feliz)\b|^(musica|uma musica|som|um som)$"
@@ -167,7 +202,15 @@ def match_command(text: str, available: set[str] | None = None) -> ToolCall | No
         return available is None or name in available
 
     bare = re.sub(rf"{_PLEASE}$", "", t)
+    m = _YOUTUBE.fullmatch(bare) or _VIDEO.fullmatch(bare)
+    if m and ok("play_video"):
+        query = m.group(1)
+        if not _VIDEO_VAGUE.search(query) and len(query) >= 2:
+            return ToolCall(f"cmd-{NAME}", "play_video", {"query": query})
+        return None
     m = _PLAY.fullmatch(bare)
+    if m and _VIDEO_WORDS.search(m.group(1)):
+        return None  # a video without the video tools ("toca o clipe"): for a model
     if m and ok("play_music"):
         query, kind = m.group(1), "track"
         for pattern, k in _PLAY_KIND:
@@ -199,6 +242,15 @@ def match_command(text: str, available: set[str] | None = None) -> ToolCall | No
     return None
 
 
+# "Que dia é hoje?" runs the same clock tool, but the answer is the date, not the time.
+_DATE_QUESTION = re.compile(r"\b(que dia|data|dia da semana)\b")
+
+
+def _date_reply(result: ToolResult) -> str:
+    data = result.data
+    return f"Hoje é {data.get('weekday', '?')}, {data.get('date', '?')}. BMO marcou no calendário!"
+
+
 class LocalCommandProvider:
     """A provider that only knows simple commands (the router uses it when one matches)."""
 
@@ -214,7 +266,11 @@ class LocalCommandProvider:
     async def stream(self, request: LLMRequest) -> AsyncIterator[LLMEvent]:
         last = request.messages[-1] if request.messages else None
         if last is not None and last.role == "tool" and last.tool_results:
-            text = " ".join(tool_reply(r) for r in last.tool_results)
+            date = _DATE_QUESTION.search(_clean(request.hints.user_text or ""))
+            text = " ".join(
+                _date_reply(r) if date and r.ok and r.name == "get_current_time" else tool_reply(r)
+                for r in last.tool_results
+            )
             yield TextDelta(text)
             yield Completed(Message(role="assistant", text=text, provider=NAME), Usage(0, 0))
             return

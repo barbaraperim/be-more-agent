@@ -24,6 +24,11 @@ from tests.test_api import make_client
 
 pytestmark = pytest.mark.anyio
 CAPS = {"music", "internet"}
+WEB_PLAYER_SCOPES = (
+    "user-read-playback-state user-modify-playback-state "
+    "streaming user-read-email user-read-private"
+)
+OLD_SCOPES = "user-read-playback-state user-modify-playback-state user-read-currently-playing"
 
 
 class FakeSpotify:
@@ -35,6 +40,8 @@ class FakeSpotify:
         self.calls: list[tuple[str, str, dict[str, Any], Any]] = []
         self.premium = True
         self.refresh_ok = True
+        # What a login grants (None: Spotify leaves "scope" out, as a refresh may).
+        self.granted: str | None = WEB_PLAYER_SCOPES
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -50,9 +57,10 @@ class FakeSpotify:
             if form["grant_type"] == ["refresh_token"] and not self.refresh_ok:
                 return httpx.Response(400, json={"error": "invalid_grant"})
             assert form["client_id"] == ["cid"]
-            return httpx.Response(
-                200, json={"access_token": "at-new", "expires_in": 3600, "refresh_token": "rt"}
-            )
+            token = {"access_token": "at-new", "expires_in": 3600, "refresh_token": "rt"}
+            if self.granted is not None:
+                token["scope"] = self.granted
+            return httpx.Response(200, json=token)
         assert request.headers["authorization"].startswith("Bearer ")
         if path == "/v1/me/player/devices":
             return httpx.Response(200, json={"devices": self.devices})
@@ -82,12 +90,19 @@ class FakeSpotify:
         return httpx.Response(204)
 
 
-def service(tmp_path: Path, fake: FakeSpotify, *, connected: bool = True) -> SpotifyService:
+def service(
+    tmp_path: Path, fake: FakeSpotify, *, connected: bool = True, scope: str = WEB_PLAYER_SCOPES
+) -> SpotifyService:
     tokens = tmp_path / "spotify.json"
     if connected:
         tokens.write_text(
             json.dumps(
-                {"access_token": "at", "refresh_token": "rt", "expires_at": time.time() + 999}
+                {
+                    "access_token": "at",
+                    "refresh_token": "rt",
+                    "expires_at": time.time() + 999,
+                    "scope": scope,
+                }
             )
         )
     return SpotifyService(
@@ -143,6 +158,92 @@ async def test_expired_token_is_refreshed_and_revocation_disconnects(tmp_path: P
     out = await reg.execute("pause_music", {}, ctx("pausa", sp), capabilities=CAPS)
     assert out.data["error"] == "music_not_connected"
     assert not sp.connected and not (tmp_path / "spotify.json").exists()
+
+
+# --- the web player on BMO's screen ------------------------------------------------------
+
+
+async def test_login_asks_for_what_the_web_player_needs(tmp_path: Path) -> None:
+    fake = FakeSpotify()
+    sp = service(tmp_path, fake, connected=False)
+    q = parse_qs(urlparse(sp.login_url()).query)
+    assert {"streaming", "user-read-email", "user-read-private"} <= set(q["scope"][0].split())
+    await sp.finish_login("code", q["state"][0])
+    assert sp.can_stream and sp.status()["canStream"] is True
+    # The person unticked a permission: still connected, but it cannot play on BMO.
+    fake.granted = OLD_SCOPES
+    q = parse_qs(urlparse(sp.login_url()).query)
+    await sp.finish_login("code", q["state"][0])
+    assert sp.connected and not sp.can_stream
+
+
+async def test_a_refresh_keeps_what_the_login_allowed(tmp_path: Path) -> None:
+    fake = FakeSpotify()
+    fake.granted = None  # Spotify may leave "scope" out of a refresh
+    sp = service(tmp_path, fake)
+    sp._tokens["expires_at"] = 0
+    await sp.pause()
+    assert sp._tokens["access_token"] == "at-new" and sp.can_stream
+    assert json.loads((tmp_path / "spotify.json").read_text())["scope"] == WEB_PLAYER_SCOPES
+
+
+async def test_the_screen_gets_only_the_access_token(tmp_path: Path) -> None:
+    fake = FakeSpotify()
+    sp = service(tmp_path, fake)
+    sp._tokens["expires_at"] = 0  # expired: refreshed first
+    token = await sp.player_token()
+    assert set(token) == {"token", "expiresAt"} and token["token"] == "at-new"
+    assert token["expiresAt"] > time.time() * 1000
+    (tmp_path / "old").mkdir()
+    old = service(tmp_path / "old", FakeSpotify(), scope=OLD_SCOPES)
+    with pytest.raises(SpotifyError) as err:
+        await old.player_token()
+    assert err.value.code == "needs_reconnect"
+
+
+async def test_play_music_prefers_the_screens_player(tmp_path: Path) -> None:
+    fake = FakeSpotify()
+    fake.devices.append({"id": "web-1", "name": "BMO", "is_active": False})
+    sp = service(tmp_path, fake)
+    sp.web_device_id = "web-1"  # reported by the screen (two devices are called BMO)
+    assert await sp.device_id() == "web-1"
+    sp.web_device_id = "gone"  # a stale id is not on Spotify's list: the name decides
+    assert await sp.device_id() == "bmo"
+
+
+async def test_an_old_login_with_no_device_asks_to_connect_again(tmp_path: Path) -> None:
+    fake = FakeSpotify()
+    fake.devices = []
+    reg = ToolRegistry(default_tools())
+    old = service(tmp_path, fake, scope=OLD_SCOPES)
+    out = await reg.execute("play_music", {"query": "oi"}, ctx("toca oi", old), capabilities=CAPS)
+    assert out.data["error"] == "music_needs_reconnect"
+    # A phone still playing is used even so: the old login controls other devices.
+    fake.devices = [{"id": "pc", "name": "Desktop", "is_active": True}]
+    out = await reg.execute("play_music", {"query": "oi"}, ctx("toca oi", old), capabilities=CAPS)
+    assert out.ok
+
+
+def test_player_token_endpoint_is_screen_only() -> None:
+    with make_client(spotify_client_id="cid") as client:
+        assert client.get("/api/spotify/player-token").status_code == 403
+        headers = {"X-BMO-Local": "1"}
+        r = client.get("/api/spotify/player-token", headers=headers)
+        assert r.status_code == 409 and r.json()["detail"] == "not_connected"
+        rt = client.app.state.runtime  # type: ignore[attr-defined]
+        rt.spotify._tokens = {
+            "access_token": "at",
+            "refresh_token": "rt",
+            "expires_at": time.time() + 999,
+            "scope": OLD_SCOPES,
+        }
+        r = client.get("/api/spotify/player-token", headers=headers)
+        assert r.status_code == 409 and r.json()["detail"] == "needs_reconnect"
+        rt.spotify._tokens["scope"] = WEB_PLAYER_SCOPES
+        r = client.get("/api/spotify/player-token", headers=headers)
+        assert r.status_code == 200 and r.json()["token"] == "at" and "rt" not in r.text
+        evil = {**headers, "Origin": "https://evil.example"}
+        assert client.get("/api/spotify/player-token", headers=evil).status_code == 403
 
 
 async def test_play_music_prefers_bmo_and_waits_for_speech(tmp_path: Path) -> None:
@@ -271,6 +372,7 @@ def test_api_status_login_disconnect() -> None:
         assert status == {
             "configured": True,
             "connected": False,
+            "canStream": False,
             "deviceName": "BMO",
             "redirectUri": "http://127.0.0.1:8000/api/spotify/callback",
             "pairing": False,

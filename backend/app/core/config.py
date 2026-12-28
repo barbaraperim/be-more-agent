@@ -229,8 +229,8 @@ class Settings(BaseSettings):
     spotify_redirect_uri: str | None = Field(
         default=None, validation_alias=_alias("SPOTIFY_REDIRECT_URI")
     )
-    # The Spotify Connect device BMO prefers (go-librespot's name on the Pi). If it is not
-    # online, BMO uses whichever device is playing now.
+    # The name of BMO's own Spotify Connect device: the web player on his screen. If it is
+    # not online, BMO uses whichever device is playing now.
     spotify_device_name: str = Field(default="BMO", validation_alias=_alias("SPOTIFY_DEVICE_NAME"))
     # Connect from a phone (QR code): the HTTPS page Spotify returns to, which hands the code
     # to BMO on the local network. Register it in the Spotify app too. Empty: no QR login.
@@ -245,17 +245,22 @@ class Settings(BaseSettings):
     spotify_pair_host: str | None = Field(
         default=None, validation_alias=_alias("SPOTIFY_PAIR_HOST")
     )
-    # go-librespot's local API on the Pi (BMO as a Spotify Connect speaker; docs/music-mode.md).
-    # Used to read the playback state without the Web API and to lower BMO's own volume
-    # while he talks. Empty: not used (Spotify on a phone or computer while developing).
-    librespot_url: str | None = Field(
-        default="http://127.0.0.1:3678", validation_alias=_alias("LIBRESPOT_URL")
-    )
-    # Music mode: how often the Web API may be asked for the playback state (seconds). The
-    # local receiver is asked more often (it costs nothing).
+    # Music mode: how often the Web API may be asked for the playback state (seconds). What
+    # the screen's own player reports is used in between (it costs nothing).
     music_poll_s: float = Field(default=5.0, ge=2.0, le=60.0)
-    # Spotify on BMO while someone talks: its volume drops to this share of the original.
-    music_duck_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
+    # --- Video mode (docs/video-mode.md) ---
+    # A YouTube Data API v3 key (console.cloud.google.com, restricted to that API). Searches
+    # only; the videos play in YouTube's own player. Without it the video tools do not exist.
+    youtube_api_key: str | None = Field(default=None, validation_alias=_alias("YOUTUBE_API_KEY"))
+    # Her own account (playlists, likes, subscriptions): an OAuth client of the type "TVs and
+    # Limited Input devices" in the same Google project, published "In production" (or
+    # Google logs out every 7 days). The login is a code typed at google.com/device.
+    youtube_client_id: str | None = Field(
+        default=None, validation_alias=_alias("YOUTUBE_CLIENT_ID")
+    )
+    youtube_client_secret: str | None = Field(
+        default=None, validation_alias=_alias("YOUTUBE_CLIENT_SECRET")
+    )
     # --- Wi-Fi from the screen (docs/network.md) ---
     # "auto": NetworkManager (nmcli) in device mode when present, a simulation otherwise.
     network_adapter: Literal["auto", "nmcli", "simulated"] = "auto"
@@ -263,6 +268,10 @@ class Settings(BaseSettings):
     # "auto": systemd/logind in device mode, a simulation otherwise (never turns off the
     # development computer). "systemd" forces the real one.
     power_adapter: Literal["auto", "systemd", "simulated"] = "auto"
+    # --- Speaker volume (Configurações → Volume) ---
+    # "auto": PipeWire's default output (wpctl) in device mode, a simulation otherwise (never
+    # touches a development computer's volume). "wpctl" forces the real one.
+    volume_adapter: Literal["auto", "wpctl", "simulated"] = "auto"
     # --- Resting (docs/rest-mode.md) ---
     # Minutes with nothing happening before BMO rests by himself, until the person picks
     # another option in Configurações → Descanso (0 = never; 5, 10, 15 or 30).

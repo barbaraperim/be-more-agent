@@ -2,7 +2,8 @@
 
 BMO listening along: his face dancing, the song, the artist, the cover, progress, volume,
 and the device's name when it is not BMO. Frontend `features/music/` (`MusicMode.tsx`,
-`model.ts`, `music.css`), backend `app/music/player.py` and `app/api/player.py`.
+`model.ts`, `music.css`; the Spotify player itself is `webPlayer.ts`), backend
+`app/music/player.py` and `app/api/player.py`.
 
 ## Opening and leaving
 
@@ -41,7 +42,8 @@ stops), and waking BMO brings the music mode back. Inactivity never pauses Spoti
 
 ## Sync without hammering Spotify
 
-- BMO's own receiver (go-librespot) is asked first: local, free, every 2 s.
+- What the screen's own Spotify player last reported is used first (local, free; the
+  screen polls every 2 s then), with the progress estimated from the clock.
 - Otherwise the Web API is asked at most every `BMO_MUSIC_POLL_S` (5 s); in between, the
   backend returns the cached state with the progress estimated from the clock, and the
   screen moves the progress bar locally every second.
@@ -55,11 +57,11 @@ stops), and waking BMO brings the music mode back. Inactivity never pauses Spoti
   first answer.
 - **Nothing is polled while the mode is closed**; reopening asks right away. A network
   change resets the backend's backoff.
-- Tokens never reach the screen: `/api/music/state` returns names, cover URL, progress,
-  volume and the device's name only.
+- No tokens here: `/api/music/state` returns names, cover URL, progress, volume and the
+  device's name only. (The web player gets its own access token: docs/spotify.md §2.)
 - The active device is never assumed to be BMO: through the Web API, `device.isBmo` is true
   only when the device's name matches `SPOTIFY_DEVICE_NAME`; the screen shows
-  "Tocando em: …" otherwise. Only go-librespot's own status is BMO by definition.
+  "Tocando em: …" otherwise. The screen's own player is BMO by definition (its device id).
 
 ## Dance
 

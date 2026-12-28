@@ -6,25 +6,44 @@ offline and in local-only mode:
 
 - ``to_expression`` turns spoken Portuguese ("vinte e cinco vezes três", "raiz quadrada de
   oitenta e um", "15% de 200") into a symbolic expression ("25*3", "sqrt(81)", "15/100*200");
-- ``evaluate`` computes a symbolic expression with a small AST walker (never ``eval``): numbers,
-  + - * / ** and parentheses, ``sqrt``, exact fractions, and limits on size;
+- ``evaluate`` computes a symbolic expression with a small AST walker (never ``eval``, no names,
+  no calls but ``sqrt``, nothing outside this module): numbers, + - * / ** and parentheses,
+  ``sqrt``, exact fractions;
 - ``parse_command`` recognizes a sentence that is *only* a sum ("quanto é sete vezes oito?"),
   for the local command router.
+
+Limits (docs/assistant.md, "The calculator's limits"). A small *value* can hide a huge
+*fraction*: ``((1+1/999999)**64)**64`` is about 1.004 with an 81 640-bit numerator, and one
+more ``**64`` takes minutes on the event loop. So, besides the size of any result, the shape of
+the expression (length, numbers and operations, depth) is checked before anything is computed,
+and every fraction's numerator and denominator are kept under ``MAX_BITS``. A power is checked
+*before* it runs (its exponent, the bits it would produce, the size a float result would
+reach); every other operation has operands already under the limits, so it is cheap, and its
+result is checked. Any failure is a ``CalcError`` with a code BMO explains; nothing else
+escapes ``evaluate``.
 """
 
 from __future__ import annotations
 
 import ast
+import logging
 import math
 import re
 import unicodedata
 from dataclasses import dataclass
 from fractions import Fraction
 
-# Results and operands beyond this are "too big" (and keep the walker fast).
-MAX_ABS = 10**15
-MAX_EXPONENT = 64
-MAX_EXPRESSION_CHARS = 200
+log = logging.getLogger(__name__)
+
+# The limits (why each one: docs/assistant.md, "The calculator's limits").
+MAX_EXPRESSION_CHARS = 200  # the tool's own argument limit; a spoken sum is far shorter
+MAX_NODES = 64  # numbers and operations together: a sum of up to 32 numbers
+MAX_OPERATIONS = 40  # + - * / ** sqrt and signs (signs add operations, not numbers)
+MAX_DEPTH = 32  # nesting (a sum of n numbers is n deep; signs and roots add one each)
+MAX_ABS = 10**15  # any value, intermediate or final
+MAX_BITS = 4096  # a fraction's numerator and denominator (about 1 233 digits each)
+MAX_EXPONENT = 64  # |exponent| of a power
+MAX_LITERAL_EXPONENT = 100  # the written exponent of a number ("1e5")
 
 _UNITS = {
     "zero": 0,
@@ -90,7 +109,7 @@ _OPERATORS: list[tuple[str, str]] = [
     (r"elevados? (?:a|ao|à)", " ** "),
     (r"ao quadrado", " ** 2 "),
     (r"ao cubo", " ** 3 "),
-    (r"(?:%|por cento) de", " % "),
+    (r"% de", " % "),
     (r"vezes", " * "),
     (r"mais", " + "),
     (r"menos", " - "),
@@ -136,6 +155,8 @@ class Answer:
         if number.is_integer() and abs(number) < MAX_ABS:
             return str(int(number))
         text = f"{number:.2f}".rstrip("0").rstrip(".")
+        if text == "-0":  # -0.001 rounds to zero: never "menos zero"
+            text = "0"
         return text.replace(".", ",")
 
     @property
@@ -198,6 +219,8 @@ def to_expression(text: str) -> str | None:
     t = _SUFFIX.sub("", _PREFIX.sub("", t, count=1)).strip()
     if not t:
         return None
+    # "por cento" first: "cento" alone is a number ("cento e vinte"), and was read as 100.
+    t = re.sub(r"(?<![a-z])por cento(?![a-z])", "%", t)
     t = _words_to_numbers(t)
     for pattern, symbol in _OPERATORS:
         t = re.sub(rf"(?<![a-z]){pattern}(?![a-z])", symbol, t)
@@ -215,25 +238,121 @@ def to_expression(text: str) -> str | None:
 
 # --- Safe evaluation ----------------------------------------------------------------------
 
+Number = Fraction | float
+_UNARY = (ast.UAdd, ast.USub)
+_BINARY = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)
+_DECIMAL = re.compile(r"(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?")
 
-def _check(value: Fraction | float) -> Fraction | float:
-    if isinstance(value, float) and not math.isfinite(value):
-        raise CalcError("too_big")
+
+def _too_big() -> CalcError:
+    return CalcError("too_big")
+
+
+def _inspect(tree: ast.Expression) -> None:
+    """The expression's shape, before any arithmetic: only numbers, signs, + - * / **,
+    parentheses and ``sqrt(x)``; and not too many of them, nor too deeply nested. Walked with
+    a list, not recursion, so a deep tree cannot exhaust the stack here."""
+    nodes = operations = 0
+    stack: list[tuple[ast.AST, int]] = [(tree.body, 1)]
+    while stack:
+        node, depth = stack.pop()
+        nodes += 1
+        if nodes > MAX_NODES or depth > MAX_DEPTH:
+            raise _too_big()
+        if isinstance(node, ast.Constant):
+            if type(node.value) not in (int, float):  # never bool, str, complex, None
+                raise CalcError("not_arithmetic")
+            continue
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, _UNARY):
+            stack.append((node.operand, depth + 1))
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, _BINARY):
+            stack.append((node.left, depth + 1))
+            stack.append((node.right, depth + 1))
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "sqrt"
+            and len(node.args) == 1
+            and not node.keywords
+        ):
+            stack.append((node.args[0], depth + 1))
+        else:
+            raise CalcError("not_arithmetic")
+        operations += 1
+        if operations > MAX_OPERATIONS:
+            raise _too_big()
+
+
+def _check(value: Number) -> Number:
+    """Every value, as it is made: finite, not too big, a fraction not too complex."""
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise _too_big()
+    elif value.numerator.bit_length() > MAX_BITS or value.denominator.bit_length() > MAX_BITS:
+        raise _too_big()
     if abs(value) > MAX_ABS:
-        raise CalcError("too_big")
+        raise _too_big()
     return value
 
 
-def _eval(node: ast.AST) -> Fraction | float:
-    if isinstance(node, ast.Expression):
-        return _eval(node.body)
-    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-        return _check(Fraction(str(node.value)))
-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
-        value = _eval(node.operand)
+def _literal(node: ast.Constant, source: str) -> Number:
+    """A number as written. A decimal comes from its text, so it stays exact ("0.1" is 1/10,
+    and every digit of a long one counts), with its written exponent checked first."""
+    value = node.value
+    if type(value) is int:
+        return _check(Fraction(value))
+    text = (ast.get_source_segment(source, node) or "").replace("_", "").lower()
+    match = _DECIMAL.fullmatch(text)
+    if match is None or not (match.group(1) or match.group(2)):
+        if not math.isfinite(value):  # no text to read (never expected): the float itself
+            raise _too_big()
+        return _check(Fraction(repr(value)))
+    if abs(int(match.group(3) or 0)) > MAX_LITERAL_EXPONENT:
+        raise _too_big()  # "1e999", "1e-999999999": refused before building it
+    return _check(Fraction(text))
+
+
+def _power(base: Number, exponent: Number) -> Number:
+    """``base ** exponent``, with its cost estimated before it runs."""
+    if abs(exponent) > MAX_EXPONENT:
+        raise _too_big()
+    if base == 0 and exponent < 0:
+        raise CalcError("division_by_zero")  # 0 ** -1 is 1 / 0
+    whole = isinstance(exponent, Fraction) and exponent.denominator == 1
+    if whole and isinstance(base, Fraction):
+        n = int(exponent)
+        size = max(base.numerator.bit_length(), base.denominator.bit_length())
+        if size * abs(n) > MAX_BITS:
+            raise _too_big()  # the exact power would hold too many digits
+        return _check(base**n)
+    if base < 0 and not whole:
+        raise CalcError("not_real")  # (-8) ** 0.5: no real answer
+    b, e = float(base), float(exponent)
+    if b != 0 and e * math.log10(abs(b)) > math.log10(MAX_ABS) + 1:
+        raise _too_big()  # a float result this big would overflow, or be refused anyway
+    return _check(b**e)
+
+
+def _sqrt(value: Number) -> Number:
+    if value < 0:
+        raise CalcError("not_real")
+    if isinstance(value, Fraction):
+        num, den = math.isqrt(value.numerator), math.isqrt(value.denominator)
+        if num * num == value.numerator and den * den == value.denominator:
+            return _check(Fraction(num, den))
+    return _check(math.sqrt(float(value)))
+
+
+def _eval(node: ast.AST, source: str) -> Number:
+    """The value of a tree ``_inspect`` accepted (its depth bounds this recursion). Operands
+    are already under the limits, so + - * / are cheap; a power is checked before it runs."""
+    if isinstance(node, ast.Constant):
+        return _literal(node, source)
+    if isinstance(node, ast.UnaryOp):
+        value = _eval(node.operand, source)
         return -value if isinstance(node.op, ast.USub) else value
     if isinstance(node, ast.BinOp):
-        left, right = _eval(node.left), _eval(node.right)
+        left, right = _eval(node.left, source), _eval(node.right, source)
         if isinstance(node.op, ast.Add):
             return _check(left + right)
         if isinstance(node.op, ast.Sub):
@@ -244,55 +363,51 @@ def _eval(node: ast.AST) -> Fraction | float:
             if right == 0:
                 raise CalcError("division_by_zero")
             return _check(left / right)
-        if isinstance(node.op, ast.Pow):
-            if abs(right) > MAX_EXPONENT:
-                raise CalcError("too_big")
-            if isinstance(right, Fraction) and right.denominator == 1:
-                if left == 0 and right < 0:
-                    raise CalcError("division_by_zero")
-                if isinstance(left, Fraction):
-                    return _check(left ** int(right))
-            if left < 0:
-                raise CalcError("not_real")
-            return _check(float(left) ** float(right))
-    if (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "sqrt"
-        and len(node.args) == 1
-        and not node.keywords
-    ):
-        value = _eval(node.args[0])
-        if value < 0:
-            raise CalcError("not_real")
-        if isinstance(value, Fraction):
-            num, den = math.isqrt(value.numerator), math.isqrt(value.denominator)
-            if num * num == value.numerator and den * den == value.denominator:
-                return Fraction(num, den)
-        return math.sqrt(float(value))
-    raise CalcError("not_arithmetic")
+        return _power(left, right)
+    if isinstance(node, ast.Call):
+        return _sqrt(_eval(node.args[0], source))
+    raise CalcError("not_arithmetic")  # pragma: no cover - _inspect let nothing else through
 
 
-def evaluate(expression: str) -> Answer:
-    """Compute a symbolic expression ("7*8", "(2+3)/4", "sqrt(81)", "2**10")."""
+def _evaluate(expression: str) -> Answer:
     expr = expression.strip().replace("×", "*").replace("÷", "/").replace("^", "**")
     expr = re.sub(r"(\d),(\d)", r"\1.\2", expr)
-    if not expr or len(expr) > MAX_EXPRESSION_CHARS:
+    if not expr:
         raise CalcError("not_arithmetic")
     try:
         tree = ast.parse(expr, mode="eval")
-    except (SyntaxError, ValueError):
+        _inspect(tree)
+        value = _eval(tree.body, expr)
+    except CalcError:
+        raise
+    except (SyntaxError, ValueError, TypeError) as exc:  # malformed: "7 *", a null byte...
+        log.debug("calculator: not arithmetic (%s)", type(exc).__name__)
         raise CalcError("not_arithmetic") from None
-    value = _eval(tree)
+    except ZeroDivisionError:
+        raise CalcError("division_by_zero") from None
+    except (OverflowError, MemoryError, RecursionError) as exc:  # never expected: the limits
+        log.warning("calculator: refused after %s", type(exc).__name__)
+        raise _too_big() from None
     return Answer(value=value, exact=isinstance(value, Fraction))
 
 
+def evaluate(expression: str) -> Answer:
+    """Compute a symbolic expression ("7*8", "(2+3)/4", "sqrt(81)", "2**10"). Raises only
+    ``CalcError``."""
+    if len(expression.strip()) > MAX_EXPRESSION_CHARS:
+        raise _too_big()
+    return _evaluate(expression)
+
+
 def calculate(text: str) -> tuple[str, Answer]:
-    """``text`` in words or symbols -> (symbolic expression, answer)."""
+    """``text`` in words or symbols -> (symbolic expression, answer). Raises only
+    ``CalcError``."""
+    if len(text.strip()) > MAX_EXPRESSION_CHARS:
+        raise _too_big()
     expr = to_expression(text)
     if expr is None:
         expr = text
-    return expr, evaluate(expr)
+    return expr, _evaluate(expr)
 
 
 def parse_command(text: str) -> str | None:

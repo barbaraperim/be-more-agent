@@ -1,3 +1,4 @@
+import { isNightAt } from '../core/daylight';
 import type { TiledMapAsset } from '../core/tiled';
 
 /**
@@ -347,9 +348,9 @@ export const CAT_MEOWS: Readonly<
 
 export type TimeOfDay = 'day' | 'night';
 
+/** The balconies' sky: night by the game's one clock (core/daylight.ts); sunset is still day. */
 export function timeOfDay(date: Date): TimeOfDay {
-  const h = date.getHours();
-  return h >= 6 && h < 18 ? 'day' : 'night';
+  return isNightAt(date) ? 'night' : 'day';
 }
 
 export const BALCONY_LINES: Readonly<Record<TimeOfDay, { sky: string }>> = {

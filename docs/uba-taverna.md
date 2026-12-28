@@ -168,7 +168,8 @@ Like the patrons, he loads only inside the tavern (`UBA_PATRON_IDS`, id `uba_les
 
 ## Night, lights and audio
 
-- **Static night.** The game has no day/night cycle, so the tavern is always at night. The
+- **Static night.** The town follows the clock ([overworld.md](overworld.md#daylight)), but the
+  UBA is a night place: the tavern is always at night. The
   scene draws:
   - a dark blue-purple tint over the map;
   - additive glows from the `Lighting` points (`LIGHT_KINDS`: warm lamps, windows, bulbs,

@@ -37,11 +37,13 @@ import { WakeWordPipeline } from './wakeword/pipeline';
  * Answers are spoken sentence by sentence through a TextToSpeechProvider.
  */
 
-/** What BMO sometimes says while thinking (never the answer itself). */
+/**
+ * What BMO sometimes says while thinking (never the answer itself). It is picked before BMO
+ * knows what was asked, so it must fit a question and a command alike ("feche o vídeo").
+ */
 export const THINKING_SOUNDS = [
   'Hmmm...',
   'Humm, deixa o BMO pensar...',
-  'Hmm, boa pergunta!',
   'Ooh... deixa eu ver.',
   'Hmmm, hmmm...',
   'Deixa o BMO ver...',
@@ -101,6 +103,11 @@ export interface VoiceStatus {
   tts: TextToSpeechProvider['name'];
   /** BMO's voice is actually playing (drives the mouth). */
   talking: boolean;
+  /**
+   * BMO's answer is not said aloud (no audible voice here, or the voice broke during this
+   * answer): the screen shows it as text so it is not lost. With a working voice, no text.
+   */
+  showText: boolean;
   /** Recent playback events, newest last (dashboard). */
   log: SpeechPlaybackEvent[];
   /** Latest measured latencies on this screen (ms; null: not measured yet). */
@@ -197,6 +204,9 @@ export class VoiceController {
   private wakeDevice: string | null = null;
   private waking = false;
   private syncing = false;
+  /** The answer being said, and whether its voice broke (then it stays on screen). */
+  private answerId: string | null = null;
+  private voiceBroke = false;
   private lastWakeScore = 0;
 
   constructor(private readonly deps: VoiceDeps) {
@@ -216,6 +226,7 @@ export class VoiceController {
       sttMode: this.sttMode(),
       tts: this.ttsProvider().name,
       talking: false,
+      showText: !this.ttsProvider().audible,
       log: [],
       metrics: { sttMs: null, ttsMs: null, e2eMs: null },
       wake: 'off',
@@ -224,6 +235,7 @@ export class VoiceController {
     };
     this.queue = new SpeechQueue({
       provider: () => this.ttsProvider(),
+      fallback: (failed) => this.ttsFallback(failed),
       options: () => this.speakOptions(),
       focus: deps.focus,
       onActive: (talking) => this.patch({ talking }),
@@ -246,6 +258,7 @@ export class VoiceController {
         const status = event.name.slice('speech.'.length) as
           'started' | 'completed' | 'cancelled' | 'failed';
         deps.speechEvent(event.requestId, status);
+        if (status === 'failed') this.brokeVoice();
         // The queue is empty only now (onActive(false) comes first): maybe listen again.
         this.syncWake();
       },
@@ -294,7 +307,11 @@ export class VoiceController {
     const otherMic = (s.micDeviceId ?? null) !== this.wakeDevice;
     if (!s.wakeWord || otherMic) this.wakeBlocked = false;
     if (this.wakeOn && otherMic) this.closeWake();
-    this.patch({ sttMode: this.sttMode(), tts: this.ttsProvider().name });
+    this.patch({
+      sttMode: this.sttMode(),
+      tts: this.ttsProvider().name,
+      showText: this.textShown(),
+    });
     this.syncWake();
   }
 
@@ -318,6 +335,24 @@ export class VoiceController {
     return this.tts.text;
   }
 
+  /** Piper failed mid-answer: the browser's voice if there is one, else text on screen. */
+  private ttsFallback(failed: TextToSpeechProvider): TextToSpeechProvider | null {
+    if (failed.name === 'text') return null;
+    if (failed.name === 'piper' && this.tts.browser.available()) return this.tts.browser;
+    this.brokeVoice(); // the rest of the answer only on screen
+    return this.tts.text;
+  }
+
+  /** Whether BMO's answer goes on screen as text (see `VoiceStatus.showText`). */
+  private textShown(): boolean {
+    return this.voiceBroke || !this.ttsProvider().audible;
+  }
+
+  private brokeVoice(): void {
+    this.voiceBroke = true;
+    this.patch({ showText: true });
+  }
+
   voices() {
     return this.tts.browser.available() ? this.tts.browser.voices() : [];
   }
@@ -332,6 +367,12 @@ export class VoiceController {
       return;
     }
     this.clearThinkingTimer(); // the answer is here: no "hmm" anymore
+    if (speech.requestId !== this.answerId) {
+      // A new answer: said aloud again, unless there is no voice at all.
+      this.answerId = speech.requestId;
+      this.voiceBroke = false;
+      this.patch({ showText: this.textShown() });
+    }
     if (this.filler) {
       this.held = speech; // finish the "hmm" first, then answer
       return;
@@ -375,9 +416,14 @@ export class VoiceController {
     const abort = new AbortController();
     this.filler = abort;
     const focus = this.deps.focus.request('speech', () => abort.abort());
-    this.patch({ talking: true });
+    // The mouth moves with the sound, not during synthesis (the wake word stays closed
+    // meanwhile: `this.filler` is set).
+    const onStart = () => {
+      if (this.filler === abort) this.patch({ talking: true });
+    };
     try {
-      await provider.speak(THINKING_SOUNDS[i] ?? 'Hmmm...', this.speakOptions(), abort.signal);
+      const text = forSpeech(THINKING_SOUNDS[i] ?? 'Hmmm...'); // "Humm", "Bimo": never spelled
+      await provider.speak(text, { ...this.speakOptions(), onStart }, abort.signal);
     } catch {
       // Interrupted or no voice: the answer does not depend on it.
     } finally {

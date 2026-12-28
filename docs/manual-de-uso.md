@@ -10,13 +10,19 @@ voz: não precisa de teclado, mouse nem computador.
 
 | Botão                | No rosto do BMO                                     | Dentro do jogo                                       |
 | -------------------- | --------------------------------------------------- | ---------------------------------------------------- |
-| Cruz amarela ▲ ▼ ◀ ▶ | ▲ modo música · ▼ fotos · ▶ configurações           | andar, escolher nos menus                            |
+| Cruz amarela ▲ ▼ ◀ ▶ | ▲ música · ▼ fotos · ◀ vídeos · ▶ configurações     | andar, escolher nos menus                            |
 | Vermelho (A)         | **segure e fale** com o BMO                         | conversar, ler, abrir portas, avançar, confirmar     |
 | Verde (B)            | interromper o BMO enquanto ele pensa ou fala        | cancelar; sem nada aberto, volta para o rosto do BMO |
 | Triângulo azul       | **toque**: abre o jogo · **segure**: dormir/acordar | toque: menu do BMO · segure: pausa (salvar, opções)  |
 
 Regra geral em todas as telas: **vermelho confirma, verde volta**. Quando a tela mostra
 "▲", é um toque no triângulo; "segure ▲" é segurar por meio segundo.
+
+### Volume
+
+▶ → **Volume**: ◀ abaixa e ▶ aumenta, de 10 em 10%. A cada mudança o BMO faz um "bi-bip" no
+volume novo, e **A** toca o bi-bip de novo. Vale para tudo: a voz do BMO, o jogo, as músicas e
+o Spotify. Em 0% ele fica sem som.
 
 ## 2. Ligar e desligar
 
@@ -36,8 +42,9 @@ precisa de um botão.
 ### Descansar não é desligar
 
 Quando ninguém mexe nele por um tempo, o BMO fecha os olhos e a tela escurece. Ele continua
-ligado, e a música continua tocando. **Qualquer botão** acorda o BMO; esse primeiro toque só
-acorda, não faz mais nada.
+ligado, e a música continua tocando (um vídeo fecha; enquanto um vídeo passa, ele não
+descansa sozinho). **Qualquer botão** acorda o BMO; esse primeiro toque só acorda, não faz
+mais nada.
 
 - Para ele descansar agora: "BMO, vai descansar" ou ▶ → **Descanso** → **Descansar agora**.
 - Para mudar o tempo: ▶ → **Descanso** → **Descansar sozinho**: Nunca, 5, 10, 15 ou 30 min.
@@ -67,6 +74,7 @@ Coisas que ele entende (é só falar normalmente):
 | Peça                                   | O que acontece                                      |
 | -------------------------------------- | --------------------------------------------------- |
 | "BMO, toca Os Mutantes"                | toca no Spotify (seção 5)                           |
+| "BMO, mostra o clipe de Os Mutantes"   | passa o vídeo do YouTube na tela (seção 5)          |
 | "BMO, tira uma foto"                   | faz uma contagem e tira a foto (seção 6)            |
 | "BMO, mostra as fotos"                 | abre o álbum                                        |
 | "BMO, olha isso" / "o que é isso?"     | olha pela câmera e responde (a foto não é guardada) |
@@ -91,7 +99,7 @@ num aparelho, os comandos simples ("tira uma foto", "vai descansar", "mostra as 
 lembranças. Para conversas livres e perguntas ele precisa de internet; sem ela, aparece uma
 nuvenzinha no rosto dele e ele avisa que não consegue pensar nisso agora.
 
-## 5. Música (Spotify)
+## 5. Música e vídeos
 
 Precisa de uma conta **Spotify Premium** (é regra do Spotify).
 
@@ -114,6 +122,36 @@ e escolha o aparelho **BMO** na lista de dispositivos.
 
 Sair do modo música **não** para a música. Quando você fala com o BMO, a música abaixa e
 depois volta sozinha.
+
+### Vídeos (YouTube)
+
+"BMO, mostra o clipe de …", "põe um vídeo de …" ou "toca … no YouTube": o vídeo ocupa a tela
+no lugar do rosto do BMO. Ele procura alguns vídeos e passa um depois do outro.
+
+**Sem falar:** ◀ no rosto abre o menu **Vídeos** → **Buscar vídeo** → digite no teclado da
+tela (a cruz anda, vermelho digita a tecla, △ apaga; tocar na tecla também digita) → **OK**.
+Aparecem 5 vídeos: ▲ ▼ escolhem, vermelho (ou um toque) assiste. O verde volta: do vídeo para
+a lista, da lista para o teclado, e do menu para o rosto.
+
+**Sua conta do YouTube:** no menu, **Conectar o YouTube** mostra um QR code e um código. No
+celular, abra google.com/device (ou aponte a câmera para o QR code), digite o código e
+permita. Pronto: o menu passa a ter **Minhas playlists**, **Vídeos curtidos** e
+**Inscrições** (os canais que você segue). É uma vez só; para sair, **Desconectar o
+YouTube**. O BMO só vê a conta: não curte, não comenta, não muda nada.
+
+| Botão      | Faz                           |
+| ---------- | ----------------------------- |
+| Vermelho   | tocar / pausar                |
+| ◀ ▶        | vídeo anterior / próximo      |
+| ▲ ▼        | volume do vídeo               |
+| Toque no △ | falar com o BMO               |
+| Verde      | voltar ao menu (o vídeo para) |
+
+- Quando você fala com o BMO, o vídeo pausa e o rosto dele volta; depois o vídeo continua.
+  Também dá para pedir "pausa o vídeo", "continua o vídeo", "próximo vídeo" e "fecha o
+  vídeo".
+- Se o Spotify estiver tocando, ele pausa quando o vídeo começa (e fica pausado).
+- Os anúncios são do YouTube; o BMO não mexe neles. Vídeo só com internet.
 
 ## 6. Fotos
 
@@ -153,7 +191,11 @@ Não leva senhas do Wi-Fi nem a conta do Spotify (depois de restaurar, é só co
 - O arquivo **não tem senha**: quem tiver o pendrive consegue ver as fotos e as lembranças.
   Guarde-o num lugar seguro.
 - **Restaurar backup** traz tudo de volta, por exemplo num cartão novo. Se a energia cair no
-  meio, o BMO volta para os dados que tinha antes.
+  meio, quando o BMO ligar de novo ele termina o que estava fazendo: fica tudo como era antes
+  ou tudo como na cópia, nunca uma mistura.
+- Se a tela recarregar durante uma cópia ou restauração, o BMO continua trabalhando; é só
+  abrir **Meus dados** de novo para ver como terminou. Pedir para desligar no meio também é
+  seguro: ele espera terminar.
 - **Informações sobre armazenamento** mostra quanto espaço ainda tem.
 
 Vale fazer um backup no pendrive de vez em quando, principalmente depois de avançar no jogo.
@@ -174,7 +216,9 @@ Dentro do jogo, os botões são do jogo: para falar com o BMO, saia primeiro.
 | Ele não entende o que eu falo         | segure o vermelho até terminar de falar; fale mais perto do BMO             |
 | Nuvenzinha no rosto                   | sem internet: confira ▶ → Wi-Fi                                             |
 | A música não toca                     | confira o Wi-Fi; diga "BMO, conecta o Spotify" se pedir para conectar       |
+| O vídeo não passa                     | confira o Wi-Fi; alguns clipes só passam no YouTube: o BMO pula para outro  |
 | O QR code não abre no celular         | o celular precisa estar no **mesmo Wi-Fi** que o BMO                        |
+| Minhas playlists sumiram do menu      | ◀ → **Conectar o YouTube** de novo (a conta foi desconectada)               |
 | Tudo travado, nenhum botão responde   | espere um minuto (ele se recupera sozinho); se não, ▶ → Energia → Reiniciar |
 | Nem as Configurações abrem            | tire e recoloque a energia: os saves ficam protegidos                       |
 | Algo estranho que se repete           | anote o que aconteceu e chame a Bárbara                                     |

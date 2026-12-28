@@ -25,7 +25,6 @@ import {
   WASHER_LINES,
   fxFrame,
   mirrorGreeting,
-  timeOfDay,
   tvReaction,
   type TvProgramId,
 } from '../apartment/content';
@@ -267,7 +266,7 @@ export class LuisApartmentScene extends HomeScene {
   /** At night the balcony gets darker and the string lights glow. */
   private createBalconyLight(): void {
     const balcony = this.world.locations.find((l) => l.id === 'sacada');
-    if (!balcony || timeOfDay(new Date()) === 'day') return;
+    if (!balcony || this.skyTime === 'day') return;
     const b = shapeBounds(balcony.shape);
     this.add
       .rectangle(b.x - TILE, b.y - TILE, b.width + TILE * 2, b.height + TILE, 0x1b2050, 0.28)
@@ -1042,7 +1041,7 @@ export class LuisApartmentScene extends HomeScene {
   // --- 15. balcony -------------------------------------------------------------------------
 
   private async balcony(): Promise<void> {
-    const when = timeOfDay(new Date());
+    const when = this.skyTime;
     // Tocheco's corner, once the Catedex knows he rests here (docs/discoveries.md).
     const corner = this.discoveryOption(SPOTS.luisBalcony);
     const choice = await this.choose(

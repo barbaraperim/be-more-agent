@@ -37,11 +37,7 @@ export interface RhythmOutcome {
   /** The last song played or listened to. */
   trackId: string | null;
   withBabi: boolean;
-  /**
-   * Luís and Babi danced together (the shared activity happened): a song finished with her, or
-   * "Dançar com a Babi" chosen in the Coleção. Trying is enough (the author's call, 2026-12-26),
-   * as from her menu and at the UBA.
-   */
+  /** Babi danced with Luís, a whole song or part of one (the shared activity happened). */
   danced: boolean;
   /**
    * "Ouvir com a Babi no sofá" in the Coleção: this record goes on the record player and they

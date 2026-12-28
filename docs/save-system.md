@@ -62,7 +62,8 @@ quests...), and media stays in `public/personal/`. A save is a few KB.
 
 Settings (`bmo:be-more-affection:settings`, backend `settings.json`) are kept apart: volumes
 (master, music/ambience, effects, recordings), mute, text speed, rhythm sync offset, note
-speed and rhythm effects, brightness, reduced motion,
+speed and rhythm effects, brightness, reduced motion, day light (`daylight`: `auto` follows
+the clock),
 language (`pt-BR`) and future input mapping. A new adventure keeps them. Device data
 (Spotify, the assistant's history) and credentials never go into game files.
 
@@ -141,7 +142,8 @@ green mark means saved and a red one means failed ("Salvando..." / "Progresso sa
   principal.
 - **BMO's menu** (SELECT, or a tap on BMO in the top-right corner): Missões, Mapa de
   Aventuras, Projeto Cartografia (once active), Memórias (found ones only; revisitable ones
-  open again), Catedex, Títulos ([titles.md](titles.md)). See [worldmap.md](worldmap.md).
+  open again), Catedex, Títulos ([titles.md](titles.md)), Conversar, Luz (day light:
+  follow the clock or a fixed day, sunset or night; [overworld.md](overworld.md#daylight)). See [worldmap.md](worldmap.md).
 - **Restore order** (`resolveRestore`):
   1. the saved position, if its map exists and the position is not inside a wall
      (`positionIsSafe`);

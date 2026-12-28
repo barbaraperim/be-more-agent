@@ -18,7 +18,7 @@ interactions stay **fully offline**. The original code is kept in
 > sleep mode, "o que é isso?" with one webcam photo, hybrid AI routing (Groq, Gemini fallback
 > and vision, optional Ollama, whisper.cpp and Piper, local-only mode), usage limits, and a
 > browser dashboard with an 800 × 480 device preview. An opt-in **"Hey BMO" wake word** runs
-> locally on the screen (Hey Jarvis stand-in until the model is trained:
+> locally on the screen (model from the upstream project; training your own:
 > [docs/wakeword-training.md](docs/wakeword-training.md)). Real GPIO is next.
 > Architecture, privacy and setup: **[docs/assistant.md](docs/assistant.md)**.
 
@@ -265,6 +265,14 @@ screen and installs everything on the Pi: apt packages, systemd user service, Ch
 USB audio), the camera module and the diagnostics (`make diag`). Written and tested with fakes;
 not run on a real Pi yet.
 
+[docs/production.md](docs/production.md): BMO as an appliance. One backend process serves the
+API and the built screen on `http://127.0.0.1:8000`, and the Chromium kiosk waits for it,
+reopens itself and grants the microphone only to BMO's address. It covers the commands to run
+on the Pi (`scripts/pi/bmo.sh status | logs | restart | kiosk on|off | maintenance on|off |
+update | rollback | uninstall`, or `make status`, `make kiosk-off`...), updates without
+automatic `git pull`, rollback, recovery, the security handoff checklist and the production
+hardware checklist.
+
 For the person who uses BMO (in Portuguese): [docs/manual-de-uso.md](docs/manual-de-uso.md),
 buttons, voice, music, photos, Wi-Fi, backups and what to do when something goes wrong.
 
@@ -278,7 +286,8 @@ buttons, voice, music, photos, Wi-Fi, backups and what to do when something goes
 
 Not done yet, roughly in suggested order:
 
-1. **First boot on a real Pi** ([checklist](docs/raspberry-pi.md#7-first-boot-checklist)).
+1. **First boot on a real Pi** ([checklist](docs/raspberry-pi.md#7-physical-checklist-raspberry-pi-5),
+   [production checklist](docs/production.md#11-hardware-checklist-for-production-on-the-pi)).
 2. **Assistant milestones 5, 7, 8** (the "Hey Bimo" model, measurements on the Pi, polish):
    see the roadmap in [docs/assistant.md](docs/assistant.md).
 

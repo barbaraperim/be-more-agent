@@ -9,22 +9,35 @@ cannot be read is reported as such. Nothing is sent anywhere. Run it from the da
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import os
 import shutil
 import subprocess
 import sys
+import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 from app.core.config import Settings
+from app.core.production import production_warnings
 from app.device.build import summary as build_summary
 from app.protocol import PROTOCOL_VERSION
 
 Status = Literal["ok", "warn", "fail", "info"]
+# Where the kiosk's Chromium (deploy/pi/kiosk.sh) notes the Widevine it downloaded by itself.
+KIOSK_WIDEVINE_HINT = (
+    Path.home() / ".config" / "bmo-kiosk" / "WidevineCdm" / "latest-component-updated-widevine-cdm"
+)
+# The kiosk's switches (scripts/pi/bmo.sh kiosk|maintenance, read by deploy/pi/kiosk.sh) and
+# its narrow Chromium permissions (scripts/pi/install.sh --admin; docs/production.md).
+BMO_CONFIG_DIR = Path.home() / ".config" / "bmo"
+KIOSK_OFF_FLAG = BMO_CONFIG_DIR / "kiosk-off"
+MAINTENANCE_FLAG = BMO_CONFIG_DIR / "maintenance"
+KIOSK_POLICY = Path("/etc/chromium/policies/managed/bmo-kiosk.json")
 Run = Callable[[list[str]], "str | None"]
 Read = Callable[[str], "str | None"]
 
@@ -117,10 +130,14 @@ class Diagnostics:
             self.audio_in,
             self.screen,
             self.frontend,
+            self.production,
             self.services,
+            self.kiosk,
             self.voice,
             self.voice_models,
-            self.spotify_receiver,
+            self.spotify_player,
+            self.youtube,
+            self.youtube_account,
             self.audio_focus,
             self.wifi,
             self.shutdown,
@@ -469,6 +486,74 @@ class Diagnostics:
             "cd frontend && npm run build (ou scripts/pi/deploy.sh)",
         )
 
+    def production(self) -> Check:
+        """Mocks and simulations left on in production (app/core/production.py)."""
+        if self.s.env != "production":
+            return Check(
+                "production",
+                "Produção",
+                "info",
+                "desenvolvimento (BMO_ENV=development): ferramentas de teste ligadas",
+            )
+        found = production_warnings(self.s, is_pi=self._is_pi)
+        if found:
+            return Check(
+                "production",
+                "Produção",
+                "warn",
+                "; ".join(found),
+                "confira o .env (scripts/pi/install.sh --update migra os valores de dev)",
+            )
+        return Check("production", "Produção", "ok", "sem respostas de teste nem simulações")
+
+    def kiosk(self) -> Check:
+        """deploy/pi/kiosk.sh: running, in which mode, and how Chromium gets the microphone."""
+        if not self._is_pi():
+            return Check("kiosk", "Kiosk", "info", "só no Raspberry Pi")
+        if self._read(str(MAINTENANCE_FLAG)) is not None:
+            return Check(
+                "kiosk",
+                "Kiosk",
+                "warn",
+                "em manutenção: a tela mostra o aviso de manutenção",
+                "scripts/pi/bmo.sh maintenance off",
+            )
+        if self._read(str(KIOSK_OFF_FLAG)) is not None:
+            return Check(
+                "kiosk",
+                "Kiosk",
+                "info",
+                "desligado (área de trabalho)",
+                "scripts/pi/bmo.sh kiosk on",
+            )
+        if not self._run(["pgrep", "-f", "deploy/pi/kiosk.sh"]):
+            return Check(
+                "kiosk",
+                "Kiosk",
+                "warn",
+                "o kiosk não está rodando",
+                "abre no login (autostart do labwc): scripts/pi/install.sh, depois reinicie",
+            )
+        if self._run(["pgrep", "-x", "swayidle"]):
+            return Check(
+                "kiosk",
+                "Kiosk",
+                "warn",
+                "rodando, mas o swayidle pode apagar a tela",
+                "sudo raspi-config nonint do_blanking 1",
+            )
+        if self._read(str(KIOSK_POLICY)) is None:
+            return Check(
+                "kiosk",
+                "Kiosk",
+                "warn",
+                "rodando com permissões amplas (sem a política do Chromium)",
+                "scripts/pi/install.sh --admin libera microfone e som só para o BMO",
+            )
+        return Check(
+            "kiosk", "Kiosk", "ok", "rodando; microfone e som liberados só para a tela do BMO"
+        )
+
     def services(self) -> Check:
         out = self._run(["systemctl", "--user", "is-active", "bmo-backend.service"])
         if out is None:
@@ -560,48 +645,119 @@ class Diagnostics:
             )
         return Check("voice_models", "Silero + wake word", "ok", ", ".join(parts))
 
-    def spotify_receiver(self) -> Check:
-        """go-librespot (BMO as a Spotify Connect speaker). Never prints the account."""
-        active = self._run(["systemctl", "--user", "is-active", "bmo-librespot.service"])
-        focus = getattr(getattr(self._rt, "music", None), "focus_view", None)
-        receiver = focus()["receiver"] if callable(focus) else "unknown"
-        if active is None:
-            enabled = self._run(["systemctl", "--user", "is-enabled", "bmo-librespot.service"])
-            if enabled is None:
-                return Check(
-                    "spotify_receiver",
-                    "Receptor Spotify",
-                    "warn" if self._is_pi() else "info",
-                    "bmo-librespot não instalado (BMO não aparece como alto-falante)",
-                    "scripts/pi/install.sh (passo 5b)" if self._is_pi() else None,
-                )
+    def spotify_player(self) -> Check:
+        """Spotify on BMO's own screen (the Web Playback SDK, docs/spotify.md §2): Chromium's
+        Widevine in the kiosk profile, and whether the screen's player reported in. Never
+        prints the account."""
+        music = getattr(self._rt, "music", None)
+        player = music.receiver_view()["player"] if music is not None else "unknown"
+        hint = self._read(str(KIOSK_WIDEVINE_HINT))
+        version = None
+        if hint:
+            with contextlib.suppress(ValueError, AttributeError, TypeError):
+                version = Path(json.loads(hint)["Path"]).name
+        if self._is_pi() and self.s.device_mode == "device" and not hint:
             return Check(
-                "spotify_receiver",
-                "Receptor Spotify",
+                "spotify_player",
+                "Spotify na tela",
                 "warn",
-                f"bmo-librespot {enabled.strip()}, mas parado",
-                "journalctl --user -u bmo-librespot -n 30",
+                "o Chromium do kiosk ainda não baixou o Widevine",
+                "ele baixa sozinho com internet, alguns minutos depois de abrir;"
+                " sem ele o Spotify não toca no BMO",
             )
-        detail = f"bmo-librespot {active.strip()}"
-        if receiver == "offline":
+        widevine = f"Widevine {version}" if version else None
+        if player == "online":
+            detail = ", ".join(x for x in ("player da tela pronto", widevine) if x)
+            return Check("spotify_player", "Spotify na tela", "ok", detail)
+        detail = {
+            "offline": "o player da tela não está pronto",
+            "unknown": "a tela ainda não abriu o player",
+        }[player]
+        return Check(
+            "spotify_player",
+            "Spotify na tela",
+            "info",
+            ", ".join(x for x in (detail, widevine) if x),
+            "precisa do Spotify conectado (com a permissão de tocar) e da tela aberta",
+        )
+
+    def youtube(self) -> Check:
+        """The video mode's YouTube key (docs/video-mode.md): set or not, and how the last
+        search went. Never the key nor what was searched."""
+        label = "Vídeos (YouTube)"
+        if not self.s.youtube_api_key:
             return Check(
-                "spotify_receiver",
-                "Receptor Spotify",
-                "warn",
-                detail + " · a API local não responde",
-                f"confira BMO_LIBRESPOT_URL ({self.s.librespot_url})",
+                "youtube",
+                label,
+                "info",
+                "sem YOUTUBE_API_KEY: o modo vídeo fica desligado",
+                "docs/video-mode.md explica como criar a chave",
             )
-        return Check("spotify_receiver", "Receptor Spotify", "ok", detail + f" · API {receiver}")
+        video = getattr(self._rt, "video", None)
+        last = video.view()["lastSearch"] if video is not None else None
+        if last == "key_rejected":
+            return Check(
+                "youtube",
+                label,
+                "warn",
+                "o YouTube recusou a chave",
+                "confira a chave e se a YouTube Data API v3 está ativada no projeto",
+            )
+        if last == "quota_exceeded":
+            return Check(
+                "youtube",
+                label,
+                "warn",
+                "as buscas de hoje acabaram (cota do YouTube)",
+                "a cota volta à meia-noite do horário do Pacífico",
+            )
+        if last in ("no_network", "unavailable"):
+            return Check("youtube", label, "info", "chave configurada; a última busca não chegou")
+        detail = "última busca ok" if last == "ok" else "nenhuma busca ainda"
+        return Check("youtube", label, "ok", f"chave configurada · {detail}")
+
+    def youtube_account(self) -> Check:
+        """Her YouTube account (docs/video-mode.md "Her account"): connected or not. Never a
+        token, a playlist or a channel."""
+        label = "Conta do YouTube"
+        if not (self.s.youtube_client_id and self.s.youtube_client_secret):
+            return Check(
+                "youtube_account",
+                label,
+                "info",
+                "sem YOUTUBE_CLIENT_ID/SECRET: só a busca (opcional)",
+                "docs/video-mode.md explica como criar o cliente de login",
+            )
+        video = getattr(self._rt, "video", None)
+        account = video.account.view() if video is not None and video.account else None
+        if account is None:
+            return Check("youtube_account", label, "info", "cliente configurado")
+        if account["connected"]:
+            return Check("youtube_account", label, "ok", "conectada")
+        if account["lost"]:
+            return Check(
+                "youtube_account",
+                label,
+                "warn",
+                "o Google desconectou a conta",
+                "conecte de novo no menu Vídeos; se repetir a cada 7 dias, publique o app"
+                " (Google Auth Platform → Público-alvo → Publicar app)",
+            )
+        return Check(
+            "youtube_account", label, "info", "não conectada: menu Vídeos → Conectar YouTube"
+        )
 
     def audio_focus(self) -> Check:
         music = getattr(self._rt, "music", None)
         if music is None:
             return Check("audio_focus", "Foco de áudio", "info", "backend fora do ar")
-        v = music.focus_view()
+        v = music.receiver_view()["focus"]
+        if v is None:
+            return Check("audio_focus", "Foco de áudio", "info", "Spotify não toca na tela")
         detail = f"Spotify: {v['state']}"
-        if v["pausedByFocus"]:
+        if v.get("pausedByFocus"):
             detail += " · pausado pelo foco (volta sozinho)"
-        if v["ducked"]:
+        if v.get("ducked"):
             detail += " · volume abaixado (volta sozinho)"
         return Check("audio_focus", "Foco de áudio", "info", detail)
 
@@ -720,6 +876,14 @@ class Diagnostics:
         )
         if svc.busy:
             detail += f" · agora: {svc.phase}"
+        if svc.needs_recovery:  # the card refused to finish it (docs/backup.md)
+            return Check(
+                "backups",
+                "Backups",
+                "warn",
+                detail + " · uma restauração não terminou",
+                "reinicie o BMO; se continuar, o cartão pode estar com defeito",
+            )
         return Check(
             "backups",
             "Backups",
@@ -754,10 +918,29 @@ class Diagnostics:
         )
 
 
+def running_report(port: int, timeout: float = 20) -> dict[str, Any] | None:
+    """The report of the BMO running on this machine (``GET /api/device/diagnostics``). It also
+    has what only the running app knows: the screen, the audio focus, the backups, the rest
+    mode, and the settings the service really uses (systemd sets ``BMO_ENV=production`` over
+    the .env). None when nothing answers there."""
+    url = f"http://127.0.0.1:{port}/api/device/diagnostics"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            report = json.load(r)
+    except (OSError, ValueError):
+        return None
+    return report if isinstance(report, dict) and isinstance(report.get("checks"), list) else None
+
+
 def main() -> int:
     from app.core.config import get_settings
 
-    report = Diagnostics(get_settings()).report()
+    settings = get_settings()
+    report = running_report(settings.port)
+    if report is None:
+        report = Diagnostics(settings).report()
+    else:
+        print(f"(relatório do BMO rodando em :{settings.port})")
     marks = {"ok": "✔", "warn": "!", "fail": "✘", "info": "·"}
     for c in report["checks"]:
         line = f" {marks[c['status']]} {c['label']:<16} {c['detail']}"

@@ -1,12 +1,13 @@
 """Spotify: BMO controls playback on a Spotify Connect device (docs/spotify.md).
 
-BMO does not play audio itself. Spotify plays on a Connect device: ideally ``go-librespot``
-running on the Pi under the name "BMO", or any Spotify app of the same account (phone,
-desktop) while developing. The backend only holds the OAuth tokens (PKCE, no client secret)
-and calls the Web API. Needs a Premium account (Spotify's rule for playback control).
+Spotify plays on a Connect device: ideally BMO's own screen, where Spotify's Web Playback SDK
+runs under the name "BMO" (frontend ``features/music/webPlayer.ts``), or any Spotify app of
+the same account (phone, desktop). The backend holds the OAuth tokens (PKCE, no client
+secret) and calls the Web API. Needs a Premium account (Spotify's rule for playback).
 
-Tokens live in ``assistant_data_dir/spotify.json`` (mode 600), never in the repository and
-never sent to the screen.
+Tokens live in ``assistant_data_dir/spotify.json`` (mode 600), never in the repository. Only
+the short-lived access token goes to the screen on this machine, because the SDK needs it
+(``player_token``); the refresh token never leaves the backend.
 """
 
 from __future__ import annotations
@@ -33,7 +34,12 @@ log = logging.getLogger(__name__)
 AUTH_URL = "https://accounts.spotify.com/authorize"
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 API = "https://api.spotify.com/v1"
-SCOPES = "user-read-playback-state user-modify-playback-state user-read-currently-playing"
+SCOPES = (
+    "user-read-playback-state user-modify-playback-state user-read-currently-playing "
+    # The Web Playback SDK on BMO's screen (Spotify requires all three).
+    "streaming user-read-email user-read-private"
+)
+STREAM_SCOPE = "streaming"
 # Personal tier (Feb 2026): search returns at most 10 results.
 SEARCH_LIMIT = 5
 
@@ -41,8 +47,8 @@ Kind = Literal["track", "artist", "album", "playlist"]
 
 
 class SpotifyError(Exception):
-    """``code`` is what the tool reports: not_connected, no_device, not_found, premium_required,
-    rate_limited, auth_failed, unavailable."""
+    """``code`` is what the tool reports: not_connected, needs_reconnect, no_device, not_found,
+    premium_required, rate_limited, auth_failed, unavailable."""
 
     def __init__(self, code: str, detail: str = "", *, retry_after_s: float | None = None) -> None:
         super().__init__(f"{code}: {detail}" if detail else code)
@@ -90,9 +96,11 @@ class SpotifyService:
         self._pending: dict[str, tuple[str, float, str]] = {}
         self._tokens: dict[str, Any] = self._load()
         self._lock = asyncio.Lock()
-        # Told about every playback change the person asked for (the music player forgets
-        # what audio focus would otherwise undo: app/music/player.py).
+        # Told about every playback change the person asked for (the music player tells the
+        # screen, so audio focus does not undo it: app/music/player.py).
         self.on_user_action: Callable[[str], None] | None = None
+        # The Connect device id of the Web Playback SDK on BMO's screen, while it is ready.
+        self.web_device_id: str | None = None
 
     def _user_action(self, action: str) -> None:
         if self.on_user_action is not None:
@@ -108,10 +116,17 @@ class SpotifyService:
     def connected(self) -> bool:
         return self.configured and bool(self._tokens.get("refresh_token"))
 
+    @property
+    def can_stream(self) -> bool:
+        """The login allows playing on BMO's screen. A login from before the web player
+        (no ``streaming`` scope) still controls other devices: connect again to fix it."""
+        return self.connected and STREAM_SCOPE in str(self._tokens.get("scope", "")).split()
+
     def status(self) -> dict[str, Any]:
         return {
             "configured": self.configured,
             "connected": self.connected,
+            "canStream": self.can_stream,
             "deviceName": self.device_name,
             "redirectUri": self.redirect_uri,
         }
@@ -213,11 +228,16 @@ class SpotifyService:
         body = r.json()
         if accept is not None and not accept():
             raise SpotifyError("superseded", "login no longer wanted")
+        refreshing = data["grant_type"] == "refresh_token"
         self._tokens = {
             "access_token": body["access_token"],
             # Spotify may or may not rotate the refresh token.
             "refresh_token": body.get("refresh_token") or self._tokens.get("refresh_token"),
             "expires_at": time.time() + int(body.get("expires_in", 3600)) - 60,
+            # What this login allows (a refresh keeps it when Spotify leaves it out).
+            "scope": str(
+                body.get("scope") or (self._tokens.get("scope", "") if refreshing else "")
+            ),
         }
         self._save()
 
@@ -234,6 +254,14 @@ class SpotifyService:
                     }
                 )
             return str(self._tokens["access_token"])
+
+    async def player_token(self) -> dict[str, Any]:
+        """The access token for the Web Playback SDK on BMO's screen, and when it expires
+        (ms since the epoch). Never the refresh token."""
+        if self.connected and not self.can_stream:
+            raise SpotifyError("needs_reconnect")
+        token = await self._access_token()
+        return {"token": token, "expiresAt": int(float(self._tokens["expires_at"]) * 1000)}
 
     # --- Web API ------------------------------------------------------------------------
 
@@ -282,19 +310,22 @@ class SpotifyService:
         raise SpotifyError("unavailable", f"{method} {path} -> {r.status_code} {reason}")
 
     async def device_id(self) -> str:
-        """BMO's own Connect device if it is online, else whatever is playing now, else the
-        only device there is. Raises ``no_device`` otherwise."""
+        """BMO's own Connect device if it is online (the screen's web player, else a device
+        with BMO's name), else whatever is playing now, else the only device there is.
+        Raises ``no_device`` otherwise, or ``needs_reconnect`` when the login is too old to
+        play on BMO's screen."""
         data = await self._api("GET", "/me/player/devices") or {}
         devices = [d for d in data.get("devices", []) if d.get("id") and not d.get("is_restricted")]
         wanted = self.device_name.casefold()
         for pick in (
+            [d for d in devices if self.web_device_id and d.get("id") == self.web_device_id],
             [d for d in devices if str(d.get("name", "")).casefold() == wanted],
             [d for d in devices if d.get("is_active")],
             devices if len(devices) == 1 else [],
         ):
             if pick:
                 return str(pick[0]["id"])
-        raise SpotifyError("no_device")
+        raise SpotifyError("no_device" if self.can_stream else "needs_reconnect")
 
     async def search(self, query: str, kind: Kind) -> Found:
         data = await self._api(
@@ -365,7 +396,8 @@ class SpotifyService:
                 {
                     "name": name,
                     "type": device.get("type"),
-                    "isBmo": name.casefold() == self.device_name.casefold(),
+                    "isBmo": bool(self.web_device_id and device.get("id") == self.web_device_id)
+                    or name.casefold() == self.device_name.casefold(),
                 }
                 if device
                 else None

@@ -34,9 +34,9 @@ from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
 from app.device.rest import Backlight, RestPolicy
+from app.device.volume import VolumeAdapter, create_volume
 from app.game.adventure import ACK_FACES, Acknowledger, AdventureLedger, acknowledgement
 from app.hardware import Hardware, MockHardware, create_hardware
-from app.music.librespot import LibrespotClient
 from app.music.player import MusicPlayer
 from app.network.manager import NetworkStatus, create_network
 from app.network.service import NetworkService, internet_missing
@@ -57,10 +57,13 @@ from app.protocol import (
     SpotifyPairingEvent,
 )
 from app.saves import SaveFileStore
+from app.video.account import YouTubeAccount
+from app.video.session import VideoSession
+from app.video.youtube import YouTubeSearch
 
 log = logging.getLogger(__name__)
 
-WAKE_FACE_S = 6.0  # waking up: a serene face for a moment (docs/faces.md)
+WAKE_FACE_S = 6.0  # waking up: a face for a moment, the serene one most often (docs/faces.md)
 
 
 def _async(fn: Callable[[], Any]) -> Callable[[], Awaitable[None]]:
@@ -109,6 +112,10 @@ class RuntimeDevice:
             caps.add("music")
         if self._rt.spotify_pairing.available:
             caps.add("music_pairing")
+        # Like music: the video tools exist once a YouTube key is set (offline, "mostra o
+        # clipe" gets an honest "no internet").
+        if self._rt.video.configured:
+            caps.add("video")
         if not isinstance(self._rt.hardware, MockHardware) and not sim.gpio_unavailable:
             caps.add("gpio")
         return caps
@@ -176,8 +183,10 @@ class Runtime:
     spotify: SpotifyService = field(init=False)
     spotify_pairing: SpotifyPairing = field(init=False)
     music: MusicPlayer = field(init=False)
+    video: VideoSession = field(init=False)
     network: NetworkService = field(init=False)
     power: PowerService = field(init=False)
+    volume: VolumeAdapter = field(init=False)
     photos: PhotoAlbum = field(init=False)
     shares: PhotoShares = field(init=False)
     backups: BackupService = field(init=False)
@@ -231,10 +240,21 @@ class Runtime:
         )
         self.music = MusicPlayer(
             self.spotify,
-            LibrespotClient(s.librespot_url) if s.librespot_url else None,
             poll_s=s.music_poll_s,
-            duck_ratio=s.music_duck_ratio,
         )
+        # The video mode (docs/video-mode.md): YouTube search here, the player on the screen.
+        self.video = VideoSession(
+            YouTubeSearch(s.youtube_api_key),
+            self.controller,
+            self.emit,
+            YouTubeAccount(
+                s.youtube_client_id,
+                s.youtube_client_secret,
+                s.assistant_data_dir / "youtube.json",
+            ),
+        )
+        self.controller.on_video_state = self.video.report
+        self.controller.on_video_menu = self.video.menu
         self.network = NetworkService(
             create_network(s.network_adapter, s.device_mode),
             on_change=self._network_changed,
@@ -338,6 +358,7 @@ class Runtime:
                 web_search=self.web_search,
                 show_music=self.show_music,
                 open_power=self.open_power_confirm,
+                video=self.video,
             ),
             stt=self.stt,
             config=OrchestratorConfig(
@@ -354,6 +375,7 @@ class Runtime:
         )
         self.controller.assistant = self.assistant
         self.controller.on_game = self._game_changed
+        self.volume = create_volume(s.volume_adapter, s.device_mode)
         self.power = PowerService(
             create_power(s.power_adapter, s.device_mode),
             self._shutdown_steps,
@@ -368,8 +390,11 @@ class Runtime:
                 saves=self.saves._lock,
                 photos=self.photos.store._lock,
                 reset_photos=self._reset_photos,
+                # The game folder's other writers: the adventure projection, BMO's notes.
+                others=(self.adventure._lock, self.acknowledger.lock),
             ),
             busy_reason=self._backup_busy,
+            stopping=lambda: self.power.busy,
             usb_roots=[Path(r.replace("{user}", getpass.getuser())) for r in s.backup_usb_roots],
         )
         self.backups.recover_on_start()
@@ -477,7 +502,9 @@ class Runtime:
 
         return [
             Step("screen", lambda: asyncio.sleep(1.5), 3.0),
-            Step("backup", self.backups.wait_idle, 120.0),  # one under way ends first
+            # A backup or restore under way ends first; never cut one: if it takes longer,
+            # BMO stays on (a restore is recoverable anyway, docs/backup.md).
+            Step("backup", self.backups.wait_idle, 600.0, critical=True),
             Step("assistant", self.assistant.shutdown, 5.0),
             Step("camera", cancel_captures, 2.0),
             Step("shares", _async(self.shares.revoke_all), 1.0),
@@ -512,8 +539,10 @@ class Runtime:
 
     def rest_blocked(self) -> str | None:
         """What keeps BMO from resting by himself now (None: nothing)."""
-        if self.controller.mode not in ("companion", "music", "photos"):
+        if self.controller.mode not in ("companion", "music", "photos", "video"):
             return self.controller.mode  # game, settings (Wi-Fi), shutdown, already resting
+        if self.video.playing:
+            return "video"  # a paused or finished video does not hold BMO awake
         if self.assistant.state not in ("idle", "offline"):
             return "assistant"  # a conversation, a recording
         if self.camera.pending:
@@ -550,12 +579,15 @@ class Runtime:
             return
         self._was_resting = resting
         if resting:
+            # A video never plays behind a resting BMO, nor comes back when he wakes up
+            # (however he fell asleep: by himself, asked, or the triangle held).
+            await self.controller.close_overlay("video")
             await asyncio.to_thread(self.backlight.dim, self.settings.rest_dim_percent)
             return
         await asyncio.to_thread(self.backlight.restore)
         self.rest.activity()
         if state == "idle":
-            await self.controller.set_expression("calm", hold_s=WAKE_FACE_S)  # Rosto-15
+            await self.controller.set_expression(self.rest.wake_face(), hold_s=WAKE_FACE_S)
             line = self.rest.wake_line()
             if line:
                 await self.emit(ShowMessageEvent(text=line))
@@ -637,10 +669,17 @@ class Runtime:
             await asyncio.sleep(every_s)
 
     async def stop(self) -> None:
+        # A backup or restore under way finishes first (its own task, never cancelled here).
+        try:
+            await asyncio.wait_for(self.backups.wait_idle(), 300.0)
+        except asyncio.TimeoutError:
+            log.error("backup: still running at stop; an unfinished restore recovers on start")
         for task in list(self._background):
             task.cancel()
         self.controller.cancel_settle()
         await self.spotify_pairing.cancel()
+        if self.video.account is not None:
+            await self.video.account.aclose()  # a login waiting for her code
         await self.local_models.stop()
         await self.assistant.shutdown()
         self.hardware.stop()

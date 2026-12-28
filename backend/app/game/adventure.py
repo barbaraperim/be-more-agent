@@ -417,6 +417,8 @@ class Acknowledger:
         self.cooldown_s = cooldown_s
         self.clock = clock
         self._last_at = -float("inf")
+        # Held by a backup's still copy or a restore's swap of the game folder.
+        self.lock = threading.Lock()
 
     def _load(self) -> dict[str, list[str]]:
         try:
@@ -430,11 +432,16 @@ class Acknowledger:
         if found is None or self.clock() - self._last_at < self.cooldown_s:
             return None
         key, line = found
-        data = self._load()
-        seen = data.get(adventure, [])
-        if key in seen:
+        if not self.lock.acquire(blocking=False):  # a restore is swapping the game folder
             return None
-        data[adventure] = [*seen, key][-50:]
-        atomic_write(self.path, json.dumps(data))
+        try:
+            data = self._load()
+            seen = data.get(adventure, [])
+            if key in seen:
+                return None
+            data[adventure] = [*seen, key][-50:]
+            atomic_write(self.path, json.dumps(data))
+        finally:
+            self.lock.release()
         self._last_at = self.clock()
         return line

@@ -36,6 +36,13 @@ export const expressions = [
   'dizzy',
   'angry',
   'grumpy',
+  // only on waking up from rest (backend device/rest.py WAKE_FACES)
+  'morning',
+  'groggy',
+  'twinkly',
+  'excited',
+  'stretching',
+  'blushing',
 ] as const;
 export const assistantStates = [
   'idle',
@@ -71,6 +78,7 @@ export const appModes = [
   'sleep',
   'photos',
   'music',
+  'video',
   'settings',
   'shutdown',
 ] as const;
@@ -103,6 +111,12 @@ const providerName = z
   .max(32)
   .regex(/^[a-z_]+$/);
 const toolName = z.string().min(1).max(64);
+/** A video of the video mode: YouTube's 11-character id, never a URL. */
+export const videoItem = z.strictObject({
+  id: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+  title: z.string().min(1).max(200),
+  channel: z.string().max(100),
+});
 const jsonObject = z.record(z.string(), z.json());
 
 // --- Server -> client ------------------------------------------------------------------
@@ -244,6 +258,23 @@ export const serverEventSchema = z.discriminatedUnion('type', [
     expiresInS: z.number().int().min(0).max(3600).nullable().optional(),
   }),
 
+  // --- Video mode (docs/video-mode.md) ---
+  /**
+   * The videos found for a request, played in YouTube's embedded player from `index`. A new
+   * `seq` is a new list (even with the same videos): the screen starts it over.
+   */
+  z.strictObject({
+    type: z.literal('video_queue'),
+    seq: z.number().int().min(1),
+    items: z.array(videoItem).min(1).max(50),
+    index: z.number().int().min(0).max(49),
+  }),
+  /** Asked by voice ("pausa o vídeo", "próximo vídeo"): the screen does it. */
+  z.strictObject({
+    type: z.literal('video_control'),
+    action: z.enum(['pause', 'resume', 'next', 'previous']),
+  }),
+
   // --- AI routing ---
   /**
    * A model (or transcription) call starts: who answers, why, and whether data leaves the
@@ -289,7 +320,10 @@ export const clientEventSchema = z.discriminatedUnion('type', [
   }),
   /** The person left the photo gallery: BMO's face is back. */
   z.strictObject({ type: z.literal('photos_closed') }),
-  z.strictObject({ type: z.literal('overlay_closed'), overlay: z.enum(['music', 'settings']) }),
+  z.strictObject({
+    type: z.literal('overlay_closed'),
+    overlay: z.enum(['music', 'video', 'settings']),
+  }),
   z.strictObject({ type: z.literal('touch'), target: z.literal('face') }),
   /** The screen presented BMO's answer: text shown (M1) or audio played (M2+). */
   z.strictObject({
@@ -306,6 +340,16 @@ export const clientEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('push_to_talk'), action: z.enum(['start', 'end', 'cancel']) }),
   /** The screen's frame rate while a game runs (local inference must not slow the RPG). */
   z.strictObject({ type: z.literal('screen_metrics'), fps: z.number().min(0).max(500) }),
+  /**
+   * What the video mode's player is doing, sent when it changes (`seq` and `index`: which list
+   * and which video). `failed`: no video of the list can play here.
+   */
+  z.strictObject({
+    type: z.literal('video_state'),
+    seq: z.number().int().min(1),
+    index: z.number().int().min(0).max(49),
+    status: z.enum(['loading', 'playing', 'paused', 'ended', 'failed']),
+  }),
 ]);
 
 export type ServerEvent = z.infer<typeof serverEventSchema>;
@@ -315,6 +359,9 @@ export type ButtonName = z.infer<typeof buttonName>;
 export type ButtonAction = z.infer<typeof buttonAction>;
 export type AssistantStateName = z.infer<typeof assistantState>;
 export type AppMode = (typeof appModes)[number];
+export type VideoItem = z.infer<typeof videoItem>;
+export type VideoStatus = Extract<ClientEvent, { type: 'video_state' }>['status'];
+export type VideoAction = Extract<ServerEvent, { type: 'video_control' }>['action'];
 export type AssistantErrorKind = (typeof assistantErrorKinds)[number];
 
 /** Parse and validate a raw WebSocket message. Returns `null` for anything invalid. */

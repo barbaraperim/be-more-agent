@@ -131,7 +131,8 @@ describe('apartment content', () => {
   it('tells day from night by the clock', () => {
     expect(timeOfDay(new Date(2026, 0, 1, 12))).toBe('day');
     expect(timeOfDay(new Date(2026, 0, 1, 6))).toBe('day');
-    expect(timeOfDay(new Date(2026, 0, 1, 18))).toBe('night');
+    expect(timeOfDay(new Date(2026, 0, 1, 18))).toBe('day'); // sunset: still day on the balcony
+    expect(timeOfDay(new Date(2026, 0, 1, 19))).toBe('night');
     expect(timeOfDay(new Date(2026, 0, 1, 2))).toBe('night');
   });
 

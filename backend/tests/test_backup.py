@@ -130,6 +130,7 @@ def fix_manifest(entries: dict[str, bytes]) -> None:
         for n, d in entries.items()
         if n != "manifest.json"
     ]
+    m["totalBytes"] = sum(f["size"] for f in m["files"])  # a consistent manifest
     entries["manifest.json"] = json.dumps(m).encode()
 
 
