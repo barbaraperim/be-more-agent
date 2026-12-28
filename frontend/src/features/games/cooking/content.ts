@@ -63,6 +63,8 @@ export const COOKING_TEXT = {
   stepOf: (i: number, n: number) => `Passo ${i}/${n}`,
   stepDone: 'Passo concluído!',
   pause: 'Pausa',
+  /** After a technique's controls: the pause is a long press of the triangle. */
+  pauseHint: 'segure ▲: pausa',
   pauseItems: {
     resume: 'Continuar',
     instructions: 'Ver instruções',

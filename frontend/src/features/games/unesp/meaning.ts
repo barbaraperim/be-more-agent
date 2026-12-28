@@ -365,7 +365,7 @@ export const MEANING_TEXT = {
       inscription: 'Ler a inscrição',
       answer: 'Propor uma interpretação',
       reread: 'Reler os relatos',
-      hint: 'Pedir uma dica a BMO',
+      hint: 'Pedir uma dica ao BMO',
       lastPage: 'Ler a última página',
       leave: 'Sair',
     },

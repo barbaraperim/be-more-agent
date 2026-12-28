@@ -81,7 +81,8 @@ backend, no AI dependency). It stores JSON files in `data/game/` (git-ignored; s
   It uses renames, not copies, so few bytes reach the microSD.
 - Backups: `backup-1` is always the previous valid save. `backup-2` and `backup-3` are
   historical copies, rotated at most every 10 minutes and before new game, import, restore
-  or migration.
+  or migration. A save of another adventure (another `saveId`) also rotates them, on the
+  switch and on the next write, so it never overwrites the last backup of the one before.
 - A corrupt primary is moved to `corrupted/`, never into the backups and never deleted.
 - The backend refuses (409) an older revision of the same adventure, or an older schema
   over a newer one, unless forced (new game, import, restore — always backed up first).

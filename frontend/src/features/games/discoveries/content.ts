@@ -461,7 +461,7 @@ export const DISCOVERIES: readonly DiscoveryDefinition[] = [
         who: 'npc',
         text: 'Cabaret? Tem um vampiro loiro aqui no pátio que vive cantarolando isso.',
       },
-      { who: 'npc', text: 'Ele só aparece quando alguém chega vestido para a ocasião.' },
+      { who: 'npc', text: 'Ele só conversa com quem chega vestido para a ocasião.' },
     ],
   },
   {
@@ -867,7 +867,7 @@ export const DISCOVERIES: readonly DiscoveryDefinition[] = [
     lines: [
       {
         who: 'bmo',
-        text: 'O guerreiro agora possui conhecimentos que não possuía quando esteve aqui pela última vez.',
+        text: 'O guerreiro agora possui conhecimentos que não possuía quando esteve na Villa pela última vez.',
       },
     ],
   },

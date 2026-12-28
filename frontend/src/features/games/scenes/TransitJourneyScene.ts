@@ -466,7 +466,7 @@ export class TransitJourneyScene extends Phaser.Scene {
     });
     mini.setAlpha(0.9);
     this.hud.add(mini);
-    const hint = this.underground ? 'A: buzina  B: pular' : 'A: buzina  SELECT: vista  B: pular';
+    const hint = this.underground ? 'A: buzina  B: pular' : 'A: buzina  ▲: vista  B: pular';
     this.hud.add(this.text(hint, 120, FLOOR_Y + 19, CREAM));
   }
 

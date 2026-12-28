@@ -12,24 +12,23 @@ fixed questions. Do not draft or "improve" the message itself.
 In the game this has no chapter card: it is the aftermath after the Lich, in the library, and
 Chapter VI closes after the message ([lich.md](lich.md) §2.4).
 
-After the required milestones, BMO starts a conversation (outside any minigame):
+The name is revealed during the fight, not after it: in Lich Phase III ([lich.md](lich.md)
+§2.2) BMO links the nodes Luís found ("Guerreiro! BMO descobriu uma coisa!", "BMO estava
+tentando fazer um mapa de lugares...", "Mas BMO encontrou outra coisa.") and the Projeto
+Cartografia becomes the **Rede de Afetos** ("Não é um mapa.", "É uma rede.", "A Rede de
+Afetos!"): same nodes, same connections, no reset, no separate graph. Only what the player
+actually found is shown.
 
-> BMO: "BMO terminou de analisar os registros."
-> BMO: "Durante todo esse tempo, BMO achou que estava tentando fazer um mapa."
-> BMO: "Mas os lugares não eram apenas lugares."
-> BMO: "Os objetos não eram apenas objetos."
-> BMO: "E as pessoas não estavam separadas das histórias que viveram."
-> BMO: "BMO encontrou conexões em todos os lugares."
-> BMO: "BMO acha que finalmente descobriu o nome deste projeto."
+After the chamber, in the library: Babi's quiet line, then BMO closes its arc ("Projeto
+Cartografia concluído!", "Ou talvez não.", … "Talvez afeto seja algo que acontece entre as
+coisas. E entre as pessoas.", "BMO gostaria de continuar o projeto. Mesmo sem saber onde ele
+termina."), with a few lines more when Luís drew connections himself (Hipóteses
+Cartográficas).
 
-The Projeto Cartografia transforms into the **Rede de Afetos**: same nodes, same connections,
-no reset, no separate graph. An animation where the player's own discovered connections come
-together into one network. Only what the player actually found is shown.
-
-> BMO: "Rede de Afetos."
-> BMO: "BMO ainda não sabe explicar completamente o que é afeto."
-> BMO: "Mas BMO acha que ele acontece entre as coisas."
-> BMO: "E parece que sempre pode acontecer de novo."
+The lines live in the code, which is the reference: `NETWORK_TEXT` in `lich/network.ts` (the
+reveal) and `ENDING_TEXT` in `ending/ending.ts` (the aftermath and the epilogue). An earlier
+draft of this section had BMO reveal the name in a conversation after the Lich; the game
+follows lich.md instead (QA, 2026-12-28).
 
 ## Epílogo: Be More Affection
 

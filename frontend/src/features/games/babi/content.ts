@@ -318,7 +318,7 @@ export function isRoomPrivate(roomId: string): boolean {
 
 export const FAN_LINE = 'Um leque com a estampa de O Beijo, de Gustav Klimt.';
 export const FAN_MESSAGE =
-  'Um presente do guerreiro Luís, que encontrou seu lugar no quarto da princesa.';
+  'Um presente do Guerreiro Luís, que encontrou seu lugar no quarto da princesa.';
 export const FAN_PLACEHOLDER =
   'O leque brilha em dourado... (Coloque a foto em personal/memories/klimt-fan.jpg.)';
 

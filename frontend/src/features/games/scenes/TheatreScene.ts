@@ -88,6 +88,8 @@ import { allTagged, type MomentOption } from '../expression/model';
 type CastId = 'claudia' | 'madeleine' | 'santiago' | 'armand' | 'lestat';
 const CAST_IDS: readonly CastId[] = ['claudia', 'madeleine', 'santiago', 'armand', 'lestat'];
 type Mode = 'explore' | 'trial' | 'escape' | 'walkout' | 'done';
+/** What the trial's menus return when ▲ is held (their pause). */
+const TRIAL_PAUSE = 'pause';
 
 interface StagePoint extends Point {
   facing: Direction;
@@ -493,10 +495,13 @@ export class TheatreScene extends HomeScene {
     let n = 0;
     const raw = this.save.data.theatre.attempt?.talks[id] ?? 0;
     this.save.update((d) => void (n = nextTalk(d, id, talks.length)), { reason: 'theatre_talk' });
-    if (id === 'lestat' && raw === LESTAT_TALK.talkIndex) await this.lestatConversation();
-    else await this.play(talks[n] ?? []);
+    // Madeleine's first talk gives her letter. If the game closed during it (the talk was
+    // already counted), that talk plays again and the letter is given, not lost for the visit.
     const gift = TALK_GIVES[id];
-    if (gift && n === 0 && !hasEvidence(this.save.data, gift)) await this.collect(gift);
+    const owesGift = gift !== undefined && !hasEvidence(this.save.data, gift);
+    if (id === 'lestat' && raw === LESTAT_TALK.talkIndex) await this.lestatConversation();
+    else await this.play(talks[owesGift ? 0 : n] ?? []);
+    if (gift && owesGift) await this.collect(gift);
     if (id === 'lestat') await this.offerKiss(patron);
     patron.release();
     const home = this.tiled.objects(THEATRE_LAYERS.npcs).find((o) => o.name === id);
@@ -736,6 +741,18 @@ export class TheatreScene extends HomeScene {
     });
   }
 
+  /**
+   * Holding ▲ at the trial's menus: a pause (Continuar, Configurações, Voltar ao menu
+   * principal). The trial is not saved mid-way: leaving asks first, and "Continuar" on the
+   * title brings Luís back to the theatre before the show, with the evidence he found (as
+   * when the game closes mid-trial). B still replays the testimony.
+   */
+  private async trialPause(): Promise<void> {
+    const left = await this.pauseMenu({ midScene: { confirm: TRIAL_UI.leaveConfirm } });
+    // The scene is closing: the trial stops here, nothing after this line runs.
+    if (left) await new Promise<never>(() => {});
+  }
+
   private async trialRound(trial: Trial, round: TrialRound, n: number): Promise<void> {
     this.showBanner(round.title, TRIAL_UI.round(n), false);
     await this.wait(600);
@@ -751,7 +768,15 @@ export class TheatreScene extends HomeScene {
         { id: 'again', label: TRIAL_UI.testimony },
         { id: 'silent', label: TRIAL_UI.silent },
       ];
-      const pick = await this.choose(items, { title: TRIAL_UI.round(n), cursor });
+      const pick = await this.choose(items, {
+        title: TRIAL_UI.round(n),
+        cursor,
+        startId: TRIAL_PAUSE,
+      });
+      if (pick === TRIAL_PAUSE) {
+        await this.trialPause();
+        continue;
+      }
       cursor = Math.max(
         0,
         items.findIndex((i) => i.id === pick),
@@ -812,13 +837,25 @@ export class TheatreScene extends HomeScene {
     this.setMusic(0.15);
     await this.play(IDENTITY.opening);
     if (trial.bluffRecognized) await this.play(BLUFF.identity);
+    // After a portrait, a page or a hesitation the menu comes back with the cursor where it
+    // was (not on "Aceitar", which ends the play at once).
+    let cursor = 0;
     for (;;) {
       const options = trial.identityOptions();
       const pick = (await this.choose(
         options.map((o) => ({ id: o, label: IDENTITY.options[o] })),
-        { title: IDENTITY.title },
-      )) as IdentityOption | null;
+        {
+          title: IDENTITY.title,
+          cursor: Math.min(cursor, options.length - 1),
+          startId: TRIAL_PAUSE,
+        },
+      )) as IdentityOption | typeof TRIAL_PAUSE | null;
+      if (pick === TRIAL_PAUSE) {
+        await this.trialPause();
+        continue;
+      }
       if (!pick) continue;
+      cursor = options.indexOf(pick);
       const outcome = trial.choose(pick);
       if (pick === 'portrait') {
         const view = portraitView(this);
@@ -862,7 +899,12 @@ export class TheatreScene extends HomeScene {
       ...(defense === 'key' ? [{ id: 'key', label: REBELLION.options.key }] : []),
       { id: 'none', label: REBELLION.options.none },
     ];
-    const pick = await this.choose(items, { title: SPEAKER_NAMES.claudia });
+    let pick: string | null;
+    while (
+      (pick = await this.choose(items, { title: SPEAKER_NAMES.claudia, startId: TRIAL_PAUSE })) ===
+      TRIAL_PAUSE
+    )
+      await this.trialPause();
     trial.decisions.push(`plano:${pick ?? 'none'}`);
     if (endingFor(trial, 'defend', pick === 'key') === 'rebeliao') {
       await this.play(REBELLION.key);

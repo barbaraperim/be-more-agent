@@ -532,17 +532,27 @@ export class OutfitMenu {
   }
 }
 
+interface ToastItem {
+  title: string;
+  subtitle: string;
+  sparkle?: () => void;
+}
+
 /**
  * Celebration banner ("Memória descoberta!", achievements). Slides in at the top, sparkles,
- * and leaves on its own. Several toasts queue up.
+ * and leaves on its own. Several toasts queue up, and wait while a full-screen card is up.
  */
 export class Toast {
   private readonly container: Phaser.GameObjects.Container;
   private readonly panel: Phaser.GameObjects.Graphics;
   private readonly title: Phaser.GameObjects.BitmapText;
   private readonly subtitle: Phaser.GameObjects.BitmapText;
-  private readonly queue: { title: string; subtitle: string; sparkle?: () => void }[] = [];
+  private readonly queue: ToastItem[] = [];
   private showing = false;
+  /** Full-screen cards up (a chapter's title card): nothing shows under them. */
+  private holds = 0;
+  private current: ToastItem | null = null;
+  private timer: Phaser.Time.TimerEvent | null = null;
 
   constructor(private readonly scene: Phaser.Scene) {
     this.panel = scene.add.graphics();
@@ -559,11 +569,35 @@ export class Toast {
 
   show(title: string, subtitle: string, sparkle?: () => void): void {
     this.queue.push({ title, subtitle, sparkle });
-    if (!this.showing) this.next();
+    if (!this.showing && this.holds === 0) this.next();
+  }
+
+  /**
+   * A full-screen card opens: the queue waits, and the toast on screen (it would slide away
+   * unseen under the card) goes back to the front of the queue. Pair with `release`.
+   */
+  hold(): void {
+    this.holds += 1;
+    if (this.holds > 1 || !this.showing) return;
+    this.scene.tweens.killTweensOf(this.container);
+    this.timer?.remove();
+    this.timer = null;
+    if (this.current) this.queue.unshift({ ...this.current, sparkle: undefined });
+    this.current = null;
+    this.container.setY(-80);
+    this.showing = false;
+  }
+
+  /** The card closed: the queue goes on (what waited shows now, one at a time). */
+  release(): void {
+    if (this.holds === 0) return;
+    this.holds -= 1;
+    if (this.holds === 0 && !this.showing) this.next();
   }
 
   private next(): void {
-    const item = this.queue.shift();
+    const item = this.holds === 0 ? this.queue.shift() : undefined;
+    this.current = item ?? null;
     if (!item) {
       this.showing = false;
       return;
@@ -588,7 +622,8 @@ export class Toast {
       duration: 280,
       ease: 'Back.Out',
       onComplete: () => {
-        this.scene.time.delayedCall(2600, () => {
+        this.timer = this.scene.time.delayedCall(2600, () => {
+          this.timer = null;
           this.scene.tweens.add({
             targets: this.container,
             y: hidden,
@@ -632,5 +667,10 @@ export class HintLabel {
 
   hide(): void {
     this.container.setVisible(false);
+  }
+
+  /** The text on screen, or null when hidden. */
+  get current(): string | null {
+    return this.container.visible ? this.text.text : null;
   }
 }

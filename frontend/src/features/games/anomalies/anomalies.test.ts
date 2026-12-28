@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { completeEvent, reachMilestone } from '../state/actions';
 import { ID_PATTERN, emptySave, parseSave, type SaveData } from '../state/save';
 import { MEMORIES } from '../state/memories';
-import { activate, nextChapterStep, visibleConnections } from '../cartography/model';
+import { activate, nextChapterStep, startChapter, visibleConnections } from '../cartography/model';
+import { completeHypothesis, pendingHypothesis } from '../cartography/hypotheses';
+import { registerCat } from '../catedex/model';
 import { CARTOGRAPHY_TEXT, CONNECTIONS, MILESTONES, STORY } from '../cartography/content';
 import { CHAPTERS, CHAPTER_MILESTONES } from '../cartography/chapters';
 import { HYPOTHESES } from '../cartography/hypothesisContent';
@@ -22,6 +24,7 @@ import {
   RECALL,
   RECIPE_TARGETS,
   SPACING_MS,
+  STATUE_SEEN_EVENT,
   anomalyEvent,
   type AnomalyTrigger,
 } from './content';
@@ -210,7 +213,7 @@ describe('availability along the campaign', () => {
     expect(reminderDue(saveAt('prologue'), LATER)).toBeNull();
   });
 
-  it('the Rome photo is reminded once a memory of it is found; the stone book once the dungeon opens', () => {
+  it('the Rome photo is reminded once a memory of it is found; the stone book once the statue was seen', () => {
     const only = (d: SaveData, id: string) => {
       for (const a of ANOMALIES) if (a.id !== id) markPresented(d, a.id, at);
       return d;
@@ -225,11 +228,33 @@ describe('availability along the campaign', () => {
     const library = only(saveAt('chapter5_closed'), ANOMALY_IDS.book);
     expect(reminderDue(library, LATER)).toBeNull();
     completeEvent(library, DUNGEON_PATH.unlockEvent, at);
+    // The dungeon open is not enough: the statue is behind a gate, and BMO's line ("a estátua
+    // quebrada... segurava alguma coisa") needs Luís to have seen it (QA: it played on the
+    // first step into the dungeon).
+    expect(reminderDue(library, LATER)).toBeNull();
+    completeEvent(library, STATUE_SEEN_EVENT, at);
     const book = reminderDue(library, LATER);
     expect(book?.id).toBe(ANOMALY_IDS.book);
     expect(book && reminderLines(book)).toBe(ANOMALY_TEXT.reminderElsewhere.dungeon_object);
     // Never during a minigame.
     expect(reminderDue(library, { ...LATER, minigame: true })).toBeNull();
+  });
+
+  it('a Cartografia reminder waits while a hypothesis is pending (the sheet offers that first)', () => {
+    const d = saveAt('chapter2');
+    const ch2 = CHAPTERS[0];
+    if (!ch2) throw new Error('chapter II');
+    startChapter(d, ch2);
+    for (const cat of ['tocheco', 'virgilio', 'sirius', 'siena']) registerCat(d, cat, 'interact');
+    expect(pendingHypothesis(d)?.id).toBe(HYPOTHESES[0]?.id);
+    expect(dueAnomaly(d, { kind: 'cartography_opened' }, LATER)?.id).toBe(ANOMALY_IDS.link);
+    // Not the Cartografia's: the next reminder is the record player's.
+    expect(reminderDue(d, LATER)?.id).toBe(ANOMALY_IDS.note);
+    const h = HYPOTHESES[0];
+    if (!h) throw new Error('hypothesis');
+    completeHypothesis(d, h);
+    expect(pendingHypothesis(d)).toBeNull();
+    expect(reminderDue(d, LATER)?.id).toBe(ANOMALY_IDS.link);
   });
 
   it('chapter III: the photo, but Goethe never inside the Villa night itself', () => {

@@ -55,7 +55,7 @@ export const TITLES: Readonly<Record<AchievementId, TitleDefinition>> = {
   cacador_de_lich: {
     name: 'Caçador de Lich',
     description: 'Derrotou o Lich no fundo da biblioteca.',
-    bmo: 'O Lich era assustador. BMO ficou escondido. Luís não.',
+    bmo: 'O Lich era assustador. BMO tremeu. Luís não.',
   },
   folha_afiada: {
     name: 'Folha Afiada',

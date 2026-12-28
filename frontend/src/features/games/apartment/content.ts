@@ -355,7 +355,7 @@ export function timeOfDay(date: Date): TimeOfDay {
 
 export const BALCONY_LINES: Readonly<Record<TimeOfDay, { sky: string }>> = {
   day: {
-    sky: 'Um céu azul de São Paulo. Raro e precioso. Vale a foto.',
+    sky: 'Um céu azul de Bauru. Raro e precioso. Vale a foto.',
   },
   night: {
     sky: 'Algumas estrelas teimosas aparecem entre os prédios. A lua sorri.',

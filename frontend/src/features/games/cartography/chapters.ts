@@ -1,4 +1,4 @@
-import { MILESTONES, STORY, type NodeUnlock } from './content';
+import { MILESTONES, STORY, UNESP_VISITED, VILLA_VISITED, type NodeUnlock } from './content';
 import { GI_QUEST } from '../babi/content';
 import { RECIPES } from '../peru/recipes';
 import { DUNGEON_PATH, ENCHIRIDION } from '../unesp/content';
@@ -160,7 +160,7 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
         id: 'villa',
         text: 'Explore a Villa Borghese.',
         short: 'a Villa',
-        when: { kind: 'location', id: 'villa_borghese' },
+        when: VILLA_VISITED,
       },
       {
         id: 'tenda',
@@ -297,7 +297,7 @@ export const CHAPTERS: readonly ChapterDefinition[] = [
         id: 'unesp',
         text: 'Vá até a UNESP: BMO detectou algo estranho por lá.',
         short: 'a UNESP',
-        when: { kind: 'location', id: 'unesp' },
+        when: UNESP_VISITED,
       },
       {
         id: 'biblioteca',

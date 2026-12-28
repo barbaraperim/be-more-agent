@@ -805,7 +805,12 @@ export class ImpostorScene extends Phaser.Scene {
         .setTint(i === 0 ? tint : PALETTE.ink)
         .setVisible(false),
     );
-    const foot = bitmapText(this, 0, h / 2 - 28, `${footer}\n${IMPOSTOR_TEXT.continueHint}`)
+    const foot = bitmapText(
+      this,
+      0,
+      h / 2 - 28,
+      `${footer}\n${IMPOSTOR_TEXT.continueHint}   ${IMPOSTOR_TEXT.quitHint}`,
+    )
       .setCenterAlign()
       .setOrigin(0.5, 0)
       .setTint(PALETTE.muted)

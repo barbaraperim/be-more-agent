@@ -453,6 +453,35 @@ function storyStrings(v: unknown): string[] {
   return [];
 }
 
+describe('arrival objectives (QA: a place can be reached without stepping on its zone)', () => {
+  it('Villa: the wine or Goethe count as having been there; UNESP: its library counts', async () => {
+    const { CHAPTERS } = await import('./chapters');
+    const { WINE_QUEST } = await import('./stories');
+    const m = await import('./model');
+    const ch3 = CHAPTERS.find((c) => c.id === 'cidade_dentro_de_outra');
+    const ch6 = CHAPTERS.find((c) => c.id === 'conhecimentos_proibidos');
+    const villa = ch3?.objectives.find((o) => o.id === 'villa');
+    const unesp = ch6?.objectives.find((o) => o.id === 'unesp');
+    if (!villa || !unesp) throw new Error('objectives');
+    for (const event of [WINE_QUEST.events.wine, WINE_QUEST.events.goethe]) {
+      const d = save();
+      expect(m.unlocked(d, villa.when)).toBe(false);
+      completeEvent(d, event);
+      expect(m.unlocked(d, villa.when)).toBe(true);
+    }
+    const d = save();
+    expect(m.unlocked(d, unesp.when)).toBe(false);
+    // The library door is on the street: Luís can enter it without crossing the campus zone.
+    d.exploration.locations.unesp_library = { at, order: 1, revealed: true };
+    expect(m.unlocked(d, unesp.when)).toBe(true);
+    // Their cartography nodes follow the same rule.
+    const node = NODES.find((n) => n.unlock === unesp.when);
+    expect(node).toBeDefined();
+    activate(d);
+    expect(discoveredNodes(d)).toContain(node);
+  });
+});
+
 describe('mission log (BMO menu)', () => {
   it('lists only unlocked phases, each with its own steps and side quests', async () => {
     const { missionPhases, currentPhaseIndex, SIDE_QUESTS } = await import('./missions');

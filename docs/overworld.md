@@ -77,17 +77,17 @@ translated in one place (`services/input.ts` on the screen, `app/hardware/button
 GPIO): red = A, green = B, a **tap** on the triangle = SELECT, **holding** it for 0.6 s =
 START.
 
-| Physical button (keyboard)                 | In the overworld                                                        |
-| ------------------------------------------ | ----------------------------------------------------------------------- |
-| D-pad (arrows / WASD)                      | Walk. Four directions, the most recently pressed one wins               |
-| Red = A (Z / Space)                        | Talk, read, open a door; advance dialogue; confirm in menus             |
-| Triangle tap = SELECT (Enter / Q / M)      | BMO's menu: missions, map, cartography, memories, Catedex               |
-| Triangle held = START (hold Enter / Q / M) | Pause menu (save, settings, title); clothes only at Luís's wardrobe     |
-| Green = B (X / Esc)                        | Cancel the open menu or dialogue; with nothing open, back to BMO's face |
-| Triangle tap, on the face screen           | Opens the overworld (holding it puts BMO to sleep or wakes him)         |
-| Red held, on the face screen               | Talk to BMO (push-to-talk)                                              |
+| Physical button (keyboard)                 | In the overworld                                                                                                     |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| D-pad (arrows / WASD)                      | Walk. Four directions, the most recently pressed one wins                                                            |
+| Red = A (Z / Space)                        | Talk, read, open a door; advance dialogue; confirm in menus                                                          |
+| Triangle tap = SELECT (Enter / Q / M)      | BMO's menu: missions, map, cartography, memories, Catedex                                                            |
+| Triangle held = START (hold Enter / Q / M) | Pause menu (save, settings, title); clothes only at Luís's wardrobe                                                  |
+| Green = B (X / Esc)                        | Cancel the open menu or dialogue; with nothing open, "Sair da aventura?" (Continuar / Sair), then back to BMO's face |
+| Triangle tap, on the face screen           | Opens the overworld (holding it puts BMO to sleep or wakes him)                                                      |
+| Red held, on the face screen               | Talk to BMO (push-to-talk)                                                                                           |
 
-On-screen hints say "▲" for a tap and "segure ▲" for a hold.
+On-screen hints say "▲" for a tap and "segure ▲" for a hold. The map shows "segure ▲: pausa" once per launch (bottom right, a few seconds, at the first quiet moment); the cooking controls bar always ends with it, and the Impostor's cards say "segure ▲: sair". A B within 450 ms of a dialogue or menu closing is ignored (a skip too many).
 
 The GPIO buttons go through the same translation, so nothing changes on the device. Which button does
 what is configured in one place: `ACTION_BUTTONS` in `src/features/games/overworld/config.ts`.
@@ -217,7 +217,7 @@ Borghese) has a vendor beside it (`sorveteiro`, a fictional town character:
 `game-design/generator/town_cast.py`). Talking to a vendor, or to the UBA cart
 (`sorvete_cart`), runs `OverworldScene.iceCream` (`overworld/iceCream.ts`):
 
-- he asks "O sorvete de flocos de sempre, guerreiro Luís?";
+- he asks "O sorvete de flocos de sempre, Guerreiro Luís?";
 - if Princess Babi is with Luís (within 4 tiles), he adds "Para combinar com as pintinhas do
   rosto dela.", hearts float over them and "Não Trocaria um Sorvete de Flocos Por Você"
   (Soulstripper) plays from `personal/music/sorvete-de-flocos.mp3`. The song exists only

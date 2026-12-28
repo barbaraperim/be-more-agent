@@ -184,6 +184,8 @@ export const PROLOGUE = {
     'BMO guardou no Projeto Cartografia.',
     'Aperta o triângulo ▲ para abrir o menu do BMO e dá uma olhada!',
   ],
+  /** Trying to leave before the first phenomenon (prologue mission: the apartment). */
+  investigateFirst: ['Espera! BMO quer procurar um rastro aqui no apartamento primeiro.'],
   /** Trying to leave before looking at the Cartografia (prologue mission). */
   seeCartographyFirst: [
     'Espera! Antes de sair, olha o Projeto Cartografia.',
@@ -338,6 +340,32 @@ export type NodeUnlock =
   | { kind: 'any'; of: readonly NodeUnlock[] }
   | { kind: 'all'; of: readonly NodeUnlock[] };
 
+/**
+ * Been to the Villa Borghese: its discovery zones only cover the gates, so the wine stand and
+ * Goethe (both inside it) count too. Used by Chapter III and the Villa's node.
+ */
+export const VILLA_VISITED: NodeUnlock = {
+  kind: 'any',
+  of: [
+    { kind: 'location', id: 'villa_borghese' },
+    { kind: 'event', id: WINE_QUEST.events.wine },
+    { kind: 'event', id: WINE_QUEST.events.goethe },
+  ],
+};
+
+/**
+ * Been to the UNESP: the campus is discovered only at the portaria and the salas, and the
+ * library's door can be reached without crossing either, so the library counts too. Used by
+ * Chapter VI and the UNESP node.
+ */
+export const UNESP_VISITED: NodeUnlock = {
+  kind: 'any',
+  of: [
+    { kind: 'location', id: 'unesp' },
+    { kind: 'location', id: 'unesp_library' },
+  ],
+};
+
 /** What A opens from a node's page, besides its text. */
 export type NodeLink = { kind: 'memory'; id: MemoryId } | { kind: 'cat'; id: string };
 
@@ -490,7 +518,7 @@ export const NODES: readonly NodeDefinition[] = [
     title: 'Villa Borghese',
     description: 'Um parque de Roma dentro de uma cidade do interior paulista.',
     bmo: ['BMO verificou: Roma não fica aqui.', 'Mesmo assim, fica.'],
-    unlock: { kind: 'location', id: 'villa_borghese' },
+    unlock: VILLA_VISITED,
     at: { x: 245, y: 65 },
   },
   {
@@ -727,7 +755,7 @@ export const NODES: readonly NodeDefinition[] = [
     id: 'vic',
     category: 'pessoa',
     title: 'Vic',
-    description: 'Amiga do Guerreiro Luís, das conversas na frente do As 40s. Chama ele de primo.',
+    description: 'Amiga do Guerreiro Luís, das conversas na frente das 40s. Chama ele de primo.',
     bmo: ['Primo não é parente.', 'BMO verificou.'],
     unlock: { kind: 'event', id: FRIEND_EVENTS.vic },
     at: { x: 172, y: 180 },
@@ -736,7 +764,7 @@ export const NODES: readonly NodeDefinition[] = [
     id: 'belly',
     category: 'pessoa',
     title: 'Belly',
-    description: 'Amiga do Guerreiro Luís, das conversas na frente do As 40s.',
+    description: 'Amiga do Guerreiro Luís, das conversas na frente das 40s.',
     bmo: ['Fica aqui fora com a gente.', 'BMO não vai contar para ninguém.'],
     unlock: { kind: 'event', id: FRIEND_EVENTS.belly },
     at: { x: 100, y: 140 },
@@ -758,7 +786,7 @@ export const NODES: readonly NodeDefinition[] = [
     title: 'UNESP',
     description: 'Salas de aula, murais e uma biblioteca grande demais.',
     bmo: ['BMO detectou uma inconsistência perto das 40s.', 'BMO vai investigar depois.'],
-    unlock: { kind: 'location', id: 'unesp' },
+    unlock: UNESP_VISITED,
     at: { x: 410, y: 255 },
   },
   {

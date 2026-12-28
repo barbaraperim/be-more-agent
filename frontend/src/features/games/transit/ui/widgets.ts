@@ -261,7 +261,7 @@ export async function keyboard(
   let suggestion = Math.max(0, suggestions.indexOf(initial) + 1);
   const box = scene.add.container(0, 0).setDepth(DEPTH);
   overlay.add(box);
-  ctx.legend('A: tecla   B: apagar   START: OK');
+  ctx.legend('A: tecla   B: apagar   segure ▲: OK');
   const x0 = 50;
   const y0 = 40;
   const kw = 30;

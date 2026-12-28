@@ -80,8 +80,9 @@ export const CHALLENGES: readonly RhythmChallengeDefinition[] = [
     goal: { type: 'combo', min: 30 },
   },
   {
+    // The id stays (saves keep it); the name is not the title Pé de Valsa's (titles.ts).
     id: 'uba_pe_de_valsa',
-    title: 'Pé de valsa',
+    title: 'Arrasta-pé',
     description: 'Chegue a 85% de precisão no "Forró do Pátio", no Animado.',
     venueId: 'uba_taverna_music',
     trackId: 'forro_do_patio',

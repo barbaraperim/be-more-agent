@@ -143,7 +143,7 @@ the entrance's `spawn` becomes the checkpoint.
   wheels; Babi's head on a second cart behind him when she travels with him. They face the way
   they go and bob a little while moving (not with reduced motion). The street view is for
   **trem legs only**: a metro runs under the town, so on a metro leg the journey stays inside
-  (SELECT makes BMO say so, `TRANSIT_TEXT.undergroundView`, and the hint drops "SELECT: vista"),
+  (SELECT makes BMO say so, `TRANSIT_TEXT.undergroundView`, and the hint drops "▲: vista"),
   metro legs draw no rails on the street, and after a transfer to a trem the chosen view comes
   back. Both views follow one clock (`progressAt`, `arrivalTime`), so switching mid-way keeps
   the announcements in step. The overworld's layers are built the first time the street is

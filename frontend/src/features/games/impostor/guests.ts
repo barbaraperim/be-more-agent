@@ -4,8 +4,8 @@ import type { GuestId, Guests, PlayerId } from './types';
 
 /**
  * The guests at Babi's table: the UBA students (fictional), Luís's friends (real people: their
- * lines in dialogues.ts are neutral, for the owner to adjust) and Lestat, who is only at the
- * UBA while Luís wears a vampire outfit (uba/content.ts `lestatIsHere`).
+ * lines in dialogues.ts are neutral, for the owner to adjust) and Lestat, who joins the table
+ * only while Luís wears a vampire outfit (uba/content.ts `lestatIsHere`).
  */
 export const STUDENTS: readonly GuestId[] = ['psicologia', 'filosofia', 'vampiro'];
 export const FRIENDS: readonly GuestId[] = ['annie', 'vic', 'belly'];

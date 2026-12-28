@@ -115,6 +115,9 @@ export function isSpecificInterpretation(a: string, b: string): boolean {
 // --- the moments -----------------------------------------------------------------------
 
 export const hypothesisEvent = (h: HypothesisDefinition): string => `hipotese_${h.id}`;
+/** "Não" when BMO offers it: never offered again (an event: older saves load as they are). */
+export const hypothesisDeclinedEvent = (h: HypothesisDefinition): string =>
+  `hipotese_recusada_${h.id}`;
 const announceKey = (h: HypothesisDefinition): string => `h:${h.id}`;
 
 export function hypothesisById(id: string): HypothesisDefinition | undefined {
@@ -142,9 +145,22 @@ function hasFreePair(d: Readonly<SaveData>, ids: readonly string[]): boolean {
   return ids.some((a, i) => ids.slice(i + 1).some((b) => !isAuthored(d, a, b)));
 }
 
-/** It can be played now: its time has come, it is not done, and enough nodes are on the sheet. */
+export function isHypothesisDeclined(d: Readonly<SaveData>, h: HypothesisDefinition): boolean {
+  return isEventDone(d, hypothesisDeclinedEvent(h));
+}
+
+/** Luís said "Não": this one is not offered again; the next ones still come in their time. */
+export function declineHypothesis(d: SaveData, h: HypothesisDefinition): boolean {
+  return completeEvent(d, hypothesisDeclinedEvent(h));
+}
+
+/**
+ * It can be played now: its time has come, it is not done nor declined, and enough nodes are
+ * on the sheet.
+ */
 export function isHypothesisAvailable(d: Readonly<SaveData>, h: HypothesisDefinition): boolean {
-  if (!isActive(d) || isHypothesisDone(d, h) || !unlocked(d, h.availableWhen)) return false;
+  if (!isActive(d) || isHypothesisDone(d, h) || isHypothesisDeclined(d, h)) return false;
+  if (!unlocked(d, h.availableWhen)) return false;
   const ids = hypothesisCandidates(d, h);
   return ids.length >= MIN_CANDIDATES && hasFreePair(d, ids);
 }

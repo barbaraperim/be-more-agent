@@ -42,6 +42,11 @@ import { COOKING_SCENE, type CookingInput, type CookingOutcome } from '../cookin
 
 type Handler = (button: ButtonName) => void;
 
+/** A technique's controls, plus how to pause (START is a long press: nothing else says so). */
+function withPauseHint(controls: string): string {
+  return controls ? `${controls}   ${COOKING_TEXT.pauseHint}` : COOKING_TEXT.pauseHint;
+}
+
 /**
  * The cooking minigame: a close-up of the kitchen counter. One scene for every recipe and
  * every kitchen: the recipe (data) chooses the techniques (reusable modules), the kitchen
@@ -169,7 +174,7 @@ export class CookingScene extends Phaser.Scene {
     t.update(delta, (b) => this.bridge.input.isDown(b));
     for (const e of t.drain()) this.onTechniqueEvent(e);
     this.view?.update(delta);
-    this.hud.controls.setText(t.controls);
+    this.hud.controls.setText(withPauseHint(t.controls));
     this.hud.instruction.setText(t.instructions);
   }
 
@@ -559,7 +564,7 @@ export class CookingScene extends Phaser.Scene {
       },
       technique,
     );
-    this.hud.controls.setText(technique.controls);
+    this.hud.controls.setText(withPauseHint(technique.controls));
     this.hud.instruction.setText(technique.instructions);
   }
 

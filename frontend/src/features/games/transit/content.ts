@@ -486,7 +486,7 @@ export const PALETTES: readonly PaletteDefinition[] = [
     unlock: { kind: 'location', id: 'theatre_vampires' },
   },
   { id: 'andina', name: 'Paleta andina', unlock: { kind: 'location', id: 'peruvian_restaurant' } },
-  { id: 'neon', name: 'Paleta neon da UBA', unlock: { kind: 'location', id: 'bar_uba' } },
+  { id: 'neon', name: 'Paleta neon do UBA', unlock: { kind: 'location', id: 'bar_uba' } },
   { id: 'jardim', name: 'Paleta do jardim', unlock: { kind: 'location', id: 'villa_borghese' } },
 ];
 

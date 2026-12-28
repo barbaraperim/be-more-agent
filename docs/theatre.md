@@ -132,6 +132,12 @@ show the portrait, show the torn page (the last two only if found). After the pa
 **Abandonar o palco** appears. Leaving before showing the portrait only makes him hesitate,
 once; the portrait opens the way again.
 
+**Pausing.** Holding ▲ at any of the trial's menus (the rounds, round 5, Claudia's plan) opens
+the pause: _Continuar_, _Configurações_, _Voltar ao menu principal_. The trial is not saved
+mid-way, so leaving asks "Sair do julgamento?" first and keeps the last position from before
+the show: "Continuar" on the title brings Luís back to the theatre with the evidence he found,
+and the trial starts over (as when the game closes mid-trial). B keeps replaying the testimony.
+
 ## The endings
 
 | Ending              | How                                                                            |

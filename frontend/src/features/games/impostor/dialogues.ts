@@ -74,6 +74,8 @@ export const IMPOSTOR_TEXT = {
     shortImpostor: 'Você: impostor',
   },
   continueHint: 'A: continuar',
+  /** START (a long press of the triangle) opens "Sair da partida?". */
+  quitHint: 'segure ▲: sair',
   pass: (n: number) => (n === 1 ? 'Primeira volta de pistas' : 'Segunda volta de pistas'),
   yourClue: 'Sua pista',
   yourTurn: 'Sua vez de dar uma pista.',

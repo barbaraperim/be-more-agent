@@ -80,7 +80,7 @@ Memory `date_with_luis_pov` (`state/memories.ts`, category and `media`):
 2. Movement stops, the world fades out, and the configurable line in `DATE_MEMORY.intro`
    appears.
 3. The photo appears in a framed view (`memories/MemoryViewer.ts`) with a warm glow, golden
-   sparkles, a soft sound, the title and "Pelo olhar da princesa Babi".
+   sparkles, a soft sound, the title and "Pelo olhar da Princesa Babi".
 4. Only the first time: the "Nova memória descoberta!" banner.
 
 Controls: left/right change photo (three photos), START/SELECT enlarges it, A or B returns.

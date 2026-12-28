@@ -117,6 +117,10 @@ export function commitRhythm(
       if (prev && CLASS_ORDER.indexOf(prev.className) > CLASS_ORDER.indexOf(best.className))
         best.className = prev.className;
       track.best[r.difficulty] = best;
+    } else if (prev && CLASS_ORDER.indexOf(best.className) > CLASS_ORDER.indexOf(prev.className)) {
+      // A better class with fewer points (long notes count in the score, not in the accuracy):
+      // the record stays, the class reached is kept (Pé de Valsa reads it).
+      prev.className = best.className;
     }
     d.rhythm.venues[r.venueId] = (d.rhythm.venues[r.venueId] ?? 0) + 1;
     if (r.withBabi) {

@@ -19,6 +19,7 @@ import { IMPOSTOR_EVENTS } from '../impostor/quest';
 import { recordLichSword } from '../lich/encounter';
 import { markLichDefeated } from '../lich/finale';
 import { isLeafSwordEquipped, setLeafSwordEquipped, takeLeafSword } from '../unesp/leafSword';
+import { MENU_RECIPES, RECIPES, isPlayable } from '../peru/recipes';
 
 function save(): SaveData {
   return emptySave(new Date('2026-12-01T12:00:00.000Z'));
@@ -128,6 +129,31 @@ describe('titles earned from the save (rules.ts)', () => {
     expect(pendingTitles(d)).toContain('critico_de_teatro');
     for (const id of pendingTitles(d)) earn(d, id, '2026-12-01T12:00:00.000Z');
     expect(pendingTitles(d)).toEqual([]);
+  });
+
+  it('Chef de Lima: every dish of the menu that can be cooked (not the secret one, not a menu-only dish)', () => {
+    const d = save();
+    const cook = (id: string) =>
+      (d.restaurant.recipes[id] = {
+        discovered: true,
+        pageRecovered: true,
+        learned: true,
+        timesCooked: 1,
+        bestResult: 0,
+      });
+    const playable = MENU_RECIPES.filter(isPlayable);
+    expect(playable.length).toBeGreaterThan(0);
+    expect(playable.length).toBeLessThan(MENU_RECIPES.length); // some dishes have no kitchen steps
+    for (const r of playable.slice(1)) cook(r.id);
+    expect(pendingTitles(d)).not.toContain('chef_de_lima');
+    const first = playable[0];
+    if (!first) throw new Error('recipe');
+    cook(first.id);
+    // Reachable: the secret recipe and the dishes with no steps were never cooked.
+    expect(
+      RECIPES.filter((r) => r.secret || !isPlayable(r)).every((r) => !d.restaurant.recipes[r.id]),
+    ).toBe(true);
+    expect(pendingTitles(d)).toContain('chef_de_lima');
   });
 
   it('Folha Afiada: only with the sword in hand when the Lich fell', () => {

@@ -263,6 +263,13 @@ export const DESCRIPTION_VARIANTS: readonly DescriptionVariant[] = [
 /** Chapter VI: the headless scholar in the Arquivo proibido holds a book of stone. */
 export const BOOK_OBJECT = 'dungeon_statue';
 
+/**
+ * Luís has looked at the statue (read its book or not). BMO's reminder about it ("a estátua
+ * quebrada… segurava alguma coisa") only makes sense after that: the archive is behind a gate,
+ * so opening the dungeon is not enough.
+ */
+export const STATUE_SEEN_EVENT = 'estatua_vista';
+
 // --- the lines ----------------------------------------------------------------------------
 
 export const ANOMALY_TEXT = {

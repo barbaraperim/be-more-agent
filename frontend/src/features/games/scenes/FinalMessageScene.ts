@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { getBridge } from '../core/createGame';
 import type { MinigameLaunch, MinigameResult } from '../core/minigame';
 import { UI_FONT } from '../overworld/config';
+import { balancedBreak } from '../ending/balance';
 import { FINAL_MESSAGE_SCENE, markMessageViewed, type FinalMessageInput } from '../ending/ending';
 import type { FinalMessage } from '../ending/finalMessage';
 import type { SettingsStore } from '../state/settings';
@@ -120,8 +121,12 @@ export class FinalMessageScene extends Phaser.Scene {
     shown.forEach((t) => t.destroy());
     await this.tweenTo(this.face, { y: 70, scale: 0.6 }, 900);
     await this.wait(1500);
+    const size = UI_FONT.size * 2;
+    const measure = this.add.bitmapText(0, 0, UI_FONT.key, '', size).setVisible(false);
+    const question = balancedBreak(FINAL_MESSAGE.question, 360, (s) => measure.setText(s).width);
+    measure.destroy();
     const q = this.add
-      .bitmapText(width / 2, 140, UI_FONT.key, FINAL_MESSAGE.question, UI_FONT.size * 2)
+      .bitmapText(width / 2, 140, UI_FONT.key, question, size)
       .setMaxWidth(360)
       .setCenterAlign()
       .setOrigin(0.5, 0)

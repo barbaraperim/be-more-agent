@@ -50,7 +50,7 @@ export const MEMORIES: Readonly<Record<MemoryId, MemoryDefinition>> = {
   },
   klimt_fan: {
     title: 'O Beijo',
-    description: 'O leque de Klimt que o guerreiro Luís deu de presente à princesa.',
+    description: 'O leque de Klimt que o Guerreiro Luís deu de presente à princesa.',
     locationId: 'babi_apartment',
     interactionId: 'babi_klimt_fan',
   },
@@ -62,7 +62,7 @@ export const MEMORIES: Readonly<Record<MemoryId, MemoryDefinition>> = {
   },
   date_with_luis_pov: {
     title: 'Visão de um date com o Luís',
-    description: 'O guerreiro Luís à mesa, visto pelos olhos da princesa.',
+    description: 'O Guerreiro Luís à mesa, visto pelos olhos da princesa.',
     locationId: 'peruvian_restaurant',
     interactionId: 'peruvian_date_table',
     category: 'Memórias afetivas',
@@ -74,7 +74,7 @@ export const MEMORIES: Readonly<Record<MemoryId, MemoryDefinition>> = {
         'personal/memories/date-with-luis-3.jpg',
       ],
       aspect: 3 / 4,
-      pointOfView: 'Pelo olhar da princesa Babi',
+      pointOfView: 'Pelo olhar da Princesa Babi',
     },
   },
   goethe_monument: {
@@ -166,12 +166,9 @@ export interface CatMemoryTrigger {
 export const CAT_MEMORIES: Readonly<Partial<Record<string, CatMemoryTrigger>>> = {
   // Playing with him.
   sirius: { memory: 'sirius_para_sempre', action: 'play' },
-  // Lying on Luís's bed, won over, letting Luís pet his belly.
-  virgilio: {
-    memory: 'virgilio_carinho',
-    action: 'pet',
-    restingAt: { scene: 'luis_apartment_interior', near: 'bed' },
-  },
+  // Won over, letting Luís pet his belly: the first pet once he trusts Luís (anywhere; waiting
+  // for him to rest on the bed was too hard to find).
+  virgilio: { memory: 'virgilio_carinho', action: 'pet' },
   // "Observar" while he sleeps on Luís's bed (he likes sleeping under the pillows).
   tocheco: {
     memory: 'tocheco_travesseiros',

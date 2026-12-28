@@ -33,7 +33,7 @@ export const LIE_TOGETHER = {
 
 export const KISS_LESTAT = {
   /**
-   * In Lestat's menu at the UBA (only for a vampire Luís: Lestat is only there then) and, in
+   * In Lestat's menu at the UBA (only for a vampire Luís: he talks to no one else) and, in
    * the Théâtre des Vampires, after a talk with him.
    */
   option: 'Beijar',

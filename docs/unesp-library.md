@@ -282,7 +282,7 @@ teaser ("Do outro lado, uma luz verde fraca."); once open, it is a way back to t
 **The pedestal** is the hub. The first time: the inscription "Conhecer as palavras não é o
 mesmo que compreender aquilo que elas significam." and BMO ("Talvez seja uma fechadura
 intelectual. Guerreiro, prepare seu cérebro."). Its menu: Ler a inscrição, Propor uma
-interpretação, Reler os relatos, Pedir uma dica a BMO (after two wrong tries), Sair. Solved:
+interpretação, Reler os relatos, Pedir uma dica ao BMO (after two wrong tries), Sair. Solved:
 Ler a última página, Reler os relatos, Sair.
 
 | Stage                  | Texts (where)                                                     | Question                                                  | Best reading |

@@ -278,7 +278,9 @@ aprovadas como estavam.
 
 ---
 
-## 6. Lembretes do BMO e amigas na Rede de Afetos (2026-12-26, escritas por mim: troque se quiser)
+## 6. Lembretes do BMO e amigas na Rede de Afetos
+
+**Revisado** (2026-12-28): todas aprovadas como estavam (escritas por mim em 2026-12-26).
 
 - **Lembretes do BMO** (uma vez por interferência, só apontando o lugar; `reminderElsewhere` em
   `anomalies/content.ts`):
@@ -294,13 +296,31 @@ aprovadas como estavam.
     "A Siena é dela." / "BMO acha que a Siena discorda."
   - Annie: "Amiga da Princesa Babi. Sempre chama para rachar um litrão." / BMO: "Rachar:
     dividir em partes iguais." / "BMO anotou."
-  - Vic: "Amiga do Guerreiro Luís, das conversas na frente do As 40s. Chama ele de primo." /
+  - Vic: "Amiga do Guerreiro Luís, das conversas na frente das 40s. Chama ele de primo." /
     BMO: "Primo não é parente." / "BMO verificou."
-  - Belly: "Amiga do Guerreiro Luís, das conversas na frente do As 40s." / BMO: "Fica aqui fora
+  - Belly: "Amiga do Guerreiro Luís, das conversas na frente das 40s." / BMO: "Fica aqui fora
     com a gente." / "BMO não vai contar para ninguém."
 - **Beijar o Lestat no teatro:** as mesmas falas aprovadas da seção 5, com o menu "Beijar" /
   "Até mais" depois de cada conversa com ele.
 
-Sua versão:
+---
 
--
+## 7. Revisão final (2026-12-28)
+
+Textos da revisão final do jogo ([final-game-qa.md](final-game-qa.md)), todos aprovados:
+
+- **Sair com B no mapa:** "Sair da aventura?" com "Continuar" / "Sair".
+- **Dicas de pausa:** "segure ▲: pausa" (mapa e cozinha) e "segure ▲: sair" (Impostor).
+- **Pausa no julgamento do teatro:** "Voltar ao menu principal" pergunta "Sair do julgamento?"
+  ("Continuar" / "Sair").
+- **Ritmo:** "Desafios concluídos: …" quando vários terminam juntos; o desafio "Pé de valsa"
+  do UBA agora se chama "Arrasta-pé".
+- **Hipóteses:** "Ouvir o BMO" / "Agora não" / "Não" (o "Não" para de oferecer aquela hipótese).
+- **Porta antes do primeiro fenômeno** (BMO): "Espera! BMO quer procurar um rastro aqui no
+  apartamento primeiro."
+- **Título Caçador de Lich** (BMO): "O Lich era assustador. BMO tremeu. Luís não."
+- **Pista do Goethe** (BMO): "O guerreiro agora possui conhecimentos que não possuía quando
+  esteve na Villa pela última vez."
+- **Músico do UBA:** "Ele só conversa com quem chega vestido para a ocasião." (o Lestat fica
+  sempre no UBA).
+- **Céu da varanda:** "Um céu azul de Bauru. Raro e precioso. Vale a foto."

@@ -507,6 +507,8 @@ export const TRIAL_UI = {
   present: 'Apresentar evidência',
   silent: 'Ficar calado',
   testimony: 'Ouvir de novo',
+  /** Leaving from the trial's pause: the trial starts over next time (the evidence stays). */
+  leaveConfirm: 'Sair do julgamento?',
   /** The case file. */
   caseFile: 'Evidências',
   emptyCaseFile: 'Você não tem nenhuma evidência.',
