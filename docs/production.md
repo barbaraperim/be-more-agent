@@ -76,7 +76,7 @@ From the development computer instead, onto a Pi **without** a clone:
 | Command                             | What it does                                                                                                                                                                                                        | Make alias                        |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
 | `bmo.sh status`                     | Service, health (warnings included), kiosk mode, permissions, code and screen commits, last deployments                                                                                                             | `make status`                     |
-| `bmo.sh logs [-f] [kiosk]`          | The backend's journal, or the kiosk's (`journalctl --user -t bmo-kiosk`)                                                                                                                                            | `make logs` (`ARGS=kiosk`)        |
+| `bmo.sh logs [-f] [kiosk]`          | The backend's journal, or the kiosk's (`journalctl -t bmo-kiosk`)                                                                                                                                                   | `make logs` (`ARGS=kiosk`)        |
 | `bmo.sh start \| stop \| restart`   | The backend now; waits until it answers                                                                                                                                                                             | `make restart`                    |
 | `bmo.sh enable \| disable`          | BMO at boot or not: the backend (also now) and the kiosk. Nothing is deleted                                                                                                                                        |                                   |
 | `bmo.sh kiosk on \| off \| restart` | `off`: Chromium closes and the desktop shows (it stays off after a reboot). `restart` also restarts the loop, to pick up a new `kiosk.sh`                                                                           | `make kiosk-on`, `make kiosk-off` |
@@ -85,7 +85,7 @@ From the development computer instead, onto a Pi **without** a clone:
 | `bmo.sh rollback [commit] [-y]`     | Back to the previous deployment (§5); asks first                                                                                                                                                                    | `make rollback`                   |
 | `bmo.sh install \| admin`           | `install.sh` / `install.sh --admin` (sudo)                                                                                                                                                                          |                                   |
 | `bmo.sh uninstall [--admin] [-y]`   | Removes the service and the kiosk line from the autostart (with a backup). Keeps the code, `data/`, `.env`, the venv, the profile and linger. `--admin`: also the polkit rule and the Chromium policy, with backups |                                   |
-| `bmo.sh diag`                       | The diagnostics as the service sees them (`BMO_ENV=production`)                                                                                                                                                     | `make diag` (development env)     |
+| `bmo.sh diag`                       | The running backend's diagnostics (screen, audio focus, backups too); with it stopped, the checks as the service would see them                                                                                     | `make diag`                       |
 
 `bmo.sh` refuses to change anything off a Raspberry Pi, so a development computer never gets
 BMO's service, kiosk or permissions (`status`, `logs` and `diag` still work there). It never
@@ -150,8 +150,9 @@ With `deploy.sh`, roll back from the development computer: check out the older c
 - **Screen blanking.** The installer runs `raspi-config nonint do_blanking 1`. `make diag`
   warns if a `swayidle` is running. BMO's own rest mode dims the backlight on purpose
   ([rest-mode.md](rest-mode.md)).
-- **Logs.** `journalctl --user -t bmo-kiosk` has the loop's decisions and Chromium's output.
-  journald rotates it.
+- **Logs.** `journalctl -t bmo-kiosk` has the loop's decisions and Chromium's output. Not
+  `journalctl --user`: Raspberry Pi OS keeps the journal in RAM (`Storage=volatile`), with no
+  per-user file. The logs are gone after a reboot.
 - **Flags it never uses:** `--no-sandbox`, `--disable-web-security`, `--remote-debugging-*`,
   certificate or insecure-origin overrides. A test enforces this (`tests/test_kiosk.py`).
 
@@ -216,6 +217,10 @@ automatically: removing access is never automatic.
 - **Desktop popups over the kiosk:** the panel (`wf-panel-pi`) and XDG autostart (an on-screen
   keyboard `squeekboard`, `pwrkey`, `pprompt`) are the system's and left alone. Watch for any
   that appears over BMO.
+- **Logs vanish on reboot:** Raspberry Pi OS keeps the journal in RAM (`Storage=volatile`,
+  which spares the SD card). After a crash and a reboot, `bmo.sh logs` starts empty; the
+  deployment history in `~/.local/state/bmo/` survives. Keeping logs is the owner's choice (a
+  journald drop-in with `Storage=persistent`); the installer does not change it.
 - **Already known:** acoustic echo cancellation and feedback are not validated physically. Piper
   and whisper.cpp are installed by hand. A backend crash while the music is ducked can lose the
   volume to restore. The backups are unencrypted.

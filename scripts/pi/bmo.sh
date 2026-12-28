@@ -92,7 +92,7 @@ start_loop() {
   if [[ -n "$(loop_pids)" ]]; then
     echo "kiosk iniciado"
   else
-    warn "o kiosk não abriu (sem sessão gráfica?): ele abre no próximo login. journalctl --user -t bmo-kiosk"
+    warn "o kiosk não abriu (sem sessão gráfica?): ele abre no próximo login. scripts/pi/bmo.sh logs kiosk"
   fi
 }
 stop_loop() {
@@ -254,10 +254,13 @@ cmd_logs() {
       *) die "uso: bmo.sh logs [-f] [kiosk]" ;;
     esac
   done
+  # Not `journalctl --user`: Raspberry Pi OS keeps the journal in RAM (Storage=volatile), with
+  # no per-user file, so --user finds nothing. The shared journal has these lines either way
+  # (the desktop user is in the adm group).
   if [[ -n "$tag" ]]; then
-    journalctl --user -t "$tag" -n 200 --no-pager "${follow[@]}"
+    journalctl -t "$tag" _UID="$(id -u)" -n 200 --no-pager "${follow[@]}"
   else
-    journalctl --user -u "$UNIT" -n 200 --no-pager "${follow[@]}"
+    journalctl --user-unit="$UNIT" -n 200 --no-pager "${follow[@]}"
   fi
 }
 
@@ -367,7 +370,8 @@ cmd_uninstall() {
 }
 
 cmd_diag() {
-  # As the service sees it: the unit sets BMO_ENV=production over the .env.
+  # The running backend's own report when it answers; otherwise as the service would see it
+  # (the unit sets BMO_ENV=production over the .env).
   (cd backend && BMO_ENV=production .venv/bin/python -m app.device.diagnostics)
 }
 

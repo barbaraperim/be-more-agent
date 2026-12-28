@@ -228,3 +228,35 @@ def test_restarts_are_bounded() -> None:
     unit = (REPO / "deploy" / "pi" / "bmo-backend.service").read_text()
     stop = int(re.search(r"(?m)^TimeoutStopSec=(\d+)$", unit).group(1))  # type: ignore[union-attr]
     assert 0 < GRACEFUL_SHUTDOWN_S < stop
+
+
+def test_diagnostics_cli_asks_the_running_backend_first() -> None:
+    """With BMO running, `make diag` / `bmo.sh diag` show its own report (screen, audio focus,
+    backups, rest; BMO_ENV=production from the unit), not "backend fora do ar"."""
+    import http.server
+    import json
+    import threading
+
+    from app.device.diagnostics import running_report
+
+    report = {"status": "ok", "checks": [{"id": "screen", "status": "ok"}]}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 (http.server's name)
+            body = json.dumps(report).encode() if self.path == "/api/device/diagnostics" else b""
+            self.send_response(200 if body else 404)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        assert running_report(server.server_port) == report
+    finally:
+        server.shutdown()
+        server.server_close()
+    # Nothing there (or not a report): the CLI falls back to its own checks.
+    assert running_report(server.server_port, timeout=2) is None

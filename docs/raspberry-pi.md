@@ -157,7 +157,7 @@ Useful afterwards (all of it in [production.md](production.md) §3):
 
 ```bash
 ./scripts/pi/bmo.sh status                   # service, health, kiosk, code, last deployments
-./scripts/pi/bmo.sh logs -f                  # backend logs (journalctl --user -u bmo-backend)
+./scripts/pi/bmo.sh logs -f                  # backend logs (journalctl --user-unit=bmo-backend)
 ./scripts/pi/bmo.sh restart                  # restart the brain and wait until it answers
 ./scripts/pi/bmo.sh kiosk off                # close the kiosk: the desktop shows (kiosk on: back)
 make diag                                    # diagnostics in the terminal
@@ -169,7 +169,7 @@ make diag                                    # diagnostics in the terminal
 `/api/health` answers. If the backend is late, it shows a local waiting page
 (`deploy/pi/kiosk-start.html`), which keeps trying and opens BMO by itself. It reopens Chromium
 if it closes, and has a watchdog for a screen that never connects. One loop per session, logs
-in `journalctl --user -t bmo-kiosk`. Details, switches (`kiosk off`, `maintenance on`) and
+in `journalctl -t bmo-kiosk`. Details, switches (`kiosk off`, `maintenance on`) and
 recovery: [production.md](production.md) §6–7.
 
 - Microphone, USB webcam and sound without a click come from a Chromium policy installed by
@@ -283,7 +283,7 @@ issue; anything not run stays **pending**.
 Before starting: official 27 W supply, active cooler, the Freenove 800 × 480 display, the
 USB microphone and the HK5002 speaker, a USB drive formatted FAT32 or exFAT, a
 phone with Spotify, a phone hotspot (for Wi-Fi tests). Keep a terminal over SSH open:
-`journalctl --user -fu bmo-backend`.
+`./scripts/pi/bmo.sh logs -f`.
 
 | #   | What                           | How                                                                                                                                                                                                                                                                                                                                                      | Passes when                                                                                                                                                                                                                                                                             | Result |
 | --- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |

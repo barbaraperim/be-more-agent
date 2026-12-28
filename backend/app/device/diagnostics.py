@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -885,10 +886,29 @@ class Diagnostics:
         )
 
 
+def running_report(port: int, timeout: float = 20) -> dict[str, Any] | None:
+    """The report of the BMO running on this machine (``GET /api/device/diagnostics``). It also
+    has what only the running app knows: the screen, the audio focus, the backups, the rest
+    mode, and the settings the service really uses (systemd sets ``BMO_ENV=production`` over
+    the .env). None when nothing answers there."""
+    url = f"http://127.0.0.1:{port}/api/device/diagnostics"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            report = json.load(r)
+    except (OSError, ValueError):
+        return None
+    return report if isinstance(report, dict) and isinstance(report.get("checks"), list) else None
+
+
 def main() -> int:
     from app.core.config import get_settings
 
-    report = Diagnostics(get_settings()).report()
+    settings = get_settings()
+    report = running_report(settings.port)
+    if report is None:
+        report = Diagnostics(settings).report()
+    else:
+        print(f"(relatório do BMO rodando em :{settings.port})")
     marks = {"ok": "✔", "warn": "!", "fail": "✘", "info": "·"}
     for c in report["checks"]:
         line = f" {marks[c['status']]} {c['label']:<16} {c['detail']}"

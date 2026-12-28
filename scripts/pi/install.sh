@@ -345,7 +345,7 @@ if $HEALTHY; then
   ok "backend respondendo em :$PORT ($(systemctl --user is-active bmo-backend.service 2>/dev/null))"
 else
   critical "o backend não respondeu (estado: $(systemctl --user is-active bmo-backend.service 2>/dev/null))"
-  journalctl --user -u bmo-backend -n 20 --no-pager 2>/dev/null || true
+  journalctl --user-unit=bmo-backend -n 20 --no-pager 2>/dev/null || true
 fi
 if [[ -x "$VENV/bin/python" ]]; then
   (cd backend && .venv/bin/python -m app.device.diagnostics) || optional "os diagnósticos apontaram problemas (✘ acima)"
@@ -368,8 +368,8 @@ printf '%s\t%s\t%s\t%s\n' "$(date -Iseconds)" "$($UPDATE && echo update || echo 
   >>"$HISTORY"
 echo
 if $UPDATE; then
-  echo "BMO atualizado. Logs: journalctl --user -u bmo-backend -f"
+  echo "BMO atualizado. Logs: scripts/pi/bmo.sh logs -f"
 else
   echo "Pronto. Reinicie para abrir o kiosk: sudo reboot"
-  echo "Logs: journalctl --user -u bmo-backend -f"
+  echo "Logs: scripts/pi/bmo.sh logs -f"
 fi
