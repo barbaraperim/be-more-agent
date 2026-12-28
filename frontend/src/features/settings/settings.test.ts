@@ -121,9 +121,13 @@ describe('settings navigation', () => {
     expect(press({ screen: 'menu', index: 0 }, 'up', 'a').effect).toEqual({ kind: 'leave' });
     expect(press({ screen: 'menu', index: 0 }, 'down', 'a').view).toEqual({ screen: 'volume' });
     expect(press({ screen: 'menu', index: 0 }, 'down', 'down', 'a').view).toEqual({
-      screen: 'data',
+      screen: 'hey',
+      index: 0,
     });
     expect(press({ screen: 'menu', index: 0 }, 'down', 'down', 'down', 'a').view).toEqual({
+      screen: 'data',
+    });
+    expect(press({ screen: 'menu', index: 0 }, 'down', 'down', 'down', 'down', 'a').view).toEqual({
       screen: 'rest',
       index: 0,
     });
@@ -132,9 +136,10 @@ describe('settings navigation', () => {
     });
     // Coming back selects the item the screen was opened from.
     expect(press({ screen: 'volume' }, 'b').view).toEqual({ screen: 'menu', index: 1 });
-    expect(press({ screen: 'power' }, 'b').view).toEqual({ screen: 'menu', index: 4 });
-    expect(press({ screen: 'rest', index: 1 }, 'b').view).toEqual({ screen: 'menu', index: 3 });
-    expect(press({ screen: 'data' }, 'b').view).toEqual({ screen: 'menu', index: 2 });
+    expect(press({ screen: 'power' }, 'b').view).toEqual({ screen: 'menu', index: 5 });
+    expect(press({ screen: 'rest', index: 1 }, 'b').view).toEqual({ screen: 'menu', index: 4 });
+    expect(press({ screen: 'data' }, 'b').view).toEqual({ screen: 'menu', index: 3 });
+    expect(press({ screen: 'hey', index: 2 }, 'b').view).toEqual({ screen: 'menu', index: 2 });
   });
 
   it('lists the networks, then refresh and hidden network', () => {

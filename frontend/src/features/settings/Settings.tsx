@@ -64,15 +64,17 @@ import {
   volumeLabel,
   type VolumeStatus,
 } from './volume';
+import { voiceSettings, useVoiceSettings } from '../voice/settings';
+import { useVoiceStatus } from '../voice/useVoice';
 import { wakeChime } from '../voice/wakeword/chime';
+import { HEY_ITEMS, HEY_TEXT, heyButton, SENSITIVITY, sensitivityIndex } from './heyBmo';
 import './settings.css';
 
 /**
  * BMO's settings (docs/network.md, docs/backup.md, docs/power.md), all by the physical
  * buttons: Wi-Fi (status, networks, hidden network, disconnect, forget, the on-screen
- * keyboard), Volume (the speaker), "Meus dados" (backup, restore, storage), Descanso (rest
- * now, rest by himself)
- * and power (restart, turn off). A typed password lives only in this component's state, goes in one
+ * keyboard), Volume (the speaker), Hey BMO (the wake word), "Meus dados" (backup, restore,
+ * storage), Descanso (rest now, rest by himself) and power (restart, turn off). A typed password lives only in this component's state, goes in one
  * request to the backend and is dropped.
  */
 export function Settings({
@@ -464,6 +466,13 @@ export function Settings({
           }
           return;
         }
+        if (current.screen === 'hey') {
+          const step = heyButton(current.index, button, voiceSettings.get());
+          setView({ screen: 'hey', index: step.index });
+          if (step.effect?.kind === 'back') setView(menuAt('hey'));
+          else if (step.effect) voiceSettings.set(step.effect.patch);
+          return;
+        }
         if (current.screen === 'rest') {
           const step = restButton(current.index, button, restRef.current?.afterMin ?? 10);
           setView({ screen: 'rest', index: step.index });
@@ -515,6 +524,7 @@ export function Settings({
       {view.screen === 'keyboard' && <KeyboardScreen view={view} />}
       {view.screen === 'power' && <PowerScreen view={power} />}
       {view.screen === 'rest' && <RestScreen index={view.index} status={rest} />}
+      {view.screen === 'hey' && <HeyScreen index={view.index} />}
       {view.screen === 'data' && (
         <DataScreen view={dataView} storage={storage} progress={progress} />
       )}
@@ -536,6 +546,7 @@ function Menu({
   status: NetworkStatus | null;
   volume: VolumeStatus | null;
 }) {
+  const { wakeWord } = useVoiceSettings();
   return (
     <>
       <h2 className="settings-title">Configurações</h2>
@@ -548,6 +559,9 @@ function Menu({
             )}
             {item.id === 'volume' && volume && (
               <span className="settings-aside">{volumeLabel(volume)}</span>
+            )}
+            {item.id === 'hey' && (
+              <span className="settings-aside">{wakeWord ? HEY_TEXT.yes : HEY_TEXT.no}</span>
             )}
           </li>
         ))}
@@ -920,9 +934,44 @@ function RestScreen({ index, status }: { index: number; status: RestStatus | nul
         ))}
       </ul>
       {status?.brightness.control === 'visual' && (
-        <p className="settings-aside">{REST_TEXT.visual}</p>
+        <p className="settings-help">{REST_TEXT.visual}</p>
       )}
       <p className="settings-hint">▲ ▼: escolher · ◀ ▶ ou A: mudar · B: voltar</p>
+    </>
+  );
+}
+
+function HeyScreen({ index }: { index: number }) {
+  const settings = useVoiceSettings();
+  const voice = useVoiceStatus();
+  const level = SENSITIVITY[sensitivityIndex(settings.wakeThreshold)];
+  // The listener stays off in the settings; a failure from the last try is still shown.
+  const failed = settings.wakeWord && (voice.wake === 'unavailable' || voice.wake === 'error');
+  return (
+    <>
+      <h2 className="settings-title">{HEY_TEXT.title}</h2>
+      <p className="settings-status">{HEY_TEXT.explain}</p>
+      <ul className="settings-list">
+        {HEY_ITEMS.map((item, i) => (
+          <li key={item} className={i === index ? 'selected' : undefined}>
+            {HEY_TEXT[item]}
+            {item === 'on' && (
+              <span className="settings-aside">
+                ◀ {settings.wakeWord ? HEY_TEXT.yes : HEY_TEXT.no} ▶
+              </span>
+            )}
+            {item === 'sensitivity' && <span className="settings-aside">◀ {level?.label} ▶</span>}
+          </li>
+        ))}
+      </ul>
+      {failed ? (
+        <p className="settings-status">
+          {HEY_TEXT.failed} {voice.wakeError}
+        </p>
+      ) : (
+        <p className="settings-help">{HEY_TEXT.sensitivityHelp}</p>
+      )}
+      <p className="settings-hint">{HEY_TEXT.hint}</p>
     </>
   );
 }
