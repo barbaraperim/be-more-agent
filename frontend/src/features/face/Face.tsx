@@ -118,7 +118,7 @@ export function Face({
           ))}
         </g>
         {look.brows !== 'none' && <BrowsShape brows={look.brows} />}
-        <MouthShape mouth={look.mouth} />
+        <MouthShape mouth={look.mouth} dimple={offset && offset.x < 0 ? 1 : -1} />
         {look.extras.map((e) => (BEHIND.has(e) ? null : <ExtraShape key={e} extra={e} />))}
       </g>
       {look.offline && <OfflineIcon />}
@@ -416,7 +416,8 @@ const OPEN: Partial<Record<Mouth, Open>> = {
   },
 };
 
-function MouthShape({ mouth }: { mouth: Mouth }) {
+/** `dimple`: the smirk's dimple side, the one he runs away from (-1 left, 1 right). */
+function MouthShape({ mouth, dimple = -1 }: { mouth: Mouth; dimple?: Side }) {
   switch (mouth) {
     case 'talk':
       return (
@@ -455,11 +456,12 @@ function MouthShape({ mouth }: { mouth: Mouth }) {
           <path className="inside" d="M 178 178 Q 200 160 222 178" />
         </g>
       );
-    case 'smirk': // dodging a tap: a thin little smile, its ends curled up
+    case 'smirk': // dodging a tap: thin, shallow, a little ")" dimple on the side he runs away from
       return (
         <path
           className="stroke thin"
-          d="M 168 150 Q 168 158 175 159 Q 200 170 225 159 Q 232 158 232 150"
+          d="M 170 158 Q 200 172 240 155 M 160 149 Q 168 158 161 167"
+          transform={dimple > 0 ? 'translate(400 0) scale(-1 1)' : undefined}
         />
       );
     case 'kiss': // 19: "3"

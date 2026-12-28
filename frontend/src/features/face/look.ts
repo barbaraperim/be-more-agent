@@ -58,7 +58,7 @@ export type Mouth =
   | 'sleepy'
   | 'open' // yawning
   | 'talk' // speaking: the laugh mouth opening and closing
-  | 'smirk' // a thin little smile with curled ends, while dodging a tap
+  | 'smirk' // thin and shallow, a little ")" dimple on the side he runs away from (dodging a tap)
   | 'ouch'; // a tilted open "ai!": someone poked his eye
 
 export type Brows = 'none' | 'angry' | 'worried' | 'ponder' | 'arched' | 'cry' | 'calm';
