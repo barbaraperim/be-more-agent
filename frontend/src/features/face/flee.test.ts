@@ -27,11 +27,27 @@ describe('BMO dodging a tap', () => {
     }
   });
 
-  it('cornered against an edge, slips out to the other side', () => {
+  it('sideways, always away from the finger (never towards it)', () => {
+    const rng = seq(0.02, 0.98, 0.5, 0.13, 0.87, 0.31, 0.69, 0.45);
+    let at = null as ReturnType<typeof fleeFrom> | null;
+    for (let i = 0; i < 300; i++) {
+      const face = 200 + (at?.x ?? 0);
+      // fingers all around the face, above, below and level with it
+      const touch = { x: face + (i % 2 ? 1 : -1) * (20 + (i % 7) * 15), y: (i * 41) % 240 };
+      const next = fleeFrom(touch, at, rng);
+      const towards = Math.sign(touch.x - face);
+      // he moves away, or stays pinned against the far edge; never towards the finger
+      expect(Math.sign(next.x - (at?.x ?? 0)) === towards && next.x !== (at?.x ?? 0)).toBe(false);
+      at = next;
+    }
+  });
+
+  it('cornered against the far edge, slips along it instead of darting past the finger', () => {
     const cornered = { x: FLEE.maxX, y: 0 };
     // the finger on his left pushes him right, where there is no room left
     const next = fleeFrom({ x: 200 + FLEE.maxX - 40, y: 120 }, cornered, seq(0.5, 0.5, 0.5));
-    expect(next.x).toBeLessThan(0);
+    expect(next.x).toBe(FLEE.maxX);
+    expect(Math.abs(next.y)).toBeGreaterThan(20);
   });
 
   it('a tap right on his nose still makes him move, leaning the way he goes', () => {

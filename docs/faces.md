@@ -60,12 +60,13 @@ The model never picks these by itself; they can be asked for by name ("faz cara 
 
 ## A tap on the face: he dodges the finger
 
-Touching BMO's face (awake: idle or offline) makes him **dodge away from the finger** in a random
-direction, with a sly little smile (`smirk`: thin and shallow, with a little ")" dimple across its
-corner, above and below the line, on the side he runs away from), his eyes turned towards the finger
-the whole time (`FleeOffset.look`, up to 15 units). Each tap pushes him further from where he is; he
-never leaves the screen (at most 90 × 45 of the 400 × 240 viewBox, slipping to the other side when
-cornered) and comes back to the middle 2.2 s after the last tap. It is the screen's own reaction
+Touching BMO's face (awake: idle or offline) makes him **dodge away from the finger**: sideways
+always to the side opposite the finger, up or down a little at random, with a sly little smile
+(`smirk`: thin and shallow, with a little ")" dimple across its corner, above and below the line, on
+the side he runs away from), his eyes turned towards the finger the whole time (`FleeOffset.look`,
+up to 15 units). Each tap pushes him further from where he is; he never leaves the screen (at most
+90 × 45 of the 400 × 240 viewBox, slipping up or down along the edge when cornered, never back past
+the finger) and comes back to the middle 2.2 s after the last tap. It is the screen's own reaction
 (`face/flee.ts`, `FLEEING` in `face/look.ts`): his expression does not change and the backend only
 wakes him on a tap. Resting, a tap only wakes him; listening, thinking or talking, he stays put. On
 the public site (standalone) a tap still opens the game. **A finger right on an eye** (within 34
