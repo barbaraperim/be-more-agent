@@ -11,7 +11,7 @@ export interface WakeModelFiles {
   /** Shared feature models (openWakeWord's melspectrogram.onnx and embedding_model.onnx). */
   melspectrogram: ArrayBuffer | Uint8Array;
   embedding: ArrayBuffer | Uint8Array;
-  /** The wake word itself (hey_bimo.onnx, or hey_jarvis_v0.1.onnx as a stand-in). */
+  /** The wake word itself (hey_bimo.onnx, or hey_jarvis_v0.1.onnx as the fallback). */
   wakeword: ArrayBuffer | Uint8Array;
 }
 
