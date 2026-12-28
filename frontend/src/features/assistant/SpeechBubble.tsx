@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react';
 import type { AssistantView } from './assistantState';
 
-/** BMO's answer on its own screen, growing as it streams. */
+/**
+ * BMO's answer written on its screen, growing as it streams. Only when it is not said aloud
+ * (App passes null otherwise: VoiceStatus.showText).
+ */
 export function SpeechBubble({ speech }: { speech: AssistantView['speech'] }) {
   const ref = useRef<HTMLDivElement>(null);
   const text = speech?.text ?? '';

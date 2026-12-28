@@ -323,7 +323,10 @@ transcribes without starting a conversation (dashboard microphone test);
 ## 4b. Voice output (M2)
 
 **Pronunciation.** BMO is written "BMO" and said "Bimo". `features/voice/pronounce.ts`
-rewrites the spoken text only (the screen keeps "BMO"); in the other direction, voice
+rewrites the spoken text only (the screen keeps "BMO"), for answers, the thinking sounds and
+the voice test alike. "Hmm", "Hmmm" and "Mmm" have no vowel, so Piper spelled them ("agá, eme,
+eme"); they are said "Humm", which Piper hums (`ũmm`; "Hum" alone sounds like the number
+"um"). In the other direction, voice
 transcripts that heard "Bimo"/"Beemo"/"Pimo" are normalized to "BMO" on the backend
 (`normalize_transcript`), so tools and memories always see the written name; "O Ibimo" ("Oi,
 Bimo" in one breath) becomes "Oi, BMO", so local commands still match. Before that, both
@@ -376,9 +379,18 @@ The `SpeechQueue` speaks **sentence by sentence while the answer streams**, so B
 talking after the first sentence. It emits `speech.started`, `speech.chunkStarted`,
 `speech.completed`, `speech.cancelled`, `speech.failed` (shown in the dashboard; all but
 `chunkStarted` go to the backend). The mouth follows real playback (`faceState`): it moves
-while sound plays, also during `thinking` if the answer is still streaming, and rests between
-sentences. If the final text replaces a partial answer (an error line), BMO stops and says the
-new text. A stuck engine (a known Chrome bug where `end` never fires) is bounded by a timer.
+from the moment the sound starts (the provider's `onStart`: the WAV's `playing`, the
+utterance's `start`), not when the sentence is handed over. Piper takes 0.6–1.6 s per sentence
+on the Pi 5 (synthesis plus effect, measured), and BMO is silent meanwhile, so the mouth rests
+then and between sentences; it also moves during `thinking` if the answer is still streaming.
+The wake word stays closed during that silence anyway (an answer is in the queue). If the
+final text replaces a partial answer (an error line), BMO stops and says the new text. A stuck
+engine (a known Chrome bug where `end` never fires) is bounded by a timer.
+
+**The answer is written on screen only when it is not said aloud** (`VoiceStatus.showText`):
+with the text voice, with no audible voice at all, or when the voice breaks during that
+answer (then the whole answer stays written, so nothing is lost). With a working voice, BMO
+only speaks. The next answer is spoken aloud again.
 
 **Thinking sounds**: when BMO takes more than 0.7 s to think, about half the time it says a
 short filler ("Hmmm...", "Humm, deixa o BMO pensar...", "Ooh... deixa eu ver."), never twice
@@ -731,7 +743,8 @@ device.
 ### Manual test checklist (M1)
 
 1. **Text conversation**: type "BMO, o que você está fazendo?" in _Conversa_. The face goes
-   thinking (eyes up) → speaking (mouth moves, text appears) → idle.
+   thinking (eyes up) → speaking (mouth moves; the text appears only without an audible
+   voice) → idle.
 2. **Listening**: focusing the text field puts BMO in `listening` (attentive eyes).
 3. **Tools**: ask "Que horas são?" or "Fica feliz!". _Ferramentas_ shows the call, its
    validated arguments, duration and result; the face changes only after `set_expression`
@@ -751,8 +764,8 @@ face: open the adventure), holding it 0.6 s is START (on the face: sleep / wake)
 Use Chrome on `http://localhost:5173` (a secure context: microphone allowed).
 
 1. **Push-to-talk**: hold **Z** with the face on screen, say "Que horas são?", release. The
-   red _Ouvindo_ indicator appears with the words as you speak; BMO answers aloud and the
-   mouth moves with the voice.
+   red _Ouvindo_ indicator appears with the words as you speak; BMO answers aloud, the mouth
+   moves with the sound (not before it), and the answer is not written on screen.
 2. **Hands-free**: tap Z, talk, stop talking: it sends by itself after a short silence.
 3. **Interrupt**: while BMO talks, press Z (it stops and listens) or X (it stops).
 4. **Nothing said**: tap Z and stay quiet: "Hmm, BMO não ouviu nada…", nothing uploaded.

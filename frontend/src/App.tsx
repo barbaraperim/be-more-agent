@@ -134,7 +134,8 @@ export function App() {
       {musicOpen && <MusicMode onLeave={leaveMusic} onTalk={talk} say={say} />}
       {settingsOpen && <Settings onLeave={leaveSettings} powerConfirm={state.powerConfirm} />}
       {shuttingDown && <ShutdownScreen />}
-      <SpeechBubble speech={speech} />
+      {/* Written only when not said aloud (text voice, or the voice broke): VoiceStatus.showText. */}
+      <SpeechBubble speech={voice.showText ? speech : null} />
       <MicIndicator voice={voice} />
       {state.capture && <CameraCapture key={state.capture.captureId} request={state.capture} />}
       <CameraIndicator />

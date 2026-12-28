@@ -170,12 +170,16 @@ export class SpeechQueue {
       this.playing = true;
       this.deps.onEvent({ name: 'speech.chunkStarted', requestId: rid, chunk, index: this.index });
       this.index += 1;
-      if (provider.audible) this.deps.onActive(true);
       try {
         const index = this.index - 1;
         const options = {
           ...this.deps.options(),
-          onStart: () => this.deps.onAudioStart?.(rid, index),
+          // The mouth moves when the sound starts, not when the sentence is handed over:
+          // Piper takes 0.6–1.6 s per sentence on the Pi, and BMO is silent meanwhile.
+          onStart: () => {
+            if (this.abort === abort && provider.audible) this.deps.onActive(true);
+            this.deps.onAudioStart?.(rid, index);
+          },
         };
         for (;;) {
           try {

@@ -29,7 +29,7 @@ export interface SpeakOptions {
   localOnly?: boolean;
   /** Piper: adjustments to BMO's voice effect (empty: the backend's defaults). */
   bmoVoice?: BmoVoiceOverrides;
-  /** Called when sound actually starts (latency metrics). */
+  /** Called when sound actually starts (the mouth starts moving; latency metrics). */
   onStart?: () => void;
 }
 
