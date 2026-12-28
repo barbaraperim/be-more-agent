@@ -66,7 +66,7 @@ On a video, the project's convention, as in the music mode:
 | ◀ ▶                   | previous / next video of the list                 |
 | up / down             | the video's volume (10 steps, remembered)         |
 | triangle tap (SELECT) | talk to BMO ("Hey BMO" also works in this mode)   |
-| triangle hold (START) | sleep, as everywhere                              |
+| triangle hold (START) | nothing (ignored while an overlay is open)        |
 | B (green)             | back to the menu; the video stops                 |
 
 By voice: "pausa o vídeo", "continua o vídeo", "próximo vídeo" (also "pula esse vídeo"),

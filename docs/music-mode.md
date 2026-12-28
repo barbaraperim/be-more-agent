@@ -25,7 +25,7 @@ SELECT, hold = START), not a new one:
 | ◀ ▶                   | previous / next track                           |
 | up / down             | volume up / down (10 steps)                     |
 | triangle tap (SELECT) | talk to BMO ("Hey BMO" also works in this mode) |
-| triangle hold (START) | sleep, as everywhere                            |
+| triangle hold (START) | nothing (ignored while an overlay is open)      |
 | B (green)             | back to the face                                |
 
 ## States
