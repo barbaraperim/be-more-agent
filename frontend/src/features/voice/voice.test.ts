@@ -729,6 +729,36 @@ describe('pronunciation', () => {
     expect(forSpeech('Hum, hambúrguer a 5 km')).toBe('Hum, hambúrguer a 5 km');
   });
 
+  it('says common English words the Brazilian way', () => {
+    expect(forSpeech('O Wi-Fi caiu.')).toBe('O uai-fai caiu.');
+    for (const w of ['wifi', 'WI-FI', 'Wi Fi', 'wi-fi']) expect(forSpeech(w)).toBe('uai-fai');
+    expect(forSpeech('Toca no Spotify, BMO!')).toBe('Toca no Spótifai, Bimo!');
+    expect(forSpeech('Dei like em três cookies.')).toBe('Dei láiqui em três cúquis.');
+    expect(forSpeech('Hip-hop ou jazz?')).toBe('rip róp ou djéz?');
+    expect(forSpeech('Conecta o fone Bluetooth no iPhone')).toBe(
+      'Conecta o fone blutúfi no aifône',
+    );
+  });
+
+  it('says temperatures in "graus célsius", not "graus cê"', () => {
+    expect(forSpeech('Está 25ºC lá fora.')).toBe('Está 25 graus célsius lá fora.');
+    expect(forSpeech('Está 25 °C lá fora.')).toBe('Está 25 graus célsius lá fora.');
+    expect(forSpeech('Entre 18°C e 22,5 °c.')).toBe('Entre 18 graus célsius e 22,5 graus célsius.');
+    expect(forSpeech('Fez 1°C, depois -1 ºC e 21°C.')).toBe(
+      'Fez 1 grau célsius, depois -1 grau célsius e 21 graus célsius.',
+    );
+    expect(forSpeech('Uns 30° hoje, 1° ontem.')).toBe('Uns 30 graus hoje, 1 grau ontem.');
+    // º without a C is an ordinal, and a C that starts a word is not Celsius.
+    const same = 'Ficou em 1º lugar, no 2º Clube.';
+    expect(forSpeech(same)).toBe(same);
+  });
+
+  it('leaves alone words the voice already says well, and words that only contain one', () => {
+    const same =
+      'Estou online: o game, a playlist, o e-mail, o app e o site. Likely, wowza, Spotifyzinho.';
+    expect(forSpeech(same)).toBe(same);
+  });
+
   it('leaves nothing for Piper to spell in the thinking sounds', () => {
     for (const sound of THINKING_SOUNDS) {
       expect(forSpeech(sound)).not.toMatch(/\bh+m+\b|\bm{3,}\b|\bBMO\b/i);
@@ -737,10 +767,11 @@ describe('pronunciation', () => {
 
   it('is applied to what the speech queue says, not to what it reports', async () => {
     const q = makeQueue();
-    q.queue.update('r1', 'Oi, eu sou o BMO!', true);
+    q.queue.update('r1', 'Oi, eu sou o BMO! O Wi-Fi voltou.', true);
     await vi.waitFor(() => expect(q.names()).toContain('completed'));
-    expect(q.tts.spoken).toEqual(['Oi, eu sou o Bimo!']);
+    expect(q.tts.spoken).toEqual(['Oi, eu sou o Bimo!', 'O uai-fai voltou.']);
     expect(q.events.find((e) => e.chunk)?.chunk).toBe('Oi, eu sou o BMO!');
+    expect(q.events.filter((e) => e.chunk).at(-1)?.chunk).toBe('O Wi-Fi voltou.');
   });
 });
 

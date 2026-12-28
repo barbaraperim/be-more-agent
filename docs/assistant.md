@@ -326,7 +326,16 @@ transcribes without starting a conversation (dashboard microphone test);
 rewrites the spoken text only (the screen keeps "BMO"), for answers, the thinking sounds and
 the voice test alike. "Hmm", "Hmmm" and "Mmm" have no vowel, so Piper spelled them ("agá, eme,
 eme"); they are said "Humm", which Piper hums (`ũmm`; "Hum" alone sounds like the number
-"um"). In the other direction, voice
+"um"). Temperatures: Piper said "25 °C" as "vinte e cinco grau cê" and "25ºC" (º typed for °)
+as "vigésimo quinto cê"; both become "25 graus célsius" (the accent keeps the stress on "cél";
+exactly 1 is "grau"), "25°" becomes "25 graus", and º without a C stays an ordinal ("1º
+lugar"). English words BMO may say are respelled the way Brazilians say them, each checked
+against Piper's pt-BR phonemes: "Wi-Fi" → "uai-fai" (it said "uífi"), "Spotify" → "Spótifai",
+"Bluetooth" → "blutúfi", "like" → "láiqui", "cookie" → "cúqui"... (the `ENGLISH` table; a
+plural "s" is kept). Words it already says well (online, game, playlist, download, e-mail,
+WhatsApp...) are left alone; a new word goes in the table after checking it with
+`echo "palavra" | piper --model … --debug` (the phonemes are in the log). In the other
+direction, voice
 transcripts that heard "Bimo"/"Beemo"/"Pimo" are normalized to "BMO" on the backend
 (`normalize_transcript`), so tools and memories always see the written name; "O Ibimo" ("Oi,
 Bimo" in one breath) becomes "Oi, BMO", so local commands still match. Before that, both
