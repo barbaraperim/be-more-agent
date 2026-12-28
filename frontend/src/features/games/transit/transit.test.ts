@@ -509,6 +509,13 @@ describe('journeys', () => {
     expect(plan.event).toBe(null);
     expect(plan.night).toBe(false);
     expect(plan.light).toBe('day');
+    // the light chosen in BMO's menu wins over the clock
+    const chosen = planJourney(d, 'luis_apartment', 'villa_borghese', {
+      now,
+      rng: fixed(0.99),
+      light: 'night',
+    })!;
+    expect([chosen.light, chosen.night]).toEqual(['night', true]);
     // two stretches and a transfer, at a calm pace (slower than it used to be)
     expect(plan.durationMs).toBeGreaterThanOrEqual(JOURNEY_TIMING.minMs);
     expect(plan.durationMs).toBeGreaterThan(2 * JOURNEY_TIMING.msPerStop);

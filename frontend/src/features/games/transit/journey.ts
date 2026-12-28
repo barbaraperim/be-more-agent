@@ -22,7 +22,7 @@ import {
   trainById,
   type TrainSpec,
 } from './model';
-import { daylightAt, isNightAt } from '../core/daylight';
+import { daylightAt, isNightAt, type Daylight } from '../core/daylight';
 import { platformPoint, wayBetween } from './mapLines';
 import { at, findRoute, octiPath, type Route } from './network';
 import { streetGrid } from './streets';
@@ -288,7 +288,14 @@ export function planJourney(
   d: Readonly<SaveData>,
   from: string,
   to: string,
-  options: { now: Date; rng: Rng; babiWithLuis?: boolean; chatterMemory?: ChatterMemory },
+  options: {
+    now: Date;
+    rng: Rng;
+    babiWithLuis?: boolean;
+    chatterMemory?: ChatterMemory;
+    /** The light chosen in BMO's menu (default: the clock's). */
+    light?: Daylight;
+  },
 ): JourneyPlan | null {
   const route = routeBetween(d, from, to);
   if (!route || route.legs.length === 0) return null;
@@ -352,8 +359,8 @@ export function planJourney(
     stretches,
     km: Math.round(legs.reduce((n, l) => n + l.km, 0) * 10) / 10,
     scenery: stationById(to)?.scenery ?? 'city',
-    night: isNight(options.now),
-    light: lightAt(options.now),
+    night: (options.light ?? lightAt(options.now)) === 'night',
+    light: options.light ?? lightAt(options.now),
     rain,
     interior: interiorOf(first.train),
     event,

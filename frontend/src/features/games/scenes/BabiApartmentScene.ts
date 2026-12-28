@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { LIE_TOGETHER } from '../affection/content';
 import { SPOTS } from '../discoveries/content';
-import { CAT_MEOWS, PERSONAL_MEDIA, timeOfDay } from '../apartment/content';
+import { CAT_MEOWS, PERSONAL_MEDIA } from '../apartment/content';
 import { SHARED_MEAL } from '../cooking/content';
 import { preparedMeals } from '../cooking/service';
 import { LocalAudio, loadImage } from '../apartment/media';
@@ -545,7 +545,7 @@ export class BabiApartmentScene extends HomeScene {
 
   /** At night both balconies get darker, with a few stars over the private one. */
   private createBalconyNight(): void {
-    if (timeOfDay(new Date()) === 'day') return;
+    if (this.skyTime === 'day') return;
     for (const id of ['sacada_sala', 'sacada_quarto']) {
       const room = this.world.locations.find((l) => l.id === id);
       if (!room) continue;
@@ -1135,7 +1135,7 @@ export class BabiApartmentScene extends HomeScene {
   }
 
   private async livingBalcony(): Promise<void> {
-    const when = timeOfDay(new Date());
+    const when = this.skyTime;
     const choice = await this.choose(
       [
         { id: 'sky', label: 'Olhar o céu' },
@@ -1333,7 +1333,7 @@ export class BabiApartmentScene extends HomeScene {
   }
 
   private async privateBalcony(): Promise<void> {
-    const when = timeOfDay(new Date());
+    const when = this.skyTime;
     const choice = await this.choose(
       [
         { id: 'stars', label: 'Observar as estrelas' },
