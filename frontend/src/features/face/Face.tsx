@@ -456,11 +456,11 @@ function MouthShape({ mouth, towards = -1 }: { mouth: Mouth; towards?: Side }) {
           <path className="inside" d="M 178 178 Q 200 160 222 178" />
         </g>
       );
-    case 'smirk': // dodging a tap: thin, shallow, lopsided, a curled dimple on the side he runs to
+    case 'smirk': // dodging a tap: thin, shallow, a little ")" dimple on the side he runs to
       return (
         <path
           className="stroke thin"
-          d="M 162 148 C 154 150 154 161 164 160 Q 200 170 240 155"
+          d="M 170 158 Q 200 172 240 155 M 160 149 Q 168 158 161 167"
           transform={towards > 0 ? 'translate(400 0) scale(-1 1)' : undefined}
         />
       );
