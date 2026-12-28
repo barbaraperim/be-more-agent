@@ -29,7 +29,7 @@ export const VOLUME_TEXT = {
 
 export const VOLUME_STEP = 10;
 
-/** ◀ ▼ quieter, ▶ ▲ louder, in steps of 10 (0–100). */
+/** Left or down: quieter; right or up: louder; in steps of 10 (0–100). */
 export function nextVolume(percent: number, button: ButtonName, step = VOLUME_STEP): number | null {
   const delta =
     button === 'right' || button === 'up'

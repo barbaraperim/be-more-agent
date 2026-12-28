@@ -1,10 +1,10 @@
 /**
  * The gallery's screens and buttons, as a pure function (tested without React).
  *
- * - grid: ◀ ▶ ▲ ▼ move (three columns), A opens, the triangle (SELECT) takes a photo, B leaves
+ * - grid: the D-pad moves (three columns), A opens, the triangle (SELECT) takes a photo, B leaves
  *   (an empty album: A takes a photo too);
  * - photo: ◀ ▶ previous / next, A opens the actions, B back to the grid;
- * - actions: ▲ ▼ choose, A confirms, B closes;
+ * - actions: up/down choose, A confirms, B closes;
  * - confirm (delete): A deletes, B keeps;
  * - share (QR code): A makes a new link when the old one expired, B closes (and revokes).
  */

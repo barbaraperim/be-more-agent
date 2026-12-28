@@ -19,14 +19,14 @@ and the device's name when it is not BMO. Frontend `features/music/` (`MusicMode
 The project's existing convention (red = A confirms, green = B goes back, triangle tap =
 SELECT, hold = START), not a new one:
 
-| Button         | Does                                            |
-| -------------- | ----------------------------------------------- |
-| A (red)        | play/pause; "try again" or "connect" on errors  |
-| ◀ ▶            | previous / next track                           |
-| ▲ ▼            | volume up / down (10 steps)                     |
-| △ tap (SELECT) | talk to BMO ("Hey BMO" also works in this mode) |
-| △ hold (START) | sleep, as everywhere                            |
-| B (green)      | back to the face                                |
+| Button                | Does                                            |
+| --------------------- | ----------------------------------------------- |
+| A (red)               | play/pause; "try again" or "connect" on errors  |
+| ◀ ▶                   | previous / next track                           |
+| up / down             | volume up / down (10 steps)                     |
+| triangle tap (SELECT) | talk to BMO ("Hey BMO" also works in this mode) |
+| triangle hold (START) | nothing (ignored while an overlay is open)      |
+| B (green)             | back to the face                                |
 
 ## States
 

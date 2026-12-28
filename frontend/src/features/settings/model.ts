@@ -1,7 +1,7 @@
 /**
  * BMO's settings, driven only by the physical buttons (docs/network.md, docs/power.md).
  * Pure: a view plus a button gives the next view and, maybe, an effect for the component
- * to run. ▲ ▼ choose, A confirms, B goes back (from the menu: back to BMO's face).
+ * to run. Up/down choose, A confirms, B goes back (from the menu: back to BMO's face).
  */
 import type { ButtonName } from '../../protocol/events';
 import { keyboardButton, newKeyboard, type KeyboardState } from './keyboard';

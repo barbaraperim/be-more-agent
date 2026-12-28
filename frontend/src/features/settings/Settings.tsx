@@ -566,7 +566,7 @@ function Menu({
           </li>
         ))}
       </ul>
-      <p className="settings-hint">▲ ▼: escolher · A: abrir · B: voltar</p>
+      <p className="settings-hint">Setas: escolher · A: abrir · B: voltar</p>
     </>
   );
 }
@@ -623,7 +623,7 @@ function WifiScreen({ index, data }: { index: number; data: WifiData }) {
           );
         })}
       </ul>
-      <p className="settings-hint">▲ ▼: escolher · A: abrir · B: voltar</p>
+      <p className="settings-hint">Setas: escolher · A: abrir · B: voltar</p>
     </>
   );
 }
@@ -662,7 +662,7 @@ function NetworkScreen({
           </li>
         ))}
       </ul>
-      <p className="settings-hint">▲ ▼: escolher · A: confirmar · B: voltar</p>
+      <p className="settings-hint">Setas: escolher · A: confirmar · B: voltar</p>
     </>
   );
 }
@@ -679,7 +679,7 @@ function KeyboardScreen({ view }: { view: Extract<View, { screen: 'keyboard' }> 
     <>
       <h2 className="settings-title">{title}</h2>
       <KeyboardView state={view.keyboard} secret={secret} label={secret ? 'Senha' : 'Texto'} />
-      <p className="settings-hint">✚: mover · A: tecla · △: apagar · B: cancelar</p>
+      <p className="settings-hint">Setas: mover · A: tecla · ▲: apagar · B: cancelar</p>
     </>
   );
 }
@@ -696,7 +696,7 @@ function PowerScreen({ view }: { view: PowerView }) {
             </li>
           ))}
         </ul>
-        <p className="settings-hint">▲ ▼: escolher · A: confirmar · B: voltar</p>
+        <p className="settings-hint">Setas: escolher · A: confirmar · B: voltar</p>
       </>
     );
   }
@@ -725,7 +725,7 @@ function DataScreen({
   storage: Storage | null;
   progress: number | null;
 }) {
-  const hint = <p className="settings-hint">▲ ▼: escolher · A: confirmar · B: voltar</p>;
+  const hint = <p className="settings-hint">Setas: escolher · A: confirmar · B: voltar</p>;
   switch (view.step) {
     case 'list':
       return (
@@ -914,7 +914,7 @@ function RestScreen({ index, status }: { index: number; status: RestStatus | nul
       {status?.brightness.control === 'visual' && (
         <p className="settings-help">{REST_TEXT.visual}</p>
       )}
-      <p className="settings-hint">▲ ▼: escolher · ◀ ▶ ou A: mudar · B: voltar</p>
+      <p className="settings-hint">Setas: escolher · ◀ ▶ ou A: mudar · B: voltar</p>
     </>
   );
 }

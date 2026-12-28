@@ -342,7 +342,7 @@ describe('the video player', () => {
     expect(t.view().status).toBe('failed');
   });
 
-  it('◀ ▶ stop at the ends; ▲ ▼ change and remember the volume', async () => {
+  it('◀ ▶ stop at the ends; up/down change and remember the volume', async () => {
     const t = await playing();
     t.c.press({ kind: 'move', step: -1 });
     expect(t.view().index).toBe(0);

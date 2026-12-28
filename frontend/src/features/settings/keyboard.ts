@@ -1,6 +1,6 @@
 /**
  * BMO's on-screen keyboard, driven by the physical buttons (docs/network.md): the D-pad
- * moves, A presses the key, B cancels, △ deletes. Lower and upper case, digits, symbols,
+ * moves, A presses the key, B cancels, the triangle deletes. Lower and upper case, digits, symbols,
  * space, delete, show/hide (for passwords), confirm and cancel. A tap on a key (the
  * touchscreen) presses it too, where the screen offers it (the video search).
  *
