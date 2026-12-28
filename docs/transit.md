@@ -138,7 +138,8 @@ the entrance's `spawn` becomes the checkpoint.
   the _street_ (`transit/streetView.ts`), the real overworld seen simply, the camera following:
   two thin rails in the line's colour along the streets, station discs with their names and,
   instead of the train, Luís's head (the `head` pose of `Character`: the top 13 rows of his
-  sprite, in his outfit and accessories) on a little cart in the line's colour with two turning
+  sprite, in his outfit and accessories) on a little cart in the chosen train's paint (its main colour and stripe; only the rails
+  keep the line's colour) with two turning
   wheels; Babi's head on a second cart behind him when she travels with him. They face the way
   they go and bob a little while moving (not with reduced motion). The street view is for
   **trem legs only**: a metro runs under the town, so on a metro leg the journey stays inside
