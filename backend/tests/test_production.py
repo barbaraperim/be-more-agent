@@ -202,8 +202,8 @@ def test_production_check(tmp_path: Path) -> None:
 # --- secrets never reach the screen ------------------------------------------------------
 
 REPO = Path(__file__).resolve().parents[2]
-# Shapes of the provider keys BMO uses (Groq, Google, Tavily). Their variable names may appear
-# in help texts; their values never.
+# Shapes of the provider keys BMO uses (Groq, Google for Gemini and YouTube, Tavily). Their names
+# may appear in help texts; their values never.
 KEY_SHAPES = (r"gsk_[A-Za-z0-9]{20,}", r"AIza[0-9A-Za-z_-]{30,}", r"tvly-[A-Za-z0-9]{20,}")
 
 

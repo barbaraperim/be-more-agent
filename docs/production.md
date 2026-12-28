@@ -219,8 +219,11 @@ automatically: removing access is never automatic.
 - **Already known:** acoustic echo cancellation and feedback are not validated physically. Piper
   and whisper.cpp are installed by hand. A backend crash while the music is ducked can lose the
   volume to restore. The backups are unencrypted.
-- **Removed or not here:** alarms and timers were removed on 2026-12-24 (e283b70). Video mode
-  (YouTube) is not in `main`; it is being finalized separately.
+- **Video mode and autoplay:** the YouTube player is an iframe from another site. The policy's
+  `AutoplayAllowlist` applies to the whole BMO page, iframes included, like the old
+  `--autoplay-policy` flag did ([video-mode.md](video-mode.md) measured it with the flag). Check
+  that a video starts with sound on the Pi (checklist row 29).
+- **Removed:** alarms and timers were removed on 2026-12-24 (e283b70).
 
 ## 10. Tests: what was run where
 

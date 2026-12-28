@@ -127,7 +127,8 @@ A throwaway page on `localhost` with the same player settings, in a separate kio
 
 - the player works from `http://localhost` (YouTube requires the page's address);
 - sound starts without a click under the kiosk's `--autoplay-policy=no-user-gesture-required`
-  (≈1 s after the player is ready);
+  (≈1 s after the player is ready). In production the Chromium policy's `AutoplayAllowlist`
+  gives the BMO page the same ([production.md](production.md));
 - 34 of 35 music videos played (25 Brazilian, 10 international); the one that failed was
   error 150 (the owner forbids embedding), although YouTube's oEmbed said it was fine;
 - at 800×450 YouTube picks 480p ("large"), AV1 decoded in software (dav1d); 0 dropped frames;
