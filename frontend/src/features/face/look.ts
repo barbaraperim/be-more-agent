@@ -30,7 +30,8 @@ export type Eyes =
   | 'heart' // 21: pixel hearts
   | 'ring' // 22: empty white eyes
   | 'twinkle' // 23: four-point sparkles
-  | 'spiral'; // 24: dizzy
+  | 'spiral' // 24: dizzy
+  | 'wince'; // squeezed shut, wrinkled: the eye someone just poked
 
 export type Mouth =
   | 'gentle' // 01/04: a soft smile
@@ -57,7 +58,8 @@ export type Mouth =
   | 'sleepy'
   | 'open' // yawning
   | 'talk' // speaking: the laugh mouth opening and closing
-  | 'playful'; // a cheeky grin with the tongue out (:P) while dodging a tap
+  | 'smirk' // a thin little smile with curled ends, while dodging a tap
+  | 'ouch'; // a tilted open "ai!": someone poked his eye
 
 export type Brows = 'none' | 'angry' | 'worried' | 'ponder' | 'arched' | 'cry' | 'calm';
 
@@ -115,11 +117,13 @@ export const BY_EXPRESSION: Record<Expression, Look> = {
 };
 
 /**
- * Dodging a tap (flee.ts): playful, a cheeky grin with the tongue out, the eyes on the finger
- * (Face.tsx shifts them towards it). Shown by the screen alone while he runs from the finger;
- * the expression itself does not change.
+ * Dodging a tap (flee.ts): a sly little smile, the eyes on the finger (Face.tsx shifts them
+ * towards it). Shown by the screen alone while he runs; the expression itself does not change.
  */
-export const FLEEING: Look = look('dot', 'playful', 'fugindo, brincalhão');
+export const FLEEING: Look = look('dot', 'smirk', 'fugindo, de canto de boca');
+
+/** A finger right on one eye: that eye squeezes shut (`wince`, Face.tsx) and he goes "ai!". */
+export const POKED: Look = look('dot', 'ouch', 'levou um dedo no olho');
 
 /** Eyes that blink when BMO is idle (the others are already closed, or are shapes). */
 const BLINKS: ReadonlySet<Eyes> = new Set(['dot', 'wide', 'calm', 'worried', 'sly', 'ring']);

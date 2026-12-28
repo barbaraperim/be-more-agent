@@ -266,9 +266,3 @@
 .face .face-body.fleeing {
   transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
-.face .tongue-out {
-  fill: var(--tongue);
-  stroke: var(--ink);
-  stroke-width: 4;
-  stroke-linejoin: round;
-}

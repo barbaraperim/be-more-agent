@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import type { AssistantStateName, Expression } from '../../protocol/events';
-import { canFlee, FLEE, fleeFrom, toViewBox, type FleeOffset } from './flee';
-import { faceLook, FLEEING, type Brows, type Extra, type Eyes, type Mouth } from './look';
+import { canFlee, FLEE, fleeFrom, hitEye, toViewBox, type FleeOffset } from './flee';
+import { faceLook, FLEEING, POKED, type Brows, type Extra, type Eyes, type Mouth } from './look';
 import './face.css';
 
 interface FaceProps {
@@ -34,25 +34,44 @@ export function Face({
   fleeOnTouch = false,
 }: FaceProps) {
   const [flee, setFlee] = useState<FleeOffset | null>(null);
+  const [poke, setPoke] = useState<Side | null>(null);
   const back = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unpoke = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
       if (back.current) clearTimeout(back.current);
+      if (unpoke.current) clearTimeout(unpoke.current);
     },
     [],
   );
   // Busy (listening, thinking, talking) or resting: he stops dodging and comes back.
-  const fleeing = flee !== null && canFlee(assistantState) && !yawning;
+  const free = canFlee(assistantState) && !yawning;
+  const fleeing = flee !== null && free;
+  const poked = poke !== null && free ? poke : null;
   const touch = (e: PointerEvent<SVGSVGElement>) => {
     onTouch();
-    if (!fleeOnTouch || yawning || !canFlee(assistantState)) return;
+    if (!fleeOnTouch || !free) return;
     const at = toViewBox({ x: e.clientX, y: e.clientY }, e.currentTarget.getBoundingClientRect());
-    setFlee((now) => fleeFrom(at, fleeing ? now : null));
     if (back.current) clearTimeout(back.current);
     back.current = setTimeout(() => setFlee(null), FLEE.returnMs);
+    // A finger right in his eye: "ai!", that eye squeezed shut (he stays where he is).
+    const eye = hitEye(at, fleeing ? flee : null);
+    if (eye !== null) {
+      setPoke(eye);
+      if (unpoke.current) clearTimeout(unpoke.current);
+      unpoke.current = setTimeout(() => setPoke(null), FLEE.pokeMs);
+      return;
+    }
+    setPoke(null);
+    setFlee((now) => fleeFrom(at, fleeing ? now : null));
   };
   const base = faceLook(expression, assistantState, speaking);
-  const shown = fleeing ? { ...base, ...FLEEING, blink: false } : base;
+  const shown =
+    poked !== null
+      ? { ...base, ...POKED, blink: false }
+      : fleeing
+        ? { ...base, ...FLEEING, blink: false }
+        : base;
   const look = yawning
     ? {
         ...shown,
@@ -86,12 +105,14 @@ export function Face({
         {look.extras.map((e) => (BEHIND.has(e) ? <ExtraShape key={e} extra={e} /> : null))}
         <g
           className={look.blink ? 'eyes blink' : 'eyes'}
-          transform={offset ? `translate(${offset.look.x} ${offset.look.y})` : undefined}
+          transform={
+            offset && poked === null ? `translate(${offset.look.x} ${offset.look.y})` : undefined
+          }
         >
           {([-1, 1] as const).map((side) => (
             <g key={side} transform={`translate(${side < 0 ? LEFT : RIGHT} ${EYE_Y})`}>
               <g className={`eye eye-${look.eyes}`}>
-                <EyeShape eyes={look.eyes} side={side} />
+                <EyeShape eyes={poked === side ? 'wince' : look.eyes} side={side} />
               </g>
             </g>
           ))}
@@ -119,6 +140,13 @@ function EyeShape({ eyes, side }: { eyes: Eyes; side: Side }) {
   switch (eyes) {
     case 'dot':
       return <ellipse className="fill" rx={11} ry={13} />;
+    case 'wince': // poked: squeezed shut, a little wrinkled swirl
+      return (
+        <path
+          className="stroke fine"
+          d="M -18 -4 Q -10 -12 -2 -5 Q 6 2 14 -6 M -14 6 Q -6 -1 3 5 Q 10 10 17 4"
+        />
+      );
     case 'wide':
       return <ellipse className="fill" rx={15} ry={17} />;
     case 'content':
@@ -381,6 +409,11 @@ const OPEN: Partial<Record<Mouth, Open>> = {
   },
   oval: { d: 'M 189 176 a 11 16 0 1 0 22 0 a 11 16 0 1 0 -22 0 Z' },
   tiny: { d: 'M 189 166 a 11 6 0 1 0 22 0 a 11 6 0 1 0 -22 0 Z' },
+  // "ai!": a poked eye (a rounded mouth, tilted, the tongue filling its lower half)
+  ouch: {
+    d: 'M 186 166 C 184 152 208 146 214 156 L 222 182 C 226 196 200 204 194 190 Z',
+    tongue: { cx: 208, cy: 192, rx: 20, ry: 15 },
+  },
 };
 
 function MouthShape({ mouth }: { mouth: Mouth }) {
@@ -422,13 +455,12 @@ function MouthShape({ mouth }: { mouth: Mouth }) {
           <path className="inside" d="M 178 178 Q 200 160 222 178" />
         </g>
       );
-    case 'playful': // dodging a tap: a cheeky grin, the tongue out on one side (:P)
+    case 'smirk': // dodging a tap: a thin little smile, its ends curled up
       return (
-        <>
-          <path className="tongue-out" d="M 208 164 C 207 190 235 190 234 160 Z" />
-          <path className="stroke fine" d="M 221 167 V 178" />
-          <path className="stroke" d="M 160 150 Q 200 184 240 150" />
-        </>
+        <path
+          className="stroke thin"
+          d="M 168 150 Q 168 158 175 159 Q 200 170 225 159 Q 232 158 232 150"
+        />
       );
     case 'kiss': // 19: "3"
       return <path className="stroke thin" d={KISS} />;

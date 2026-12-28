@@ -1,5 +1,6 @@
 /**
- * A tap on BMO's face: he dodges away from the finger, playful, his eyes on it — docs/faces.md.
+ * A tap on BMO's face: he dodges away from the finger with a sly little smile, his eyes on it;
+ * a finger right on an eye pokes it instead ("ai!") — docs/faces.md.
  * Pure: where to go, given where the finger touched (in the face's 400×240 viewBox) and where
  * the face already is (taps while fleeing push him further).
  */
@@ -29,6 +30,10 @@ export const FLEE = {
   jitter: Math.PI / 3,
   /** How far the eyes shift towards the finger. */
   lookReach: 15,
+  /** A tap this close to an eye's center pokes it (a finger is wide). */
+  eyeReach: 34,
+  /** A poked eye stays squeezed this long. */
+  pokeMs: 1400,
   /** He comes back to the middle this long after the last tap. */
   returnMs: 2200,
 } as const;
@@ -79,6 +84,21 @@ export function lookAt(touch: Point, offset: Point): Point {
   if (d < 1) return { x: 0, y: 0 };
   const r = FLEE.lookReach;
   return { x: Math.round((dx / d) * r), y: Math.round((dy / d) * r * 0.7) };
+}
+
+/** The eyes' centers at rest (Face.tsx: LEFT, RIGHT, EYE_Y). */
+export const EYES = { left: { x: 130, y: 95 }, right: { x: 270, y: 95 } } as const;
+
+/** Which eye the finger landed on (-1 left, 1 right), with the face at `offset`; or none. */
+export function hitEye(touch: Point, offset: Point | null): -1 | 1 | null {
+  const o = offset ?? { x: 0, y: 0 };
+  for (const [side, eye] of [
+    [-1, EYES.left],
+    [1, EYES.right],
+  ] as const) {
+    if (Math.hypot(touch.x - (eye.x + o.x), touch.y - (eye.y + o.y)) <= FLEE.eyeReach) return side;
+  }
+  return null;
 }
 
 /** A pointer position on the face's SVG, in viewBox units (it is letterboxed: "meet"). */

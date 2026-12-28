@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canFlee, FLEE, fleeFrom, lookAt, toViewBox } from './flee';
-import { FLEEING } from './look';
+import { canFlee, FLEE, fleeFrom, hitEye, lookAt, toViewBox } from './flee';
+import { FLEEING, POKED } from './look';
 
 /** A fixed sequence of "random" numbers. */
 const seq = (...values: number[]) => {
@@ -52,6 +52,16 @@ describe('BMO dodging a tap', () => {
     expect(lookAt({ x: 200, y: 120 }, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
   });
 
+  it('a finger on an eye pokes that eye, wherever the face has run to', () => {
+    expect(hitEye({ x: 130, y: 95 }, null)).toBe(-1);
+    expect(hitEye({ x: 285, y: 110 }, null)).toBe(1);
+    expect(hitEye({ x: 200, y: 120 }, null)).toBeNull(); // his nose: he dodges
+    expect(hitEye({ x: 200, y: 170 }, null)).toBeNull(); // his mouth
+    // run 60 to the right: his left eye is now at 190
+    expect(hitEye({ x: 190, y: 95 }, { x: 60, y: 0 })).toBe(-1);
+    expect(hitEye({ x: 130, y: 95 }, { x: 60, y: 0 })).toBeNull();
+  });
+
   it('only dodges while free (resting: the tap only wakes him)', () => {
     expect(canFlee('idle')).toBe(true);
     expect(canFlee('offline')).toBe(true);
@@ -67,8 +77,9 @@ describe('BMO dodging a tap', () => {
     expect(toViewBox({ x: 0, y: 60 }, rect)).toEqual({ x: 0, y: 0 });
   });
 
-  it('looks playful while dodging', () => {
+  it('smirks while dodging, says "ai!" when poked in the eye', () => {
     expect(FLEEING.extras).toEqual([]);
-    expect(FLEEING.mouth).toBe('playful');
+    expect(FLEEING.mouth).toBe('smirk');
+    expect(POKED.mouth).toBe('ouch');
   });
 });
