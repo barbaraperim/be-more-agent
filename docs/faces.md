@@ -49,8 +49,8 @@ Rosto-16 was left out (too close to 08).
 
 Touching BMO's face (awake: idle or offline) makes him **dodge away from the finger** in a random
 direction, with a sly little smile (`smirk`: thin and shallow, with a little ")" dimple across its
-corner, above and below the line, on the side he runs to), his eyes turned towards the finger the
-whole time (`FleeOffset.look`, up to 15 units). Each tap pushes him further from where he is; he
+corner, above and below the line, on the side he runs away from), his eyes turned towards the finger
+the whole time (`FleeOffset.look`, up to 15 units). Each tap pushes him further from where he is; he
 never leaves the screen (at most 90 × 45 of the 400 × 240 viewBox, slipping to the other side when
 cornered) and comes back to the middle 2.2 s after the last tap. It is the screen's own reaction
 (`face/flee.ts`, `FLEEING` in `face/look.ts`): his expression does not change and the backend only
