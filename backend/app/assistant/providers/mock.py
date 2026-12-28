@@ -118,6 +118,8 @@ _FAILURE_REPLIES = {
     "music_pairing_port_busy": "Alguma coisa está usando a porta do QR code. "
     "Alguém precisa olhar as configurações.",
     "music_not_configured": "O Spotify ainda não foi configurado neste BMO.",
+    "music_needs_reconnect": "Para a música tocar aqui no BMO, o Spotify precisa ser "
+    "conectado de novo. Fala 'BMO, conecta o Spotify' que eu mostro o QR code!",
     "music_no_device": "BMO não achou nenhum aparelho do Spotify ligado. "
     "Liga o alto-falante do BMO ou abre o Spotify em algum lugar?",
     "music_premium_required": "O Spotify só deixa o BMO tocar música com conta Premium.",

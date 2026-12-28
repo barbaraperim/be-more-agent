@@ -348,13 +348,16 @@ export const aiApi = {
 export interface SpotifyStatus {
   configured: boolean;
   connected: boolean;
+  /** The login lets Spotify play on BMO's own screen (an older one: connect again). */
+  canStream: boolean;
   deviceName: string;
   redirectUri: string;
   /** Phone login (QR code) is set up: SPOTIFY_RELAY_URI. */
   pairing: boolean;
 }
 
-/** Spotify connection (docs/spotify.md). Tokens stay on the backend. */
+/** Spotify connection (docs/spotify.md). Tokens stay on the backend (only the screen's web
+ * player gets the short-lived access token: features/music/webPlayer.ts). */
 export const spotifyApi = {
   status: () => request<SpotifyStatus>('GET', '/api/spotify/status'),
   /** Opened in a new tab: Spotify's login page, then back to the backend's callback. */

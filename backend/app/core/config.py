@@ -229,8 +229,8 @@ class Settings(BaseSettings):
     spotify_redirect_uri: str | None = Field(
         default=None, validation_alias=_alias("SPOTIFY_REDIRECT_URI")
     )
-    # The Spotify Connect device BMO prefers (go-librespot's name on the Pi). If it is not
-    # online, BMO uses whichever device is playing now.
+    # The name of BMO's own Spotify Connect device: the web player on his screen. If it is
+    # not online, BMO uses whichever device is playing now.
     spotify_device_name: str = Field(default="BMO", validation_alias=_alias("SPOTIFY_DEVICE_NAME"))
     # Connect from a phone (QR code): the HTTPS page Spotify returns to, which hands the code
     # to BMO on the local network. Register it in the Spotify app too. Empty: no QR login.
@@ -245,17 +245,9 @@ class Settings(BaseSettings):
     spotify_pair_host: str | None = Field(
         default=None, validation_alias=_alias("SPOTIFY_PAIR_HOST")
     )
-    # go-librespot's local API on the Pi (BMO as a Spotify Connect speaker; docs/music-mode.md).
-    # Used to read the playback state without the Web API and to lower BMO's own volume
-    # while he talks. Empty: not used (Spotify on a phone or computer while developing).
-    librespot_url: str | None = Field(
-        default="http://127.0.0.1:3678", validation_alias=_alias("LIBRESPOT_URL")
-    )
-    # Music mode: how often the Web API may be asked for the playback state (seconds). The
-    # local receiver is asked more often (it costs nothing).
+    # Music mode: how often the Web API may be asked for the playback state (seconds). What
+    # the screen's own player reports is used in between (it costs nothing).
     music_poll_s: float = Field(default=5.0, ge=2.0, le=60.0)
-    # Spotify on BMO while someone talks: its volume drops to this share of the original.
-    music_duck_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
     # --- Wi-Fi from the screen (docs/network.md) ---
     # "auto": NetworkManager (nmcli) in device mode when present, a simulation otherwise.
     network_adapter: Literal["auto", "nmcli", "simulated"] = "auto"

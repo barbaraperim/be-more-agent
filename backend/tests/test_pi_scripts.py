@@ -129,7 +129,6 @@ echo '<script src="./assets/new.js"></script>' >"$out/index.html"
         "HOME": str(home),
         "USER": os.environ.get("USER", "bmo"),
         "FAKE_LOG": str(tmp_path / "calls.log"),
-        "BMO_SKIP_LIBRESPOT": "1",
         "LANG": "C.UTF-8",
     }
     (tmp_path / "calls.log").write_text("")
@@ -237,11 +236,26 @@ def test_voice_effect_is_optional_and_never_assumes_a_wheel(tmp_path: Path) -> N
     assert "✔ efeito de voz do BMO (pyworld)" in ok.stdout
 
 
-def test_librespot_unit_passes_its_flags_with_two_dashes() -> None:
-    """go-librespot reads "-config_dir" as "-c onfig_dir" and exits ("invalid config override
-    format"), so the receiver restarted forever and Spotify had no BMO to play on."""
-    unit = (REPO / "deploy" / "pi" / "bmo-librespot.service").read_text()
-    (exec_start,) = [line for line in unit.splitlines() if line.startswith("ExecStart=")]
-    args = exec_start.split()[1:]
-    assert "--config_dir" in args
-    assert not [a for a in args if a.startswith("-") and not a.startswith("--") and len(a) > 2]
+def test_update_removes_the_old_spotify_receiver(tmp_path: Path) -> None:
+    """Spotify refuses go-librespot the audio keys: an update stops and removes it (its folder
+    holds the paired account's credentials), and leaves the rest alone."""
+    root, env = fake_repo(tmp_path)
+    dist = root / "frontend" / "dist"
+    make_dist(dist)
+    build.write(dist, root)
+    home = Path(env["HOME"])
+    unit = home / ".config" / "systemd" / "user" / "bmo-librespot.service"
+    binary = home / ".local" / "bin" / "go-librespot"
+    state = home / ".config" / "go-librespot" / "state.json"
+    for f in (unit, binary, state):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x")
+    out = run(root, env, "--update")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "receptor go-librespot antigo removido" in out.stdout
+    assert "systemctl --user disable --now bmo-librespot.service" in calls(env)
+    assert not unit.exists() and not binary.exists() and not state.parent.exists()
+    assert (root / "data" / "save.json").read_text() == '{"keep": true}'
+    # Nothing to remove the next time: no line about it.
+    again = run(root, env, "--update")
+    assert "go-librespot" not in again.stdout

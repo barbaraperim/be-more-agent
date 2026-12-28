@@ -1,8 +1,8 @@
 # Audio focus
 
 Who may make sound right now, and what the others do meanwhile. One manager on the screen
-(`frontend/src/features/audio/focus.ts`); the backend only applies its decision to Spotify
-(`backend/app/music/player.py`).
+(`frontend/src/features/audio/focus.ts`). Spotify plays on the screen too (the web player,
+`frontend/src/features/music/webPlayer.ts`), so its decision is applied right there.
 
 ## Owners and priorities
 
@@ -12,7 +12,7 @@ Who may make sound right now, and what the others do meanwhile. One manager on t
 | `speech`     | 70       | BMO's voice (Piper or the browser)                           |
 | `rhythm`     | 60       | the rhythm minigame                                          |
 | `game`       | 40       | personal recordings played in the RPG (`claimFocus('game')`) |
-| `music`      | 20       | Spotify (held by `features/music/focusBridge.ts`)            |
+| `music`      | 20       | Spotify (held by `features/music/webPlayer.ts`)              |
 | `effects`    | 10       | short sounds                                                 |
 
 A sound asks for a **lease**: `audioFocus.request(owner, { onLoss, onChange })` returns a
@@ -53,32 +53,36 @@ does not stop the others or the subscribers.
 
 ## Spotify
 
-The bridge posts the music lease's state to `POST /api/music/focus` (screen only, coalesced).
-The backend then acts **only on BMO's own receiver** (go-librespot, local API):
+The web player holds the music lease and acts **only on itself** (the SDK player, BMO's own
+Connect device), never on a phone or a TV playing the same account:
 
-- `ducked`: volume × `BMO_MUSIC_DUCK_RATIO` (0.3), remembering the old volume;
+- `ducked`: volume × 0.3 (`DUCK_RATIO`), remembering the old volume;
 - `suspended`: also pauses, remembering that focus paused it;
 - `active`: resumes only if focus paused it, and restores the volume only if it is still
   the ducked value.
 
-If the receiver does not answer just then (go-librespot restarting), the volume and the
-resume stay **owed**: they are forgotten only once the receiver really took them, and are
-retried on the next focus change or the music mode's next poll. On the screen, a focus
-change the backend did not get (backend restarting) is sent again after 2 s, 4 s, … up to
-every 30 s, until it arrives. A backend that crashes while the music is ducked forgets the
-old volume (it is kept in memory only): the music stays at the ducked level until the
-person changes it.
+Changes are coalesced: quick talk/stop/talk sequences end in the last state, applied once
+each, in order. If the player is not ready just then (Spotify's connection dropped), the
+volume and the resume stay **owed**: they are forgotten only once applied, and are tried
+again on the next focus change or the player's next 15 s tick. A page that reloads while the
+music is ducked forgets the old volume (it is kept in memory only): the music stays at the
+ducked level until the person changes it.
 
-The person always wins: pressing play, pause, next or changing the volume (buttons, voice,
-the Spotify app through BMO's controls) clears what focus remembered. A song paused by the
-person during an interruption stays paused. Music playing on **another device** (phone,
-TV) is never ducked or paused: that is the person's business.
+The person always wins. The backend counts every playback or volume request (voice tools and
+the music mode's buttons) and answers the counts to each report of the player; before
+resuming or restoring, the player asks again and leaves alone what the person changed:
 
-`GET /api/device/diagnostics` shows the Spotify focus state (`Foco de áudio`).
+- a song the person paused (or skipped) during an interruption is not resumed by focus;
+- a volume the person asked for stays, even if it happens to equal the ducked one;
+- a volume moved in the Spotify app (not through BMO) differs from the ducked one: it stays;
+- music resumed from the Spotify app during a rhythm song is not resumed a second time.
+
+`GET /api/device/diagnostics` shows the Spotify focus state the player last reported
+(`Foco de áudio`).
 
 ## Known limits
 
 - The RPG's own music and effects hold no lease (only rhythm songs and personal
   recordings do): adding them would change how the game sounds, out of scope here.
-- There is no echo cancellation for go-librespot's output: music from BMO's own speaker can
-  wake the wake word. Ducking during a turn helps; a loud song can still false-trigger.
+- There is no echo cancellation for the music: Spotify from BMO's own speaker can wake the
+  wake word. Ducking during a turn helps; a loud song can still false-trigger.
