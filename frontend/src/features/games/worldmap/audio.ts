@@ -119,7 +119,11 @@ export class GameAudio {
         volume: volume * this.settings.data.musicVolume,
       });
       sound.play();
+      let stopped = false;
       const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        scene.events.off('shutdown', stop);
         sound.stop();
         sound.destroy();
       };
@@ -129,6 +133,9 @@ export class GameAudio {
         stop,
         fadeOut: (ms: number) => {
           if (ms <= 0) return stop();
+          // The sound manager is global but the tween is the scene's: if the scene closes
+          // before the fade ends (a skipped journey), the tween dies and the loop would play on.
+          scene.events.once('shutdown', stop);
           scene.tweens.add({ targets: sound, volume: 0, duration: ms, onComplete: stop });
         },
       };
