@@ -244,6 +244,7 @@ class Runtime:
         # The video mode (docs/video-mode.md): YouTube search here, the player on the screen.
         self.video = VideoSession(YouTubeSearch(s.youtube_api_key), self.controller, self.emit)
         self.controller.on_video_state = self.video.report
+        self.controller.on_video_menu = self.video.menu
         self.network = NetworkService(
             create_network(s.network_adapter, s.device_mode),
             on_change=self._network_changed,

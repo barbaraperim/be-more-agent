@@ -418,8 +418,8 @@ focus stops speech immediately.
 
 `companion` (BMO's face) · `game` (the RPG) · `sleep` (calm face; the assistant's `sleeping`
 state) · `photos` (the photo gallery over the face, [photos.md](photos.md); ▼ on the face opens it) ·
-`music` ([music-mode.md](music-mode.md); ▲) · `video` (a YouTube video,
-[video-mode.md](video-mode.md); by voice) · `settings` (Wi-Fi and power,
+`music` ([music-mode.md](music-mode.md); ▲) · `video` (a YouTube video or the video menu,
+[video-mode.md](video-mode.md); by voice or ◀) · `settings` (Wi-Fi and power,
 [network.md](network.md), [power.md](power.md); ▶) · `shutdown` ([power.md](power.md)).
 The backend's `DeviceController` derives the mode and sends `app_mode` events; the screen
 shows it, the dashboard labels it. A camera capture (M4) is a short overlay, not a mode.

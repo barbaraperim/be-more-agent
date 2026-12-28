@@ -54,3 +54,74 @@
   gap: 0.35em;
   opacity: 0.85;
 }
+
+/* The menu (no list open): BMO's screen colours, like the settings. Same layer as the video. */
+.video-menu {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  padding: 0.8em 1.2em 0.6em;
+  background: var(--screen);
+  color: var(--ink);
+  font-size: clamp(12px, 4.4cqh, 24px);
+}
+.video-menu-title {
+  margin: 0;
+  font-size: 1.25em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.video-menu-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+}
+.video-menu-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  padding: 0.3em 0.6em;
+  border: 3px solid transparent;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.video-menu-list li.selected {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.video-result-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.video-result-channel {
+  flex-shrink: 0;
+  max-width: 35%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.75em;
+  font-weight: 600;
+  opacity: 0.75;
+}
+.video-menu-error {
+  margin: auto 0;
+  text-align: center;
+  font-weight: 700;
+}
+.video-menu-hint {
+  margin: auto 0 0;
+  text-align: center;
+  font-size: 0.75em;
+  font-weight: 600;
+  opacity: 0.8;
+}

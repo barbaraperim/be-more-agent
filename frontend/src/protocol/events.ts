@@ -112,7 +112,7 @@ const providerName = z
   .regex(/^[a-z_]+$/);
 const toolName = z.string().min(1).max(64);
 /** A video of the video mode: YouTube's 11-character id, never a URL. */
-const videoItem = z.strictObject({
+export const videoItem = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
   title: z.string().min(1).max(200),
   channel: z.string().max(100),

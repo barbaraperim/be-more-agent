@@ -61,6 +61,17 @@ describe('bmoReducer', () => {
     expect(s.videoControl).toBeNull();
   });
 
+  it('B on the player drops the list: the mode stays, on its menu', () => {
+    const items = [{ id: 'aaaaaaaaaaa', title: 'Um', channel: '' }];
+    let s = bmoReducer(initialState, { type: 'video_queue', seq: 1, items, index: 0 });
+    s = bmoReducer(s, { type: 'app_mode', mode: 'video' });
+    s = bmoReducer(s, { type: 'video_control', action: 'pause' });
+    s = bmoReducer(s, { type: 'video_menu' });
+    expect(s.mode).toBe('video');
+    expect(s.video).toBeNull();
+    expect(s.videoControl).toBeNull();
+  });
+
   it('tracks the mode and memory changes', () => {
     let s = bmoReducer(initialState, { type: 'app_mode', mode: 'sleep' });
     expect(s.mode).toBe('sleep');

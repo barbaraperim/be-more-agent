@@ -21,7 +21,8 @@ an open or saved one connects right away), **Desconectar** (the current one),
 D-pad moves, A presses the key, △ deletes, B cancels. Layers: lower case, upper case
 (`ABC`/`abc`), digits and symbols (`?!@`, `#+=`) together covering all printable ASCII; space,
 ⌫, **mostrar/ocultar** (passwords only), **cancelar**, **OK**. Passwords show as dots by
-default. A hidden network asks its name, then its password (empty means an open network).
+default. The same keyboard (`KeyboardView.tsx`) types the video search
+([video-mode.md](video-mode.md)), where a tap on a key presses it too. A hidden network asks its name, then its password (empty means an open network).
 
 ## States
 

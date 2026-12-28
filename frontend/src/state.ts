@@ -47,7 +47,9 @@ export type BmoAction =
   /** The "connected!" / "failed" card closed itself. */
   | { type: 'pairing_dismissed' }
   /** The screen closed a game on its own (B button, game finished, or offline). */
-  | { type: 'game_closed_locally' };
+  | { type: 'game_closed_locally' }
+  /** B on the video player: its list is gone, the mode's menu shows (docs/video-mode.md). */
+  | { type: 'video_menu' };
 
 export const initialState: BmoState = {
   expression: 'neutral',
@@ -103,6 +105,8 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
         video: { seq: action.seq, items: action.items, index: action.index },
         videoControl: null,
       };
+    case 'video_menu':
+      return { ...state, video: null, videoControl: null };
     case 'video_control':
       return { ...state, videoControl: { action: action.action, id: ++seq } };
     case 'memory_changed':

@@ -295,6 +295,46 @@ async def test_voice_controls_need_the_mode_open() -> None:
     assert sent[-1] == VideoControlEvent(action="next")
 
 
+async def test_the_menu_opens_without_a_list_and_old_reports_are_ignored() -> None:
+    video, controller, sent = session()
+    await video.show((V1, V2))
+    await controller.handle_client_event(VideoStateEvent(seq=1, index=0, status="playing"))
+    video.back_to_menu()  # B on the player
+    assert video.open and video.items == () and video.status == "idle" and not video.playing
+    assert video.queue_event() is None  # a screen that reconnects gets the menu
+    await controller.handle_client_event(VideoStateEvent(seq=1, index=0, status="playing"))
+    assert not video.playing  # the destroyed player's last news
+    await controller.close_overlay("video")
+    assert await video.menu() and controller.mode == "video"
+    assert not any(isinstance(e, VideoQueueEvent) for e in sent[-1:])
+    await controller.open_game()
+    await controller.close_overlay()
+    assert not await video.menu()  # never over the game
+
+
+async def test_a_typed_search_plays_from_the_video_picked() -> None:
+    api = FakeYouTube(body={"items": [item(V1.id, "Um"), item(V2.id, "Dois")]})
+    video, controller, sent = session(api)
+    assert not await video.play_found(0)  # nothing searched yet
+    found = await video.search_typed("queen")
+    assert [v.id for v in found] == [V1.id, V2.id]
+    assert not await video.play_found(2)
+    assert await video.play_found(1)
+    queue = sent[-2]
+    assert isinstance(queue, VideoQueueEvent) and queue.index == 1
+    assert [i.id for i in queue.items] == [V1.id, V2.id]
+    assert controller.mode == "video" and video.index == 1
+
+
+async def test_left_on_the_face_opens_the_video_menu(tmp_path: Path) -> None:
+    with client(tmp_path) as c:
+        rt = c.app.state.runtime  # type: ignore[attr-defined]
+        await rt.controller.handle_button("left", "press")
+        assert rt.controller.mode == "video" and rt.video.items == ()
+        await rt.controller.handle_button("left", "press")  # the menu owns the buttons now
+        assert rt.controller.mode == "video"
+
+
 async def test_the_diagnostics_view_has_no_titles_nor_searches() -> None:
     video, _, _ = session()
     await video.find("Os Mutantes")
@@ -494,6 +534,45 @@ def test_a_screen_that_reconnects_gets_the_list_before_the_mode(tmp_path: Path) 
             ws.send_json({"type": "overlay_closed", "overlay": "video"})
             assert ws.receive_json() == {"type": "app_mode", "mode": "companion"}
         assert rt.video.index == 1 and not rt.video.open
+
+
+LOCAL = {"X-BMO-Local": "1"}
+
+
+def test_the_menu_routes_search_and_play_for_the_screen_only(tmp_path: Path) -> None:
+    api = FakeYouTube(body={"items": [item(V1.id, "Um &amp; dois"), item(V2.id, "Três")]})
+    with client(tmp_path, youtube_api_key=KEY) as c:
+        rt = c.app.state.runtime  # type: ignore[attr-defined]
+        rt.video.search = search(api)
+        assert c.post("/api/video/search", json={"query": "queen"}).status_code == 403
+        assert c.get("/api/video/status", headers=LOCAL).json() == {"configured": True}
+        r = c.post("/api/video/search", json={"query": "  queen   live "}, headers=LOCAL)
+        assert r.status_code == 200
+        assert r.json()["items"][0] == {"id": V1.id, "title": "Um & dois", "channel": "Canal"}
+        assert api.requests[-1].url.params["q"] == "queen live"
+        assert c.post("/api/video/search", json={"query": "   "}, headers=LOCAL).status_code == 422
+        assert c.post("/api/video/play", json={"index": 5}, headers=LOCAL).status_code == 409
+        assert c.post("/api/video/play", json={"index": 1}, headers=LOCAL).status_code == 204
+        assert rt.controller.mode == "video" and rt.video.index == 1
+        assert c.post("/api/video/menu", headers=LOCAL).status_code == 204
+        assert rt.controller.mode == "video" and rt.video.items == ()
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "code", "http"),
+    [
+        (200, {"items": []}, "not_found", 404),
+        (403, {"error": {"errors": [{"reason": "quotaExceeded"}]}}, "quota_exceeded", 429),
+        (500, {}, "unavailable", 503),
+    ],
+)
+def test_a_typed_search_that_fails_says_why(
+    tmp_path: Path, status: int, body: Any, code: str, http: int
+) -> None:
+    with client(tmp_path, youtube_api_key=KEY) as c:
+        c.app.state.runtime.video.search = search(FakeYouTube(status, body))  # type: ignore[attr-defined]
+        r = c.post("/api/video/search", json={"query": "queen"}, headers=LOCAL)
+        assert (r.status_code, r.json()["detail"]) == (http, code)
 
 
 def test_the_video_capability_needs_a_key(tmp_path: Path) -> None:

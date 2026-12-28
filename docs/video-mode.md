@@ -1,12 +1,14 @@
 # Video mode (YouTube)
 
-"BMO, mostra o clipe de Os Mutantes": the video fills the screen in place of BMO's face, in
-YouTube's own embedded player; B brings BMO back. It is for watching videos; listening to
+"BMO, mostra o clipe de Os Mutantes", or ◀ on the face and a search typed on BMO's keyboard:
+the video fills the screen in place of BMO's face, in YouTube's own embedded player; B goes
+back. It is for watching videos; listening to
 music in the background stays with Spotify ([spotify.md](spotify.md)).
 
 Backend `app/video/` (`youtube.py`: the search; `session.py`: the list on the screen), the
-tools in `app/assistant/tools.py`; frontend `features/video/` (`VideoMode.tsx`,
-`videoPlayer.ts`, `youtubeApi.ts`, `video.css`).
+tools in `app/assistant/tools.py`, the menu's routes in `app/api/video.py`; frontend
+`features/video/` (`VideoScreen.tsx`: menu or player; `VideoMenu.tsx` + `videoMenu.ts`: the
+menu; `VideoMode.tsx` + `videoPlayer.ts`: the player; `youtubeApi.ts`, `video.css`).
 
 ## Opening and leaving
 
@@ -19,14 +21,36 @@ tools in `app/assistant/tools.py`; frontend `features/video/` (`VideoMode.tsx`,
 - It is an app mode (`video`) in `DeviceController`, like the gallery, the music mode and the
   settings: one overlay at a time (it replaces another one), never over the game, shutdown
   above all.
-- B goes back to the face and **the video stops** (YouTube forbids playing in the
-  background). "fecha o vídeo" does the same after BMO's answer.
+- **◀ on the face** opens the mode on its menu (below), with no video.
+- B on the video goes back to the menu and **the video stops** (YouTube forbids playing in
+  the background); B on the menu goes back to the face. "fecha o vídeo" goes straight to the
+  face after BMO's answer.
 - Resting closes it, however it starts (by himself, asked, the triangle held): waking up
   comes back to BMO's face, never to a video.
 
+## The menu
+
+◀ on the face, or B on a video. It has BMO's screen colours, like the settings.
+
+- **Buscar vídeo** opens BMO's on-screen keyboard (the Wi-Fi password's, `KeyboardView.tsx`):
+  ✚ moves, A types the key, △ deletes, **OK** searches, B goes back. A tap on a key (the
+  touchscreen) types it too.
+- The 5 results (title and channel): ▲ ▼ choose, A (or a tap) plays the list **from that
+  one**, B goes back to the keyboard with the text still there.
+- B on a video picked here comes back to these results. The typed text stays until the
+  mode closes.
+- While BMO's face is needed (a conversation), the menu hides like the video; a voice request
+  ("mostra o clipe de …") opens its video from the menu too.
+- A failed search says why (no internet, quota gone, key refused, nothing found); A tries
+  again.
+- The search goes through the backend (`POST /api/video/search`, then `POST
+/api/video/play` with the index picked, `POST /api/video/menu` when B leaves a video), for
+  this screen only (`X-BMO-Local`, like the music buttons): the key never reaches the screen,
+  and the results are kept there so only one of them can be played.
+
 ## Buttons
 
-The project's convention, as in the music mode:
+On a video, the project's convention, as in the music mode:
 
 | Button         | Does                                              |
 | -------------- | ------------------------------------------------- |
@@ -35,7 +59,7 @@ The project's convention, as in the music mode:
 | ▲ ▼            | the video's volume (10 steps, remembered)         |
 | △ tap (SELECT) | talk to BMO ("Hey BMO" also works in this mode)   |
 | △ hold (START) | sleep, as everywhere                              |
-| B (green)      | back to the face; the video stops                 |
+| B (green)      | back to the menu; the video stops                 |
 
 By voice: "pausa o vídeo", "continua o vídeo", "próximo vídeo" (also "pula esse vídeo"),
 "fecha o vídeo".

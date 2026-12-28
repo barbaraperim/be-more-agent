@@ -1,7 +1,8 @@
 /**
  * BMO's on-screen keyboard, driven by the physical buttons (docs/network.md): the D-pad
  * moves, A presses the key, B cancels, △ deletes. Lower and upper case, digits, symbols,
- * space, delete, show/hide (for passwords), confirm and cancel.
+ * space, delete, show/hide (for passwords), confirm and cancel. A tap on a key (the
+ * touchscreen) presses it too, where the screen offers it (the video search).
  *
  * The text lives only in the component that shows the keyboard (React state): never in the
  * app's store, local storage, logs or anything sent to the assistant.
@@ -136,6 +137,16 @@ export function press(state: KeyboardState, opts: KeyboardOptions): KeyboardResu
     case 'confirm':
       return { state, done: 'confirm' };
   }
+}
+
+/** A tap on a key (the touchscreen): that key, pressed. */
+export function tapKey(
+  state: KeyboardState,
+  row: number,
+  col: number,
+  opts: KeyboardOptions,
+): KeyboardResult {
+  return press({ ...state, row, col }, opts);
 }
 
 /** One physical button on the keyboard. */

@@ -79,63 +79,6 @@
   opacity: 0.8;
 }
 
-/* The on-screen keyboard. */
-.kb-field {
-  min-height: 1.6em;
-  padding: 0.2em 0.5em;
-  border: 3px solid var(--ink);
-  border-radius: 8px;
-  font-family: ui-monospace, monospace;
-  font-size: 1.1em;
-  overflow: hidden;
-  white-space: pre;
-  text-overflow: ellipsis;
-}
-.kb-caret {
-  display: inline-block;
-  width: 0.12em;
-  height: 1em;
-  margin-left: 0.05em;
-  vertical-align: -0.12em;
-  background: var(--ink);
-  animation: kb-blink 1s steps(1) infinite;
-}
-@keyframes kb-blink {
-  50% {
-    opacity: 0;
-  }
-}
-.kb {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2em;
-}
-.kb-row {
-  display: flex;
-  gap: 0.2em;
-  justify-content: center;
-}
-.kb-key {
-  min-width: 1.9em;
-  padding: 0.15em 0.3em;
-  text-align: center;
-  border: 2px solid color-mix(in srgb, var(--ink) 40%, transparent);
-  border-radius: 6px;
-  font-family: ui-monospace, monospace;
-  font-weight: 700;
-}
-.kb-space {
-  min-width: 6em;
-}
-.kb-confirm {
-  min-width: 3em;
-}
-.kb-key.selected {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--screen);
-}
-
 /* Power. */
 .power-confirm {
   flex: 1;
@@ -208,7 +151,6 @@
   opacity: 0.75;
 }
 @media (prefers-reduced-motion: reduce) {
-  .kb-caret,
   .shutdown-face .face {
     animation: none;
   }
