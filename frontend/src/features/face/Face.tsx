@@ -455,13 +455,8 @@ function MouthShape({ mouth }: { mouth: Mouth }) {
           <path className="inside" d="M 178 178 Q 200 160 222 178" />
         </g>
       );
-    case 'smirk': // dodging a tap: a thin little smile, its ends curled up
-      return (
-        <path
-          className="stroke thin"
-          d="M 168 150 Q 168 158 175 159 Q 200 170 225 159 Q 232 158 232 150"
-        />
-      );
+    case 'smirk': // dodging a tap: a thin, shallow, lopsided smile with a little dimple on the left
+      return <path className="stroke thin" d="M 159 150 Q 160 157 166 158 Q 200 170 240 155" />;
     case 'kiss': // 19: "3"
       return <path className="stroke thin" d={KISS} />;
     case 'pixel': // 21
