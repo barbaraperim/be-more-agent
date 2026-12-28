@@ -34,6 +34,7 @@ from app.core.config import Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
 from app.device.rest import Backlight, RestPolicy
+from app.device.volume import VolumeAdapter, create_volume
 from app.game.adventure import ACK_FACES, Acknowledger, AdventureLedger, acknowledgement
 from app.hardware import Hardware, MockHardware, create_hardware
 from app.music.librespot import LibrespotClient
@@ -178,6 +179,7 @@ class Runtime:
     music: MusicPlayer = field(init=False)
     network: NetworkService = field(init=False)
     power: PowerService = field(init=False)
+    volume: VolumeAdapter = field(init=False)
     photos: PhotoAlbum = field(init=False)
     shares: PhotoShares = field(init=False)
     backups: BackupService = field(init=False)
@@ -354,6 +356,7 @@ class Runtime:
         )
         self.controller.assistant = self.assistant
         self.controller.on_game = self._game_changed
+        self.volume = create_volume(s.volume_adapter, s.device_mode)
         self.power = PowerService(
             create_power(s.power_adapter, s.device_mode),
             self._shutdown_steps,
