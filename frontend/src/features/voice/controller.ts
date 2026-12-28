@@ -37,11 +37,13 @@ import { WakeWordPipeline } from './wakeword/pipeline';
  * Answers are spoken sentence by sentence through a TextToSpeechProvider.
  */
 
-/** What BMO sometimes says while thinking (never the answer itself). */
+/**
+ * What BMO sometimes says while thinking (never the answer itself). It is picked before BMO
+ * knows what was asked, so it must fit a question and a command alike ("feche o vídeo").
+ */
 export const THINKING_SOUNDS = [
   'Hmmm...',
   'Humm, deixa o BMO pensar...',
-  'Hmm, boa pergunta!',
   'Ooh... deixa eu ver.',
   'Hmmm, hmmm...',
   'Deixa o BMO ver...',
