@@ -70,7 +70,7 @@ describe('virtual keyboard', () => {
     s = keyboardButton(s, 'a', { secret: true, maxLength: 64 }).state;
     s = type(s, true, 'X1');
     expect(s.text).toBe('bmoX1');
-    s = keyboardButton(s, 'select', { secret: true, maxLength: 64 }).state; // △ deletes
+    s = keyboardButton(s, 'select', { secret: true, maxLength: 64 }).state; // the triangle deletes
     expect(s.text).toBe('bmoX');
     const reveal = keysFor(s.layer, true)[4]!.findIndex((k) => k.kind === 'reveal');
     s = keyboardButton({ ...s, row: 4, col: reveal }, 'a', { secret: true, maxLength: 64 }).state;

@@ -241,7 +241,7 @@ function rows(screen: Screen, account: AccountView | null): number {
   return 0;
 }
 
-/** One physical button. △ (SELECT) talks to BMO, except on the keyboard, where it deletes. */
+/** One physical button. The triangle (SELECT) talks to BMO, except on the keyboard, where it deletes. */
 export function menuButton(
   state: MenuState,
   account: AccountView | null,

@@ -103,7 +103,7 @@ def test_face_buttons_open_music_and_settings_one_at_a_time() -> None:
     controller, _ = make_controller()
     run(controller.handle_button("up", "press"))
     assert controller.mode == "music"
-    # The music mode owns the buttons: ▼ does not open the gallery on top of it.
+    # The music mode owns the buttons: down does not open the gallery on top of it.
     run(controller.handle_button("down", "press"))
     assert controller.mode == "music"
     run(controller.handle_client_event(OverlayClosedEvent(overlay="settings")))

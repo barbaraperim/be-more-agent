@@ -7,7 +7,7 @@ Backend `app/network/` (`manager.py`: adapters, `service.py`: states and side ef
 
 ## Opening
 
-▶ on BMO's face opens **Configurações** → **Wi-Fi**. ▲ ▼ choose, A opens or confirms,
+▶ on BMO's face opens **Configurações** → **Wi-Fi**. Up/down choose, A opens or confirms,
 B goes back. The Wi-Fi screen shows the current network, its signal and whether the
 internet answers, then the networks around (one row per name, the strongest access point,
 🔒 for a password), **Procurar redes de novo** and **Rede oculta**.
@@ -18,7 +18,7 @@ an open or saved one connects right away), **Desconectar** (the current one),
 
 ## On-screen keyboard
 
-D-pad moves, A presses the key, △ deletes, B cancels. Layers: lower case, upper case
+D-pad moves, A presses the key, the triangle deletes, B cancels. Layers: lower case, upper case
 (`ABC`/`abc`), digits and symbols (`?!@`, `#+=`) together covering all printable ASCII; space,
 ⌫, **mostrar/ocultar** (passwords only), **cancelar**, **OK**. Passwords show as dots by
 default. The same keyboard (`KeyboardView.tsx`) types the video search

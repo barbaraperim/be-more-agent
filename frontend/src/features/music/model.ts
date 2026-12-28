@@ -56,7 +56,7 @@ export type MusicEffect =
 /**
  * The buttons (the project's convention: red = A confirms, green = B goes back; the
  * triangle's tap is SELECT, its hold START stays "sleep" everywhere):
- * A play/pause · ◀ ▶ previous/next · ▲ ▼ volume · △ tap: talk to BMO · B back to the face.
+ * A play/pause · ◀ ▶ previous/next · up/down volume · triangle tap: talk to BMO · B back to the face.
  * Leaving never stops the music.
  */
 export function musicButton(button: ButtonName, status: MusicStatus | null): MusicEffect {
@@ -238,10 +238,10 @@ export const STATUS_LINES: Record<MusicStatus, string> = {
 };
 
 export const STATUS_HINTS: Record<MusicStatus, string> = {
-  playing: 'A: pausar · ◀ ▶: faixa · ▲ ▼: volume · △: falar · B: sair',
-  paused: 'A: tocar · ◀ ▶: faixa · ▲ ▼: volume · △: falar · B: sair',
+  playing: 'A: pausar · ◀ ▶: faixa · Setas: volume · ▲: falar · B: sair',
+  paused: 'A: tocar · ◀ ▶: faixa · Setas: volume · ▲: falar · B: sair',
   loading: 'B: sair',
-  idle: '△: pedir uma música · B: sair',
+  idle: '▲: pedir uma música · B: sair',
   offline: 'A: tentar de novo · B: sair',
   no_device: 'A: tentar de novo · abra o Spotify em um aparelho · B: sair',
   not_connected: 'A: conectar pelo celular · B: sair',
