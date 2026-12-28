@@ -105,12 +105,13 @@ After the update:
 
 ## 3. Automated tests
 
-On the 2026-12-28 hardening branch, in a worktree:
+On the 2026-12-28 hardening branch, in a worktree, on main 0693915 and again, with the same
+results, after merging main at 9b702e3:
 
 - `make test`: backend **1003 passed**, 2 skipped, **1 failed**:
   `test_provider_switching_needs_no_other_change` needs `google-genai`, which is not installed
   in the PC's venv (it fails the same way without this change; the Pi installs it). Frontend
-  **1309 passed**, 1 skipped (on main 0693915).
+  **1309 passed**, 1 skipped.
 - `make lint` and `make build`: exit 0. `bash -n` on `install.sh`, `bmo.sh`, `kiosk.sh`: ok
   (shellcheck is not installed there).
 - Before the hardening: backend 977 passed, frontend 1299 passed. The new tests use fakes (GPIO,
