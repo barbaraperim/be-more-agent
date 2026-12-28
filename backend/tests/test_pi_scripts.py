@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from app.device import build
+from app.device import build, labwc
 from app.protocol import PROTOCOL_VERSION
 
 REPO = Path(__file__).resolve().parents[2]
@@ -81,6 +81,7 @@ def fake_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
         "deploy/pi/50-bmo.rules",
         "deploy/pi/chromium-policy.json",
         "scripts/pi/bmo.sh",
+        "backend/app/device/labwc.py",
     ):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / rel, root / rel)
@@ -420,6 +421,8 @@ def test_bmo_uninstall_keeps_data_and_backs_up_the_autostart(tmp_path: Path) -> 
     autostart.parent.mkdir(parents=True)
     kiosk_line = f"{root}/deploy/pi/kiosk.sh &"
     autostart.write_text(f"swaybg -c '#000' &\n{kiosk_line}\n")
+    rcxml = autostart.parent / "rc.xml"
+    rcxml.write_text(labwc.add_rule(TOUCH_RC) or "")
     (root / ".env").write_text("GROQ_API_KEY=keep\n")
 
     assert bmo(root, env, "uninstall").returncode == 1  # asks first
@@ -431,6 +434,56 @@ def test_bmo_uninstall_keeps_data_and_backs_up_the_autostart(tmp_path: Path) -> 
     assert autostart.read_text() == "swaybg -c '#000' &\n"
     backups = list(autostart.parent.glob("autostart.bak-*"))
     assert len(backups) == 1 and kiosk_line in backups[0].read_text()
+    assert rcxml.read_text() == TOUCH_RC  # the cursor rule is gone, the touch setting stays
+    assert len(list(rcxml.parent.glob("rc.xml.bak-*"))) == 1
     assert (root / ".env").read_text() == "GROQ_API_KEY=keep\n"
     assert (root / "data" / "save.json").read_text() == '{"keep": true}'
     assert not [c for c in calls(env) if c.startswith("sudo")]
+
+
+# --- the pointer: labwc's window rule (backend/app/device/labwc.py) ---------------------------
+
+TOUCH_RC = """<?xml version="1.0"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+\t<touch deviceName="11-0038 generic ft5x06 (00)" mapToOutput="DSI-2" mouseEmulation="yes"/>
+</openbox_config>
+"""
+
+
+def test_install_hides_the_pointer_when_the_kiosk_opens(tmp_path: Path) -> None:
+    """The full install adds the rule to the user's rc.xml once, keeping what Raspberry Pi OS
+    wrote there and a backup; bmo.sh status reports it."""
+    root, env = fake_repo(tmp_path)
+    make_dist(root / "frontend" / "dist")
+    build.write(root / "frontend" / "dist", root)
+    rcxml = Path(env["HOME"]) / ".config" / "labwc" / "rc.xml"
+    rcxml.parent.mkdir(parents=True)
+    rcxml.write_text(TOUCH_RC)
+    for _ in range(2):  # safe to repeat
+        out = run(root, env)
+        assert out.returncode == 0, out.stdout + out.stderr
+    text = rcxml.read_text()
+    assert text.count('identifier="bmo-kiosk"') == 1 and '<action name="HideCursor" />' in text
+    assert 'mouseEmulation="yes"' in text
+    assert [b.read_text() for b in rcxml.parent.glob("rc.xml.bak-*")] == [TOUCH_RC]
+    bins = Path(env["PATH"].split(":")[0])
+    stub(bins, "pgrep", "exit 1")
+    status = bmo(root, env, "status")
+    assert "cursor: escondido quando o kiosk abre" in status.stdout
+
+
+def test_labwc_rule_is_added_and_removed_without_touching_the_rest() -> None:
+    added = labwc.add_rule(TOUCH_RC)
+    assert added is not None and labwc.is_valid(added) and labwc.has_rule(added)
+    assert added.startswith(TOUCH_RC.split("</openbox_config>")[0])
+    assert labwc.add_rule(added) == added  # once
+    assert labwc.remove_rule(added) == TOUCH_RC
+    new = labwc.add_rule("")
+    assert new is not None and labwc.is_valid(new) and labwc.has_rule(new)
+    assert labwc.add_rule("<something_else/>") is None  # not a labwc config: left alone
+    # Reformatted by another tool: still found and removed, the other rules stay.
+    other = '<labwc_config><windowRules><windowRule identifier="Kodi" serverDecoration="yes"/>'
+    messy = other + '<windowRule  identifier="bmo-kiosk"><action name="HideCursor"/></windowRule>'
+    cleaned = labwc.remove_rule(messy + "</windowRules></labwc_config>")
+    assert not labwc.has_rule(cleaned) and 'identifier="Kodi"' in cleaned
+    assert labwc.is_valid(cleaned)

@@ -68,6 +68,8 @@ BROWSER="$(command -v chromium || command -v chromium-browser || true)"
 
 FLAGS=(
   --kiosk
+  # The Wayland app id: labwc hides the pointer when this window opens (backend/app/device/labwc.py).
+  --class=bmo-kiosk
   --user-data-dir="$PROFILE"
   --noerrdialogs --no-first-run --no-default-browser-check
   --disable-session-crashed-bubble --disable-features=Translate,MediaRouter

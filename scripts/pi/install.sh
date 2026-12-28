@@ -317,6 +317,10 @@ else
     [[ -s "$AUTOSTART" ]] && cp -p "$AUTOSTART" "$AUTOSTART.bak-$STAMP_NOW"
     echo "$ROOT/deploy/pi/kiosk.sh &" >>"$AUTOSTART"
   fi
+  # No pointer over BMO's face from the start: a labwc window rule for the kiosk window (only
+  # BMO's block is added to the user's rc.xml, with a backup; see backend/app/device/labwc.py).
+  "$SYS_PY" backend/app/device/labwc.py add "$HOME/.config/labwc/rc.xml" ||
+    optional "cursor: o rc.xml do labwc tem um formato inesperado; o cursor só some no primeiro toque"
   if command -v raspi-config >/dev/null; then
     sudo raspi-config nonint do_blanking 1 || true   # 1 = screen blanking off
     # Desktop autologin, so the kiosk opens after a power cut (B4 = desktop autologin).

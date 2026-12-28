@@ -137,15 +137,21 @@ With `deploy.sh`, roll back from the development computer: check out the older c
   leftover Chromium on the kiosk profile is closed first. Stale `Singleton*` locks (power cut,
   host renamed) are removed, so Chromium never asks "profile in use on another computer?".
 - **No dialogs.** No restore bubble after a power cut (`exited_cleanly` fixed before each
-  start), no first-run, default-browser, translate, update or keyring prompts.
+  start), no first-run, default-browser, update or keyring prompts. No translate bubble: the
+  pages say they are Portuguese and not to be translated (`lang="pt-BR" translate="no"` and
+  the `notranslate` meta tag). `--disable-features=Translate` alone no longer stops it: on the
+  Pi, Chromium 156 offered "inglês → português" over BMO's face.
 - **Relaunch.** Chromium is reopened 2 s after it closes, waiting longer (up to 30 s) while it
   keeps crashing within a minute.
 - **Watchdog.** If the backend answers but no screen has been connected for 60 s, Chromium is
   reopened (`BMO_KIOSK_WATCHDOG_S`, 0 = off). This covers an error page, a blank page, or a
   waiting page that cannot see the backend.
-- **Pointer.** Hidden on `?kiosk` in production builds (`html.kiosk`), whatever labwc
-  reports. It turns touches into pointer events (`mouseEmulation="yes"` in its `rc.xml`), and a
-  USB mouse may be plugged in.
+- **Pointer.** Two layers. At boot the kiosk window opens under labwc's arrow, which the page
+  cannot hide until the pointer moves. So a labwc window rule runs `HideCursor` when the window
+  with app id `bmo-kiosk` (Chromium's `--class`) opens. `install.sh` adds only that block to
+  `~/.config/labwc/rc.xml` (backup first; `bmo.sh uninstall` takes it out). After that, the page
+  hides it on `?kiosk` in production builds (`html.kiosk`): labwc turns touches into pointer
+  events (`mouseEmulation="yes"`), and a USB mouse may be plugged in.
 - **Touch.** No pinch zoom, no swipe back. The labwc touch mapping is the system's, untouched.
 - **Screen blanking.** The installer runs `raspi-config nonint do_blanking 1`. `make diag`
   warns if a `swayidle` is running. BMO's own rest mode dims the backlight on purpose

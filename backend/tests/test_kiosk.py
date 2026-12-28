@@ -167,6 +167,7 @@ def test_never_weakens_chromium(fake: dict[str, str]) -> None:
             assert flag not in cmd, flag
     command = print_command(fake)
     assert "--kiosk" in command
+    assert "--class=bmo-kiosk" in command  # the app id labwc's pointer rule matches
     # A persistent profile (Spotify's Widevine, the game's browser copies), not a temporary one.
     assert f"--user-data-dir={fake['HOME']}/.config/bmo-kiosk" in command
 
@@ -233,6 +234,14 @@ def test_waiting_page_is_offline_and_opens_only_bmo() -> None:
     assert "url.protocol === 'http:'" in html
     assert "url.hostname === '127.0.0.1' || url.hostname === 'localhost'" in html
     assert "mode: 'no-cors'" in html  # no CORS opening on the backend needed
+
+
+def test_pages_are_portuguese_and_never_offer_a_translation() -> None:
+    """Chromium showed its translate bubble over BMO's face on the Pi (the page said "en")."""
+    for page in (START_PAGE, REPO / "frontend" / "index.html"):
+        html = page.read_text()
+        assert '<html lang="pt-BR" translate="no">' in html, page
+        assert '<meta name="google" content="notranslate" />' in html, page
 
 
 def test_chromium_policy_names_only_bmo() -> None:

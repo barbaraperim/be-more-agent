@@ -32,6 +32,7 @@ OFF_FLAG="$CONF/kiosk-off"
 MAINT_FLAG="$CONF/maintenance"
 PROFILE="$HOME/.config/bmo-kiosk"
 AUTOSTART="$HOME/.config/labwc/autostart"
+RCXML="$HOME/.config/labwc/rc.xml"
 KIOSK="$ROOT/deploy/pi/kiosk.sh"
 HISTORY="$HOME/.local/state/bmo/deployments.log"
 POLICY="${BMO_CHROMIUM_POLICY:-/etc/chromium/policies/managed/bmo-kiosk.json}"
@@ -220,6 +221,7 @@ for w in d.get("warnings") or []:
   echo "  modo: $mode"
   echo "  loop: $([[ -n "$(loop_pids)" ]] && echo rodando || echo parado) · Chromium: $([[ -n "$(browser_pids)" ]] && echo aberto || echo fechado)"
   echo "  autostart do labwc: $(autostart_has_kiosk && echo sim || echo não)"
+  echo "  cursor: $(python3 backend/app/device/labwc.py check "$RCXML" && echo "escondido quando o kiosk abre" || echo "aparece até o primeiro toque (bmo.sh install)")"
   echo "  permissões: $([[ -r "$POLICY" ]] && echo "política do Chromium (só a tela do BMO)" || echo "flags amplas (rode bmo.sh admin)")"
 
   say "código e tela"
@@ -342,7 +344,7 @@ cmd_rollback() {
 
 cmd_uninstall() {
   say "desinstalar"
-  echo "  remove: o serviço $UNIT e a linha do kiosk no autostart do labwc (com cópia)"
+  echo "  remove: o serviço $UNIT, a linha do kiosk no autostart do labwc e a regra do cursor (com cópias)"
   echo "  mantém: o código, data/, .env, a venv, o perfil do Chromium e o linger"
   $ADMIN && echo "  --admin: também a regra do polkit e a política do Chromium (sudo, com cópias)"
   confirm "Desinstalar?"
@@ -354,6 +356,7 @@ cmd_uninstall() {
   fi
   stop_loop
   remove_autostart
+  python3 backend/app/device/labwc.py remove "$RCXML"
   rm -f "$OFF_FLAG" "$MAINT_FLAG"
   if $ADMIN; then
     if sudo test -f "$RULE"; then
