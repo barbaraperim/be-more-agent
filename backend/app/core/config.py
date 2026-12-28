@@ -252,6 +252,15 @@ class Settings(BaseSettings):
     # A YouTube Data API v3 key (console.cloud.google.com, restricted to that API). Searches
     # only; the videos play in YouTube's own player. Without it the video tools do not exist.
     youtube_api_key: str | None = Field(default=None, validation_alias=_alias("YOUTUBE_API_KEY"))
+    # Her own account (playlists, likes, subscriptions): an OAuth client of the type "TVs and
+    # Limited Input devices" in the same Google project, published "In production" (or
+    # Google logs out every 7 days). The login is a code typed at google.com/device.
+    youtube_client_id: str | None = Field(
+        default=None, validation_alias=_alias("YOUTUBE_CLIENT_ID")
+    )
+    youtube_client_secret: str | None = Field(
+        default=None, validation_alias=_alias("YOUTUBE_CLIENT_SECRET")
+    )
     # --- Wi-Fi from the screen (docs/network.md) ---
     # "auto": NetworkManager (nmcli) in device mode when present, a simulation otherwise.
     network_adapter: Literal["auto", "nmcli", "simulated"] = "auto"

@@ -1,11 +1,12 @@
 # Video mode (YouTube)
 
-"BMO, mostra o clipe de Os Mutantes", or ◀ on the face and a search typed on BMO's keyboard:
-the video fills the screen in place of BMO's face, in YouTube's own embedded player; B goes
-back. It is for watching videos; listening to
+"BMO, mostra o clipe de Os Mutantes", or ◀ on the face and a search typed on BMO's keyboard
+or one of her own YouTube lists: the video fills the screen in place of BMO's face, in
+YouTube's own embedded player; B goes back. It is for watching videos; listening to
 music in the background stays with Spotify ([spotify.md](spotify.md)).
 
-Backend `app/video/` (`youtube.py`: the search; `session.py`: the list on the screen), the
+Backend `app/video/` (`youtube.py`: the search; `account.py`: her account; `session.py`: the
+list on the screen), the
 tools in `app/assistant/tools.py`, the menu's routes in `app/api/video.py`; frontend
 `features/video/` (`VideoScreen.tsx`: menu or player; `VideoMenu.tsx` + `videoMenu.ts`: the
 menu; `VideoMode.tsx` + `videoPlayer.ts`: the player; `youtubeApi.ts`, `video.css`).
@@ -37,16 +38,23 @@ menu; `VideoMode.tsx` + `videoPlayer.ts`: the player; `youtubeApi.ts`, `video.cs
   touchscreen) types it too.
 - The 5 results (title and channel): ▲ ▼ choose, A (or a tap) plays the list **from that
   one**, B goes back to the keyboard with the text still there.
-- B on a video picked here comes back to these results. The typed text stays until the
-  mode closes.
+- With her account connected (below): **Minhas playlists**, **Vídeos curtidos**,
+  **Inscrições** and **Desconectar o YouTube**; without it, **Conectar o YouTube** (only when
+  the login client is set up).
+- The screens stack: B goes back one, to the row she was on (a playlist's videos → her
+  playlists → the menu). A list shows 6 rows at a time and scrolls with ▲ ▼ (`11/50`
+  under it).
+- B on a video picked here comes back to the list it was picked from. The typed text stays
+  until the mode closes.
 - While BMO's face is needed (a conversation), the menu hides like the video; a voice request
   ("mostra o clipe de …") opens its video from the menu too.
-- A failed search says why (no internet, quota gone, key refused, nothing found); A tries
-  again.
-- The search goes through the backend (`POST /api/video/search`, then `POST
-/api/video/play` with the index picked, `POST /api/video/menu` when B leaves a video), for
-  this screen only (`X-BMO-Local`, like the music buttons): the key never reaches the screen,
-  and the results are kept there so only one of them can be played.
+- A failed search or list says why (no internet, quota gone, key refused, nothing found, the
+  login lost); A tries again.
+- Everything goes through the backend (`POST /api/video/search` or `POST /api/video/list`,
+  which answer the list's number, then `POST /api/video/play` with that number and the index
+  picked, `POST /api/video/menu` when B leaves a video), for this screen only (`X-BMO-Local`,
+  like the music buttons): the key and her login never reach the screen, and the lists are
+  kept there so only a video of the last list offered can be played.
 
 ## Buttons
 
@@ -78,6 +86,38 @@ By voice: "pausa o vídeo", "continua o vídeo", "próximo vídeo" (also "pula e
   errors 2, 5, 100, 101, 150, 153: removed, the owner forbids embedding, …) is skipped with a
   short line under the video; when none of the list can play, BMO says so and waits for B.
   YouTube no longer offers "related videos" to apps, so the list is those 5 results.
+
+## Her account
+
+Google's login for TVs (the OAuth device flow), like Spotify's QR code but without a page of
+BMO's own:
+
+1. Menu → **Conectar o YouTube**: BMO asks Google for a code and shows it, big, next to a QR
+   code to [google.com/device](https://www.google.com/device) and the minutes left (about
+   30).
+2. On her phone she opens that page (the QR code, or typing it), types the code, chooses her
+   account and allows **seeing** her YouTube account (`youtube.readonly`: BMO cannot like,
+   subscribe, comment or change anything).
+3. The backend asks Google every few seconds (`app/video/account.py`); the screen asks the
+   backend every 2 s (`GET /api/video/account`). Once allowed, the menu shows her lists. Not
+   allowed, or the code ran out: it says so, A asks for a new code. B cancels.
+
+The login is kept (`data/assistant/youtube.json`, mode 600, never in a backup) and renewed
+by itself; it survives restarts. **Desconectar o YouTube** asks first, then revokes it at
+Google and forgets it.
+
+- **Minhas playlists:** her playlists (up to 50); A opens one, its videos (up to 50) play
+  from the one picked. **Vídeos curtidos:** her likes. **Inscrições:** the channels she
+  follows, A-Z; A opens a channel's latest videos.
+- Only videos that may be embedded and are public or unlisted (a `videos.list` after each
+  list): private, removed and not-yet-premiered ones are left out.
+- **Cost:** 1 quota unit per call (the list itself + the details), so a list costs about 2
+  of the 10,000 daily units; searches still cost 100.
+- **"Watch later" and the history** are not in the list: Google stopped giving them to apps
+  in 2016.
+- **A lost login** (she removed BMO at myaccount.google.com, or a client still in "Testing",
+  whose logins Google drops after 7 days): the next list says so, the menu offers to
+  connect again, and the diagnostics warn.
 
 ## Living with the rest
 
@@ -116,15 +156,19 @@ By voice: "pausa o vídeo", "continua o vídeo", "próximo vídeo" (also "pula e
 - The key stays in the backend: it goes to Google in a header (`X-Goog-Api-Key`), never in a
   URL (URLs end up in logs), and never reaches the screen, which only gets video ids, titles
   and channel names.
-- What was searched is never logged (httpx's request lines for searches are filtered out);
-  the diagnostics show only whether the key is set and how the last search went.
+- Her login, likewise: the refresh token in `data/assistant/youtube.json` (mode 600), the
+  access token in memory only, both sent to Google in headers or bodies, never in a URL. The
+  screen gets the code to type and her lists' titles, never a token.
+- What was searched, and anything of her account, is never logged (httpx's request lines to
+  Google are filtered out); the diagnostics show only whether the key is set, how the last
+  search went and whether her account is connected.
 - Like Spotify, the search words go to an outside service the person explicitly asked for,
   so local-only mode does not block it (unlike `web_search`). The video itself streams from
   YouTube, logged out.
 
 ## Protocol
 
-- `video_queue` (server → screen): `seq` (a new one is a new list), `items` (1–10: `id`,
+- `video_queue` (server → screen): `seq` (a new one is a new list), `items` (1–50: `id`,
   `title`, `channel`), `index`. Sent before `app_mode: video`, and again to a screen that
   reconnects while the mode is open.
 - `video_control` (server → screen): `pause`, `resume`, `next`, `previous` (voice).
@@ -145,6 +189,23 @@ Examples in `contracts/examples.json`.
 Without the key the video tools do not exist and "mostra o clipe" goes to a model, which
 says it cannot.
 
+For her account (optional), in the same project:
+
+5. **Google Auth Platform** → Get started: app name BMO, audience **External**, her e-mail as
+   contact. Branding: home page `https://barbaraperim.github.io/be-more-agent/` and privacy
+   policy `…/privacidade.html` (`frontend/public/privacidade.html`, served by GitHub Pages;
+   Google asks for both before publishing; keep it true to what the code does).
+6. Audience → **Publish app** ("In production"). No verification is needed for her own use:
+   the login shows "Google hasn't verified this app" once, and she goes on (Advanced → Go to
+   BMO). In "Testing", Google drops the login every 7 days.
+7. Clients → Create client → **TVs and Limited Input devices** → copy the client id and the
+   secret.
+8. `YOUTUBE_CLIENT_ID=…` and `YOUTUBE_CLIENT_SECRET=…` in `.env`; restart; `make diag` →
+   Conta do YouTube: "não conectada"; then menu → Conectar o YouTube.
+
+The "secret" of a device client is not really secret for Google (it ships in TV apps), but
+it is kept like the key: only in `.env`.
+
 ## On the Pi 5 (measured 2026-12-28, Chromium 156, before the mode existed)
 
 A throwaway page on `localhost` with the same player settings, in a separate kiosk window:
@@ -163,8 +224,10 @@ Checklist row 29 in [raspberry-pi.md](raspberry-pi.md) checks the real mode on t
 
 ## Known limits
 
-- No Google login: no playlists, likes or history (an app in testing mode would need a new
-  login every 7 days). No YouTube Music (no official API).
+- Her account is read-only: no liking, subscribing or adding to a playlist from BMO. No
+  "Watch later", no history, no YouTube Music (Google does not offer them to apps).
+- One account at a time. A playlist or channel shows its first 50 videos (one page of the
+  API); her playlists and channels, the first 50 too.
 - No seeking inside a video, no caption controls.
 - Like music, a video's sound can wake "Hey BMO" by mistake; it then just pauses the video
   until the turn ends.

@@ -125,3 +125,57 @@
   font-weight: 600;
   opacity: 0.8;
 }
+.video-menu-note {
+  margin: 0;
+  text-align: center;
+  font-size: 0.8em;
+  font-weight: 700;
+}
+.video-menu-count {
+  margin: 0;
+  text-align: right;
+  font-size: 0.7em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+/* Her YouTube login, like a TV's: QR code + the code to type at google.com/device. */
+.video-login {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5%;
+}
+.video-login-qr {
+  height: 92%;
+  aspect-ratio: 1;
+}
+.video-login-qr svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+}
+.video-login-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  max-width: 50%;
+}
+.video-login-text strong {
+  font-size: 1.2em;
+}
+.video-login-code {
+  font-size: 1.8em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+.video-login-time {
+  font-size: 0.8em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}

@@ -146,7 +146,7 @@
       { "type": "push_to_talk" },
       { "type": "screen_metrics", "fps": -3 },
       { "type": "video_state", "seq": 1, "index": 0, "status": "rewinding" },
-      { "type": "video_state", "seq": 1, "index": 10, "status": "playing" },
+      { "type": "video_state", "seq": 1, "index": 50, "status": "playing" },
       { "type": "overlay_closed", "overlay": "photos" }
     ]
   }
