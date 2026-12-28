@@ -37,6 +37,9 @@ VideoErrorCode = Literal[
     "unavailable",
     "not_found",
     "not_open",
+    # Her account (account.py).
+    "not_connected",
+    "client_rejected",
 ]
 
 # Reasons Google gives (error.errors[].reason, or error.details[].reason).
@@ -56,10 +59,11 @@ _KEY = {
 
 
 class _HideSearches(logging.Filter):
-    """httpx logs every request URL at INFO; a search URL carries what was searched."""
+    """httpx logs every request URL at INFO. A search URL carries what was searched, and her
+    account's carry her playlists and channels: no request to Google is logged."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        return SEARCH_URL not in record.getMessage()
+        return "googleapis.com" not in record.getMessage()
 
 
 logging.getLogger("httpx").addFilter(_HideSearches())

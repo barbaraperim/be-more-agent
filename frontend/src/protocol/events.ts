@@ -266,8 +266,8 @@ export const serverEventSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('video_queue'),
     seq: z.number().int().min(1),
-    items: z.array(videoItem).min(1).max(10),
-    index: z.number().int().min(0).max(9),
+    items: z.array(videoItem).min(1).max(50),
+    index: z.number().int().min(0).max(49),
   }),
   /** Asked by voice ("pausa o vídeo", "próximo vídeo"): the screen does it. */
   z.strictObject({
@@ -347,7 +347,7 @@ export const clientEventSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('video_state'),
     seq: z.number().int().min(1),
-    index: z.number().int().min(0).max(9),
+    index: z.number().int().min(0).max(49),
     status: z.enum(['loading', 'playing', 'paused', 'ended', 'failed']),
   }),
 ]);

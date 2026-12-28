@@ -133,6 +133,12 @@ tela (a cruz anda, vermelho digita a tecla, △ apaga; tocar na tecla também di
 Aparecem 5 vídeos: ▲ ▼ escolhem, vermelho (ou um toque) assiste. O verde volta: do vídeo para
 a lista, da lista para o teclado, e do menu para o rosto.
 
+**Sua conta do YouTube:** no menu, **Conectar o YouTube** mostra um QR code e um código. No
+celular, abra google.com/device (ou aponte a câmera para o QR code), digite o código e
+permita. Pronto: o menu passa a ter **Minhas playlists**, **Vídeos curtidos** e
+**Inscrições** (os canais que você segue). É uma vez só; para sair, **Desconectar o
+YouTube**. O BMO só vê a conta: não curte, não comenta, não muda nada.
+
 | Botão      | Faz                           |
 | ---------- | ----------------------------- |
 | Vermelho   | tocar / pausar                |
@@ -212,6 +218,7 @@ Dentro do jogo, os botões são do jogo: para falar com o BMO, saia primeiro.
 | A música não toca                     | confira o Wi-Fi; diga "BMO, conecta o Spotify" se pedir para conectar       |
 | O vídeo não passa                     | confira o Wi-Fi; alguns clipes só passam no YouTube: o BMO pula para outro  |
 | O QR code não abre no celular         | o celular precisa estar no **mesmo Wi-Fi** que o BMO                        |
+| Minhas playlists sumiram do menu      | ◀ → **Conectar o YouTube** de novo (a conta foi desconectada)               |
 | Tudo travado, nenhum botão responde   | espere um minuto (ele se recupera sozinho); se não, ▶ → Energia → Reiniciar |
 | Nem as Configurações abrem            | tire e recoloque a energia: os saves ficam protegidos                       |
 | Algo estranho que se repete           | anote o que aconteceu e chame a Bárbara                                     |

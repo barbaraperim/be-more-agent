@@ -57,6 +57,7 @@ from app.protocol import (
     SpotifyPairingEvent,
 )
 from app.saves import SaveFileStore
+from app.video.account import YouTubeAccount
 from app.video.session import VideoSession
 from app.video.youtube import YouTubeSearch
 
@@ -242,7 +243,16 @@ class Runtime:
             poll_s=s.music_poll_s,
         )
         # The video mode (docs/video-mode.md): YouTube search here, the player on the screen.
-        self.video = VideoSession(YouTubeSearch(s.youtube_api_key), self.controller, self.emit)
+        self.video = VideoSession(
+            YouTubeSearch(s.youtube_api_key),
+            self.controller,
+            self.emit,
+            YouTubeAccount(
+                s.youtube_client_id,
+                s.youtube_client_secret,
+                s.assistant_data_dir / "youtube.json",
+            ),
+        )
         self.controller.on_video_state = self.video.report
         self.controller.on_video_menu = self.video.menu
         self.network = NetworkService(
@@ -668,6 +678,8 @@ class Runtime:
             task.cancel()
         self.controller.cancel_settle()
         await self.spotify_pairing.cancel()
+        if self.video.account is not None:
+            await self.video.account.aclose()  # a login waiting for her code
         await self.local_models.stop()
         await self.assistant.shutdown()
         self.hardware.stop()

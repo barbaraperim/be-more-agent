@@ -137,6 +137,7 @@ class Diagnostics:
             self.voice_models,
             self.spotify_player,
             self.youtube,
+            self.youtube_account,
             self.audio_focus,
             self.wifi,
             self.shutdown,
@@ -714,6 +715,37 @@ class Diagnostics:
             return Check("youtube", label, "info", "chave configurada; a última busca não chegou")
         detail = "última busca ok" if last == "ok" else "nenhuma busca ainda"
         return Check("youtube", label, "ok", f"chave configurada · {detail}")
+
+    def youtube_account(self) -> Check:
+        """Her YouTube account (docs/video-mode.md "Her account"): connected or not. Never a
+        token, a playlist or a channel."""
+        label = "Conta do YouTube"
+        if not (self.s.youtube_client_id and self.s.youtube_client_secret):
+            return Check(
+                "youtube_account",
+                label,
+                "info",
+                "sem YOUTUBE_CLIENT_ID/SECRET: só a busca (opcional)",
+                "docs/video-mode.md explica como criar o cliente de login",
+            )
+        video = getattr(self._rt, "video", None)
+        account = video.account.view() if video is not None and video.account else None
+        if account is None:
+            return Check("youtube_account", label, "info", "cliente configurado")
+        if account["connected"]:
+            return Check("youtube_account", label, "ok", "conectada")
+        if account["lost"]:
+            return Check(
+                "youtube_account",
+                label,
+                "warn",
+                "o Google desconectou a conta",
+                "conecte de novo no menu Vídeos; se repetir a cada 7 dias, publique o app"
+                " (Google Auth Platform → Público-alvo → Publicar app)",
+            )
+        return Check(
+            "youtube_account", label, "info", "não conectada: menu Vídeos → Conectar YouTube"
+        )
 
     def audio_focus(self) -> Check:
         music = getattr(self._rt, "music", None)

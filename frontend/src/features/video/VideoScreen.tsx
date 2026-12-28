@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import type { VideoAction, VideoStatus } from '../../protocol/events';
 import { VideoMenu, type VideoMenuApi } from './VideoMenu';
-import { newMenu, type MenuView } from './videoMenu';
+import { newMenu, type MenuState } from './videoMenu';
 import { VideoMode } from './VideoMode';
 import type { VideoQueue } from './videoPlayer';
 
 /**
  * The video mode (docs/video-mode.md): the player while there is a list, else the menu.
- * The menu's state lives here, so B on the player comes back to the results it was picked
- * from, with the typed text.
+ * The menu's state lives here, so B on the player comes back to the list it was picked
+ * from (search results or one of her lists), with the typed text.
  */
 export function VideoScreen({
   queue,
@@ -33,7 +33,7 @@ export function VideoScreen({
   report: (seq: number, index: number, status: VideoStatus) => void;
   menuApi?: VideoMenuApi;
 }) {
-  const [menu, setMenu] = useState<MenuView>(newMenu);
+  const [menu, setMenu] = useState<MenuState>(newMenu);
   if (queue) {
     return (
       <VideoMode
@@ -49,8 +49,8 @@ export function VideoScreen({
   }
   return (
     <VideoMenu
-      view={menu}
-      setView={setMenu}
+      state={menu}
+      setState={setMenu}
       blocked={blocked}
       onLeave={onLeave}
       onTalk={onTalk}

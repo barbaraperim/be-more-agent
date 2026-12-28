@@ -338,8 +338,8 @@ class VideoQueueEvent(_Event):
 
     type: Literal["video_queue"] = "video_queue"
     seq: Annotated[int, Field(ge=1)]
-    items: Annotated[list[VideoItem], Field(min_length=1, max_length=10)]
-    index: Annotated[int, Field(ge=0, le=9)] = 0
+    items: Annotated[list[VideoItem], Field(min_length=1, max_length=50)]
+    index: Annotated[int, Field(ge=0, le=49)] = 0
 
 
 class VideoControlEvent(_Event):
@@ -498,7 +498,7 @@ class VideoStateEvent(_Event):
 
     type: Literal["video_state"] = "video_state"
     seq: Annotated[int, Field(ge=1)]
-    index: Annotated[int, Field(ge=0, le=9)]
+    index: Annotated[int, Field(ge=0, le=49)]
     status: Literal["loading", "playing", "paused", "ended", "failed"]
 
 

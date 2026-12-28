@@ -5,8 +5,10 @@ videos, opens the mode with the list (``video_queue``), passes on what was asked
 (``video_control``), and hears back what the player is doing (``video_state``) so BMO does
 not rest by himself in the middle of a video.
 
-Without a list the mode shows its menu (◀ on the face): the screen types a search on BMO's
-keyboard, the backend keeps the results (``found``) and plays the one picked from them.
+Without a list the mode shows its menu (◀ on the face): a search typed on BMO's keyboard, or
+her account's playlists, likes and channels (account.py). Each list offered to the menu gets
+a number (``found_id``); the screen plays "video i of list n", so only a list it is showing
+can be played.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from pydantic import BaseModel
 
 from app.device.controller import DeviceController
 from app.protocol import VideoControlEvent, VideoItem, VideoQueueEvent, VideoStateEvent
+from app.video.account import MAX_ITEMS, YouTubeAccount
 from app.video.youtube import Video, VideoError, YouTubeSearch
 
 Emit = Callable[[BaseModel], Awaitable[None]]
@@ -26,13 +29,22 @@ VideoAction = Literal["pause", "resume", "next", "previous"]
 
 
 class VideoSession:
-    def __init__(self, search: YouTubeSearch, controller: DeviceController, emit: Emit) -> None:
+    def __init__(
+        self,
+        search: YouTubeSearch,
+        controller: DeviceController,
+        emit: Emit,
+        account: YouTubeAccount | None = None,
+    ) -> None:
         self.search = search
+        self.account = account
         self._controller = controller
         self._emit = emit
         self.items: tuple[Video, ...] = ()
-        # The last search typed on the screen's keyboard, to play the one picked from it.
+        # The last list offered to the menu (a typed search, a playlist, ...), to play the one
+        # picked from it, and its number.
         self.found: tuple[Video, ...] = ()
+        self.found_id = 0
         self.seq = 0
         self.index = 0
         self.status: VideoStatus = "idle"
@@ -64,7 +76,7 @@ class VideoSession:
         if not videos or not self.can_show():
             return False
         self.seq += 1
-        self.items = videos[:10]
+        self.items = videos[:MAX_ITEMS]
         self.index = min(max(index, 0), len(self.items) - 1)
         self.status = "loading"
         event = self.queue_event()
@@ -86,14 +98,21 @@ class VideoSession:
         self.index = 0
         self.status = "idle"
 
+    def offer(self, videos: tuple[Video, ...]) -> int:
+        """A list shown on the menu; returns its number."""
+        self.found = videos[:MAX_ITEMS]
+        self.found_id += 1
+        return self.found_id
+
     async def search_typed(self, query: str) -> tuple[Video, ...]:
         """A search typed on the screen's keyboard (raises ``VideoError``)."""
-        self.found = await self.find(query)
-        return self.found
+        found = await self.find(query)
+        self.offer(found)
+        return found
 
-    async def play_found(self, index: int) -> bool:
-        """Play the typed search's results from the one picked."""
-        if not 0 <= index < len(self.found):
+    async def play_found(self, list_id: int, index: int) -> bool:
+        """Play list ``list_id`` (the last one offered) from the video picked."""
+        if list_id != self.found_id or not 0 <= index < len(self.found):
             return False
         return await self.show(self.found, index)
 

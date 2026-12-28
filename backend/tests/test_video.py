@@ -315,11 +315,13 @@ async def test_the_menu_opens_without_a_list_and_old_reports_are_ignored() -> No
 async def test_a_typed_search_plays_from_the_video_picked() -> None:
     api = FakeYouTube(body={"items": [item(V1.id, "Um"), item(V2.id, "Dois")]})
     video, controller, sent = session(api)
-    assert not await video.play_found(0)  # nothing searched yet
+    assert not await video.play_found(1, 0)  # nothing searched yet
     found = await video.search_typed("queen")
     assert [v.id for v in found] == [V1.id, V2.id]
-    assert not await video.play_found(2)
-    assert await video.play_found(1)
+    n = video.found_id
+    assert not await video.play_found(n, 2)
+    assert not await video.play_found(n + 1, 0)  # not the list on the screen
+    assert await video.play_found(n, 1)
     queue = sent[-2]
     assert isinstance(queue, VideoQueueEvent) and queue.index == 1
     assert [i.id for i in queue.items] == [V1.id, V2.id]
@@ -545,14 +547,27 @@ def test_the_menu_routes_search_and_play_for_the_screen_only(tmp_path: Path) -> 
         rt = c.app.state.runtime  # type: ignore[attr-defined]
         rt.video.search = search(api)
         assert c.post("/api/video/search", json={"query": "queen"}).status_code == 403
-        assert c.get("/api/video/status", headers=LOCAL).json() == {"configured": True}
+        status = c.get("/api/video/status", headers=LOCAL).json()
+        assert status["configured"] is True
+        assert status["account"] == {
+            "configured": False,
+            "connected": False,
+            "status": "idle",
+            "lost": False,
+            "login": None,
+        }
         r = c.post("/api/video/search", json={"query": "  queen   live "}, headers=LOCAL)
         assert r.status_code == 200
         assert r.json()["items"][0] == {"id": V1.id, "title": "Um & dois", "channel": "Canal"}
+        n = r.json()["list"]
         assert api.requests[-1].url.params["q"] == "queen live"
         assert c.post("/api/video/search", json={"query": "   "}, headers=LOCAL).status_code == 422
-        assert c.post("/api/video/play", json={"index": 5}, headers=LOCAL).status_code == 409
-        assert c.post("/api/video/play", json={"index": 1}, headers=LOCAL).status_code == 204
+        play = {"list": n, "index": 5}
+        assert c.post("/api/video/play", json=play, headers=LOCAL).status_code == 409
+        play = {"list": n + 1, "index": 1}
+        assert c.post("/api/video/play", json=play, headers=LOCAL).status_code == 409
+        play = {"list": n, "index": 1}
+        assert c.post("/api/video/play", json=play, headers=LOCAL).status_code == 204
         assert rt.controller.mode == "video" and rt.video.index == 1
         assert c.post("/api/video/menu", headers=LOCAL).status_code == 204
         assert rt.controller.mode == "video" and rt.video.items == ()

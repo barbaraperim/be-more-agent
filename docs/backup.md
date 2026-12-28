@@ -21,10 +21,10 @@ A plain ZIP, `bmo-backup-<date>-<time>.zip`:
 | `assistant/assistant.db`                                             | memories (a consistent copy, SQLite's online backup API, so a write in progress never leaves half a database) |
 | `assistant/preferences.json`                                         | BMO's own settings (when to rest; docs/rest-mode.md)                                                          |
 
-**Never in a backup**: Spotify tokens (`spotify.json`), API keys and `.env`, web search
-settings, usage counters, Wi-Fi passwords (NetworkManager keeps them, outside BMO's data),
-the frontend build, models, dependencies, caches, temp files, and the saves' own history
-(`backup-1..3.json`, `corrupted/`). The adventure projection (`summary.json`) is not copied
+**Never in a backup**: Spotify tokens (`spotify.json`), the YouTube login (`youtube.json`),
+API keys and `.env`, web search settings, usage counters, Wi-Fi passwords (NetworkManager
+keeps them, outside BMO's data), the frontend build, models, dependencies, caches, temp
+files, and the saves' own history (`backup-1..3.json`, `corrupted/`). The adventure projection (`summary.json`) is not copied
 either: the next save brings a fresh one (docs/adventure.md).
 
 The manifest: `format` (1), `app` (protocol version, build commit), `createdAt` (UTC),
@@ -112,8 +112,8 @@ never from the journal. If the card refuses (I/O errors), the journal stays, eve
 operation answers "BMO ainda está arrumando uma restauração que não terminou" and tries
 again, and the diagnostics say so. Restoring replaces: an adventure that is not in the backup
 is gone after it (it is in the safety backup). Memories are left as they are if the backup
-has none, and so are BMO's preferences (older backups do not have them). Spotify, Wi-Fi and
-the other settings are untouched.
+has none, and so are BMO's preferences (older backups do not have them). Spotify, YouTube,
+Wi-Fi and the other settings are untouched.
 
 ## One operation at a time
 
