@@ -121,7 +121,7 @@ the entrance's `spawn` becomes the checkpoint.
   track, whichever is longer, so long stretches take longer): Luís by the window in an interior that matches the
   train (classic wood, metro, bullet, library car, restaurant car, gothic, music, cats, BMO...),
   parallax scenery from the station (city, fields, forest, campus, Europe, gothic, tunnels), the
-  device's clock for day/sunset/night, rain sometimes, chimes and announcements at each stop
+  device's clock for day/sunset/night (`core/daylight.ts`, the same clock as the town), rain sometimes, chimes and announcements at each stop
   and transfer, a progress bar with the stations. Babi sits across when she is with him.
   Arrival is a normal fast-travel arrival (fade) at the station's place.
 - **The ways follow the streets** (`transit/streets.ts`): on the overworld (the trem lines on

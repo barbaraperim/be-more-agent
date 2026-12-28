@@ -22,6 +22,7 @@ import {
   trainById,
   type TrainSpec,
 } from './model';
+import { daylightAt, isNightAt } from '../core/daylight';
 import { platformPoint, wayBetween } from './mapLines';
 import { at, findRoute, octiPath, type Route } from './network';
 import { streetGrid } from './streets';
@@ -188,13 +189,11 @@ export function chatterTime(plan: Pick<JourneyPlan, 'durationMs' | 'stopTimes'>)
 }
 
 export function isNight(now: Date): boolean {
-  const h = now.getHours();
-  return h >= JOURNEY.nightFrom || h < JOURNEY.nightUntil;
+  return isNightAt(now);
 }
 
 export function lightAt(now: Date): JourneyPlan['light'] {
-  if (isNight(now)) return 'night';
-  return now.getHours() >= JOURNEY.nightFrom - 2 ? 'sunset' : 'day';
+  return daylightAt(now);
 }
 
 /** The octilinear path through some stations, in tiles (consecutive pieces joined once). */
