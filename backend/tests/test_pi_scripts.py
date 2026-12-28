@@ -235,3 +235,13 @@ def test_voice_effect_is_optional_and_never_assumes_a_wheel(tmp_path: Path) -> N
     assert pip and all("--only-binary=pyworld" in c for c in pip)  # no blind source build
     ok = run(root, env, "--update")
     assert "✔ efeito de voz do BMO (pyworld)" in ok.stdout
+
+
+def test_librespot_unit_passes_its_flags_with_two_dashes() -> None:
+    """go-librespot reads "-config_dir" as "-c onfig_dir" and exits ("invalid config override
+    format"), so the receiver restarted forever and Spotify had no BMO to play on."""
+    unit = (REPO / "deploy" / "pi" / "bmo-librespot.service").read_text()
+    (exec_start,) = [line for line in unit.splitlines() if line.startswith("ExecStart=")]
+    args = exec_start.split()[1:]
+    assert "--config_dir" in args
+    assert not [a for a in args if a.startswith("-") and not a.startswith("--") and len(a) > 2]

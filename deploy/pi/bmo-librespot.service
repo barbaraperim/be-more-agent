@@ -8,7 +8,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/go-librespot -config_dir %h/.config/go-librespot
+ExecStart=%h/.local/bin/go-librespot --config_dir %h/.config/go-librespot
 Restart=always
 RestartSec=5
 # Waits for the network after a reboot or a Wi-Fi change instead of giving up.
