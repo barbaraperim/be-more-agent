@@ -7,7 +7,7 @@ import { OVERWORLD_MAP, UI_FONT } from '../overworld/config';
 import type { JourneyPlan } from './journey';
 import { FLOOR_Y } from './journeyArt';
 import { progressAt } from './journey';
-import { stationById, stationName } from './model';
+import { paintHex, stationById, stationName } from './model';
 import { at, buildTrack, pointAt, type Track } from './network';
 import { platformPoint, wayBetween } from './mapLines';
 import { setStreetGrid, streetGrid, streetGridFromTiled } from './streets';
@@ -242,7 +242,11 @@ export class StreetView {
   }
 
   private moveRiders(head: number, leg: number, elapsed: number, moving: boolean): void {
-    const color = this.plan.legs[leg]?.color ?? 0xffffff;
+    // the carts wear the chosen train's paint; only the rails keep the line's colour
+    const train = this.plan.legs[leg]?.train;
+    const paint = train
+      ? { body: paintHex(train.colors.primary), stripe: paintHex(train.colors.secondary) }
+      : { body: 0xffffff, stripe: INK };
     const bob = moving && !this.reduced ? Math.floor(elapsed / 110) % 2 : 0;
     this.riders.forEach((r, i) => {
       const d = Math.max(0, head - i * RIDER_GAP);
@@ -253,7 +257,7 @@ export class StreetView {
       if (r.head.facing !== dir) r.head.setPose('head', dir);
       // the sprite's origin is its feet: the head's 13 rows sit on the cart
       r.head.setPosition(x, y + 8 - bob);
-      drawCart(r.cart, color, this.reduced ? 0 : Math.floor(d / 3));
+      drawCart(r.cart, paint, this.reduced ? 0 : Math.floor(d / 3));
       r.cart.setPosition(x, y - bob);
     });
   }

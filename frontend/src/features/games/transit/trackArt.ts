@@ -47,17 +47,23 @@ function wheel(g: Phaser.GameObjects.Graphics, x: number, y: number, spin: numbe
   g.fillRect(x + sx, y + sy, 1, 1);
 }
 
-/** The street view's cart (a head rides on it), centred on (0, 0), in the line's colour. */
-export function drawCart(g: Phaser.GameObjects.Graphics, color: number, spin: number): void {
+/** The street view's cart (a head rides on it), centred on (0, 0), in the train's paint. */
+export function drawCart(
+  g: Phaser.GameObjects.Graphics,
+  paint: { body: number; stripe: number },
+  spin: number,
+): void {
   g.clear();
   g.fillStyle(0x000000, 0.28);
   g.fillEllipse(0, 5, 15, 4);
   g.fillStyle(INK, 1);
   g.fillRoundedRect(-8, -4, 16, 7, 2);
-  g.fillStyle(color, 1);
+  g.fillStyle(paint.body, 1);
   g.fillRoundedRect(-7, -3, 14, 5, 2);
   g.fillStyle(0xffffff, 0.35);
   g.fillRect(-6, -3, 12, 1);
+  g.fillStyle(paint.stripe, 1);
+  g.fillRect(-7, 0, 14, 1);
   wheel(g, -4, 3, spin);
   wheel(g, 4, 3, spin);
 }
