@@ -79,6 +79,21 @@ _FIXED: list[tuple[re.Pattern[str], str]] = [
         re.compile(r"(que|qual) musica (e essa|e esta|esta tocando|ta tocando|e)"),
         "get_now_playing",
     ),
+    (re.compile(r"(pausa|pausar|pause|para|parar|pare) (o )?video"), "pause_video"),
+    (re.compile(r"(continua|continuar|continue|despausa|solta) (o )?video"), "resume_video"),
+    (
+        re.compile(
+            r"(proximo video|outro video|pula (esse |este |o )?video|passa (esse|este) video)"
+        ),
+        "next_video",
+    ),
+    (
+        re.compile(
+            r"(fecha|fechar|feche|desliga|desligar|tira|sai|sair) (o |do |da )?"
+            r"(video|youtube|modo (de )?video)"
+        ),
+        "close_video",
+    ),
     (
         re.compile(
             r"(conecta|conectar|conecte|liga|loga|logar|entra|entrar|troca|trocar|muda|mudar)"
@@ -104,6 +119,22 @@ _PLAY_KIND: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(?:musicas|algo|alguma coisa|um pouco) (?:de|do|da|dos|das) (.+)"), "artist"),
     (re.compile(r"(?:a )?musica (.+)"), "track"),
 ]
+# "mostra o clipe de Anitta", "põe um vídeo de gatinhos", "toca Bohemian Rhapsody no YouTube"
+# (docs/video-mode.md). Checked before "toca X", which would search Spotify for "o clipe de".
+VIDEO_TOOLS = {"play_video", "pause_video", "resume_video", "next_video", "close_video"}
+_VIDEO_VERB = (
+    r"(?:mostra|mostre|mostrar|poe|coloca|bota|abre|abra|toca|toque|tocar|passa|procura|busca"
+    r"|quero ver|ver|ve|assistir|assiste)"
+)
+_VIDEO = re.compile(
+    _VIDEO_VERB + r"(?: (?:o|a|um|uma|uns|umas))? (?:video|videos|clipe|clipes|clip|videoclipe)"
+    r"(?: (?:de|do|da|dos|das|com|sobre))? (.+)"
+)
+_YOUTUBE = re.compile(_VIDEO_VERB + r" (.+?) no youtube")
+_VIDEO_WORDS = re.compile(r"\b(video|videos|clipe|clipes|clip|videoclipe|youtube)\b")
+_VIDEO_VAGUE = re.compile(
+    r"\b(algum|alguma|qualquer|aquele|aquela|nosso|nossa|meu|minha|favorit\w*|novo)\b"
+)
 _VAGUE = re.compile(
     r"\b(alguma|algo|qualquer|nossa|nosso|minha|meu|aquela|aquele|gosto|favorit\w*|"
     r"calm\w*|anim\w*|triste|feliz)\b|^(musica|uma musica|som|um som)$"
@@ -171,7 +202,15 @@ def match_command(text: str, available: set[str] | None = None) -> ToolCall | No
         return available is None or name in available
 
     bare = re.sub(rf"{_PLEASE}$", "", t)
+    m = _YOUTUBE.fullmatch(bare) or _VIDEO.fullmatch(bare)
+    if m and ok("play_video"):
+        query = m.group(1)
+        if not _VIDEO_VAGUE.search(query) and len(query) >= 2:
+            return ToolCall(f"cmd-{NAME}", "play_video", {"query": query})
+        return None
     m = _PLAY.fullmatch(bare)
+    if m and _VIDEO_WORDS.search(m.group(1)):
+        return None  # a video without the video tools ("toca o clipe"): for a model
     if m and ok("play_music"):
         query, kind = m.group(1), "track"
         for pattern, k in _PLAY_KIND:

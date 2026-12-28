@@ -36,6 +36,7 @@ from app.protocol import (
     SpeechEvent,
     StateEvent,
     TouchEvent,
+    VideoStateEvent,
 )
 
 log = logging.getLogger(__name__)
@@ -72,8 +73,8 @@ class AssistantInputs(Protocol):
 class DeviceState:
     expression: Expression = "neutral"
     game_id: str | None = None
-    # One screen over BMO's face at a time (gallery, music mode, settings); the screen owns
-    # the buttons while it is open. A single value, never a set of independent flags.
+    # One screen over BMO's face at a time (gallery, music mode, video mode, settings); the
+    # screen owns the buttons while it is open. A single value, never a set of independent flags.
     overlay: Overlay | None = None
     # Shutting down or restarting: nothing else may take the screen (docs/power.md).
     shutting_down: bool = False
@@ -92,8 +93,8 @@ def app_mode(
 ) -> AppMode:
     """The application mode (docs/assistant.md §4c, docs/music-mode.md "Modes"). Shutting
     down wins over everything, then the game. Sleep is the assistant's ``sleeping`` state;
-    the gallery, the music mode and the settings show over BMO's face, never over the
-    game."""
+    the gallery, the music mode, the video mode and the settings show over BMO's face,
+    never over the game."""
     if shutting_down:
         return "shutdown"
     if game_open:
@@ -122,6 +123,8 @@ class DeviceController:
         self.on_game: Callable[[bool], Awaitable[None]] | None = None
         # Someone did something (a button, a tap, the screen): the rest timer (runtime).
         self.on_activity: Callable[[], None] | None = None
+        # The video mode's player changed state (runtime: app/video/session.py).
+        self.on_video_state: Callable[[VideoStateEvent], None] | None = None
         self._mode: AppMode = "companion"
 
     @property
@@ -230,11 +233,16 @@ class DeviceController:
     # --- inputs ----------------------------------------------------------------------
 
     async def handle_client_event(self, event: ClientEvent) -> None:
-        if not isinstance(event, ScreenMetricsEvent) and self.on_activity is not None:
+        # The screen's own reports are not someone doing something.
+        reports = (ScreenMetricsEvent, VideoStateEvent)
+        if not isinstance(event, reports) and self.on_activity is not None:
             self.on_activity()
         if isinstance(event, ScreenMetricsEvent):
             if self.on_fps is not None:
                 self.on_fps(event.fps)
+        elif isinstance(event, VideoStateEvent):
+            if self.on_video_state is not None:
+                self.on_video_state(event)
         elif isinstance(event, ButtonInputEvent):
             await self.handle_button(event.button, event.action)
         elif isinstance(event, GameStartedEvent):
@@ -282,7 +290,7 @@ class DeviceController:
         if self.assistant is not None and await self.assistant.handle_button(button):
             return  # e.g. B interrupted BMO
         if self.state.overlay is not None:
-            return  # the gallery, music mode or settings own the buttons (on the screen)
+            return  # the gallery, music, video or settings own the buttons (on the screen)
 
         # A is push-to-talk on the face. It is handled where the microphone is: the screen in
         # Browser Mode (it sends push_to_talk), the backend in Device Mode (milestone 6).

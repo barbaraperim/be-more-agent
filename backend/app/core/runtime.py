@@ -57,6 +57,8 @@ from app.protocol import (
     SpotifyPairingEvent,
 )
 from app.saves import SaveFileStore
+from app.video.session import VideoSession
+from app.video.youtube import YouTubeSearch
 
 log = logging.getLogger(__name__)
 
@@ -109,6 +111,10 @@ class RuntimeDevice:
             caps.add("music")
         if self._rt.spotify_pairing.available:
             caps.add("music_pairing")
+        # Like music: the video tools exist once a YouTube key is set (offline, "mostra o
+        # clipe" gets an honest "no internet").
+        if self._rt.video.configured:
+            caps.add("video")
         if not isinstance(self._rt.hardware, MockHardware) and not sim.gpio_unavailable:
             caps.add("gpio")
         return caps
@@ -176,6 +182,7 @@ class Runtime:
     spotify: SpotifyService = field(init=False)
     spotify_pairing: SpotifyPairing = field(init=False)
     music: MusicPlayer = field(init=False)
+    video: VideoSession = field(init=False)
     network: NetworkService = field(init=False)
     power: PowerService = field(init=False)
     volume: VolumeAdapter = field(init=False)
@@ -234,6 +241,9 @@ class Runtime:
             self.spotify,
             poll_s=s.music_poll_s,
         )
+        # The video mode (docs/video-mode.md): YouTube search here, the player on the screen.
+        self.video = VideoSession(YouTubeSearch(s.youtube_api_key), self.controller, self.emit)
+        self.controller.on_video_state = self.video.report
         self.network = NetworkService(
             create_network(s.network_adapter, s.device_mode),
             on_change=self._network_changed,
@@ -337,6 +347,7 @@ class Runtime:
                 web_search=self.web_search,
                 show_music=self.show_music,
                 open_power=self.open_power_confirm,
+                video=self.video,
             ),
             stt=self.stt,
             config=OrchestratorConfig(
@@ -517,8 +528,10 @@ class Runtime:
 
     def rest_blocked(self) -> str | None:
         """What keeps BMO from resting by himself now (None: nothing)."""
-        if self.controller.mode not in ("companion", "music", "photos"):
+        if self.controller.mode not in ("companion", "music", "photos", "video"):
             return self.controller.mode  # game, settings (Wi-Fi), shutdown, already resting
+        if self.video.playing:
+            return "video"  # a paused or finished video does not hold BMO awake
         if self.assistant.state not in ("idle", "offline"):
             return "assistant"  # a conversation, a recording
         if self.camera.pending:
@@ -555,6 +568,9 @@ class Runtime:
             return
         self._was_resting = resting
         if resting:
+            # A video never plays behind a resting BMO, nor comes back when he wakes up
+            # (however he fell asleep: by himself, asked, or the triangle held).
+            await self.controller.close_overlay("video")
             await asyncio.to_thread(self.backlight.dim, self.settings.rest_dim_percent)
             return
         await asyncio.to_thread(self.backlight.restore)

@@ -18,7 +18,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import BaseModel
 
@@ -52,6 +52,9 @@ from app.assistant.usage import AIUsageManager
 from app.assistant.web_search import WebSearchService
 from app.game.adventure import AdventureLedger
 from app.photos import PhotoAlbum
+
+if TYPE_CHECKING:
+    from app.video.session import VideoSession
 from app.protocol import (
     AssistantErrorEvent,
     AssistantResponseCancelledEvent,
@@ -168,6 +171,7 @@ class ToolServices:
     show_music: Callable[[bool], Awaitable[bool]] | None = None
     open_power: Callable[[str], Awaitable[bool]] | None = None
     adventure: AdventureLedger | None = None
+    video: VideoSession | None = None
 
 
 # Tools that read private or game data: after one of them in an interaction, nothing goes out
@@ -692,6 +696,7 @@ class ConversationOrchestrator:
             show_music=self.services.show_music,
             open_power=self.services.open_power,
             adventure=self.services.adventure,
+            video=self.services.video,
         )
         outcome = await self.tools.execute(
             name,

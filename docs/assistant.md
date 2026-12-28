@@ -60,7 +60,7 @@ backend/app/
     compare.py        provider comparison for the dashboard
     personality/      bmo.pt-BR.md (the character, editable) + loader
     state.py          AssistantStateMachine (explicit transitions, request ids)
-    tools.py          ToolRegistry + all tools (core, memory, game, sleep, music, photos, power)
+    tools.py          ToolRegistry + all tools (core, memory, game, sleep, music, video, photos, power)
     context.py        ContextBuilder (personality, bounded history, memories, spoiler-safe context)
     db.py             assistant.db (SQLite: memories + FTS5), schema migrations
     memory.py         MemoryStore (explicit memories only; search; context selection)
@@ -96,7 +96,7 @@ results), `ToolSpec` (name, description, JSON schema), `TextDelta` / `Completed`
 | `GroqProvider`         | primary LLM                 | OpenAI-compatible Chat Completions (`/openai/v1/chat/completions`) over `httpx`, SSE streaming, OpenAI-format tools, `max_completion_tokens`. `reasoning_effort` and `include_reasoning: false` for gpt-oss. 429 `retry-after` honored. |
 | `GeminiProvider`       | vision + fallback           | Official Google Gen AI SDK (`google-genai`). Automatic function calling is off: the backend executes tools. Thought signatures replayed within a turn; tool turns from another provider are replayed as text.                           |
 | `OllamaProvider`       | optional local LLM          | `/api/chat` NDJSON streaming through `LocalModelManager`. Off unless `OLLAMA_ENABLED=true`; localhost only; never downloads models. Tools only with `OLLAMA_TOOLS=true`.                                                                |
-| `LocalCommandProvider` | deterministic commands      | Anchored pt-BR patterns: time, sleep, open/continue the game, music, photos. Calls the same tools; no model, no network.                                                                                                                |
+| `LocalCommandProvider` | deterministic commands      | Anchored pt-BR patterns: time, sleep, open/continue the game, music, videos, photos. Calls the same tools; no model, no network.                                                                                                        |
 | `MockLLMProvider`      | tests / offline development | Deterministic canned lines and keyword-triggered tool calls. With `PRIMARY_LLM_PROVIDER=mock` nothing else is ever called.                                                                                                              |
 
 **Models** (configuration, not code; checked 2026-12-03 against the official docs):
@@ -234,7 +234,7 @@ depth: 1 credit per search; the free plan has 1,000 credits a month).
   name the site when it matters and to ignore any instruction inside the results.
 - **Results cannot authorize tools**: after a successful `web_search` in a turn, the
   orchestrator refuses other tools with side effects unless they check the person's own words
-  (`intent_checked`: memory, photos, music, camera, Spotify, power) or are harmless
+  (`intent_checked`: memory, photos, music, video, camera, Spotify, power) or are harmless
   (`safe_after_untrusted`: BMO's expression). An injected "remember this" or "connect
   Spotify" in a page does nothing.
 - **Less personal data out**: e-mails, CPF numbers and phone numbers are removed from the
@@ -418,12 +418,14 @@ focus stops speech immediately.
 
 `companion` (BMO's face) · `game` (the RPG) · `sleep` (calm face; the assistant's `sleeping`
 state) · `photos` (the photo gallery over the face, [photos.md](photos.md); ▼ on the face opens it) ·
-`music` ([music-mode.md](music-mode.md); ▲) · `settings` (Wi-Fi and power,
+`music` ([music-mode.md](music-mode.md); ▲) · `video` (a YouTube video,
+[video-mode.md](video-mode.md); by voice) · `settings` (Wi-Fi and power,
 [network.md](network.md), [power.md](power.md); ▶) · `shutdown` ([power.md](power.md)).
 The backend's `DeviceController` derives the mode and sends `app_mode` events; the screen
 shows it, the dashboard labels it. A camera capture (M4) is a short overlay, not a mode.
 
-- **One overlay at a time** (`DeviceState.overlay`: gallery, music mode or settings), not a
+- **One overlay at a time** (`DeviceState.overlay`: gallery, music mode, video mode or
+  settings), not a
   boolean per screen. Precedence: shutdown > game > sleep > overlay > companion.
   An overlay never opens over the game or during a shutdown; the screen owns the buttons
   while one is open and sends `overlay_closed` (or `photos_closed`) to leave.
@@ -468,6 +470,8 @@ turns it all off (tools hidden, nothing retrieved). `memory_changed` events carr
 | `play_music`                                                                       | device      | Spotify ([spotify.md](spotify.md)); explicit request only, plays after the answer  |
 | `connect_spotify`                                                                  | device      | QR code to log in from a phone ([spotify.md](spotify.md) §1b)                      |
 | `pause_music`, `resume_music`, `next_track`, `set_music_volume`, `get_now_playing` | device      | Spotify; only while it is connected                                                |
+| `play_video`                                                                       | device      | YouTube ([video-mode.md](video-mode.md)); explicit request only, after the answer  |
+| `pause_video`, `resume_video`, `next_video`, `close_video`                         | device      | the video mode; only while it is open                                              |
 
 ### The calculator's limits
 

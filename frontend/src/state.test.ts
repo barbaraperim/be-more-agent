@@ -46,6 +46,21 @@ describe('bmoReducer', () => {
     expect(plain.resumeGame).toBe(false);
   });
 
+  it("keeps the video's list only while the video mode is open", () => {
+    const items = [{ id: 'aaaaaaaaaaa', title: 'Um', channel: '' }];
+    let s = bmoReducer(initialState, { type: 'video_queue', seq: 1, items, index: 0 });
+    s = bmoReducer(s, { type: 'app_mode', mode: 'video' });
+    expect(s.video).toEqual({ seq: 1, items, index: 0 });
+    s = bmoReducer(s, { type: 'video_control', action: 'pause' });
+    const first = s.videoControl;
+    s = bmoReducer(s, { type: 'video_control', action: 'pause' });
+    expect(s.videoControl?.action).toBe('pause');
+    expect(s.videoControl?.id).not.toBe(first?.id); // the same request twice is two requests
+    s = bmoReducer(s, { type: 'app_mode', mode: 'companion' });
+    expect(s.video).toBeNull();
+    expect(s.videoControl).toBeNull();
+  });
+
   it('tracks the mode and memory changes', () => {
     let s = bmoReducer(initialState, { type: 'app_mode', mode: 'sleep' });
     expect(s.mode).toBe('sleep');

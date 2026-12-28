@@ -4,7 +4,7 @@ import {
   isAssistantEvent,
   type AssistantView,
 } from './features/assistant/assistantState';
-import type { AppMode, Expression, ServerEvent } from './protocol/events';
+import type { AppMode, Expression, ServerEvent, VideoAction, VideoItem } from './protocol/events';
 
 export interface BmoState {
   expression: Expression;
@@ -33,6 +33,10 @@ export interface BmoState {
   message: { text: string; id: number } | null;
   /** Voice asked to turn BMO off: the settings open the confirmation (a button decides). */
   powerConfirm: { action: 'poweroff' | 'reboot'; id: number } | null;
+  /** The video mode's list (docs/video-mode.md); dropped when the mode closes. */
+  video: { seq: number; items: VideoItem[]; index: number } | null;
+  /** The last voice request for the video ("pausa o vídeo"); `id` changes on each one. */
+  videoControl: { action: VideoAction; id: number } | null;
   animation: { name: string; id: number } | null;
   assistant: AssistantView;
 }
@@ -57,6 +61,8 @@ export const initialState: BmoState = {
   pairing: null,
   message: null,
   powerConfirm: null,
+  video: null,
+  videoControl: null,
   animation: null,
   assistant: initialAssistant,
 };
@@ -79,13 +85,26 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
     case 'close_game':
     case 'game_closed_locally':
       return { ...state, gameId: null, resumeGame: false };
-    case 'app_mode':
-      // A voice request to turn off belongs to the settings it opened: leaving drops it.
+    case 'app_mode': {
+      // A voice request to turn off belongs to the settings it opened: leaving drops it. The
+      // same for the video's list: a video never plays outside its mode.
+      const video = action.mode === 'video';
       return {
         ...state,
         mode: action.mode,
         powerConfirm: action.mode === 'settings' ? state.powerConfirm : null,
+        video: video ? state.video : null,
+        videoControl: video ? state.videoControl : null,
       };
+    }
+    case 'video_queue':
+      return {
+        ...state,
+        video: { seq: action.seq, items: action.items, index: action.index },
+        videoControl: null,
+      };
+    case 'video_control':
+      return { ...state, videoControl: { action: action.action, id: ++seq } };
     case 'memory_changed':
       return { ...state, memoryRev: state.memoryRev + 1 };
     case 'photos_changed':
