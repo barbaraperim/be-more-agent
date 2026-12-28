@@ -18,7 +18,7 @@ interactions stay **fully offline**. The original code is kept in
 > sleep mode, "o que é isso?" with one webcam photo, hybrid AI routing (Groq, Gemini fallback
 > and vision, optional Ollama, whisper.cpp and Piper, local-only mode), usage limits, and a
 > browser dashboard with an 800 × 480 device preview. An opt-in **"Hey BMO" wake word** runs
-> locally on the screen (Hey Jarvis stand-in until the model is trained:
+> locally on the screen (model from the upstream project; training your own:
 > [docs/wakeword-training.md](docs/wakeword-training.md)). Real GPIO is next.
 > Architecture, privacy and setup: **[docs/assistant.md](docs/assistant.md)**.
 

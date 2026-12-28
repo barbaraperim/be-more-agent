@@ -7,17 +7,17 @@ decisions. Setup and testing are in [§9](#9-running-and-testing).
 **Guiding principle:** BMO's intelligence, personality and behavior are independent of the
 hardware and of any single AI provider.
 
-| Milestone | Scope                                                                                                                                    | Status                                                                                             |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done**                                                                                           |
-| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done**                                                                                           |
-| 3         | Tool registry growth, application modes, RPG tools, local memory (SQLite)                                                                | **done**                                                                                           |
-| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done**                                                                                           |
-| H         | Hybrid AI routing: Groq (LLM + Whisper), Gemini fallback and vision, optional Ollama, whisper.cpp, Piper, resource policy, AI dashboard  | **done** (Pi benchmarks pending)                                                                   |
-| 5         | Local speech: optional wake word "Hey BMO" (openWakeWord in the browser), trained VAD                                                    | wake word and VAD **done**; the `hey_bimo` model is yours to train ([guide](wakeword-training.md)) |
-| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics ([guide](raspberry-pi.md))                                         | **done** (untested on a real Pi)                                                                   |
-| 7         | Offline intelligence: benchmarks on the Pi, production defaults (router and Ollama landed with H)                                        |                                                                                                    |
-| 8         | Production polish                                                                                                                        |                                                                                                    |
+| Milestone | Scope                                                                                                                                    | Status                                                                                           |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 1         | Browser text assistant: backend, provider abstraction, Gemini + mock, personality, state machine, face states, dashboard, usage tracking | **done**                                                                                         |
+| 2         | Browser voice: microphone, STT/TTS abstractions, browser STT/TTS, push-to-talk, interruption                                             | **done**                                                                                         |
+| 3         | Tool registry growth, application modes, RPG tools, local memory (SQLite)                                                                | **done**                                                                                         |
+| 4         | Camera: webcam adapter, permissions, single-frame multimodal requests                                                                    | **done**                                                                                         |
+| H         | Hybrid AI routing: Groq (LLM + Whisper), Gemini fallback and vision, optional Ollama, whisper.cpp, Piper, resource policy, AI dashboard  | **done** (Pi benchmarks pending)                                                                 |
+| 5         | Local speech: optional wake word "Hey BMO" (openWakeWord in the browser), trained VAD                                                    | wake word and VAD **done**; Hey BMO model from upstream ([train your own](wakeword-training.md)) |
+| 6         | Raspberry Pi: GPIO, Picamera2, USB audio, kiosk, systemd, diagnostics ([guide](raspberry-pi.md))                                         | **done** (untested on a real Pi)                                                                 |
+| 7         | Offline intelligence: benchmarks on the Pi, production defaults (router and Ollama landed with H)                                        |                                                                                                  |
+| 8         | Production polish                                                                                                                        |                                                                                                  |
 
 ## 1. Assessment of the existing repository
 
@@ -582,9 +582,10 @@ hands-free recording, exactly like a tap on A (ends on silence, A finishes, B ca
   streaming pipeline: 16 kHz audio in 80 ms chunks → `melspectrogram.onnx` → 76 mel frames →
   `embedding_model.onnx` → the last 16 embeddings → the wake word model → a score 0..1. Its
   scores match the Python reference (checked on the same audio). No backend involved.
-- **Models.** `make wakeword` downloads the shared models and **Hey Jarvis** (openWakeWord's
-  pretrained model, a stand-in) into `frontend/public/models/wakeword/` (not in git). A
-  trained `hey_bimo.onnx` in the same folder is preferred automatically:
+- **Models.** `make wakeword` downloads the shared models, **Hey BMO** (`hey_bimo.onnx`, the
+  `wakeword.onnx` of brenpoly/be-more-agent, MIT) and **Hey Jarvis** (openWakeWord's pretrained
+  model, the fallback when `hey_bimo.onnx` is missing) into `frontend/public/models/wakeword/`
+  (not in git). A model of your own can replace `hey_bimo.onnx`:
   [wakeword-training.md](wakeword-training.md). The dashboard shows which model is loaded.
 - **When it listens.** Only with BMO's face on screen and the assistant `idle` or `offline`:
   never in a game, during a conversation, while BMO talks (its own
@@ -817,8 +818,8 @@ With `make dev` (Gemini) or `make dev-mock`, a webcam, on `http://localhost:5173
 After `make wakeword`, with `make dev-mock` on `http://localhost:5173`:
 
 1. _Voz → Palavra de ativação_: tick it → _carregando os modelos…_, then _esperando_ with
-   _modelo: Hey Jarvis (provisório)_ and the green pill on BMO's face.
-2. Say **"Hey Jarvis"** (or "Hey BMO" with `hey_bimo.onnx`) → "bi-bip", red **Ouvindo**; talk,
+   _modelo: Hey BMO_ and the green pill on BMO's face.
+2. Say **"Hey Bimo"** (or "Hey Jarvis" without `hey_bimo.onnx`) → "bi-bip", red **Ouvindo**; talk,
    stop → BMO answers; when it finishes, the green pill comes back.
 3. Talk normally near it for a minute → the score meter stays low, BMO does not wake.
 4. Open the game or put BMO to sleep → the pill disappears; it returns on the
@@ -858,10 +859,11 @@ latency, memory and temperature) are still pending: the dashboard marks every nu
   and tools stay with the deterministic router.
 - **Groq / Gemini limits** change without notice; the per-provider budgets are local policy
   only. Groq model IDs get deprecated: they are configuration.
-- **Wake word "Hey BMO"**: no pretrained model exists; the screen uses Hey Jarvis until a
-  `hey_bimo.onnx` is trained on synthetic English voices ([guide](wakeword-training.md)).
-  How well that model hears Brazilian Portuguese speakers, and its CPU cost on the Pi (a few
-  ms per 80 ms on the development machine), are still to be measured.
+- **Wake word "Hey BMO"**: the model comes from the upstream project and was trained on
+  synthetic English voices; it woke for a Brazilian speaker in a live test, but how often it
+  misses (or wakes by mistake) at the Pi's distance, and its CPU cost there (a few ms per
+  80 ms on the development machine), are still to be measured. Plan B: train one
+  ([guide](wakeword-training.md)).
 - **Browser speech recognition** is not offline in Chrome; it is a development convenience only.
 - **Battery**: unavailable unless the power supply exposes it; reported as unavailable.
 - **Space key**: A in games and push-to-talk on the face; with a game open the microphone
