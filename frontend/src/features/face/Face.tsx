@@ -84,7 +84,10 @@ export function Face({
         }}
       >
         {look.extras.map((e) => (BEHIND.has(e) ? <ExtraShape key={e} extra={e} /> : null))}
-        <g className={look.blink ? 'eyes blink' : 'eyes'}>
+        <g
+          className={look.blink ? 'eyes blink' : 'eyes'}
+          transform={offset ? `translate(${offset.look.x} ${offset.look.y})` : undefined}
+        >
           {([-1, 1] as const).map((side) => (
             <g key={side} transform={`translate(${side < 0 ? LEFT : RIGHT} ${EYE_Y})`}>
               <g className={`eye eye-${look.eyes}`}>
@@ -95,11 +98,7 @@ export function Face({
         </g>
         {look.brows !== 'none' && <BrowsShape brows={look.brows} />}
         <MouthShape mouth={look.mouth} />
-        {look.extras.map((e) =>
-          BEHIND.has(e) ? null : (
-            <ExtraShape key={e} extra={e} trailing={offset && offset.x > 0 ? -1 : 1} />
-          ),
-        )}
+        {look.extras.map((e) => (BEHIND.has(e) ? null : <ExtraShape key={e} extra={e} />))}
       </g>
       {look.offline && <OfflineIcon />}
     </svg>
@@ -333,7 +332,6 @@ const LINES: Partial<Record<Mouth, string>> = {
   wavy: 'M 168 162 Q 180 152 192 162 T 216 162 T 236 160',
   sleepy: 'M 180 165 Q 200 158 220 165',
   open: 'M 185 160 a 15 15 0 1 0 30 0 a 15 15 0 1 0 -30 0',
-  nervous: 'M 174 162 Q 186 170 198 164 Q 212 158 226 168',
 };
 
 interface Open {
@@ -424,6 +422,14 @@ function MouthShape({ mouth }: { mouth: Mouth }) {
           <path className="inside" d="M 178 178 Q 200 160 222 178" />
         </g>
       );
+    case 'playful': // dodging a tap: a cheeky grin, the tongue out on one side (:P)
+      return (
+        <>
+          <path className="tongue-out" d="M 208 164 C 207 190 235 190 234 160 Z" />
+          <path className="stroke fine" d="M 221 167 V 178" />
+          <path className="stroke" d="M 160 150 Q 200 184 240 150" />
+        </>
+      );
     case 'kiss': // 19: "3"
       return <path className="stroke thin" d={KISS} />;
     case 'pixel': // 21
@@ -467,8 +473,7 @@ function OpenMouth({ d, teeth, tongue }: Open) {
 /** Drawn under the eyes (the others go on top of everything). */
 const BEHIND: ReadonlySet<Extra> = new Set(['streams', 'blushGreen', 'blushPink']);
 
-/** `trailing`: the side he is running away from (the sweat flies behind him). */
-function ExtraShape({ extra, trailing = 1 }: { extra: Extra; trailing?: Side }) {
+function ExtraShape({ extra }: { extra: Extra }) {
   switch (extra) {
     case 'blushGreen': // 05
       return (
@@ -506,13 +511,6 @@ function ExtraShape({ extra, trailing = 1 }: { extra: Extra; trailing?: Side }) 
       );
     case 'gloom': // 22: gloomy lines in the corner
       return <path className="gloom" d="M 8 0 V 100 M 28 0 V 100 M 48 0 V 100" />;
-    case 'sweat': // '': two sweat drops flying behind him while he dodges a tap
-      return (
-        <g className="sweat">
-          <path d={drop(trailing > 0 ? RIGHT + 50 : LEFT - 50, EYE_Y - 52, 1)} />
-          <path d={drop(trailing > 0 ? RIGHT + 74 : LEFT - 74, EYE_Y - 30, 0.75)} />
-        </g>
-      );
     case 'pixelBlush': // 21
       return (
         <g className="pixel-blush">
@@ -525,12 +523,6 @@ function ExtraShape({ extra, trailing = 1 }: { extra: Extra; trailing?: Side }) 
         </g>
       );
   }
-}
-
-/** A sweat drop, pointed at the top, its tip at (x, y). */
-function drop(x: number, y: number, s: number): string {
-  const r = 9 * s;
-  return `M ${x} ${y} C ${x + r * 0.9} ${y + r * 1.4} ${x + r} ${y + r * 1.8} ${x + r} ${y + r * 2.2} A ${r} ${r} 0 0 1 ${x - r} ${y + r * 2.2} C ${x - r} ${y + r * 1.8} ${x - r * 0.9} ${y + r * 1.4} ${x} ${y} Z`;
 }
 
 /** A wavy stream of tears from an eye down to the bottom of the screen. */

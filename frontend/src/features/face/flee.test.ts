@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canFlee, FLEE, fleeFrom, toViewBox } from './flee';
+import { canFlee, FLEE, fleeFrom, lookAt, toViewBox } from './flee';
 import { FLEEING } from './look';
 
 /** A fixed sequence of "random" numbers. */
@@ -40,6 +40,18 @@ describe('BMO dodging a tap', () => {
     expect(Math.sign(next.rotate)).toBe(next.x >= 0 ? 1 : -1);
   });
 
+  it('keeps looking at the finger while running from it', () => {
+    // finger on his left, he runs right: his eyes look left
+    const away = fleeFrom({ x: 120, y: 120 }, null, seq(0.5, 0.5, 0.5));
+    expect(away.look.x).toBeLessThan(0);
+    // finger on his right: eyes to the right; never further than the reach
+    const other = fleeFrom({ x: 300, y: 60 }, null, seq(0.5, 0.5, 0.5));
+    expect(other.look.x).toBeGreaterThan(0);
+    expect(other.look.y).toBeLessThan(0);
+    expect(Math.hypot(other.look.x, other.look.y)).toBeLessThanOrEqual(FLEE.lookReach + 1);
+    expect(lookAt({ x: 200, y: 120 }, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+  });
+
   it('only dodges while free (resting: the tap only wakes him)', () => {
     expect(canFlee('idle')).toBe(true);
     expect(canFlee('offline')).toBe(true);
@@ -55,8 +67,8 @@ describe('BMO dodging a tap', () => {
     expect(toViewBox({ x: 0, y: 60 }, rect)).toEqual({ x: 0, y: 0 });
   });
 
-  it("looks embarrassed ('') while dodging", () => {
-    expect(FLEEING.extras).toContain('sweat');
-    expect(FLEEING.mouth).toBe('nervous');
+  it('looks playful while dodging', () => {
+    expect(FLEEING.extras).toEqual([]);
+    expect(FLEEING.mouth).toBe('playful');
   });
 });

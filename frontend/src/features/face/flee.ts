@@ -1,5 +1,5 @@
 /**
- * A tap on BMO's face: he dodges away from the finger, embarrassed ('') — docs/faces.md.
+ * A tap on BMO's face: he dodges away from the finger, playful, his eyes on it — docs/faces.md.
  * Pure: where to go, given where the finger touched (in the face's 400×240 viewBox) and where
  * the face already is (taps while fleeing push him further).
  */
@@ -12,6 +12,8 @@ export interface Point {
 export interface FleeOffset extends Point {
   /** A little lean, away from the finger (degrees). */
   rotate: number;
+  /** Where the eyes shift to keep looking at the finger (viewBox units). */
+  look: Point;
 }
 
 export const FLEE = {
@@ -25,6 +27,8 @@ export const FLEE = {
   maxStep: 95,
   /** Up to this much off the straight "away from the finger" line, either side (radians). */
   jitter: Math.PI / 3,
+  /** How far the eyes shift towards the finger. */
+  lookReach: 15,
   /** He comes back to the middle this long after the last tap. */
   returnMs: 2200,
 } as const;
@@ -59,7 +63,22 @@ export function fleeFrom(
     y = clamp((rng() * 2 - 1) * FLEE.maxY, FLEE.maxY);
   }
   const lean = x >= from.x ? 1 : -1;
-  return { x: Math.round(x), y: Math.round(y), rotate: Math.round(lean * (4 + rng() * 5)) };
+  return {
+    x: Math.round(x),
+    y: Math.round(y),
+    rotate: Math.round(lean * (4 + rng() * 5)),
+    look: lookAt(touch, { x, y }),
+  };
+}
+
+/** The eyes' shift, from the face at `offset` towards the finger (a little less up and down). */
+export function lookAt(touch: Point, offset: Point): Point {
+  const dx = touch.x - (FLEE.center.x + offset.x);
+  const dy = touch.y - (FLEE.center.y + offset.y);
+  const d = Math.hypot(dx, dy);
+  if (d < 1) return { x: 0, y: 0 };
+  const r = FLEE.lookReach;
+  return { x: Math.round((dx / d) * r), y: Math.round((dy / d) * r * 0.7) };
 }
 
 /** A pointer position on the face's SVG, in viewBox units (it is letterboxed: "meet"). */

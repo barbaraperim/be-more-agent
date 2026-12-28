@@ -48,13 +48,13 @@ Rosto-16 was left out (too close to 08).
 ## A tap on the face: he dodges the finger
 
 Touching BMO's face (awake: idle or offline) makes him **dodge away from the finger** in a random
-direction, embarrassed (`''`): dot eyes, a crooked little smile (`nervous`) and two sweat drops
-flying behind him (`sweat`). Each tap pushes him further from where he is; he never leaves the
-screen (at most 90 × 45 of the 400 × 240 viewBox, slipping to the other side when cornered) and
-comes back to the middle 2.2 s after the last tap. It is the screen's own reaction
-(`face/flee.ts`, `FLEEING` in `face/look.ts`): his expression does not change and the backend
-only wakes him on a tap. Resting, a tap only wakes him; listening, thinking or talking, he stays
-put. On the public site (standalone) a tap still opens the game.
+direction, playful: a cheeky grin with the tongue out on one side (`playful`), his eyes turned
+towards the finger the whole time (`FleeOffset.look`, up to 15 units). Each tap pushes him further
+from where he is; he never leaves the screen (at most 90 × 45 of the 400 × 240 viewBox, slipping to
+the other side when cornered) and comes back to the middle 2.2 s after the last tap. It is the
+screen's own reaction (`face/flee.ts`, `FLEEING` in `face/look.ts`): his expression does not change
+and the backend only wakes him on a tap. Resting, a tap only wakes him; listening, thinking or
+talking, he stays put. On the public site (standalone) a tap still opens the game.
 
 ## The assistant's own faces
 
