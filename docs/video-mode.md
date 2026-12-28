@@ -104,7 +104,7 @@ BMO's own:
 
 The login is kept (`data/assistant/youtube.json`, mode 600, never in a backup) and renewed
 by itself. That it survives a reboot is not confirmed: on the Pi it was lost after one
-(2026-12-28, under investigation). **Desconectar o YouTube** asks first, then revokes it at
+(2026-12-28, cause unknown; left as is). **Desconectar o YouTube** asks first, then revokes it at
 Google and forgets it.
 
 - **Minhas playlists:** her playlists (up to 50); A opens one, its videos (up to 50) play
@@ -225,7 +225,7 @@ A throwaway page on `localhost` with the same player settings, in a separate kio
 Checklist row 29 in [raspberry-pi.md](raspberry-pi.md) checks the real mode on the device.
 She reported the mode and her account's login and lists working on the Pi on 2026-12-28
 (rows 29 and 30, partly run). The login was gone after the next boot, so it surviving a
-restart or a reboot is not validated (under investigation).
+restart or a reboot is not validated (cause unknown; left as is).
 
 ## Known limits
 

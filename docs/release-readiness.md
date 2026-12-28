@@ -57,7 +57,7 @@ the transfer of ownership ([production.md §8](production.md#8-security-handoff-
 | Audio focus (ducking, pausing between voice, Spotify, video, game)   | IMPLEMENTED — AWAITING VALIDATION | not recorded                                                                                                                                          | H-10, H-11, rows 9, 25         | [audio-focus.md](audio-focus.md)                                             |
 | Spotify (QR pairing, the screen's player, music mode)                | PARTIALLY VALIDATED               | plays on the Pi through the screen's player (2026-12-28)                                                                                              | H-11, rows 10, 28              | [spotify.md](spotify.md), [music-mode.md](music-mode.md)                     |
 | YouTube video mode (voice, search, menu)                             | PARTIALLY VALIDATED               | reported by her (2026-12-28): sound, ◀ ▶, B, touch                                                                                                    | H-11, row 29                   | [video-mode.md](video-mode.md)                                               |
-| YouTube account (login, her lists)                                   | PARTIALLY VALIDATED               | reported by her (2026-12-28); the login was gone after the next boot (under investigation)                                                            | H-11, row 30                   | [video-mode.md](video-mode.md)                                               |
+| YouTube account (login, her lists)                                   | PARTIALLY VALIDATED               | reported by her (2026-12-28); the login was gone after the next boot (cause unknown)                                                                  | H-11, row 30                   | [video-mode.md](video-mode.md)                                               |
 | The RPG (campaign, minigames, saves)                                 | IMPLEMENTED — AWAITING VALIDATION | not played on the device with the buttons                                                                                                             | H-16, rows 15, 16              | [overworld.md](overworld.md), [save-system.md](save-system.md)               |
 | Saves (atomic, history, refuses an older write)                      | IMPLEMENTED — AWAITING VALIDATION | power cut during a save not run                                                                                                                       | row 21                         | [save-system.md](save-system.md)                                             |
 | Memories (SQLite)                                                    | IMPLEMENTED — AWAITING VALIDATION | not recorded                                                                                                                                          | H-09                           | [assistant.md](assistant.md)                                                 |
@@ -168,7 +168,7 @@ row 2 ✔; rows 1, 3, 4, 7, 13, 28, 29, 30 partly run; the rest pending.
 
 - [ ] H-01…H-21 run, each with its observed result and date ([raspberry-pi.md §7a](raspberry-pi.md#7a-pending-validation-h-01h-21)).
 - [ ] The rest of rows 1–30 run or consciously skipped ([raspberry-pi.md §7b](raspberry-pi.md#7b-device-checklist-rows-130)).
-- [ ] The YouTube login explained (it was gone after a boot) and re-tested across a reboot.
+- [ ] The YouTube login re-tested across a reboot (it was gone once, cause unknown).
 
 ### Delivery
 
@@ -187,7 +187,7 @@ problem known today.
   install; the Pi's `.env` says `OLLAMA_ENABLED=true` but Ollama is absent. Offline, BMO keeps
   the face, the game, photos and the buttons. Decide: install both (RAM and disk on the Pi), or
   set `OLLAMA_ENABLED=false` and accept it (DEFERRED until that decision).
-- **YouTube login after a boot:** gone once on 2026-12-28, cause under investigation. The token
+- **YouTube login after a boot:** gone once on 2026-12-28, cause unknown (left as is that day). The token
   file is written without a sync to disk (`app/video/account.py`); the Spotify one now is.
 - **Audio and media, found by the 2026-12-28 review and not changed** (no user-visible fix
   without new messages, or larger than a hardening change):

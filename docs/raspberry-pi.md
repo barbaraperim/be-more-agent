@@ -473,7 +473,7 @@ open: `./scripts/pi/bmo.sh logs -f`. Commands below run on the Pi, from `~/be-mo
   **and** after the reboot.
 - **Observed:** 2026-12-28: Spotify plays on the Pi; she reported videos with sound, ◀ ▶, B back
   to the same row and touch picking the right row (§7b rows 28–30). After the 17:16:53 boot no
-  YouTube login was saved on the Pi and no trace of it was found (under investigation), so the
+  YouTube login was saved on the Pi and no trace of it was found (cause unknown), so the
   login across a restart or reboot is **not validated**.
 - **Date:** 2026-12-28 (partial)
 
@@ -644,8 +644,8 @@ Write down the Pi model and RAM, the OS release, the display model, and the meas
   touch picking the right row. Not checked: Spotify pausing, a question mid-video, typed search,
   10 min of temperature.
 - **30 ◐** 2026-12-28, reported by her: connected on the Pi and played from her lists. After the
-  17:16:53 boot no login was saved and no trace of it was found on the disk (under
-  investigation): "still connected after the restart" is **not validated**.
+  17:16:53 boot no login was saved and no trace of it was found on the disk (cause
+  unknown): "still connected after the restart" is **not validated**.
 
 ### Backlight (item 13)
 

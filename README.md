@@ -30,7 +30,7 @@ interactions stay **fully offline**. The original code is kept in
 >   Chromium kiosk, updates with `git pull` and `scripts/pi/bmo.sh update`:
 >   [docs/production.md](docs/production.md)); Spotify plays through the screen's player.
 >   Reported by the owner on the Pi (partial): the YouTube video mode, and the account login
->   and lists. The login did not survive a reboot (under investigation).
+>   and lists. The login did not survive a reboot once (cause unknown).
 > - **Pending physical validation:** the 7 GPIO buttons (the adapter is implemented and opens
 >   its lines on the Pi; nothing is wired yet), the camera module (implemented, not bought
 >   yet), portable power and the case. The other features are not recorded as checked on the
