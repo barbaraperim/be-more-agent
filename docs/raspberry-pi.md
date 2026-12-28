@@ -153,24 +153,34 @@ verify frontend/dist`): a missing manifest, a missing or changed file, or a diff
    answer), runs the diagnostics, and ends with a **SUMMARY**: ✔ done, ! optional or needs
    attention, ✘ critical. Any ✘ makes it exit with an error instead of "Pronto".
 
-Useful afterwards:
+Useful afterwards (all of it in [production.md](production.md) §3):
 
 ```bash
-journalctl --user -u bmo-backend -f          # backend logs
-systemctl --user restart bmo-backend         # restart the brain
+./scripts/pi/bmo.sh status                   # service, health, kiosk, code, last deployments
+./scripts/pi/bmo.sh logs -f                  # backend logs (journalctl --user-unit=bmo-backend)
+./scripts/pi/bmo.sh restart                  # restart the brain and wait until it answers
+./scripts/pi/bmo.sh kiosk off                # close the kiosk: the desktop shows (kiosk on: back)
 make diag                                    # diagnostics in the terminal
 ```
 
 ## 4. The screen (kiosk)
 
-`deploy/pi/kiosk.sh` waits for `/api/health`, then opens Chromium full screen at
-`http://127.0.0.1:8000/` and reopens it if it closes. Flags that matter:
+`deploy/pi/kiosk.sh` opens Chromium full screen at `http://127.0.0.1:8000/?kiosk` once
+`/api/health` answers. If the backend is late (more than 3 s), it shows a local waiting page
+(`deploy/pi/kiosk-start.html`), which keeps trying and opens BMO by itself. It reopens Chromium
+if it closes, and has a watchdog for a screen that never connects. labwc hides the pointer when
+the kiosk window opens (a window rule `install.sh` adds to `~/.config/labwc/rc.xml`). One loop
+per session, logs in `journalctl -t bmo-kiosk`. Details, switches (`kiosk off`, `maintenance on`) and
+recovery: [production.md](production.md) §6–7.
 
-- `--autoplay-policy=no-user-gesture-required`: BMO speaks and plays sounds without a tap.
-- `--use-fake-ui-for-media-stream`: the page is on localhost (a secure context), so the
-  microphone and a USB webcam are granted without a prompt nobody could click. BMO still only
-  listens on push-to-talk or the wake word.
-- A separate profile (`~/.config/bmo-kiosk`), no restore bubble after a power cut.
+- Microphone, USB webcam and sound without a click come from a Chromium policy installed by
+  `install.sh --admin` (`/etc/chromium/policies/managed/bmo-kiosk.json`). It allows them
+  **only** for `http://127.0.0.1:8000` and `http://localhost:8000`. Until it is installed, the
+  kiosk falls back to `--use-fake-ui-for-media-stream` and
+  `--autoplay-policy=no-user-gesture-required`, and `make diag` warns. BMO still only listens on
+  push-to-talk or the wake word. Chromium's sandbox is never disabled.
+- A separate, persistent profile (`~/.config/bmo-kiosk`), with no restore bubble after a power
+  cut and no stale profile lock.
 
 The developer dashboard is not in the production build (it only exists under `make dev` on the
 development computer), and `/api/dev/*` is off in production. On the Pi, use `make diag` or
@@ -190,7 +200,7 @@ side), screws, power on, "the screen will display". No `dtoverlay`, no driver
 - **Backlight**: `/sys/class/backlight/rpi_backlight/brightness`, 0 to 255, root only by default.
   The udev rule in [rest-mode.md](rest-mode.md) lets BMO dim it while resting; without it BMO
   dims only the image. The side button also steps the brightness by 10%.
-- **Touch**: capacitive; Chromium takes a tap as a click (tapping BMO's face surprises him).
+- **Touch**: capacitive; Chromium takes a tap as a click (tapping BMO's face makes him dodge it).
   Freenove's rotation and touch calibration steps are for X11 (`40-libinput.conf`) and the
   legacy stack (`display_lcd_rotate`); the kiosk runs on labwc (Wayland), so mount the screen in
   landscape and leave them alone.
@@ -274,7 +284,7 @@ issue; anything not run stays **pending**.
 Before starting: official 27 W supply, active cooler, the Freenove 800 × 480 display, the
 USB microphone and the HK5002 speaker, a USB drive formatted FAT32 or exFAT, a
 phone with Spotify, a phone hotspot (for Wi-Fi tests). Keep a terminal over SSH open:
-`journalctl --user -fu bmo-backend`.
+`./scripts/pi/bmo.sh logs -f`.
 
 | #   | What                           | How                                                                                                                                                                                                                                                                                                                                                      | Passes when                                                                                                                                                                                                                                                                             | Result |
 | --- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |

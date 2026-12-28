@@ -1,4 +1,4 @@
-.PHONY: install dev dev-mock diag pi-deploy test-gemini backend frontend test lint format build start map interior babi-interior uba-taverna peru-restaurant unesp-library worldmap cooking wakeword
+.PHONY: install dev dev-mock diag pi-deploy test-gemini backend frontend test lint format build start map interior babi-interior uba-taverna peru-restaurant unesp-library worldmap cooking wakeword status logs restart update rollback kiosk-on kiosk-off maintenance-on maintenance-off
 
 PY := backend/.venv/bin/python
 
@@ -47,6 +47,35 @@ diag: ## Device diagnostics (is this Raspberry Pi ready to be BMO?)
 
 pi-deploy: ## Build the screen and copy BMO to the Pi (PI=user@host; first time: make pi-deploy ARGS=--install)
 	./scripts/pi/deploy.sh $(ARGS)
+
+# --- On the Raspberry Pi (scripts/pi/bmo.sh; docs/production.md) ------------------------
+
+status: ## [Pi] Backend, health, kiosk, code and last deployments
+	./scripts/pi/bmo.sh status
+
+logs: ## [Pi] Follow the backend's logs (make logs ARGS=kiosk for the kiosk's)
+	./scripts/pi/bmo.sh logs -f $(ARGS)
+
+restart: ## [Pi] Restart the backend and wait until it answers
+	./scripts/pi/bmo.sh restart
+
+update: ## [Pi] After you updated the code (git pull): rebuild, migrate, restart (no git, no sudo)
+	./scripts/pi/bmo.sh update
+
+rollback: ## [Pi] Back to the previous deployment (asks first)
+	./scripts/pi/bmo.sh rollback $(ARGS)
+
+kiosk-on: ## [Pi] Chromium full screen on BMO's display
+	./scripts/pi/bmo.sh kiosk on
+
+kiosk-off: ## [Pi] Close the kiosk: the desktop shows (stays off after a reboot)
+	./scripts/pi/bmo.sh kiosk off
+
+maintenance-on: ## [Pi] "Em manutenção" on the screen; the backend may stop freely
+	./scripts/pi/bmo.sh maintenance on
+
+maintenance-off: ## [Pi] Back to BMO on the screen
+	./scripts/pi/bmo.sh maintenance off
 
 map: ## Regenerate the overworld tileset + Tiled map (refuses to overwrite hand edits; needs Pillow)
 	python3 frontend/game-design/generator/build_overworld.py

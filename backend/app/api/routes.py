@@ -3,6 +3,7 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
 
+from app.core.production import production_warnings
 from app.core.runtime import Runtime
 from app.device.build import summary as build_summary
 from app.hardware import MockHardware
@@ -27,6 +28,8 @@ async def health(request: Request) -> dict[str, object]:
         # Which screen build is served and whether it matches this backend (no checksums
         # here: that is the installer's job).
         "build": build_summary(runtime.settings.frontend_dist, PROTOCOL_VERSION),
+        # Mocks or simulations left on in production (app/core/production.py).
+        "warnings": production_warnings(runtime.settings),
     }
 
 
