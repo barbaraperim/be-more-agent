@@ -573,8 +573,10 @@ screen shows the countdown (`source: "device"` in `camera_capture`; [raspberry-p
 
 ## 4g. Wake word (M5): "Hey BMO"
 
-Opt-in: dashboard _Voz → Palavra de ativação_ (`wakeWord` in the screen's voice settings, off
-by default). With it on, saying **"Hey BMO"** to BMO's face plays a short "bi-bip" and starts a
+Opt-in, off by default: on the device, **Configurações → Hey BMO** (by the buttons: on/off and
+a sensitivity of Baixa/Média/Alta = threshold 0.7/0.5/0.3); in development also the dashboard's
+_Voz → Palavra de ativação_. Both change `wakeWord` / `wakeThreshold` in the screen's voice
+settings (localStorage of that browser). With it on, saying **"Hey BMO"** to BMO's face plays a short "bi-bip" and starts a
 hands-free recording, exactly like a tap on A (ends on silence, A finishes, B cancels).
 
 - **Where it runs.** On the screen, in WebAssembly (`onnxruntime-web`, loaded only when the
@@ -826,6 +828,9 @@ After `make wakeword`, with `make dev-mock` on `http://localhost:5173`:
    idle face.
 5. Rename the model folder and reload → _indisponível · modelos não encontrados_, no line from
    BMO; block the microphone → BMO says it has no permission, once.
+6. With `?kiosk` (no dashboard): ▶ on the face → Configurações → _Hey BMO_ → A turns it on
+   (the menu shows _Ligado_), ◀ ▶ on _Sensibilidade_; B back to the face → the green pill. After
+   a failure (step 5) the screen shows _Da última vez, BMO não conseguiu ouvir: …_.
 
 ### Manual test checklist (hybrid routing)
 
