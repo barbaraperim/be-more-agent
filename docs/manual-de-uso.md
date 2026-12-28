@@ -18,6 +18,12 @@ voz: não precisa de teclado, mouse nem computador.
 Regra geral em todas as telas: **vermelho confirma, verde volta**. Quando a tela mostra
 "▲", é um toque no triângulo; "segure ▲" é segurar por meio segundo.
 
+### Volume
+
+▶ → **Volume**: ◀ abaixa e ▶ aumenta, de 10 em 10%. A cada mudança o BMO faz um "bi-bip" no
+volume novo, e **A** toca o bi-bip de novo. Vale para tudo: a voz do BMO, o jogo, as músicas e
+o Spotify. Em 0% ele fica sem som.
+
 ## 2. Ligar e desligar
 
 **Ligar:** conecte a energia (seção 3). O BMO liga sozinho e, depois de alguns instantes, aparece o

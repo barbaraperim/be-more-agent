@@ -56,12 +56,22 @@ import {
   restOptionLabel,
   type RestStatus,
 } from './rest';
+import {
+  VOLUME_TEXT,
+  volumeApi,
+  volumeBar,
+  volumeButton,
+  volumeLabel,
+  type VolumeStatus,
+} from './volume';
+import { wakeChime } from '../voice/wakeword/chime';
 import './settings.css';
 
 /**
  * BMO's settings (docs/network.md, docs/backup.md, docs/power.md), all by the physical
  * buttons: Wi-Fi (status, networks, hidden network, disconnect, forget, the on-screen
- * keyboard), "Meus dados" (backup, restore, storage), Descanso (rest now, rest by himself)
+ * keyboard), Volume (the speaker), "Meus dados" (backup, restore, storage), Descanso (rest
+ * now, rest by himself)
  * and power (restart, turn off). A typed password lives only in this component's state, goes in one
  * request to the backend and is dropped.
  */
@@ -78,6 +88,10 @@ export function Settings({
   const [storage, setStorage] = useState<Storage | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [rest, setRest] = useState<RestStatus | null>(null);
+  const [volume, setVolume] = useState<VolumeStatus | null>(null);
+  const [volumeFailed, setVolumeFailed] = useState(false);
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
   const restRef = useRef(rest);
   restRef.current = rest;
   const [status, setStatus] = useState<NetworkStatus | null>(null);
@@ -214,6 +228,19 @@ export function Settings({
     }, 500);
     return () => clearInterval(t);
   }, [working, rememberRestore]);
+
+  // The speaker's volume: shown beside "Volume" in the menu, read again when its screen opens.
+  const volumeOpen = view.screen === 'volume';
+  useEffect(() => {
+    void volumeApi
+      .status()
+      .then((v) => {
+        if (!alive.current) return;
+        setVolume(v);
+        setVolumeFailed(false);
+      })
+      .catch(() => alive.current && setVolumeFailed(true));
+  }, [volumeOpen]);
 
   // The rest settings, when their screen opens.
   const restOpen = view.screen === 'rest';
@@ -411,6 +438,32 @@ export function Settings({
           }
           return;
         }
+        if (current.screen === 'volume') {
+          const effect = volumeButton(button, volumeRef.current);
+          if (!effect) return;
+          if (effect.kind === 'back') setView(menuAt('volume'));
+          else if (effect.kind === 'test') void wakeChime(0.6);
+          else {
+            // shown at once (the buttons feel instant); the backend's answer is the truth
+            const before = volumeRef.current;
+            if (before)
+              setVolume({ ...before, percent: effect.percent, muted: effect.percent === 0 });
+            void volumeApi
+              .set(effect.percent)
+              .then((out) => {
+                if (!alive.current) return;
+                setVolume(out);
+                // a little "bi-bip" at the new volume, so the person hears where it is
+                if (out.percent > 0) void wakeChime(0.6);
+              })
+              .catch(() => {
+                if (!alive.current) return;
+                setVolume(before);
+                setNotice('BMO não conseguiu mudar o volume.');
+              });
+          }
+          return;
+        }
         if (current.screen === 'rest') {
           const step = restButton(current.index, button, restRef.current?.afterMin ?? 10);
           setView({ screen: 'rest', index: step.index });
@@ -447,7 +500,8 @@ export function Settings({
 
   return (
     <div className="settings" role="region" aria-label="Configurações">
-      {view.screen === 'menu' && <Menu index={view.index} status={status} />}
+      {view.screen === 'menu' && <Menu index={view.index} status={status} volume={volume} />}
+      {view.screen === 'volume' && <VolumeScreen status={volume} failed={volumeFailed} />}
       {view.screen === 'wifi' && (
         <WifiScreen index={view.index} data={{ status, networks, busy: busy !== null }} />
       )}
@@ -473,7 +527,15 @@ export function Settings({
   );
 }
 
-function Menu({ index, status }: { index: number; status: NetworkStatus | null }) {
+function Menu({
+  index,
+  status,
+  volume,
+}: {
+  index: number;
+  status: NetworkStatus | null;
+  volume: VolumeStatus | null;
+}) {
   return (
     <>
       <h2 className="settings-title">Configurações</h2>
@@ -483,6 +545,9 @@ function Menu({ index, status }: { index: number; status: NetworkStatus | null }
             {item.label}
             {item.id === 'wifi' && (
               <span className="settings-aside">{status?.ssid ?? 'sem rede'}</span>
+            )}
+            {item.id === 'volume' && volume && (
+              <span className="settings-aside">{volumeLabel(volume)}</span>
             )}
           </li>
         ))}
@@ -814,6 +879,27 @@ function DataScreen({
 function backupLabel(name: string): string {
   const m = name.match(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/);
   return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : name;
+}
+
+function VolumeScreen({ status, failed }: { status: VolumeStatus | null; failed: boolean }) {
+  return (
+    <>
+      <h2 className="settings-title">{VOLUME_TEXT.title}</h2>
+      <p className="settings-status">{VOLUME_TEXT.explain}</p>
+      {failed && !status ? (
+        <p className="settings-status">{VOLUME_TEXT.unavailable}</p>
+      ) : (
+        <p className="settings-volume" aria-label={`Volume ${volumeLabel(status)}`}>
+          ◀ <span className="settings-volume-bar">{volumeBar(status?.percent ?? 0)}</span> ▶{' '}
+          <strong>{volumeLabel(status)}</strong>
+          {status?.adapter === 'simulated' && (
+            <span className="settings-aside"> {VOLUME_TEXT.simulated}</span>
+          )}
+        </p>
+      )}
+      <p className="settings-hint">{VOLUME_TEXT.hint}</p>
+    </>
+  );
 }
 
 function RestScreen({ index, status }: { index: number; status: RestStatus | null }) {

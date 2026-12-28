@@ -263,6 +263,10 @@ class Settings(BaseSettings):
     # "auto": systemd/logind in device mode, a simulation otherwise (never turns off the
     # development computer). "systemd" forces the real one.
     power_adapter: Literal["auto", "systemd", "simulated"] = "auto"
+    # --- Speaker volume (Configurações → Volume) ---
+    # "auto": PipeWire's default output (wpctl) in device mode, a simulation otherwise (never
+    # touches a development computer's volume). "wpctl" forces the real one.
+    volume_adapter: Literal["auto", "wpctl", "simulated"] = "auto"
     # --- Resting (docs/rest-mode.md) ---
     # Minutes with nothing happening before BMO rests by himself, until the person picks
     # another option in Configurações → Descanso (0 = never; 5, 10, 15 or 30).

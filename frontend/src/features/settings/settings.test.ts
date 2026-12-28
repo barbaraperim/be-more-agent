@@ -1,3 +1,4 @@
+import { nextVolume, volumeBar, volumeButton, volumeLabel, type VolumeStatus } from './volume';
 import { describe, expect, it } from 'vitest';
 import { bmoReducer, initialState } from '../../state';
 import {
@@ -118,8 +119,11 @@ describe('settings navigation', () => {
     });
     expect(press({ screen: 'menu', index: 0 }, 'b').effect).toEqual({ kind: 'leave' });
     expect(press({ screen: 'menu', index: 0 }, 'up', 'a').effect).toEqual({ kind: 'leave' });
-    expect(press({ screen: 'menu', index: 0 }, 'down', 'a').view).toEqual({ screen: 'data' });
+    expect(press({ screen: 'menu', index: 0 }, 'down', 'a').view).toEqual({ screen: 'volume' });
     expect(press({ screen: 'menu', index: 0 }, 'down', 'down', 'a').view).toEqual({
+      screen: 'data',
+    });
+    expect(press({ screen: 'menu', index: 0 }, 'down', 'down', 'down', 'a').view).toEqual({
       screen: 'rest',
       index: 0,
     });
@@ -127,9 +131,10 @@ describe('settings navigation', () => {
       screen: 'power',
     });
     // Coming back selects the item the screen was opened from.
-    expect(press({ screen: 'power' }, 'b').view).toEqual({ screen: 'menu', index: 3 });
-    expect(press({ screen: 'rest', index: 1 }, 'b').view).toEqual({ screen: 'menu', index: 2 });
-    expect(press({ screen: 'data' }, 'b').view).toEqual({ screen: 'menu', index: 1 });
+    expect(press({ screen: 'volume' }, 'b').view).toEqual({ screen: 'menu', index: 1 });
+    expect(press({ screen: 'power' }, 'b').view).toEqual({ screen: 'menu', index: 4 });
+    expect(press({ screen: 'rest', index: 1 }, 'b').view).toEqual({ screen: 'menu', index: 3 });
+    expect(press({ screen: 'data' }, 'b').view).toEqual({ screen: 'menu', index: 2 });
   });
 
   it('lists the networks, then refresh and hidden network', () => {
@@ -296,5 +301,40 @@ describe('power', () => {
     expect(s.powerConfirm?.action).toBe('poweroff');
     s = bmoReducer(s, { type: 'app_mode', mode: 'companion' });
     expect(s.powerConfirm).toBeNull();
+  });
+});
+
+describe('volume', () => {
+  const status = (percent: number): VolumeStatus => ({
+    percent,
+    muted: percent === 0,
+    step: 10,
+    adapter: 'simulated',
+  });
+
+  it('◀ ▶ (and ▼ ▲) move in steps of ten, between 0 and 100', () => {
+    expect(volumeButton('right', status(80))).toEqual({ kind: 'set', percent: 90 });
+    expect(volumeButton('up', status(80))).toEqual({ kind: 'set', percent: 90 });
+    expect(volumeButton('left', status(80))).toEqual({ kind: 'set', percent: 70 });
+    expect(volumeButton('down', status(10))).toEqual({ kind: 'set', percent: 0 });
+    expect(volumeButton('right', status(100))).toBeNull();
+    expect(volumeButton('left', status(0))).toBeNull();
+    // a volume set elsewhere (e.g. 43%) snaps to the steps
+    expect(nextVolume(43, 'right')).toBe(50);
+    expect(nextVolume(47, 'left')).toBe(40);
+  });
+
+  it('A plays a test sound, B goes back; nothing moves before the status arrives', () => {
+    expect(volumeButton('a', status(50))).toEqual({ kind: 'test' });
+    expect(volumeButton('b', null)).toEqual({ kind: 'back' });
+    expect(volumeButton('right', null)).toBeNull();
+  });
+
+  it('shows ten blocks and says when there is no sound', () => {
+    expect(volumeBar(80)).toBe('■■■■■■■■□□');
+    expect(volumeBar(0)).toBe('□□□□□□□□□□');
+    expect(volumeLabel(status(60))).toBe('60%');
+    expect(volumeLabel(status(0))).toBe('Sem som');
+    expect(volumeLabel(null)).toBe('…');
   });
 });
