@@ -1,6 +1,7 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import type { AssistantStateName, Expression } from '../../protocol/events';
-import { faceLook, type Brows, type Extra, type Eyes, type Mouth } from './look';
+import { canFlee, FLEE, fleeFrom, toViewBox, type FleeOffset } from './flee';
+import { faceLook, FLEEING, type Brows, type Extra, type Eyes, type Mouth } from './look';
 import './face.css';
 
 interface FaceProps {
@@ -11,6 +12,8 @@ interface FaceProps {
   /** Just started resting: a yawn before the eyes close (docs/rest-mode.md). */
   yawning?: boolean;
   onTouch: () => void;
+  /** A tap makes him dodge away from the finger (the main face; not the music mode's). */
+  fleeOnTouch?: boolean;
 }
 
 const LEFT = 130;
@@ -28,11 +31,31 @@ export function Face({
   assistantState,
   yawning = false,
   onTouch,
+  fleeOnTouch = false,
 }: FaceProps) {
+  const [flee, setFlee] = useState<FleeOffset | null>(null);
+  const back = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (back.current) clearTimeout(back.current);
+    },
+    [],
+  );
+  // Busy (listening, thinking, talking) or resting: he stops dodging and comes back.
+  const fleeing = flee !== null && canFlee(assistantState) && !yawning;
+  const touch = (e: PointerEvent<SVGSVGElement>) => {
+    onTouch();
+    if (!fleeOnTouch || yawning || !canFlee(assistantState)) return;
+    const at = toViewBox({ x: e.clientX, y: e.clientY }, e.currentTarget.getBoundingClientRect());
+    setFlee((now) => fleeFrom(at, fleeing ? now : null));
+    if (back.current) clearTimeout(back.current);
+    back.current = setTimeout(() => setFlee(null), FLEE.returnMs);
+  };
   const base = faceLook(expression, assistantState, speaking);
+  const shown = fleeing ? { ...base, ...FLEEING, blink: false } : base;
   const look = yawning
     ? {
-        ...base,
+        ...shown,
         eyes: 'closed' as const,
         mouth: 'open' as const,
         brows: 'none' as const,
@@ -40,30 +63,44 @@ export function Face({
         blink: false,
         label: 'bocejando',
       }
-    : base;
+    : shown;
+  const offset = fleeing ? flee : null;
   return (
     <svg
       // Re-keying restarts the CSS animation when the same one is requested twice.
       key={animation?.id ?? 0}
       className={`face ${animation ? `anim-${animation.name}` : ''} face-${assistantState ?? 'idle'}`}
       viewBox="0 0 400 240"
-      onPointerDown={onTouch}
+      onPointerDown={touch}
       role="img"
       aria-label={`BMO está ${look.label}`}
     >
-      {look.extras.map((e) => (BEHIND.has(e) ? <ExtraShape key={e} extra={e} /> : null))}
-      <g className={look.blink ? 'eyes blink' : 'eyes'}>
-        {([-1, 1] as const).map((side) => (
-          <g key={side} transform={`translate(${side < 0 ? LEFT : RIGHT} ${EYE_Y})`}>
-            <g className={`eye eye-${look.eyes}`}>
-              <EyeShape eyes={look.eyes} side={side} />
+      <g
+        className={offset ? 'face-body fleeing' : 'face-body'}
+        style={{
+          transform: offset
+            ? `translate(${offset.x}px, ${offset.y}px) rotate(${offset.rotate}deg)`
+            : undefined,
+        }}
+      >
+        {look.extras.map((e) => (BEHIND.has(e) ? <ExtraShape key={e} extra={e} /> : null))}
+        <g className={look.blink ? 'eyes blink' : 'eyes'}>
+          {([-1, 1] as const).map((side) => (
+            <g key={side} transform={`translate(${side < 0 ? LEFT : RIGHT} ${EYE_Y})`}>
+              <g className={`eye eye-${look.eyes}`}>
+                <EyeShape eyes={look.eyes} side={side} />
+              </g>
             </g>
-          </g>
-        ))}
+          ))}
+        </g>
+        {look.brows !== 'none' && <BrowsShape brows={look.brows} />}
+        <MouthShape mouth={look.mouth} />
+        {look.extras.map((e) =>
+          BEHIND.has(e) ? null : (
+            <ExtraShape key={e} extra={e} trailing={offset && offset.x > 0 ? -1 : 1} />
+          ),
+        )}
       </g>
-      {look.brows !== 'none' && <BrowsShape brows={look.brows} />}
-      <MouthShape mouth={look.mouth} />
-      {look.extras.map((e) => (BEHIND.has(e) ? null : <ExtraShape key={e} extra={e} />))}
       {look.offline && <OfflineIcon />}
     </svg>
   );
@@ -296,6 +333,7 @@ const LINES: Partial<Record<Mouth, string>> = {
   wavy: 'M 168 162 Q 180 152 192 162 T 216 162 T 236 160',
   sleepy: 'M 180 165 Q 200 158 220 165',
   open: 'M 185 160 a 15 15 0 1 0 30 0 a 15 15 0 1 0 -30 0',
+  nervous: 'M 174 162 Q 186 170 198 164 Q 212 158 226 168',
 };
 
 interface Open {
@@ -429,7 +467,8 @@ function OpenMouth({ d, teeth, tongue }: Open) {
 /** Drawn under the eyes (the others go on top of everything). */
 const BEHIND: ReadonlySet<Extra> = new Set(['streams', 'blushGreen', 'blushPink']);
 
-function ExtraShape({ extra }: { extra: Extra }) {
+/** `trailing`: the side he is running away from (the sweat flies behind him). */
+function ExtraShape({ extra, trailing = 1 }: { extra: Extra; trailing?: Side }) {
   switch (extra) {
     case 'blushGreen': // 05
       return (
@@ -467,6 +506,13 @@ function ExtraShape({ extra }: { extra: Extra }) {
       );
     case 'gloom': // 22: gloomy lines in the corner
       return <path className="gloom" d="M 8 0 V 100 M 28 0 V 100 M 48 0 V 100" />;
+    case 'sweat': // '': two sweat drops flying behind him while he dodges a tap
+      return (
+        <g className="sweat">
+          <path d={drop(trailing > 0 ? RIGHT + 50 : LEFT - 50, EYE_Y - 52, 1)} />
+          <path d={drop(trailing > 0 ? RIGHT + 74 : LEFT - 74, EYE_Y - 30, 0.75)} />
+        </g>
+      );
     case 'pixelBlush': // 21
       return (
         <g className="pixel-blush">
@@ -479,6 +525,12 @@ function ExtraShape({ extra }: { extra: Extra }) {
         </g>
       );
   }
+}
+
+/** A sweat drop, pointed at the top, its tip at (x, y). */
+function drop(x: number, y: number, s: number): string {
+  const r = 9 * s;
+  return `M ${x} ${y} C ${x + r * 0.9} ${y + r * 1.4} ${x + r} ${y + r * 1.8} ${x + r} ${y + r * 2.2} A ${r} ${r} 0 0 1 ${x - r} ${y + r * 2.2} C ${x - r} ${y + r * 1.8} ${x - r * 0.9} ${y + r * 1.4} ${x} ${y} Z`;
 }
 
 /** A wavy stream of tears from an eye down to the bottom of the screen. */

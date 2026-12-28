@@ -56,11 +56,13 @@ export type Mouth =
   | 'wavy' // confused
   | 'sleepy'
   | 'open' // yawning
-  | 'talk'; // speaking: the laugh mouth opening and closing
+  | 'talk' // speaking: the laugh mouth opening and closing
+  | 'nervous'; // a crooked little smile ('') while dodging a tap
 
 export type Brows = 'none' | 'angry' | 'worried' | 'ponder' | 'arched' | 'cry' | 'calm';
 
-export type Extra = 'blushGreen' | 'blushPink' | 'drops' | 'streams' | 'gloom' | 'pixelBlush';
+export type Extra =
+  'blushGreen' | 'blushPink' | 'drops' | 'streams' | 'gloom' | 'pixelBlush' | 'sweat';
 
 export interface FaceLook {
   eyes: Eyes;
@@ -112,6 +114,12 @@ export const BY_EXPRESSION: Record<Expression, Look> = {
   angry: look('dot', 'shout', 'bravo', 'angry'), // 07
   grumpy: look('dot', 'bigFrown', 'zangado', 'angry'), // 10
 };
+
+/**
+ * Dodging a tap (flee.ts): embarrassed, '') — two sweat drops and a crooked smile. Shown by the
+ * screen alone while he runs from the finger; the expression itself does not change.
+ */
+export const FLEEING: Look = look('dot', 'nervous', 'fugindo, sem graça', 'none', ['sweat']);
 
 /** Eyes that blink when BMO is idle (the others are already closed, or are shapes). */
 const BLINKS: ReadonlySet<Eyes> = new Set(['dot', 'wide', 'calm', 'worried', 'sly', 'ring']);

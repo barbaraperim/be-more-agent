@@ -133,6 +133,7 @@ export function App() {
             faceState(state.assistant.state, voice.talking, voice.tts !== 'text')
           }
           onTouch={() => (STANDALONE ? openGame() : send({ type: 'touch', target: 'face' }))}
+          fleeOnTouch={!STANDALONE}
         />
       )}
       {photosOpen && (

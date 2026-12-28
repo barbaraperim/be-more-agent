@@ -65,8 +65,9 @@ def test_ws_invalid_event_returns_error_and_keeps_connection(client: TestClient)
         assert ws.receive_json()["type"] == "error"
         ws.send_text("not json")
         assert ws.receive_json()["type"] == "error"
-        ws.send_json({"type": "touch", "target": "face"})
-        assert ws.receive_json() == {"type": "expression", "value": "surprised"}
+        ws.send_json({"type": "touch", "target": "face"})  # valid: no error comes back
+        ws.send_text("not json again")
+        assert ws.receive_json()["type"] == "error"
 
 
 def test_dev_mock_event_is_broadcast_to_all_screens(client: TestClient) -> None:

@@ -256,11 +256,10 @@ class DeviceController:
         elif isinstance(event, OverlayClosedEvent):
             await self.close_overlay(event.overlay)
         elif isinstance(event, TouchEvent):
-            # A tap wakes BMO up before anything else.
-            if self.assistant is not None and await self.assistant.wake():
-                pass
-            else:
-                await self.set_expression("surprised")
+            # A tap wakes BMO up; awake, the screen itself reacts (he dodges the finger,
+            # embarrassed: frontend face/flee.ts), so his expression stays as it was.
+            if self.assistant is not None:
+                await self.assistant.wake()
         elif self.assistant is None:
             return  # assistant events below need the assistant
         elif isinstance(event, SpeechEvent):
