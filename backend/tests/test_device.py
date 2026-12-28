@@ -79,10 +79,11 @@ def test_client_button_event_routes_to_button_handler() -> None:
     assert controller.state.expression == "sleepy"
 
 
-def test_touching_face_surprises_bmo() -> None:
+def test_touching_the_face_leaves_the_expression_to_the_screen() -> None:
+    # Awake, the screen makes him dodge the finger ('') without changing his expression.
     controller, _ = make_controller()
     run(controller.handle_client_event(TouchEvent(target="face")))
-    assert controller.state.expression == "surprised"
+    assert controller.state.expression == "neutral"
 
 
 def test_snapshot_reflects_state() -> None:

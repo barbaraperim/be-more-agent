@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { canFlee, FLEE, fleeFrom, toViewBox } from './flee';
+import { FLEEING } from './look';
+
+/** A fixed sequence of "random" numbers. */
+const seq = (...values: number[]) => {
+  let i = 0;
+  return () => values[i++ % values.length] ?? 0.5;
+};
+
+describe('BMO dodging a tap', () => {
+  it('runs away from the finger', () => {
+    // a tap on his left: he goes right; on his right: left; above: down
+    expect(fleeFrom({ x: 120, y: 120 }, null, seq(0.5, 0.5, 0.5)).x).toBeGreaterThan(30);
+    expect(fleeFrom({ x: 280, y: 120 }, null, seq(0.5, 0.5, 0.5)).x).toBeLessThan(-30);
+    expect(fleeFrom({ x: 200, y: 40 }, null, seq(0.5, 0.5, 0.5)).y).toBeGreaterThan(20);
+  });
+
+  it('never leaves the screen, wherever the finger and however many taps', () => {
+    let at = null as ReturnType<typeof fleeFrom> | null;
+    const rng = seq(0.1, 0.9, 0.3, 0.7, 0.5, 0.05, 0.95);
+    for (let i = 0; i < 200; i++) {
+      const touch = { x: (i * 37) % 400, y: (i * 53) % 240 };
+      at = fleeFrom(touch, at, rng);
+      expect(Math.abs(at.x)).toBeLessThanOrEqual(FLEE.maxX);
+      expect(Math.abs(at.y)).toBeLessThanOrEqual(FLEE.maxY);
+    }
+  });
+
+  it('cornered against an edge, slips out to the other side', () => {
+    const cornered = { x: FLEE.maxX, y: 0 };
+    // the finger on his left pushes him right, where there is no room left
+    const next = fleeFrom({ x: 200 + FLEE.maxX - 40, y: 120 }, cornered, seq(0.5, 0.5, 0.5));
+    expect(next.x).toBeLessThan(0);
+  });
+
+  it('a tap right on his nose still makes him move, leaning the way he goes', () => {
+    const next = fleeFrom({ x: 200, y: 120 }, null, seq(0.25, 0.5, 0.5, 0.5));
+    expect(Math.hypot(next.x, next.y)).toBeGreaterThan(20);
+    expect(Math.sign(next.rotate)).toBe(next.x >= 0 ? 1 : -1);
+  });
+
+  it('only dodges while free (resting: the tap only wakes him)', () => {
+    expect(canFlee('idle')).toBe(true);
+    expect(canFlee('offline')).toBe(true);
+    expect(canFlee('sleeping')).toBe(false);
+    expect(canFlee('listening')).toBe(false);
+    expect(canFlee('speaking')).toBe(false);
+  });
+
+  it('maps the pointer onto the letterboxed 400×240 face', () => {
+    // 800×600 box: scale 2, the face is 480 tall, centered (60 px bands top and bottom)
+    const rect = { left: 0, top: 0, width: 800, height: 600 };
+    expect(toViewBox({ x: 400, y: 300 }, rect)).toEqual({ x: 200, y: 120 });
+    expect(toViewBox({ x: 0, y: 60 }, rect)).toEqual({ x: 0, y: 0 });
+  });
+
+  it("looks embarrassed ('') while dodging", () => {
+    expect(FLEEING.extras).toContain('sweat');
+    expect(FLEEING.mouth).toBe('nervous');
+  });
+});
