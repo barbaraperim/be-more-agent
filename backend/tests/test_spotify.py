@@ -604,6 +604,29 @@ async def test_pairing_expired_session_does_not_notify_twice(tmp_path: Path) -> 
     assert await port_is_free(p.port)
 
 
+def test_a_screen_connecting_while_the_qr_code_is_up_gets_it_after_the_snapshot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The screen drops its QR code on every (re)connect, since a backend that restarted never
+    cancels it (state.ts), and relies on this: one still up comes after the snapshot."""
+    from tests.test_api import skip_snapshot
+
+    url = "https://accounts.spotify.com/authorize?state=x"
+    with make_client(env="development") as client:
+        rt: Any = client.app.state.runtime  # type: ignore[attr-defined]
+        monkeypatch.setattr(
+            rt.spotify_pairing, "view", lambda: {"active": True, "url": url, "expiresInS": 321}
+        )
+        with client.websocket_connect("/ws") as ws:
+            assert skip_snapshot(ws)["type"] == "state"
+            assert ws.receive_json() == {
+                "type": "spotify_pairing",
+                "status": "waiting",
+                "url": url,
+                "expiresInS": 321,
+            }
+
+
 async def test_connect_spotify_tool_and_command(tmp_path: Path) -> None:
     p, seen = pairing(tmp_path, FakeSpotify())
     reg = ToolRegistry(default_tools())

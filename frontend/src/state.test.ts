@@ -131,4 +131,34 @@ describe('bmoReducer', () => {
     });
     expect(after.photosRev).toBe(initialState.photosRev + 1);
   });
+
+  it('a reconnection drops a Spotify QR code the backend may no longer show', () => {
+    const snapshot = {
+      type: 'state',
+      protocolVersion: 1,
+      expression: 'neutral',
+      gameId: null,
+    } as const;
+    const waiting = bmoReducer(initialState, {
+      type: 'spotify_pairing',
+      status: 'waiting',
+      url: 'https://accounts.spotify.com/authorize?x=1',
+      expiresInS: 600,
+    });
+    expect(waiting.pairing?.status).toBe('waiting');
+    // A backend restart: the new one has no QR code and will never cancel the old one.
+    const reconnected = bmoReducer(waiting, snapshot);
+    expect(reconnected.pairing).toBeNull();
+    // Still up there: the same connect sequence brings it back with the time left.
+    const again = bmoReducer(reconnected, {
+      type: 'spotify_pairing',
+      status: 'waiting',
+      url: 'https://accounts.spotify.com/authorize?x=1',
+      expiresInS: 321,
+    });
+    expect(again.pairing).toMatchObject({ status: 'waiting' });
+    // The "connected!" card closes by itself; a reconnection does not cut it short.
+    const connected = bmoReducer(waiting, { type: 'spotify_pairing', status: 'connected' });
+    expect(bmoReducer(connected, snapshot).pairing?.status).toBe('connected');
+  });
 });

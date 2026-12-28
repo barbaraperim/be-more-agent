@@ -142,7 +142,9 @@ número de geração. Pedir de novo fecha a anterior. O servidor local fecha em 
 caminhos (sucesso, erro, expirado, cancelado, falha ao abrir, troca de rede, desligamento).
 Um callback repetido responde 409 e não troca o código duas vezes; um callback de uma sessão
 antiga é recusado (`superseded`). PKCE e `state` continuam obrigatórios. Tokens nunca vão
-para os logs; para a tela, só o token de acesso do player (§2).
+para os logs; para a tela, só o token de acesso do player (§2). Uma tela que se reconecta
+descarta o QR code que mostrava (um backend que reiniciou nunca o cancela); se ele ainda
+vale, o backend o manda de novo na mesma conexão.
 
 ## 3. O que o BMO entende
 

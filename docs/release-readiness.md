@@ -101,17 +101,18 @@ After the update:
 | Video voice controls with only the menu on the screen: "não tem nenhum vídeo aberto na tela"                                                                                          | ◀ on the face, then "pausa o vídeo"                                                                                                                                      |
 | B discards a recording made in the music or video mode                                                                                                                                | music mode, tap the triangle, then B: nothing is sent, the mode closes                                                                                                   |
 | The screen's Spotify player starts again after a new QR code, and leaves within 15 s after a disconnect                                                                               | QR with another account; `curl -fsS -X POST http://127.0.0.1:8000/api/spotify/disconnect`                                                                                |
+| A Spotify QR code no longer stays on the screen (hiding a video) after a backend restart: the screen drops it when it reconnects                                                      | "BMO, conecta o Spotify", then `bmo.sh restart`: when BMO's face comes back, no QR code                                                                                  |
 | `httpx` declared as a runtime dependency (it arrived only through `google-genai`)                                                                                                     | `bmo.sh update` ends healthy                                                                                                                                             |
 
 ## 3. Automated tests
 
-On the 2026-12-28 hardening branch, in a worktree, on main 0693915 and again, with the same
-results, after merging main at 9b702e3:
+On the 2026-12-28 hardening branch, in a worktree (last run: with main 9b702e3 merged in and
+the Spotify QR code fix):
 
-- `make test`: backend **1003 passed**, 2 skipped, **1 failed**:
+- `make test`: backend **1004 passed**, 2 skipped, **1 failed**:
   `test_provider_switching_needs_no_other_change` needs `google-genai`, which is not installed
   in the PC's venv (it fails the same way without this change; the Pi installs it). Frontend
-  **1309 passed**, 1 skipped.
+  **1310 passed**, 1 skipped.
 - `make lint` and `make build`: exit 0. `bash -n` on `install.sh`, `bmo.sh`, `kiosk.sh`: ok
   (shellcheck is not installed there).
 - Before the hardening: backend 977 passed, frontend 1299 passed. The new tests use fakes (GPIO,
@@ -197,8 +198,6 @@ problem known today.
     took too long instead of trying the next one;
   - the wake word starting and stopping in quick succession (changing screens fast) can race:
     the microphone may stay open, or BMO may say it could not turn the microphone on;
-  - the Spotify QR code can stay on the screen after a backend restart, and a video hidden under
-    it stays hidden (`bmo.sh kiosk restart` clears both);
   - the microphone level redraws the screen very often while recording (CPU on the Pi not
     measured);
   - YouTube's short rate limits are treated as the daily quota (an hour without search);

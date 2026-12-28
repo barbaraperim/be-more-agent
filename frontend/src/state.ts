@@ -77,7 +77,15 @@ export function bmoReducer(state: BmoState, action: BmoAction): BmoState {
   }
   switch (action.type) {
     case 'state':
-      return { ...state, expression: action.expression, gameId: action.gameId };
+      // Sent only when the screen (re)connects. A QR code from before a backend restart would
+      // stay up for good (the new backend never says "cancelled"): drop it. One still up comes
+      // right back in the same connect sequence (spotify_pairing "waiting", api/ws.py).
+      return {
+        ...state,
+        expression: action.expression,
+        gameId: action.gameId,
+        pairing: state.pairing?.status === 'waiting' ? null : state.pairing,
+      };
     case 'expression':
       return { ...state, expression: action.value };
     case 'speaking':
