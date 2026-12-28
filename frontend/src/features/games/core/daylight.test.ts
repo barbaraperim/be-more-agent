@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { lightAt } from '../transit/journey';
 import { timeOfDay } from '../apartment/content';
-import { DAYLIGHT_WASH, daylightAt } from './daylight';
+import { defaultSettings, parseSettings } from '../state/settings';
+import {
+  DAYLIGHT_CHOICES,
+  DAYLIGHT_MENU,
+  DAYLIGHT_WASH,
+  daylightAt,
+  effectiveDaylight,
+} from './daylight';
 
 const at = (h: number, m = 0) => new Date(2026, 11, 28, h, m);
 
@@ -28,5 +35,28 @@ describe('daylight', () => {
     expect(DAYLIGHT_WASH.day).toBeNull();
     expect(DAYLIGHT_WASH.sunset).not.toBeNull();
     expect(DAYLIGHT_WASH.night).not.toBeNull();
+  });
+});
+
+describe('daylight choice (BMO menu)', () => {
+  it('auto follows the clock; the others hold their light at any hour', () => {
+    expect(effectiveDaylight('auto', at(12))).toBe('day');
+    expect(effectiveDaylight('auto', at(21))).toBe('night');
+    for (let h = 0; h < 24; h += 5) {
+      expect(effectiveDaylight('day', at(h))).toBe('day');
+      expect(effectiveDaylight('sunset', at(h))).toBe('sunset');
+      expect(effectiveDaylight('night', at(h))).toBe('night');
+    }
+  });
+
+  it('is a game setting: auto by default, unknown values fall back to auto', () => {
+    expect(defaultSettings().daylight).toBe('auto');
+    expect(parseSettings({ daylight: 'night' }).daylight).toBe('night');
+    expect(parseSettings({ daylight: 'meia-noite' }).daylight).toBe('auto');
+    expect(parseSettings({}).daylight).toBe('auto');
+  });
+
+  it('has a label for every choice', () => {
+    for (const c of DAYLIGHT_CHOICES) expect(DAYLIGHT_MENU.options[c]).not.toBe('');
   });
 });

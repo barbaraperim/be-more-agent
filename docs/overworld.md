@@ -239,6 +239,12 @@ The same clock drives the view from the train ([transit.md](transit.md)) and the
 ([apartment.md](apartment.md): sunset there still counts as day). Interiors keep their own
 light, and the UBA stays at night ([uba-taverna.md](uba-taverna.md)).
 
+**Luz do dia** (BMO's menu, sun-and-moon icon): _Seguir o relógio_ (the default) or a fixed
+_Dia_, _Entardecer_ or _Noite_ at any hour. It is a game setting (`daylight` in
+`state/settings.ts`, kept apart from the adventure), applies at once (a short fade) and drives
+the town, the train window and the balconies alike (`effectiveDaylight`; scenes read
+`ExplorationScene.daylight`).
+
 ## Not yet implemented
 
 Quests, NPC dialogue, relationship systems, schedules and most interiors. Five doors already

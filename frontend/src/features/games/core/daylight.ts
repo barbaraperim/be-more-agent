@@ -18,6 +18,37 @@ export function daylightAt(now: Date): Daylight {
   return h >= DAYLIGHT_HOURS.sunsetFrom ? 'sunset' : 'day';
 }
 
+/**
+ * The light chosen in BMO's menu ("Luz do dia"): `auto` follows the clock (the default); the
+ * others hold that light whatever the hour. A game setting (state/settings.ts), not the save.
+ */
+export type DaylightChoice = 'auto' | Daylight;
+export const DAYLIGHT_CHOICES: readonly DaylightChoice[] = ['auto', 'day', 'sunset', 'night'];
+
+export function effectiveDaylight(choice: DaylightChoice, now: Date): Daylight {
+  return choice === 'auto' ? daylightAt(now) : choice;
+}
+
+/** BMO's menu entry and its options (player-facing, Brazilian Portuguese). */
+export const DAYLIGHT_MENU = {
+  label: 'Luz',
+  title: 'Luz do dia',
+  options: {
+    auto: 'Seguir o relógio',
+    day: 'Dia',
+    sunset: 'Entardecer',
+    night: 'Noite',
+  },
+  current: '(atual)',
+  back: 'Voltar',
+} as const satisfies {
+  label: string;
+  title: string;
+  options: Record<DaylightChoice, string>;
+  current: string;
+  back: string;
+};
+
 export function isNightAt(now: Date): boolean {
   return daylightAt(now) === 'night';
 }

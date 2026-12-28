@@ -1,3 +1,4 @@
+import { DAYLIGHT_CHOICES, type DaylightChoice } from '../core/daylight';
 import { defaultStorage, type StorageLike } from './save';
 
 /**
@@ -31,6 +32,8 @@ export interface GameSettings {
   noteSpeed: number;
   /** Rhythm effects: sparks, flashes of the receptors, the dancers' bounce. */
   rhythmEffects: RhythmEffects;
+  /** The light over the town (BMO's menu, "Luz do dia"): 'auto' follows the device's clock. */
+  daylight: DaylightChoice;
   /** Player-facing language. Only Brazilian Portuguese exists for now. */
   language: 'pt-BR';
   /** Future remapping: action → button. Empty = defaults. */
@@ -55,6 +58,7 @@ export function defaultSettings(): GameSettings {
     rhythmOffsetMs: 0,
     noteSpeed: 3,
     rhythmEffects: 'full',
+    daylight: 'auto',
     language: 'pt-BR',
     inputs: {},
   };
@@ -93,6 +97,9 @@ export function parseSettings(raw: unknown): GameSettings {
         : d.noteSpeed,
     rhythmEffects:
       r.rhythmEffects === 'reduced' || r.rhythmEffects === 'off' ? r.rhythmEffects : 'full',
+    daylight: DAYLIGHT_CHOICES.includes(r.daylight as DaylightChoice)
+      ? (r.daylight as DaylightChoice)
+      : 'auto',
     language: 'pt-BR',
     inputs,
   };

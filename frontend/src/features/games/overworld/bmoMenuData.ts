@@ -162,6 +162,21 @@ export const BMO_ICONS = {
     'OOOOOOOOOOOO',
     '............',
   ],
+  // A sun and a crescent moon: "Luz do dia".
+  daylight: [
+    'Y..Y..Y.....',
+    '..OOO.......',
+    '.OYyYO......',
+    'YOYYYOY.....',
+    '.OYYYO......',
+    '..OOO...OOO.',
+    'Y..Y...OWWOO',
+    '......OWWO..',
+    '......OWO...',
+    '......OWWO..',
+    '.......OWWOO',
+    '........OOO.',
+  ],
 } as const;
 export type BmoIconId = keyof typeof BMO_ICONS;
 

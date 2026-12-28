@@ -26,7 +26,7 @@ import { FORTIES, FORTIES_FRIENDS, MURAL } from '../unesp/content';
 import { THEATRE_DOOR, THEATRE_SITE } from '../theatre/content';
 import { hasTicket } from '../theatre/model';
 import { MuralView } from '../unesp/views';
-import { DAYLIGHT_WASH, daylightAt, type Daylight } from '../core/daylight';
+import { DAYLIGHT_WASH, type Daylight } from '../core/daylight';
 import { UI_DEPTH } from '../overworld/ui';
 import { ExplorationScene, type Actor } from './ExplorationScene';
 
@@ -47,7 +47,7 @@ export class OverworldScene extends ExplorationScene {
   private readonly goetheAudio = new LocalAudio();
   private goetheSpot: { x: number; y: number } | null = null;
   /** The town's light by the device's clock (core/daylight.ts): a wash over the world. */
-  private daylight: {
+  private sky: {
     phase: Daylight;
     wash: Phaser.GameObjects.Rectangle;
     fade: Phaser.Tweens.Tween | null;
@@ -448,23 +448,23 @@ export class OverworldScene extends ExplorationScene {
       .setScrollFactor(0)
       .setDepth(UI_DEPTH - 60)
       .setBlendMode(Phaser.BlendModes.MULTIPLY);
-    const phase = daylightAt(new Date());
-    this.daylight = { phase, wash, fade: null };
+    const phase = this.daylight;
+    this.sky = { phase, wash, fade: null };
     this.paintDaylight(phase, 0);
-    this.time.addEvent({
-      delay: 60_000,
-      loop: true,
-      callback: () => {
-        const now = daylightAt(new Date());
-        if (!this.daylight || now === this.daylight.phase) return;
-        this.daylight.phase = now;
-        this.paintDaylight(now, 4000);
-      },
-    });
+    // the clock (once a minute) or BMO's "Luz do dia" (at once, a shorter fade)
+    const refresh = (ms: number) => {
+      const now = this.daylight;
+      if (!this.sky || now === this.sky.phase) return;
+      this.sky.phase = now;
+      this.paintDaylight(now, ms);
+    };
+    this.time.addEvent({ delay: 60_000, loop: true, callback: () => refresh(4000) });
+    const off = this.settings.subscribe(() => refresh(800));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
   }
 
   private paintDaylight(phase: Daylight, ms: number): void {
-    const light = this.daylight;
+    const light = this.sky;
     if (!light) return;
     const { wash } = light;
     const to = DAYLIGHT_WASH[phase] ?? 0xffffff;
