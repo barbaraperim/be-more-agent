@@ -23,6 +23,7 @@ from app.assistant.tools import (
     face_named,
 )
 from app.device.controller import DeviceController
+from app.device.rest import WAKE_FACES
 from app.game.adventure import ACK_FACES, ACK_LINES
 from app.protocol import Expression, ExpressionEvent
 from tests.test_adventure import save, summary
@@ -202,7 +203,7 @@ async def test_waking_up_serene_and_worried_when_power_fails(tmp_path: Path) -> 
         rt = client.app.state.runtime  # type: ignore[attr-defined]
         assert await rt.start_rest()
         await rt.controller.handle_button("right", "press")  # only wakes him
-        assert rt.controller.state.expression == "calm"
+        assert rt.controller.state.expression in {f for f, _ in WAKE_FACES}
         await rt._power_failed("poweroff")
         assert rt.controller.state.expression == "worried"
         await rt._pairing_status("connected", {})
@@ -245,3 +246,16 @@ def test_faz_cara_de_bravo_locally(tmp_path: Path) -> None:
         assert set(out["routes"]) == {"commands"} and not out["error"]
         assert out["text"] == "Grrr! É só de brincadeira."
         assert rt.controller.state.expression == "angry"
+
+
+def test_waking_up_picks_a_face_the_serene_one_most_often(tmp_path: Path) -> None:
+    import random
+    from collections import Counter
+
+    from app.device.rest import RestPolicy
+
+    rest = RestPolicy(tmp_path, rng=random.Random(7))
+    seen = Counter(rest.wake_face() for _ in range(2000))
+    assert set(seen) == {f for f, _ in WAKE_FACES}  # every one of them shows up
+    assert seen.most_common(1)[0][0] == "calm"
+    assert 0.3 < seen["calm"] / 2000 < 0.5  # about 40%

@@ -356,6 +356,13 @@ FACE_WORDS: dict[str, tuple[str, ...]] = {
         "mal humorada",
         "mau humor",
     ),
+    # The waking-up faces (device/rest.py WAKE_FACES): only by name, never chosen alone.
+    "morning": ("bom dia",),
+    "groggy": ("grogue", "sonolento", "sonolenta", "zonzo de sono", "zonza de sono"),
+    "twinkly": ("olhinhos brilhando", "olhos brilhando"),
+    "excited": ("animado", "animada", "empolgado", "empolgada"),
+    "stretching": ("espreguicando", "espreguicar", "espreguicada"),
+    "blushing": ("corado", "corada", "bochechas rosadas", "bochechinha corada"),
 }
 
 

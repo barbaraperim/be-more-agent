@@ -50,7 +50,8 @@ running (BMO only rests when he is not answering). What wakes him keeps running.
   never changes that setting. BMO wakes straight into listening.
 
 Waking comes back to where BMO was: the face, or the **music mode** if it was open (the
-music never stopped). Now and then (about one in three, at most every two hours, never when
+music never stopped). Awake, his face shows one waking expression for a few seconds, drawn at
+random, the serene one most often ([faces.md](faces.md)). Now and then (about one in three, at most every two hours, never when
 he wakes up to listen) BMO says "BMO acordou!", "BMO estava sonhando com circuitos
 elétricos." or "Guerreiro! BMO estava economizando energia para novas aventuras."
 
