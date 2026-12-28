@@ -52,10 +52,13 @@ Anomalias Cartográficas, in `anomalies/` ([lich.md](lich.md) §7).
 2. BMO's problem, two choices (saved in `narrative.decisions`), the activation screen, the
    quest "Uma cartografia incompleta" with "Investigue algo incomum em seu apartamento."
    (Saves from before the story get the same scene wherever they are, opening with "Luís!
-   Luís!".)
+   Luís!".) Until the first phenomenon the front door and fast travel do not let Luís out
+   (BMO: "Espera! BMO quer procurar um rastro aqui no apartamento primeiro."): the bible's
+   "opening the door closes the prologue". Only at home: an older save that left before it
+   can always walk back.
 3. **First phenomenon**: sitting on the sofa when a cat comes, or petting a cat. The cat is
    registered in the Catedex; the node "Fenômeno 001" appears. Objective: "Veja o Projeto
-   Cartografia no menu do BMO (SELECT)." Until then the front door does not let Luís out (BMO:
+   Cartografia no menu do BMO (▲)." Until then the front door and fast travel do not let Luís out (BMO:
    "Espera! Antes de sair, olha o Projeto Cartografia."). Closing the Cartografia from BMO's
    menu completes it; BMO: "Viu? É ali que BMO guarda tudo." Objective: "Saia e explore a
    cidade."
@@ -156,7 +159,7 @@ draw over a discovered connection: his line adds to it, never replaces it.
   only when nothing else is happening (never during a minigame, a dialogue or a cutscene), and
   the Cartografia's entry in BMO's menu shows "(novo)".
 - **Played from the Cartografia.** Opening it with a moment waiting: "Hipótese I: …" with "Ouvir
-  o BMO" / "Agora não" (it keeps waiting). BMO's intro, then the sheet dims the other records,
+  o BMO" / "Agora não" (it keeps waiting) / "Não" (`declineHypothesis`: never offered again; the next ones still come). BMO's intro, then the sheet dims the other records,
   the highlighted ones pulse softly (steady with reduced motion), and the question shows at the
   bottom.
 - **Picking.** D-pad among the highlighted records, A picks the first (gold ring), A picks the

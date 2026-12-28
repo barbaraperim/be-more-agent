@@ -74,6 +74,11 @@ export const RHYTHM_TEXT = {
     back: 'Voltar',
     babi: 'Essa foi divertida!',
     challenge: (title: string) => `Desafio concluído: ${title}`,
+    /** Several at once share one line (the results screen has room for three). */
+    challenges: (titles: readonly string[]) =>
+      titles.length === 1
+        ? `Desafio concluído: ${titles[0]}`
+        : `Desafios concluídos: ${titles.join(', ')}`,
     saving: 'Salvando...',
     saveFailed: 'Não deu para salvar agora. O jogo tenta de novo sozinho.',
   },

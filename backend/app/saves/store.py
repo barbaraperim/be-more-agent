@@ -94,6 +94,11 @@ def _parse(text: str | None) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def _save_id(save: dict[str, Any]) -> object:
+    meta = save.get("meta")
+    return meta.get("saveId") if isinstance(meta, dict) else None
+
+
 def validate_save(save: object) -> dict[str, Any]:
     if not isinstance(save, dict):
         raise SaveValidationError("save must be an object")
@@ -211,9 +216,15 @@ class SaveFileStore:
                 f.write(text)
                 f.flush()
                 os.fsync(f.fileno())
-            # 2. keep the previous valid save; never let a corrupt one into the backups
+            # 2. keep the previous valid save; never let a corrupt one into the backups. Another
+            #    adventure (a new game, a restored copy) never overwrites the last backup of the
+            #    one before it: the backups rotate first, on the switch and on the write after.
             if current is not None:
-                if backup or force or self._backup_due(d):
+                incoming_id = data["meta"]["saveId"]
+                switching = _save_id(current) != incoming_id or self._holds_other(
+                    d / "backup-1.json", incoming_id
+                )
+                if backup or force or switching or self._backup_due(d):
                     self._rotate(d)
                 os.replace(primary, d / "backup-1.json")
             elif current_text is not None:
@@ -270,6 +281,11 @@ class SaveFileStore:
         stored_revision = meta.get("revision")
         if isinstance(stored_revision, int) and stored_revision > incoming["meta"]["revision"]:
             raise SaveConflictError("a newer revision is already saved")
+
+    def _holds_other(self, path: Path, save_id: str) -> bool:
+        """The file is a valid save of another adventure."""
+        other = _parse(self._read(path))
+        return other is not None and _save_id(other) != save_id
 
     def _backup_due(self, d: Path) -> bool:
         stamp = d / ".backup-at"

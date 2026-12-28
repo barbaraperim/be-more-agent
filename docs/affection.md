@@ -23,7 +23,7 @@ few seconds); B gets up. Each goes back to where they were.
 
 ## Kissing Lestat
 
-Lestat is only at the UBA for a vampire Luís. "Beijar" is one more option in his invitation
+Lestat is always at the UBA, but he only talks to a vampire Luís. "Beijar" is one more option in his invitation
 menu (he answers and the menu stays) and, once Luís has the ticket, in the menu after his
 later talks (with "Mostrar um disco"). `UbaTavernaScene.kissLestat`: the same kiss, a sparkle,
 "Luís dá um beijo no Lestat." and one of his answers in turn (`KISS_LESTAT.lines`, original,

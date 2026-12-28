@@ -38,6 +38,7 @@ import {
   type RhythmTrackDefinition,
 } from './types';
 import { CHALLENGES, VENUES } from './venues';
+import { pendingTitles } from '../titles/rules';
 
 // --- helpers ------------------------------------------------------------------------------------
 
@@ -780,6 +781,21 @@ describe('rhythm progress', () => {
     });
     expect(d.rhythm.tracks.noite_na_uba?.best.animado?.score).toBe(60000);
     expect(d.rhythm.tracks.noite_na_uba?.best.tranquilo).toBeUndefined();
+  });
+
+  it('keeps the best class reached even when that run scored fewer points (Pé de Valsa)', () => {
+    const d = emptySave();
+    commitRhythm(d, result({ score: 60000, accuracy: 0.9 }));
+    // Fewer points (long notes count in the score, not in the accuracy), but 96%: a star.
+    commitRhythm(d, result({ sessionId: 'rhythm_s2', score: 55000, accuracy: 0.96 }));
+    expect(d.rhythm.tracks.noite_na_uba?.best.animado).toMatchObject({
+      score: 60000,
+      className: 'estrela',
+    });
+    expect(pendingTitles(d)).toContain('pe_de_valsa');
+    // And a later, weaker run never takes it away.
+    commitRhythm(d, result({ sessionId: 'rhythm_s3', score: 59000, accuracy: 0.7 }));
+    expect(d.rhythm.tracks.noite_na_uba?.best.animado?.className).toBe('estrela');
   });
 
   it('duplicate commits and rewards are prevented (same session id)', () => {

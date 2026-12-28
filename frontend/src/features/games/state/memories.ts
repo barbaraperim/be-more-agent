@@ -50,7 +50,7 @@ export const MEMORIES: Readonly<Record<MemoryId, MemoryDefinition>> = {
   },
   klimt_fan: {
     title: 'O Beijo',
-    description: 'O leque de Klimt que o guerreiro Luís deu de presente à princesa.',
+    description: 'O leque de Klimt que o Guerreiro Luís deu de presente à princesa.',
     locationId: 'babi_apartment',
     interactionId: 'babi_klimt_fan',
   },
@@ -62,7 +62,7 @@ export const MEMORIES: Readonly<Record<MemoryId, MemoryDefinition>> = {
   },
   date_with_luis_pov: {
     title: 'Visão de um date com o Luís',
-    description: 'O guerreiro Luís à mesa, visto pelos olhos da princesa.',
+    description: 'O Guerreiro Luís à mesa, visto pelos olhos da princesa.',
     locationId: 'peruvian_restaurant',
     interactionId: 'peruvian_date_table',
     category: 'Memórias afetivas',
@@ -74,7 +74,7 @@ export const MEMORIES: Readonly<Record<MemoryId, MemoryDefinition>> = {
         'personal/memories/date-with-luis-3.jpg',
       ],
       aspect: 3 / 4,
-      pointOfView: 'Pelo olhar da princesa Babi',
+      pointOfView: 'Pelo olhar da Princesa Babi',
     },
   },
   goethe_monument: {

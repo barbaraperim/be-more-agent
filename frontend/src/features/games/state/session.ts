@@ -289,11 +289,17 @@ export class GameSession {
    */
   async newGame(): Promise<boolean> {
     if (this.store.readOnly) return false;
-    await this.scheduler.flush('before_new_game', { backup: true });
+    // The current adventure must be durable first: replacing it while storage is failing
+    // would leave it only in memory, and the journal would then hold the empty one.
+    if (!(await this.scheduler.flush('before_new_game', { backup: true }))) return false;
+    const previous = structuredClone(this.store.data) as SaveData;
     const fresh = emptySave(this.now());
     fresh.meta.revision = 1;
     this.store.replace(fresh, 'new_game');
-    return this.scheduler.flush('new_game', { backup: true, force: true });
+    if (await this.scheduler.flush('new_game', { backup: true, force: true })) return true;
+    // The new adventure could not be written: keep the one that is on disk ("Continuar").
+    this.store.replace(previous, 'new_game_failed');
+    return false;
   }
 
   /**

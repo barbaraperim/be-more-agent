@@ -396,6 +396,8 @@ export const HYPOTHESIS_TEXT = {
   offer: (label: string, title: string) => `${label}: ${title}`,
   listen: 'Ouvir o BMO',
   later: 'Agora não',
+  /** Stops offering this hypothesis (the later ones still come). */
+  never: 'Não',
   /** Free mode, from a record's page (after the first hypothesis). */
   draw: 'Desenhar uma conexão',
   freeQuestion: 'Ligar a quê?',

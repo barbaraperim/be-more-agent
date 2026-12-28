@@ -537,6 +537,9 @@ export class RhythmScene extends Phaser.Scene {
       0,
       entries.findIndex((e) => e.track.id === preselect),
     );
+    // The preview keeps playing when the list is drawn again on the same song (right after
+    // "Ouvir prévia"); moving to another song or difficulty stops it.
+    let drawnAt: string | null = null;
     for (;;) {
       const fixedDifficulty = challenge?.difficulty ?? null;
       const changeDifficulty = (c: number, dir: 1 | -1) => {
@@ -548,7 +551,9 @@ export class RhythmScene extends Phaser.Scene {
         draw(c);
       };
       const draw = (c: number) => {
-        this.stopPreview();
+        const at = `${c}:${this.difficulty}`;
+        if (at !== drawnAt) this.stopPreview();
+        drawnAt = at;
         this.drawSongSelect(entries, c, challenge);
       };
       const r = await this.browse(entries.length, cursor, draw, {
@@ -1235,17 +1240,26 @@ export class RhythmScene extends Phaser.Scene {
         `Notas longas: ${r.holds.completed}/${r.holds.total}`,
         RHYTHM_COLORS.muted,
       );
-    let y = LANES_TOP + 82;
-    const line = (s: string, color: number = RHYTHM_COLORS.text) => {
-      this.text(10, y, s, color, 380);
-      y += 12;
+    // Babi's line under the rating (left column), so the footer keeps room for the rest.
+    if (r.withBabi)
+      this.text(82, LANES_TOP + 52, `Babi: ${RHYTHM_TEXT.results.babi}`, LANE_COLORS.left, 126, 2);
+    // At most three lines below the numbers (a record and the challenges, which share one
+    // wrapped line): the screen ends at 240.
+    let y = LANES_TOP + (r.holds.total > 0 ? 78 : 66);
+    const line = (s: string, color: number, maxLines: number) => {
+      const t = this.text(10, y, s, color, 380, maxLines);
+      y += t.height + 1;
     };
     if (commit.status === 'committed' && commit.personalBest)
-      line(RHYTHM_TEXT.results.newBest, LANE_COLORS.up);
-    if (commit.status === 'committed')
-      for (const id of commit.challenges)
-        line(RHYTHM_TEXT.results.challenge(challengeById(id)?.title ?? id), LANE_COLORS.down);
-    if (r.withBabi) line(`Babi: ${RHYTHM_TEXT.results.babi}`, LANE_COLORS.left);
+      line(RHYTHM_TEXT.results.newBest, LANE_COLORS.up, 1);
+    if (commit.status === 'committed' && commit.challenges.length > 0)
+      line(
+        RHYTHM_TEXT.results.challenges(
+          commit.challenges.map((id) => challengeById(id)?.title ?? id),
+        ),
+        LANE_COLORS.down,
+        2,
+      );
     void challenge;
   }
 
@@ -1419,6 +1433,8 @@ export class RhythmScene extends Phaser.Scene {
         if (t) await this.listen(t);
       } else if (choice === 'dance' || choice === 'dance_babi') {
         this.withBabi = choice === 'dance_babi';
+        // Inviting her is the shared dance, finished or not (as from her menu and at the UBA).
+        if (this.withBabi) this.outcome.danced = true;
         this.placeCouple();
         this.clearScreen();
         const first = rec.tracks.find(

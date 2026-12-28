@@ -72,6 +72,15 @@ export function canRecordMural(d: Readonly<SaveData>): boolean {
   return step === 'show' || step === 'mural';
 }
 
+/**
+ * Luís already said the mural is his ("Mas esse desenho é meu."): from then on his first
+ * thought at it ("Esse desenho me parece familiar...") is not said again.
+ */
+export function muralRecognized(d: Readonly<SaveData>): boolean {
+  const step = enchiridionStep(d);
+  return step === 'relate' || step === 'done';
+}
+
 /** "Registrar na Cartografia": the mural becomes a record. True if new. */
 export function recordMural(d: SaveData): boolean {
   if (!canRecordMural(d)) return false;

@@ -17,6 +17,7 @@ import {
   canConnect,
   canDrawFreely,
   completeHypothesis,
+  declineHypothesis,
   hypothesisById,
   hypothesisCandidates,
   hypothesisToAnnounce,
@@ -293,6 +294,25 @@ describe('hypothesis moments', () => {
     expect(pendingHypothesis(d)?.id).toBe(first.id);
     expect(completeHypothesis(d, first)).toBe(true);
     expect(pendingHypothesis(d)).toBeNull();
+  });
+
+  it('"Não" stops offering it for good (a reload too); the next ones still come', () => {
+    const d = chapterTwo();
+    place(d, 'villa_borghese');
+    reachMilestone(d, CHAPTER_MILESTONES.ch2);
+    reachMilestone(d, CHAPTER_MILESTONES.ch3);
+    reachMilestone(d, MILESTONES.interdependence);
+    reachMilestone(d, CHAPTER_MILESTONES.date);
+    reachMilestone(d, CHAPTER_MILESTONES.impostor);
+    completeEvent(d, 'impostor_partida');
+    expect(pendingHypothesis(d)?.id).toBe(first.id);
+    expect(declineHypothesis(d, first)).toBe(true);
+    expect(declineHypothesis(d, first)).toBe(false);
+    const back = parseSave(JSON.parse(JSON.stringify(d)));
+    expect(isHypothesisAvailable(back, first)).toBe(false);
+    expect(pendingHypothesis(back)?.id).toBe(fourth.id);
+    // Declining is not doing: free drawing still waits for a hypothesis played.
+    expect(canDrawFreely(back)).toBe(false);
   });
 
   it('cancelling changes nothing: no connection, no completion', () => {

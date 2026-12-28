@@ -1,7 +1,7 @@
 import { completeEvent, isEventDone } from '../state/actions';
 import type { SaveData } from '../state/save';
 import { isActive, unlocked, visibleConnections } from '../cartography/model';
-import { DUNGEON_PATH } from '../unesp/content';
+import { pendingHypothesis } from '../cartography/hypotheses';
 import {
   ANOMALIES,
   ANOMALY_IDS,
@@ -13,6 +13,7 @@ import {
   RECALL,
   RECIPE_TARGETS,
   SPACING_MS,
+  STATUE_SEEN_EVENT,
   anomalyEvent,
   reminderEvent,
   type AnomalyDefinition,
@@ -150,14 +151,16 @@ export function dueAnomaly(
 
 /**
  * Would this manifestation happen if Luís went where it lives? The Cartografia's need their
- * line on the sheet; the music only needs a record on Babi's player; the Rome photo needs one
- * of its memories found (Memórias shows it again); the stone book needs the dungeon open. The
- * prologue's record is never reminded: it is on the story's path.
+ * line on the sheet and no hypothesis waiting (the sheet offers that first, and the reminder
+ * would be spent on it); the music only needs a record on Babi's player; the Rome photo needs
+ * one of its memories found (Memórias shows it again); the stone book needs the statue seen
+ * (it is behind a gate in the dungeon). The prologue's record is never reminded: it is on the
+ * story's path.
  */
 function reachable(d: Readonly<SaveData>, a: AnomalyDefinition): boolean {
   switch (a.trigger) {
     case 'cartography_opened':
-      return hasTarget(d, a, { kind: 'cartography_opened' });
+      return hasTarget(d, a, { kind: 'cartography_opened' }) && pendingHypothesis(d) === null;
     case 'record_playing':
       return true;
     case 'memory_viewed':
@@ -165,7 +168,7 @@ function reachable(d: Readonly<SaveData>, a: AnomalyDefinition): boolean {
         (v) => d.memories[v.memory] !== undefined && descriptionVariant(d, v.memory) !== null,
       );
     case 'dungeon_object':
-      return isEventDone(d, DUNGEON_PATH.unlockEvent);
+      return isEventDone(d, STATUE_SEEN_EVENT);
     default:
       return false;
   }

@@ -2,7 +2,7 @@ import { stage } from '../cartography/model';
 import { catedexList } from '../catedex/model';
 import { IMPOSTOR_EVENTS } from '../impostor/quest';
 import { LICH_SWORD_FLAGS, isLichDefeated } from '../lich/encounter';
-import { RECIPES } from '../peru/recipes';
+import { MENU_RECIPES, isPlayable } from '../peru/recipes';
 import type { AchievementId, SaveData } from '../state/save';
 import { endingsSeen } from '../theatre/model';
 import { safeState } from '../unesp/escape';
@@ -28,7 +28,12 @@ export const TITLE_RULES: Readonly<
     const cats = catedexList(d);
     return cats.length > 0 && cats.every((c) => c.registered);
   },
-  chef_de_lima: (d) => RECIPES.every((r) => (d.restaurant.recipes[r.id]?.timesCooked ?? 0) > 0),
+  // The restaurant's own dishes that can be cooked (not the secret carbonara; dishes without
+  // steps yet cannot be cooked, so they cannot be asked for).
+  chef_de_lima: (d) =>
+    MENU_RECIPES.filter(isPlayable).every(
+      (r) => (d.restaurant.recipes[r.id]?.timesCooked ?? 0) > 0,
+    ),
   pe_de_valsa: (d) =>
     Object.values(d.rhythm.tracks).some((t) =>
       Object.values(t.best).some((b) => b?.className === 'estrela'),

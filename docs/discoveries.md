@@ -356,7 +356,7 @@ only when no story scene wants it (`ExplorationScene.arrivalHint`, after `storyB
 
 The lines are the brief's ("Talvez seja interessante conversar novamente com aquele vampiro
 dramaticamente vestido.", "BMO suspeita que alguém no UBA reconheceria o disco de Cabaret.",
-"O guerreiro agora possui conhecimentos que não possuía quando esteve aqui pela última vez.").
+"O guerreiro agora possui conhecimentos que não possuía quando esteve na Villa pela última vez.").
 Each points to something that is always there: Lestat is always at the UBA, the statue never
 moves.
 

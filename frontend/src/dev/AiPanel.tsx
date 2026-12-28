@@ -33,7 +33,7 @@ const COMPARABLE: CompareProvider[] = ['groq', 'groq_reasoning', 'gemini', 'olla
 const PROMPTS = [
   'Oi, BMO! Tudo bem?',
   'BMO, que horas são?',
-  'Põe um timer de 5 minutos.',
+  'Me conta uma piada curtinha.',
   'Me conta uma curiosidade sobre o mar.',
   'Explica por que o céu é azul.',
 ];

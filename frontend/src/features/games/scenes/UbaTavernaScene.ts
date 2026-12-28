@@ -138,7 +138,7 @@ interface PlacedLight {
 export class UbaTavernaScene extends HomeScene {
   private patrons: Patron[] = [];
   private annie: Npc | null = null;
-  /** Only while Luís wears a vampire outfit (uba/content.ts LESTAT). */
+  /** Always there; he only talks to a vampire Luís (uba/content.ts LESTAT, `lestatIsHere`). */
   private lestat: Npc | null = null;
   private lestatTalks = 0;
   private lestatKisses = 0;
@@ -161,6 +161,8 @@ export class UbaTavernaScene extends HomeScene {
   private stoppers: (() => void)[] = [];
   private carrying: OrderDefinition | null = null;
   private readonly reacted = new Set<Patron>();
+  /** Outfit lines already said this visit: two patrons never repeat the same one. */
+  private readonly saidReactions = new Set<string>();
   private greetedByBartender = false;
   private babiTalks = 0;
   /** "Quão bêbado você está?" comes once per visit (bible §9.1). */
@@ -262,6 +264,7 @@ export class UbaTavernaScene extends HomeScene {
     this.stoppers = [];
     this.carrying = null;
     this.reacted.clear();
+    this.saidReactions.clear();
     this.greetedByBartender = false;
     this.babiTalks = 0;
     this.askedSixtySeven = false;
@@ -516,7 +519,7 @@ export class UbaTavernaScene extends HomeScene {
       : null;
     const input: ImpostorInput = {
       outfit: this.hero.outfit.id,
-      // A vampire Luís brings Lestat to the table (he is only at the UBA for a vampire).
+      // A vampire Luís brings Lestat to the table (he only talks to a vampire).
       vampire,
       lestatEntrance: entrance
         ? { id: entrance.id, once: entrance.repeat === 'once', lines: entrance.lines }
@@ -1259,7 +1262,9 @@ export class UbaTavernaScene extends HomeScene {
       patron.release();
       return;
     }
-    const reaction = first ? outfitReaction(this.hero.outfit.id, patron.role) : null;
+    let reaction = first ? outfitReaction(this.hero.outfit.id, patron.role) : null;
+    if (reaction && this.saidReactions.has(reaction)) reaction = null;
+    if (reaction) this.saidReactions.add(reaction);
     await this.say(name, reaction ?? cycleLine(PATRON_LINES[patron.role], patron.talks++));
     // The ones who care about music can be shown a record.
     if ((RECORD_LISTENERS as readonly string[]).includes(patron.role)) {

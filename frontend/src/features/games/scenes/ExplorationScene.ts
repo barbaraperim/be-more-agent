@@ -220,6 +220,7 @@ import {
   addAuthored,
   canDrawFreely,
   completeHypothesis,
+  declineHypothesis,
   hypothesisCandidates,
   hypothesisToAnnounce,
   interpretation,
@@ -368,6 +369,17 @@ type ModalHandler = (button: ButtonName) => void;
 
 /** Max distance (px) between the point in front of the player and an interaction zone. */
 const INTERACT_TOLERANCE = 6;
+/** B right after a dialogue or menu closes is a skip too many, not "leave the adventure". */
+const BACK_GRACE_MS = 450;
+/** B on the map asks before leaving the adventure (the cursor starts on staying). */
+const LEAVE_CONFIRM = { title: 'Sair da aventura?', stay: 'Continuar', leave: 'Sair' } as const;
+/**
+ * START is a long press of the triangle, and nothing else on the map teaches it: shown once
+ * per launch, at the first quiet moment, for a few seconds.
+ */
+const PAUSE_HINT = 'segure ▲: pausa';
+const PAUSE_HINT_MS = 6000;
+const PAUSE_HINT_SHOWN = 'pauseHintShown';
 
 function nearestWithin(interactions: Interaction[], p: Point, max: number): Interaction | null {
   let best: Interaction | null = null;
@@ -396,6 +408,7 @@ const LAUNCHED_KEY = 'bmo:launched';
 /** Scene keys the story beats look at (kept as strings: no scene imports here). */
 const OVERWORLD_SCENE = 'overworld';
 const GOLDEN_PARK_SCENE = 'babi_apartment_interior';
+const LUIS_HOME_SCENE = 'luis_apartment_interior';
 const WORLD_DATA_KEY = 'bmo:worldmap-data';
 /** Depth for teleport effects: above roofs and characters, below the UI. */
 const FX_DEPTH = 700;
@@ -497,6 +510,8 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private debug!: DebugOverlay;
   private readonly directions = new DirectionTracker();
   private pendingButtons: ButtonName[] = [];
+  /** When the last dialogue, menu or interaction ended (scene time), for B's grace period. */
+  private lastInteractionEnd = -Infinity;
   private modal: ModalHandler[] = [];
   private busy = 0;
   private leaving = false;
@@ -562,6 +577,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.pendingButtons = [];
     this.modal = [];
     this.busy = 0;
+    this.lastInteractionEnd = -Infinity;
     this.leaving = false;
     this.epilogueTried = false;
     this.arrivalHintTried = false;
@@ -880,12 +896,14 @@ export abstract class ExplorationScene extends Phaser.Scene {
   /** Runs an interaction; the player stands still until it finishes. */
   protected run(task: () => Promise<void>): void {
     this.busy += 1;
+    if (this.hint.current === PAUSE_HINT) this.hint.hide();
     this.directions.clear();
     if (this.hero.pose === 'stand') this.hero.walk(null);
     task()
       .catch((err: unknown) => console.error('[exploration] interaction failed', err))
       .finally(() => {
         this.busy = Math.max(0, this.busy - 1);
+        this.lastInteractionEnd = this.time.now;
         this.hint.hide();
         this.scheduleStory(60);
       });
@@ -906,14 +924,23 @@ export abstract class ExplorationScene extends Phaser.Scene {
     });
   }
 
-  /** A list of options. Resolves with the chosen id, or null when cancelled (B/START). */
+  /**
+   * A list of options. Resolves with the chosen id, or null when cancelled (B/START). With
+   * `startId`, START (holding ▲) resolves with it instead: the caller opens its pause.
+   */
   protected choose(
     items: ChoiceItem[],
-    options: { title?: string; placement?: MenuPlacement; cursor?: number } = {},
+    options: { title?: string; placement?: MenuPlacement; cursor?: number; startId?: string } = {},
   ): Promise<string | null> {
     return new Promise((resolve) => {
       this.menu.open(items, options);
       const handler: ModalHandler = (button) => {
+        if (button === 'start' && options.startId !== undefined) {
+          this.menu.close();
+          this.popModal(handler);
+          resolve(options.startId);
+          return;
+        }
         const result = this.menu.press(button);
         if (result.type === 'select' || result.type === 'cancel') {
           this.menu.close();
@@ -1040,15 +1067,19 @@ export abstract class ExplorationScene extends Phaser.Scene {
    * Pause menu (START): Continuar, Salvar progresso, Configurações, Voltar ao menu principal.
    * Gameplay is paused while it is open. The map, missions, memories, Catedex and the
    * Projeto Cartografia live in BMO's menu (SELECT); Luís changes clothes at his wardrobe.
+   * `midScene` (the theatre's trial, which is not saved mid-way): no "Salvar progresso", and
+   * leaving asks first and keeps the last position from before the scene, so "Continuar"
+   * comes back there (as when the game closes mid-way). Resolves true when it left.
    */
-  protected async pauseMenu(): Promise<void> {
+  protected async pauseMenu(options: { midScene?: { confirm: string } } = {}): Promise<boolean> {
+    const midScene = options.midScene;
     this.physics.world.pause();
     try {
       for (;;) {
         const choice = await this.choose(
           [
             { id: 'continue', label: 'Continuar' },
-            ...(this.session ? [{ id: 'save', label: 'Salvar progresso' }] : []),
+            ...(!midScene && this.session ? [{ id: 'save', label: 'Salvar progresso' }] : []),
             { id: 'settings', label: 'Configurações' },
             ...(this.sceneExists(TITLE_SCENE)
               ? [{ id: 'title', label: 'Voltar ao menu principal' }]
@@ -1058,21 +1089,32 @@ export abstract class ExplorationScene extends Phaser.Scene {
         );
         if (choice === 'save') {
           await this.manualSave();
-          return;
+          return false;
         }
         if (choice === 'settings') {
           await this.settingsMenu();
           continue;
         }
         if (choice === 'title') {
-          this.persistPlayer();
-          this.savePosition(true);
+          if (midScene) {
+            const sure = await this.choose(
+              [
+                { id: 'stay', label: LEAVE_CONFIRM.stay },
+                { id: 'leave', label: LEAVE_CONFIRM.leave },
+              ],
+              { title: midScene.confirm, placement: 'center' },
+            );
+            if (sure !== 'leave') continue;
+          } else {
+            this.persistPlayer();
+            this.savePosition(true);
+          }
           this.discovery.flushFog();
           await this.session?.scheduler.flush('title');
           this.goToScene(TITLE_SCENE);
-          return;
+          return true;
         }
-        return;
+        return false;
       }
     } finally {
       this.physics.world.resume();
@@ -1447,7 +1489,9 @@ export abstract class ExplorationScene extends Phaser.Scene {
 
   /** Whether this map celebrates titles (not the theatre: they come after the show). */
   protected celebratesTitles(): boolean {
-    return true;
+    // Not during the ending's quiet moment and the message: the titles come right after.
+    const stage = endingStage(this.save.data);
+    return stage !== 'aftermath' && stage !== 'message';
   }
 
   /**
@@ -1656,14 +1700,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private async afterTheatre(): Promise<void> {
     const after = this.save.data.theatre.afterShow;
     if (!after) return;
-    this.save.update(
-      (d) => {
-        d.theatre.afterShow = null;
-      },
-      { priority: 'important', reason: 'theatre_return' },
-    );
     await this.wait(500);
     await this.playTheatreBeats(RETURN_LINES);
+    // Babi waited at the door during the show: she comes along again (otherwise she would
+    // stay there, away from her routine, until Luís came back for her).
+    if (this.companions?.companion?.isWaiting) this.companions.resume();
     if (after.rewarded.includes('ticket')) {
       const ticket = knownItems([TICKET.id])[0];
       if (ticket) await this.showItemCard(ticket, REWARD_TEXT.item);
@@ -1672,6 +1713,13 @@ export abstract class ExplorationScene extends Phaser.Scene {
       this.toast.show(REWARD_TEXT.outfit, LOUIS_OUTFIT.name);
       await this.say(LOUIS_OUTFIT.name, [LOUIS_OUTFIT.description, REWARD_TEXT.outfitWhere]);
     }
+    // Done only now: closing the game during the lines or the cards shows them again.
+    this.save.update(
+      (d) => {
+        d.theatre.afterShow = null;
+      },
+      { priority: 'important', reason: 'theatre_return' },
+    );
   }
 
   /** Entries a map adds to BMO's menu (the dungeon: the leaf sword, once found). */
@@ -1831,6 +1879,12 @@ export abstract class ExplorationScene extends Phaser.Scene {
   private async fastTravel(location: LocationDefinition): Promise<void> {
     const arrival = location.arrival;
     if (!arrival || !this.canTravel(location).ok) return;
+    // Fast travel is a way out too: the prologue's missions at home come first.
+    const held = this.prologueDoorLine();
+    if (held) {
+      await this.bmoSay(held);
+      return;
+    }
     const animation = teleportFor(this, this.hero.outfit.id);
     this.persistPlayer();
     // A following companion travels too: she fades out with Luís and arrives beside him.
@@ -2103,7 +2157,6 @@ export abstract class ExplorationScene extends Phaser.Scene {
         onComplete: () => resolve(),
       });
     });
-    await this.say('', SHARED_MEAL.eating);
     let shared = false;
     this.save.update(
       (d) => {
@@ -2115,9 +2168,12 @@ export abstract class ExplorationScene extends Phaser.Scene {
     placed.forEach((o) => o.destroy());
     if (shared && carbonara) this.noteObservation('obs_carbonara');
     if (shared) {
+      // Her closing narration ("Os dois comem...") already says it: no generic line before.
       const end: string[] = [...SHARED_MEAL.end];
       if (this.mealAtHome) end.push(SHARED_MEAL.endAtHome);
       await this.say('', end);
+    } else {
+      await this.say('', SHARED_MEAL.eating);
     }
     return shared;
   }
@@ -2593,8 +2649,21 @@ export abstract class ExplorationScene extends Phaser.Scene {
     if (!this.hero || this.leaving || this.busy > 0 || this.modal.length > 0) return;
     if (this.scene.isPaused()) return;
     this.announceCartography();
+    // BMO's post-game remark started a dialogue: the story beat waits for the next check
+    // (two dialogues at once would leave an invisible one holding the buttons).
+    if (this.busy > 0) return;
     const beat = this.storyBeat();
     if (beat) this.run(beat);
+    else this.showPauseHintOnce();
+  }
+
+  private showPauseHintOnce(): void {
+    if (this.game.registry.get(PAUSE_HINT_SHOWN)) return;
+    this.game.registry.set(PAUSE_HINT_SHOWN, true);
+    this.hint.show(PAUSE_HINT);
+    this.time.delayedCall(PAUSE_HINT_MS, () => {
+      if (this.hint.current === PAUSE_HINT) this.hint.hide();
+    });
   }
 
   /**
@@ -2887,9 +2956,11 @@ export abstract class ExplorationScene extends Phaser.Scene {
         priority: 'important',
         reason: 'chapter_objective',
       });
-      // One notification: what comes next (the chapter's end has its own).
+      // One notification: what comes next (the chapter's end has its own). When several
+      // objectives were met at once, only the last one says "Agora:" (the others would name
+      // an objective that is about to be ticked too).
       const mission = chapterMission(this.save.data);
-      const next = mission && nextChapterStep(this.save.data)?.kind !== 'end' ? mission : null;
+      const next = mission && nextChapterStep(this.save.data) === null ? mission : null;
       this.toast.show(
         CHAPTER_TEXT.objectiveDone,
         next ? CHAPTER_TEXT.next(next) : step.objective.text,
@@ -3066,8 +3137,20 @@ export abstract class ExplorationScene extends Phaser.Scene {
     return this.titleCard(CARTOGRAPHY_TEXT.activation);
   }
 
-  /** A full-screen card: the first line highlighted, the others appearing one by one. */
+  /**
+   * A full-screen card: the first line highlighted, the others appearing one by one. Toasts
+   * wait while it is up (they used to slide by unseen under it).
+   */
   private async titleCard(lines: readonly string[]): Promise<void> {
+    this.toast.hold();
+    try {
+      await this.titleCardShown(lines);
+    } finally {
+      this.toast.release();
+    }
+  }
+
+  private async titleCardShown(lines: readonly string[]): Promise<void> {
     const { width, height } = this.scale;
     const depth = UI_DEPTH + 30;
     const objects: Phaser.GameObjects.GameObject[] = [];
@@ -3145,8 +3228,22 @@ export abstract class ExplorationScene extends Phaser.Scene {
     this.toast.show(CARTOGRAPHY_TEXT.mission, MAIN_QUEST.objectives.explorar);
   }
 
-  /** Leaving before the Cartografia mission: BMO stops Luís at the door (one step back). */
-  private async seeCartographyFirst(): Promise<void> {
+  /**
+   * The prologue keeps Luís home until its missions there are done (the bible: opening the
+   * door ends the prologue): before the first phenomenon, then before the Cartografia. BMO's
+   * line, else null. The first one holds only at home, where the phenomenon happens (an older
+   * save that left before it can always walk back).
+   */
+  private prologueDoorLine(): readonly string[] | null {
+    const objective = this.save.data.quests[MAIN_QUEST.id]?.currentObjective;
+    if (objective === 'investigar_apartamento' && this.config.key === LUIS_HOME_SCENE)
+      return PROLOGUE.investigateFirst;
+    if (objective === 'ver_cartografia') return PROLOGUE.seeCartographyFirst;
+    return null;
+  }
+
+  /** Leaving during the prologue's missions at home: BMO stops Luís at the door (a step back). */
+  private async holdAtDoor(lines: readonly string[]): Promise<void> {
     const v = {
       up: { x: 0, y: -1 },
       down: { x: 0, y: 1 },
@@ -3154,7 +3251,7 @@ export abstract class ExplorationScene extends Phaser.Scene {
       right: { x: 1, y: 0 },
     }[this.hero.facing];
     this.hero.setPosition(this.hero.x - v.x * 10, this.hero.y - v.y * 10);
-    await this.bmoSay(PROLOGUE.seeCartographyFirst);
+    await this.bmoSay(lines);
   }
 
   /** Leaving home for the first time: BMO's hint, then Babi calls (Chapter I begins). */
@@ -3507,10 +3604,17 @@ export abstract class ExplorationScene extends Phaser.Scene {
         [
           { id: 'listen', label: HYPOTHESIS_TEXT.listen },
           { id: 'later', label: HYPOTHESIS_TEXT.later },
+          { id: 'never', label: HYPOTHESIS_TEXT.never },
         ],
         { title: HYPOTHESIS_TEXT.offer(h.label, h.title) },
       ),
     );
+    if (choice === 'never') {
+      this.save.update((d) => void declineHypothesis(d, h), {
+        priority: 'important',
+        reason: 'hypothesis_declined',
+      });
+    }
     if (choice !== 'listen') return null;
     await this.overSheet(() => this.bmoSay(h.intro));
     this.startHypothesisPick(view, h);
@@ -3627,8 +3731,10 @@ export abstract class ExplorationScene extends Phaser.Scene {
     later: string;
   }): Promise<boolean> {
     const [a, b] = options.records;
-    // A pink line he already drew between them becomes the relation itself.
-    if (isAuthored(this.save.data, a, b)) {
+    // A pink line he already drew between them becomes the relation itself (put back if he
+    // leaves without connecting: nothing lost).
+    const hadLine = isAuthored(this.save.data, a, b);
+    if (hadLine) {
       this.save.update((d) => void removeAuthored(d, a, b), { reason: 'relation_replaces_line' });
     }
     this.loadCartographySound();
@@ -3666,6 +3772,9 @@ export abstract class ExplorationScene extends Phaser.Scene {
       }
     }
     if (!made) await this.overSheet(() => this.bmoSay([options.later]));
+    if (!made && hadLine) {
+      this.save.update((d) => void addAuthored(d, a, b), { reason: 'relation_line_kept' });
+    }
     view.close();
     this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
     return made;
@@ -3806,6 +3915,34 @@ export abstract class ExplorationScene extends Phaser.Scene {
 
   private popModal(handler: ModalHandler): void {
     this.modal = this.modal.filter((h) => h !== handler);
+    this.lastInteractionEnd = this.time.now;
+  }
+
+  /**
+   * B on the map: "Sair da aventura?" first (the progress is saved either way when leaving).
+   * Not a `run()` task: when Luís leaves, the scene ends here and nothing may run after it.
+   */
+  private async confirmLeave(): Promise<void> {
+    this.busy += 1;
+    if (this.hint.current === PAUSE_HINT) this.hint.hide();
+    this.directions.clear();
+    if (this.hero.pose === 'stand') this.hero.walk(null);
+    this.physics.world.pause();
+    const pick = await this.choose(
+      [
+        { id: 'stay', label: LEAVE_CONFIRM.stay },
+        { id: 'leave', label: LEAVE_CONFIRM.leave },
+      ],
+      { title: LEAVE_CONFIRM.title, placement: 'center' },
+    );
+    this.physics.world.resume();
+    this.busy = Math.max(0, this.busy - 1);
+    if (pick !== 'leave') return;
+    this.persistPlayer();
+    this.savePosition();
+    this.discovery.flushFog();
+    void this.session?.scheduler.flush('exit');
+    this.bridge.end('exited');
   }
 
   private onButton(button: ButtonName): void {
@@ -3818,13 +3955,12 @@ export abstract class ExplorationScene extends Phaser.Scene {
     if (button === ACTION_BUTTONS.worldMap) {
       this.run(() => this.bmoMenu());
     } else if (button === ACTION_BUTTONS.back) {
-      this.persistPlayer();
-      this.savePosition();
-      this.discovery.flushFog();
-      void this.session?.scheduler.flush('exit');
-      this.bridge.end('exited');
+      // B also skips dialogue: one press too many right after it closes must not leave the
+      // whole adventure.
+      if (this.time.now - this.lastInteractionEnd < BACK_GRACE_MS) return;
+      void this.confirmLeave();
     } else if (button === ACTION_BUTTONS.pause) {
-      this.run(() => this.pauseMenu());
+      this.run(async () => void (await this.pauseMenu()));
     } else if (button === ACTION_BUTTONS.interact && this.focus) {
       const focus = this.focus;
       this.run(() =>
@@ -3862,8 +3998,9 @@ export abstract class ExplorationScene extends Phaser.Scene {
         this.sceneExists(t.targetScene) &&
         containsPoint(t.shape, probe.x, probe.y)
       ) {
-        if (this.mustSeeCartography()) {
-          this.run(() => this.seeCartographyFirst());
+        const held = this.prologueDoorLine();
+        if (held) {
+          this.run(() => this.holdAtDoor(held));
           return;
         }
         this.goToScene(t.targetScene, t.targetSpawn);

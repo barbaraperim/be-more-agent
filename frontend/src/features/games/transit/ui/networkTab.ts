@@ -79,7 +79,7 @@ export async function networkTab(ctx: AppContext): Promise<TabOutcome> {
         focusDraft: false,
       });
       drawSidebar(ctx, side, lines, cursor, top);
-      ctx.legend('▲▼: escolher   A: abrir   </>: abas   B: sair');
+      ctx.legend('Setas: escolher   A: abrir   </>: abas   B: sair');
       const b = await ctx.input.next();
       if (b === 'up') cursor = (cursor - 1 + items.length) % items.length;
       else if (b === 'down') cursor = (cursor + 1) % items.length;
@@ -284,7 +284,7 @@ async function editPath(
     );
     ctx.legend(
       path.length >= 2
-        ? 'A: adicionar   B: desfazer   START: concluir'
+        ? 'A: adicionar   B: desfazer   segure ▲: concluir'
         : 'D-pad: estação   A: adicionar   B: desfazer',
     );
   };
@@ -672,7 +672,7 @@ async function menuWithMove(
   const { scene, overlay } = ctx;
   const box = scene.add.container(0, 0);
   overlay.add(box);
-  ctx.legend(held ? '▲▼: mover   A: soltar' : '▲▼: escolher   A: pegar   B: voltar');
+  ctx.legend(held ? 'Setas: mover   A: soltar' : 'Setas: escolher   A: pegar   B: voltar');
   try {
     const draw = (c: number) => {
       box.removeAll(true);

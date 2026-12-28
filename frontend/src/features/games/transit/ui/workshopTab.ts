@@ -68,7 +68,7 @@ export async function workshopTab(ctx: AppContext): Promise<TabOutcome> {
       const train = d.transit.trains.find((t) => t.id === items[cursor]);
       stage.spec = train ?? (cursor === 0 ? defaultSpec(models(d)[0]?.id ?? 'classic') : null);
       drawList(ctx, list, items, cursor);
-      ctx.legend('▲▼: escolher   A: abrir   </>: abas   B: sair');
+      ctx.legend('Setas: escolher   A: abrir   </>: abas   B: sair');
       const b = await ctx.input.next();
       if (b === 'up') cursor = (cursor - 1 + items.length) % items.length;
       else if (b === 'down') cursor = (cursor + 1) % items.length;
@@ -364,12 +364,12 @@ export async function editTrain(
     const r = at(rows, cursor);
     ctx.legend(
       r.kind === 'name'
-        ? 'A: renomear   ▲▼: mover   B: sair'
+        ? 'A: renomear   Setas: mover   B: sair'
         : r.kind === 'horn'
           ? '</>: trocar   A: ouvir   B: sair'
           : r.kind === 'save' || r.kind === 'discard'
             ? 'A: confirmar   B: sair'
-            : '</>: trocar   ▲▼: mover   B: sair',
+            : '</>: trocar   Setas: mover   B: sair',
     );
   };
   const change = (r: Row, dir: number) => {
@@ -495,7 +495,7 @@ async function collection(ctx: AppContext): Promise<void> {
   for (;;) {
     const pick = await menu(ctx, `Coleção de peças (${total}/${parts.length})`, items, {
       cursor,
-      legend: '▲▼: ver   B: voltar',
+      legend: 'Setas: ver   B: voltar',
     });
     if (!pick) return;
     cursor = Math.max(

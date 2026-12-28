@@ -1,7 +1,7 @@
 /**
  * The ice cream cart near the UBA Taverna (overworld). Talking to the vendor (or the cart):
  *
- * - he asks "O sorvete de flocos de sempre, guerreiro Luís?";
+ * - he asks "O sorvete de flocos de sempre, Guerreiro Luís?";
  * - when Princess Babi is with Luís, he adds "Para combinar com as pintinhas do rosto dela."
  *   and "Não Trocaria um Sorvete de Flocos Por Você" (Soulstripper) starts playing.
  *
@@ -28,7 +28,7 @@ export const ICE_CREAM = {
   cartInteraction: 'sorvete_cart',
   vendorId: 'sorveteiro',
   vendorName: 'Sorveteiro',
-  greeting: 'O sorvete de flocos de sempre, guerreiro Luís?',
+  greeting: 'O sorvete de flocos de sempre, Guerreiro Luís?',
   withBabi: 'Para combinar com as pintinhas do rosto dela.',
   song: {
     url: 'personal/music/sorvete-de-flocos.mp3',

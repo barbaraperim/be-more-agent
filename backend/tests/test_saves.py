@@ -65,6 +65,27 @@ def test_older_revision_cannot_overwrite_newer(store: SaveFileStore) -> None:
     assert texts(store)["backup:1"]["meta"]["saveId"] == "adv-1"
 
 
+def test_another_adventure_never_overwrites_the_last_backup(store: SaveFileStore) -> None:
+    """QA SAVE-2: a save of another adventure (no force) rotates the backups, twice."""
+    store.write("main", save(1))
+    store.write("main", save(2))  # adv-1 rev 1 in backup-1
+    store.write("main", save(1, save_id="adv-2"))
+    loaded = texts(store)
+    assert loaded["backup:1"]["meta"] == {"saveId": "adv-1", "revision": 2}
+    assert loaded["backup:2"]["meta"] == {"saveId": "adv-1", "revision": 1}
+    # The next write of the new adventure moves the old one down instead of overwriting it.
+    store.write("main", save(2, save_id="adv-2"))
+    loaded = texts(store)
+    assert loaded["backup:1"]["meta"] == {"saveId": "adv-2", "revision": 1}
+    assert loaded["backup:2"]["meta"] == {"saveId": "adv-1", "revision": 2}
+    assert loaded["backup:3"]["meta"] == {"saveId": "adv-1", "revision": 1}
+    # From then on, writes of the same adventure only refresh backup-1 (as before).
+    store.write("main", save(3, save_id="adv-2"))
+    loaded = texts(store)
+    assert loaded["backup:1"]["meta"] == {"saveId": "adv-2", "revision": 2}
+    assert loaded["backup:2"]["meta"] == {"saveId": "adv-1", "revision": 2}
+
+
 def test_newer_schema_is_never_overwritten(store: SaveFileStore) -> None:
     store.write("main", save(1, version=3))
     with pytest.raises(SaveConflictError):

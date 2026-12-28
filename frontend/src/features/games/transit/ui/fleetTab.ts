@@ -52,7 +52,7 @@ export async function fleetTab(ctx: AppContext): Promise<TabOutcome> {
       drawCard(ctx, card, trains, cursor);
       ctx.legend(
         trains.length
-          ? '▲▼: escolher   A: opções   </>: abas   B: sair'
+          ? 'Setas: escolher   A: opções   </>: abas   B: sair'
           : 'A: ir à Oficina   </>: abas   B: sair',
       );
       const b = await ctx.input.next();

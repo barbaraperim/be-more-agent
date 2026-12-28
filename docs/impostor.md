@@ -27,8 +27,8 @@ Luís and Babi always play. The other three chairs are drawn again at the start 
 - **Students** (fictional): Psicologia, Filosofia and the Fã de Vampiros.
 - **Friends** (real people): Annie, Vic (bleeh) and Belly.
 - **Lestat de Lioncourt** (`uba_lestat`): only when Luís wears a vampire outfit (`lestatIsHere`:
-  "Vampiro russo" or "Louis de Pointe du Lac"). He keeps his chair after the theatre show,
-  even though he no longer waits under the lamp ([theatre.md](theatre.md)).
+  "Vampiro russo" or "Louis de Pointe du Lac"). He keeps his chair after the theatre show
+  ([theatre.md](theatre.md)).
 
 | Luís                 | The three chairs                                            |
 | -------------------- | ----------------------------------------------------------- |

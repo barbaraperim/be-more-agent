@@ -99,8 +99,9 @@ import { isLichDefeated, type LichInput, type LichOutcome } from '../lich/encoun
 import { HomeScene, TILE } from './HomeScene';
 import { CALLBACKS } from '../expression/content';
 import { endingStage } from '../ending/ending';
-import { ANOMALY_TEXT, BOOK_OBJECT } from '../anomalies/content';
+import { ANOMALY_TEXT, BOOK_OBJECT, STATUE_SEEN_EVENT } from '../anomalies/content';
 import { dueAnomaly } from '../anomalies/model';
+import { completeEvent, isEventDone } from '../state/actions';
 import { RecordCard, breakText, fragments } from '../anomalies/fx';
 import { CHAPTER_TEXT } from '../cartography/chapters';
 import {
@@ -665,6 +666,10 @@ export class LibraryDungeonScene extends HomeScene {
   private async statue(): Promise<void> {
     const t = ANOMALY_TEXT.book;
     await this.say(DUNGEON_TEXT.statue.title, [DUNGEON_TEXT.statue.text, t.notice]);
+    // Seen: from now on BMO may remind Luís of it, if he leaves without reading.
+    if (!isEventDone(this.save.data, STATUE_SEEN_EVENT)) {
+      this.save.update((d) => void completeEvent(d, STATUE_SEEN_EVENT), { reason: 'statue_seen' });
+    }
     const choice = await this.choose(
       [
         { id: 'read', label: t.read },

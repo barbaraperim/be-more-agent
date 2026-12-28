@@ -557,6 +557,35 @@ describe('recovery', () => {
   });
 });
 
+describe('new game while storage fails', () => {
+  it('keeps the adventure on disk (and in memory) when the new one cannot be written', async () => {
+    const { session, storage, repo } = await boot();
+    session.gameState.transaction('a', (d) => void discoverMemory(d, 'klimt_fan'));
+    expect(await session.scheduler.flush('test')).toBe(true);
+    const oldId = session.store.data.meta.saveId;
+    repo.fail = true;
+    expect(await session.newGame()).toBe(false);
+    // "Continuar" still has the old adventure, both in memory and in the journal.
+    expect(session.store.data.meta.saveId).toBe(oldId);
+    expect(session.store.data.memories.klimt_fan).toBeDefined();
+    const journal = storage.getItem('bmo:be-more-affection:save');
+    expect(journal && (JSON.parse(journal) as SaveData).meta.saveId).toBe(oldId);
+    repo.fail = false;
+    expect(await session.newGame()).toBe(true);
+    expect(session.store.data.meta.saveId).not.toBe(oldId);
+  });
+
+  it('does not start over when the current adventure could not be saved first', async () => {
+    const { session, repo } = await boot();
+    repo.fail = true;
+    session.gameState.transaction('a', (d) => void discoverMemory(d, 'klimt_fan'));
+    const oldId = session.store.data.meta.saveId;
+    expect(await session.newGame()).toBe(false);
+    expect(session.store.data.meta.saveId).toBe(oldId);
+    expect(session.store.data.memories.klimt_fan).toBeDefined();
+  });
+});
+
 describe('migrations', () => {
   const v1 = {
     version: 1,

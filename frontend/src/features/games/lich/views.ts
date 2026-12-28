@@ -172,9 +172,12 @@ export class LichArenaView {
       .setTint(COLORS.warn)
       .setDepth(UI_DEPTH - 8)
       .setVisible(false);
+    // Long hints (Phase III's "X se conecta a Y") wrap upwards instead of leaving the screen.
     this.hint = scene.add
-      .bitmapText(scene.scale.width / 2, scene.scale.height - 10, UI_FONT.key, '', UI_FONT.size)
-      .setOrigin(0.5)
+      .bitmapText(scene.scale.width / 2, scene.scale.height - 4, UI_FONT.key, '', UI_FONT.size)
+      .setOrigin(0.5, 1)
+      .setMaxWidth(scene.scale.width - 20)
+      .setCenterAlign()
       .setTint(0xe0e7df)
       .setDepth(UI_DEPTH - 8);
   }

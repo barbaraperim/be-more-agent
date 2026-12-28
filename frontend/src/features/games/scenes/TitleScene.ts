@@ -90,6 +90,9 @@ export class TitleScene extends Phaser.Scene {
 
     const unsubscribe = this.bridge.input.subscribe((button, action) => {
       if (action !== 'press' || !this.resolveChoice) return;
+      // START (holding the triangle) is the pause in the game; here it would cancel, and at the
+      // top that leaves the game. B is the way back.
+      if (button === 'start') return;
       const result = this.menu.press(button);
       if (result.type === 'select' || result.type === 'cancel') {
         const resolve = this.resolveChoice;

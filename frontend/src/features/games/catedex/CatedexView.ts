@@ -16,6 +16,8 @@ import {
 } from './model';
 
 const DEPTH = UI_DEPTH + 20;
+/** Where the right page's text must end (the book's cream page ends at 222). */
+const PAGE_BOTTOM = 218;
 const INK = 0x4a2e20;
 const MUTED = 0x8a6a52;
 const BROWN = 0x6b4a2e;
@@ -340,12 +342,22 @@ export class CatedexView {
     const title = this.text(212, 22, info.title, BROWN, 136);
     this.text(370, 22, `${section + 1}/${PROFILE_SECTIONS.length}`, MUTED).setOrigin(1, 0);
     // Long titles wrap ("Comportamentos observados"): the body starts below them.
-    let y = Math.max(46, 22 + title.height + 10);
-    for (const line of profileSection(this.data(), def, info.id)) {
-      if (y > 206) break;
-      const t = this.text(214, y, line.text, line.locked ? MUTED : INK, 154);
-      y += t.height + 6;
-    }
+    const top = Math.max(46, 22 + title.height + 10);
+    const made = profileSection(this.data(), def, info.id).map((line) =>
+      this.text(214, top, line.text, line.locked ? MUTED : INK, 154),
+    );
+    const place = (gap: number): number => {
+      let y = top;
+      for (const t of made) {
+        t.setY(y);
+        y += t.height + gap;
+      }
+      return y - gap;
+    };
+    // The page ends at 218: a long section (Sirius has eight behaviours) packs its lines
+    // closer instead of leaving the last ones out.
+    if (place(6) > PAGE_BOTTOM && place(3) > PAGE_BOTTOM) place(1);
+    for (const t of made) t.setVisible(t.y + t.height <= PAGE_BOTTOM + 2);
   }
 
   /** The right page turns: a cream leaf folds over, the new section appears. */

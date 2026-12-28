@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { SPOTS } from '../discoveries/content';
 import { DEFAULT_NPCS, NPC_LAYER, parseNpcObjects, placeAnchoredNpcs } from '../characters/npcs';
 import { ENCHIRIDION_TEXT, SHUTTER_SOUND } from '../unesp/content';
-import { canRecordMural, recordMural } from '../unesp/enchiridion';
+import { canRecordMural, muralRecognized, recordMural } from '../unesp/enchiridion';
 import { LocalAudio } from '../apartment/media';
 import { Npc } from '../entities/Npc';
 import { sceneMaySpawnNpc } from '../companions/state';
@@ -376,7 +376,8 @@ export class OverworldScene extends ExplorationScene {
       view.close();
       await this.say(MURAL.title, MURAL.context);
       if (!canRecord) {
-        if (MURAL.thought) await this.say('Luís', MURAL.thought);
+        if (MURAL.thought && !muralRecognized(this.save.data))
+          await this.say('Luís', MURAL.thought);
         return;
       }
       // Chapter VI, the Enchiridion's sheet in mind: the same creature.

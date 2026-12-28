@@ -170,6 +170,7 @@ for ch, base, mark in [
     ("ú", "u", ACUTE),
     ("ü", "u", DIAER),
     ("Á", "A", ACUTE),
+    ("À", "A", GRAVE),
     ("É", "E", ACUTE),
     ("Í", "I", ACUTE),
     ("Ó", "O", ACUTE),
@@ -191,6 +192,8 @@ G["Ç"] = (_Ct, _Cr + ["..#..", ".#..."])
 G["¡"] = (4, ["#", ".", "#", "#", "#", "#", "#"])
 G["¿"] = (4, ["..#..", ".....", "..#..", ".#...", "#....", "#...#", ".###."])
 G["·"] = (5, ["#"])
+# "Miau~" (cats) and "Às vezes..." (dialogue) used to lose these.
+G["~"] = (4, TILDE)
 
 
 def build_font(png_path: Path, xml_path: Path, face: str = "bmo-pixel") -> None:
