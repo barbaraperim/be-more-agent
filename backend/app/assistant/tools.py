@@ -16,7 +16,7 @@ import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal, Protocol, get_args
+from typing import TYPE_CHECKING, Any, Literal, Protocol, get_args
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -31,6 +31,10 @@ from app.assistant.web_search import WebSearchError, WebSearchService
 from app.game.adventure import AdventureLedger, Topic, adventure_line, after_network, facts_for
 from app.photos import PhotoAlbum, PhotoError
 from app.protocol import Expression
+from app.video.youtube import VideoError, short_title
+
+if TYPE_CHECKING:
+    from app.video.session import VideoAction, VideoSession
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +96,8 @@ class ToolContext:
     open_power: Callable[[str], Awaitable[bool]] | None = None
     # The adventure's read-only projection (app/game/adventure.py).
     adventure: AdventureLedger | None = None
+    # The video mode (YouTube search, the list on the screen; app/video/session.py).
+    video: VideoSession | None = None
 
 
 Handler = Callable[[Any, ToolContext], Awaitable[dict[str, Any]]]
@@ -1042,9 +1048,138 @@ def music_mode_tools() -> list[ToolDefinition]:
     ]
 
 
+# --- Video mode (YouTube, docs/video-mode.md) ---------------------------------------------
+
+# A video opens only when the person asked for a video in this message.
+VIDEO_INTENT = re.compile(r"\b(video\w*|clipe\w*|clip|youtube|assist\w*)\b")
+
+VIDEO_FAILURES = {
+    "not_configured": "falta configurar o YouTube no .env",
+    "no_network": "o BMO está sem internet",
+    "quota_exceeded": "o YouTube não deixa o BMO buscar mais vídeos hoje",
+    "key_rejected": "o YouTube recusou a chave do BMO",
+    "unavailable": "o YouTube não respondeu",
+    "not_open": "não tem nenhum vídeo aberto na tela",
+}
+VIDEO_BUSY = "Dá para ver vídeos depois do jogo!"
+
+
+def _video_error(exc: VideoError) -> ToolError:
+    if exc.code == "not_found":
+        return ToolError("not_found", detail="o YouTube não achou nenhum vídeo que toque no BMO")
+    return ToolError(f"video_{exc.code}", detail=VIDEO_FAILURES.get(exc.code, "o YouTube falhou"))
+
+
+class PlayVideoArgs(ToolArgs):
+    query: str = Field(
+        min_length=1,
+        max_length=120,
+        description="O que procurar no YouTube: o nome do vídeo, do clipe, da música ou "
+        "do artista.",
+    )
+
+
+async def _play_video(args: PlayVideoArgs, ctx: ToolContext) -> dict[str, Any]:
+    _require(VIDEO_INTENT, ctx, "not_requested")
+    video: VideoSession = _service(ctx.video)
+    if not video.can_show():
+        raise ToolError("video_busy", say=VIDEO_BUSY)
+    try:
+        found = await video.find(args.query)  # now, so BMO only announces what exists
+    except VideoError as exc:
+        raise _video_error(exc) from exc
+    view = {"title": short_title(found[0].title), "channel": found[0].channel, "count": len(found)}
+
+    async def show() -> None:
+        await video.show(found)
+
+    if ctx.after_speech is None:
+        if not await video.show(found):
+            raise ToolError("video_busy", say=VIDEO_BUSY)
+        return {"showing": True, **view}
+    # Opens once BMO has said what it found (no video over BMO's voice).
+    ctx.after_speech(show)
+    return {"showing": True, "when": "after_this_answer", **view}
+
+
+async def _video_call(ctx: ToolContext, action: VideoAction) -> None:
+    video: VideoSession = _service(ctx.video)
+    try:
+        await video.control(action)
+    except VideoError as exc:
+        raise _video_error(exc) from exc
+
+
+async def _pause_video(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    await _video_call(ctx, "pause")
+    return {"paused": True}
+
+
+async def _resume_video(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    await _video_call(ctx, "resume")
+    return {"resumed": True}
+
+
+async def _next_video(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    await _video_call(ctx, "next")
+    return {"next": True}
+
+
+async def _close_video(_: NoArgs, ctx: ToolContext) -> dict[str, Any]:
+    video: VideoSession = _service(ctx.video)
+    if not video.open:
+        raise _video_error(VideoError("not_open"))
+    if ctx.after_speech is None:
+        await video.close()
+        return {"closed": True}
+    ctx.after_speech(video.close)
+    return {"closing": True, "when": "after_this_answer"}
+
+
+def video_tools() -> list[ToolDefinition]:
+    controls = frozenset({"video", "screen"})
+
+    def control(name: str, description: str, handler: Handler) -> ToolDefinition:
+        return ToolDefinition(
+            name=name,
+            description=description,
+            args=NoArgs,
+            handler=handler,
+            side_effect="device",
+            required_capabilities=controls,
+        )
+
+    return [
+        ToolDefinition(
+            name="play_video",
+            description=(
+                "Mostra um vídeo do YouTube na tela quando a pessoa pede um vídeo ou clipe "
+                "('mostra o clipe de Anitta', 'põe um vídeo de gatinhos', 'toca X no YouTube'). "
+                "Procura e abre o primeiro resultado logo depois desta resposta. Diga o que vai "
+                "passar com o título que voltar. Para só ouvir música, use play_music."
+            ),
+            args=PlayVideoArgs,
+            handler=_play_video,
+            side_effect="device",
+            required_capabilities=controls | {"internet"},
+            timeout_s=10.0,
+            intent_checked=True,
+        ),
+        control("pause_video", "Pausa o vídeo que está na tela.", _pause_video),
+        control("resume_video", "Continua o vídeo pausado.", _resume_video),
+        control("next_video", "Passa para o próximo vídeo da lista.", _next_video),
+        control(
+            "close_video",
+            "Fecha o vídeo e volta para o rosto do BMO, logo depois desta resposta.",
+            _close_video,
+        ),
+    ]
+
+
 def default_tools(web_search_timeout_s: float = 5.0) -> list[ToolDefinition]:
     return [
         *music_mode_tools(),
+        *video_tools(),
         *power_tools(),
         *core_tools(),
         *memory_tools(),

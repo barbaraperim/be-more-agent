@@ -38,6 +38,9 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     try:
         await runtime.hub.send(ws, runtime.controller.snapshot())
         await runtime.hub.send(ws, runtime.assistant.state_event())
+        queue = runtime.video.queue_event() if runtime.video.open else None
+        if queue is not None:  # the list before the mode, as when it opened
+            await runtime.hub.send(ws, queue)
         await runtime.hub.send(ws, runtime.controller.mode_event())
         pairing = runtime.spotify_pairing.view()
         if pairing["active"]:  # a screen (re)connecting while the QR code is up

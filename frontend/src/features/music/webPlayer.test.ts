@@ -297,6 +297,41 @@ describe('audio focus on the web player', () => {
     expect(t.sdkPlayer.calls.filter((c) => c === 'resume')).toHaveLength(1);
   });
 
+  it('pauses for a video and stays paused after it (docs/video-mode.md)', async () => {
+    const t = await playing();
+    const video = t.focus.request('video'); // a YouTube video starts
+    await settle();
+    expect(t.sdkPlayer.state?.paused).toBe(true);
+    expect(t.player.focusView().pausedByFocus).toBe(false); // nothing owed afterwards
+    const mic = t.focus.request('microphone'); // someone talks during the video
+    await settle();
+    mic.release();
+    await settle();
+    video.release(); // the video mode closes
+    await settle();
+    expect(t.sdkPlayer.calls).not.toContain('resume');
+    expect(t.sdkPlayer.state?.paused).toBe(true);
+    expect(t.sdkPlayer.volume).toBeCloseTo(0.6); // the volume is back for the next play
+    expect(t.player.focusView()).toEqual({ state: 'active', pausedByFocus: false, ducked: false });
+  });
+
+  it('a rhythm song after a video still resumes what it paused', async () => {
+    const t = await playing();
+    const video = t.focus.request('video');
+    await settle();
+    video.release();
+    await settle();
+    t.sdkPlayer.calls.length = 0;
+    await t.sdkPlayer.resume(); // played again from the phone
+    await settle();
+    const rhythm = t.focus.request('rhythm');
+    await settle();
+    rhythm.release();
+    await settle();
+    expect(t.sdkPlayer.calls.filter((c) => c === 'resume')).toHaveLength(2);
+    expect(t.sdkPlayer.state?.paused).toBe(false);
+  });
+
   it('keeps a song the person paused during an interruption paused', async () => {
     const t = await playing();
     const rhythm = t.focus.request('rhythm');

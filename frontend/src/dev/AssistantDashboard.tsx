@@ -44,6 +44,7 @@ const MODE_LABELS: Record<BmoState['mode'], string> = {
   sleep: 'modo dormir',
   photos: 'galeria de fotos',
   music: 'modo música',
+  video: 'modo vídeo',
   settings: 'configurações',
   shutdown: 'desligando',
 };

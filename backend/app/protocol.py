@@ -241,9 +241,9 @@ class AssistantErrorEvent(_Event):
 
 # --- Application modes, memory (assistant milestone 3) -----------------------------
 
-AppMode = Literal["companion", "game", "sleep", "photos", "music", "settings", "shutdown"]
+AppMode = Literal["companion", "game", "sleep", "photos", "music", "video", "settings", "shutdown"]
 # Screens shown over BMO's face (one at a time); the screen owns the buttons there.
-Overlay = Literal["photos", "music", "settings"]
+Overlay = Literal["photos", "music", "video", "settings"]
 
 
 class AppModeEvent(_Event):
@@ -321,6 +321,34 @@ class SpotifyPairingEvent(_Event):
     expires_in_s: Annotated[int, Field(ge=0, le=3600)] | None = None
 
 
+# --- Video mode (docs/video-mode.md) -----------------------------------------------------
+
+VideoId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{11}$")]
+
+
+class VideoItem(_Event):
+    id: VideoId
+    title: Annotated[str, Field(min_length=1, max_length=200)]
+    channel: Annotated[str, Field(max_length=100)]
+
+
+class VideoQueueEvent(_Event):
+    """The videos found for a request, played in YouTube's embedded player from ``index``.
+    A new ``seq`` is a new list (even with the same videos): the screen starts it over."""
+
+    type: Literal["video_queue"] = "video_queue"
+    seq: Annotated[int, Field(ge=1)]
+    items: Annotated[list[VideoItem], Field(min_length=1, max_length=10)]
+    index: Annotated[int, Field(ge=0, le=9)] = 0
+
+
+class VideoControlEvent(_Event):
+    """Asked by voice ("pausa o vídeo", "próximo vídeo"): the screen does it."""
+
+    type: Literal["video_control"] = "video_control"
+    action: Literal["pause", "resume", "next", "previous"]
+
+
 # --- AI routing (which provider answers, and what leaves the device) ------------------
 
 ProviderName = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[a-z_]+$")]
@@ -383,6 +411,8 @@ ServerEvent = Annotated[
     | CameraCaptureEvent
     | CameraCaptureEndedEvent
     | SpotifyPairingEvent
+    | VideoQueueEvent
+    | VideoControlEvent
     | AssistantRouteEvent
     | AssistantModelCallEvent,
     Field(discriminator="type"),
@@ -419,11 +449,11 @@ class PhotosClosedEvent(_Event):
 
 
 class OverlayClosedEvent(_Event):
-    """The person left the music mode or the settings (B). BMO's face is back; music keeps
-    playing."""
+    """The person left the music mode, the video mode or the settings (B). BMO's face is
+    back; music keeps playing, a video stops."""
 
     type: Literal["overlay_closed"] = "overlay_closed"
-    overlay: Literal["music", "settings"]
+    overlay: Literal["music", "video", "settings"]
 
 
 class TouchEvent(_Event):
@@ -462,6 +492,16 @@ class ScreenMetricsEvent(_Event):
     fps: Annotated[float, Field(ge=0, le=500)]
 
 
+class VideoStateEvent(_Event):
+    """What the video mode's player is doing, sent when it changes (``seq`` and ``index``
+    say which list and which video). ``failed``: no video of the list can play here."""
+
+    type: Literal["video_state"] = "video_state"
+    seq: Annotated[int, Field(ge=1)]
+    index: Annotated[int, Field(ge=0, le=9)]
+    status: Literal["loading", "playing", "paused", "ended", "failed"]
+
+
 ClientEvent = Annotated[
     ButtonInputEvent
     | GameStartedEvent
@@ -472,7 +512,8 @@ ClientEvent = Annotated[
     | SpeechEvent
     | AssistantListeningEvent
     | PushToTalkEvent
-    | ScreenMetricsEvent,
+    | ScreenMetricsEvent
+    | VideoStateEvent,
     Field(discriminator="type"),
 ]
 

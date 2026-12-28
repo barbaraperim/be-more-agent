@@ -1,4 +1,10 @@
-import { audioFocus, type AudioFocus, type FocusHandle, type FocusState } from '../audio/focus';
+import {
+  audioFocus,
+  type AudioFocus,
+  type AudioOwner,
+  type FocusHandle,
+  type FocusState,
+} from '../audio/focus';
 import { spotifyApi } from '../assistant/api';
 import { screenCall } from '../../services/screenApi';
 import { loadSpotifySdk, type SdkPlayer, type SdkState, type SpotifySdk } from './spotifySdk';
@@ -123,6 +129,7 @@ export class SpotifyWebPlayer {
   private lease: FocusHandle | null = null;
   // Audio focus: what focus wants, what is applied, and what it changed (to undo it).
   private focusTarget: FocusState = 'active';
+  private focusBy: AudioOwner | null = null;
   private focusApplied: FocusState = 'active';
   private restoreVolume: number | null = null;
   private duckedTo: number | null = null;
@@ -148,7 +155,7 @@ export class SpotifyWebPlayer {
 
   start(): void {
     this.lease = this.deps.focus.request('music', {
-      onChange: (state) => this.setFocus(state),
+      onChange: (state, by) => this.setFocus(state, by),
     });
     void this.boot();
   }
@@ -329,8 +336,9 @@ export class SpotifyWebPlayer {
   // --- audio focus ---------------------------------------------------------------------------
 
   /** Coalesced: quick changes (talk, stop, talk) end in the last state, applied in order. */
-  private setFocus(state: FocusState): void {
+  private setFocus(state: FocusState, by: AudioOwner | null = this.focusBy): void {
     this.focusTarget = state;
+    this.focusBy = by;
     this.applying = this.applying.then(() => this.applyFocus()).catch(() => undefined);
   }
 
@@ -360,7 +368,9 @@ export class SpotifyWebPlayer {
       if (target === 'suspended') {
         if (!state.paused) {
           await player.pause();
-          this.pausedByFocus = true;
+          // Under a video Spotify stays paused afterwards (the person's choice,
+          // docs/video-mode.md): a pause like any other, nothing owed when focus comes back.
+          this.pausedByFocus = this.focusBy !== 'video';
           this.playbackMark = this.actions.playback;
           // Known paused now, without waiting for the SDK's event: a resume from the phone
           // right after is then seen as one.

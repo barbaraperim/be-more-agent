@@ -11,6 +11,7 @@ Who may make sound right now, and what the others do meanwhile. One manager on t
 | `microphone` | 80       | push-to-talk or a wake-word turn (BMO listening)             |
 | `speech`     | 70       | BMO's voice (Piper or the browser)                           |
 | `rhythm`     | 60       | the rhythm minigame                                          |
+| `video`      | 50       | a YouTube video (held by `features/video/videoPlayer.ts`)    |
 | `game`       | 40       | personal recordings played in the RPG (`claimFocus('game')`) |
 | `music`      | 20       | Spotify (held by `features/music/webPlayer.ts`)              |
 | `effects`    | 10       | short sounds                                                 |
@@ -23,12 +24,16 @@ never outlives its sound: release it in `finally` and on unmount.
 
 The strongest reaction among the higher leases wins (stop > suspend > duck):
 
-| Lower ↓ / higher → | microphone | speech | game | rhythm  |
-| ------------------ | ---------- | ------ | ---- | ------- |
-| music              | duck       | duck   | duck | suspend |
-| game               | duck       | duck   | —    | stop    |
-| rhythm             | duck       | duck   | —    | —       |
-| anything else      | stop       | stop   | stop | stop    |
+| Lower ↓ / higher → | microphone | speech  | game | video   | rhythm  |
+| ------------------ | ---------- | ------- | ---- | ------- | ------- |
+| music              | duck       | duck    | duck | suspend | suspend |
+| game               | duck       | duck    | —    | —       | stop    |
+| video              | suspend    | suspend | —    | —       | stop    |
+| rhythm             | duck       | duck    | —    | —       | —       |
+| anything else      | stop       | stop    | stop | stop    | stop    |
+
+The video mode never runs with a game, so the `game`/`rhythm` cells next to `video` never
+meet in practice.
 
 When the higher lease is released, ducked and suspended leases go back to `active` by
 themselves. A stopped one is over.
@@ -57,7 +62,9 @@ The web player holds the music lease and acts **only on itself** (the SDK player
 Connect device), never on a phone or a TV playing the same account:
 
 - `ducked`: volume × 0.3 (`DUCK_RATIO`), remembering the old volume;
-- `suspended`: also pauses, remembering that focus paused it;
+- `suspended`: also pauses, remembering that focus paused it, except under a `video`: then
+  it is an ordinary pause and Spotify stays paused after the video (the person's choice,
+  docs/video-mode.md);
 - `active`: resumes only if focus paused it, and restores the volume only if it is still
   the ducked value.
 
@@ -76,6 +83,14 @@ resuming or restoring, the player asks again and leaves alone what the person ch
 - a volume the person asked for stays, even if it happens to equal the ducked one;
 - a volume moved in the Spotify app (not through BMO) differs from the ducked one: it stays;
 - music resumed from the Spotify app during a rhythm song is not resumed a second time.
+
+## Video
+
+The video mode's player holds the `video` lease while the mode is open (docs/video-mode.md).
+`suspended` (someone talks, BMO answers) pauses the video and hides it, so BMO's face is back;
+`active` again plays it only if the person still wants it playing (A, "pausa o vídeo" and a
+tap on the video all count). The player also stays paused for the whole conversation,
+thinking included, which no lease covers (the gap between the microphone and BMO's voice).
 
 `GET /api/device/diagnostics` shows the Spotify focus state the player last reported
 (`Foco de áudio`).

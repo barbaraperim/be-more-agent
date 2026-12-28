@@ -17,10 +17,13 @@ import { Settings } from './features/settings/Settings';
 import { ShutdownScreen } from './features/settings/ShutdownScreen';
 import { SpotifyPairing } from './features/music/SpotifyPairing';
 import { PhotoGallery } from './features/photos/PhotoGallery';
+import { faceNeeded } from './features/video/videoPlayer';
+import { VideoMode } from './features/video/VideoMode';
 import { MicIndicator } from './features/voice/MicIndicator';
 import { useVoice, voiceController } from './features/voice/useVoice';
 import { useBmo } from './hooks/useBmo';
 import { useFpsReport } from './hooks/useFpsReport';
+import type { VideoStatus } from './protocol/events';
 import { buttons } from './services/input';
 import { STANDALONE, STANDALONE_GAME } from './standalone';
 
@@ -63,7 +66,8 @@ export function App() {
   useFpsReport(!STANDALONE && state.gameId !== null && status === 'open', send);
   const say = useCallback((text: string) => dispatch({ type: 'show_message', text }), [dispatch]);
   const voice = useVoice(state, send, say, !STANDALONE && status === 'open');
-  // The triangle's tap in the music mode: talk to BMO hands-free (A is play/pause there).
+  // The triangle's tap in the music and video modes: talk to BMO hands-free (A is play/pause
+  // there).
   const talk = useCallback(() => void voiceController().tap(), []);
 
   // Standalone (GitHub Pages): back on the face, the triangle / red button or a tap opens
@@ -101,6 +105,21 @@ export function App() {
   const photosOpen = !STANDALONE && status === 'open' && !state.gameId && state.mode === 'photos';
   const leaveMusic = useCallback(() => send({ type: 'overlay_closed', overlay: 'music' }), [send]);
   const musicOpen = !STANDALONE && status === 'open' && !state.gameId && state.mode === 'music';
+  const leaveVideo = useCallback(() => send({ type: 'overlay_closed', overlay: 'video' }), [send]);
+  const reportVideo = useCallback(
+    (seq: number, index: number, status: VideoStatus) =>
+      send({ type: 'video_state', seq, index, status }),
+    [send],
+  );
+  // Not tied to the connection like the others: a short reconnect must not stop the video.
+  const video = !STANDALONE && !state.gameId && state.mode === 'video' ? state.video : null;
+  // BMO's face is needed: the video pauses and hides (docs/video-mode.md).
+  const videoBlocked = faceNeeded({
+    assistant: state.assistant.state,
+    talking: voice.talking,
+    capture: state.capture !== null,
+    pairing: state.pairing !== null,
+  });
   const leaveSettings = useCallback(
     () => send({ type: 'overlay_closed', overlay: 'settings' }),
     [send],
@@ -145,6 +164,17 @@ export function App() {
         />
       )}
       {musicOpen && <MusicMode onLeave={leaveMusic} onTalk={talk} say={say} />}
+      {video && (
+        <VideoMode
+          queue={video}
+          control={state.videoControl}
+          blocked={videoBlocked}
+          wakeListening={voice.wake === 'listening'}
+          onLeave={leaveVideo}
+          onTalk={talk}
+          report={reportVideo}
+        />
+      )}
       {settingsOpen && <Settings onLeave={leaveSettings} powerConfirm={state.powerConfirm} />}
       {shuttingDown && <ShutdownScreen />}
       {/* Written only when not said aloud (text voice, or the voice broke): VoiceStatus.showText. */}
