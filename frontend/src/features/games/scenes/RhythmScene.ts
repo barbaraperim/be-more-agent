@@ -835,6 +835,9 @@ export class RhythmScene extends Phaser.Scene {
     if (!perf) return;
     if (perf.state === 'ready') perf.start();
     else perf.restart();
+    // Dancing with Babi is the shared activity, finished or not (her own "Dançar" counts the
+    // same way): leaving mid-song still completes "Dance com a Princesa Babi".
+    if (this.withBabi) this.outcome.danced = true;
     this.notify({
       type: 'rhythm.sessionStarted',
       sessionId: perf.id,
@@ -1140,7 +1143,6 @@ export class RhythmScene extends Phaser.Scene {
     const commit = await this.commit(result);
     if (result.completed) {
       this.outcome.completed = true;
-      if (result.withBabi) this.outcome.danced = true;
     }
     this.drawResults(track, difficulty, result, commit, challenge);
     // "Novo disco descoberto!" (idempotent: each record once).
