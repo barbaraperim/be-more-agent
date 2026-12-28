@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from app.core.config import Settings
+from app.core.production import production_warnings
 from app.device.build import summary as build_summary
 from app.protocol import PROTOCOL_VERSION
 
@@ -30,6 +31,12 @@ Status = Literal["ok", "warn", "fail", "info"]
 KIOSK_WIDEVINE_HINT = (
     Path.home() / ".config" / "bmo-kiosk" / "WidevineCdm" / "latest-component-updated-widevine-cdm"
 )
+# The kiosk's switches (scripts/pi/bmo.sh kiosk|maintenance, read by deploy/pi/kiosk.sh) and
+# its narrow Chromium permissions (scripts/pi/install.sh --admin; docs/production.md).
+BMO_CONFIG_DIR = Path.home() / ".config" / "bmo"
+KIOSK_OFF_FLAG = BMO_CONFIG_DIR / "kiosk-off"
+MAINTENANCE_FLAG = BMO_CONFIG_DIR / "maintenance"
+KIOSK_POLICY = Path("/etc/chromium/policies/managed/bmo-kiosk.json")
 Run = Callable[[list[str]], "str | None"]
 Read = Callable[[str], "str | None"]
 
@@ -122,7 +129,9 @@ class Diagnostics:
             self.audio_in,
             self.screen,
             self.frontend,
+            self.production,
             self.services,
+            self.kiosk,
             self.voice,
             self.voice_models,
             self.spotify_player,
@@ -472,6 +481,74 @@ class Diagnostics:
             status,
             "frontend/dist não existe",
             "cd frontend && npm run build (ou scripts/pi/deploy.sh)",
+        )
+
+    def production(self) -> Check:
+        """Mocks and simulations left on in production (app/core/production.py)."""
+        if self.s.env != "production":
+            return Check(
+                "production",
+                "Produção",
+                "info",
+                "desenvolvimento (BMO_ENV=development): ferramentas de teste ligadas",
+            )
+        found = production_warnings(self.s, is_pi=self._is_pi)
+        if found:
+            return Check(
+                "production",
+                "Produção",
+                "warn",
+                "; ".join(found),
+                "confira o .env (scripts/pi/install.sh --update migra os valores de dev)",
+            )
+        return Check("production", "Produção", "ok", "sem respostas de teste nem simulações")
+
+    def kiosk(self) -> Check:
+        """deploy/pi/kiosk.sh: running, in which mode, and how Chromium gets the microphone."""
+        if not self._is_pi():
+            return Check("kiosk", "Kiosk", "info", "só no Raspberry Pi")
+        if self._read(str(MAINTENANCE_FLAG)) is not None:
+            return Check(
+                "kiosk",
+                "Kiosk",
+                "warn",
+                "em manutenção: a tela mostra o aviso de manutenção",
+                "scripts/pi/bmo.sh maintenance off",
+            )
+        if self._read(str(KIOSK_OFF_FLAG)) is not None:
+            return Check(
+                "kiosk",
+                "Kiosk",
+                "info",
+                "desligado (área de trabalho)",
+                "scripts/pi/bmo.sh kiosk on",
+            )
+        if not self._run(["pgrep", "-f", "deploy/pi/kiosk.sh"]):
+            return Check(
+                "kiosk",
+                "Kiosk",
+                "warn",
+                "o kiosk não está rodando",
+                "abre no login (autostart do labwc): scripts/pi/install.sh, depois reinicie",
+            )
+        if self._run(["pgrep", "-x", "swayidle"]):
+            return Check(
+                "kiosk",
+                "Kiosk",
+                "warn",
+                "rodando, mas o swayidle pode apagar a tela",
+                "sudo raspi-config nonint do_blanking 1",
+            )
+        if self._read(str(KIOSK_POLICY)) is None:
+            return Check(
+                "kiosk",
+                "Kiosk",
+                "warn",
+                "rodando com permissões amplas (sem a política do Chromium)",
+                "scripts/pi/install.sh --admin libera microfone e som só para o BMO",
+            )
+        return Check(
+            "kiosk", "Kiosk", "ok", "rodando; microfone e som liberados só para a tela do BMO"
         )
 
     def services(self) -> Check:

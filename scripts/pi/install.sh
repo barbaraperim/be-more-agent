@@ -4,7 +4,11 @@
 #
 #   ./scripts/pi/install.sh            # first install, or a full re-install (safe to repeat)
 #   ./scripts/pi/install.sh --update   # after deploy.sh: no apt, no kiosk, never sudo
-#   ./scripts/pi/install.sh --admin    # only the system permissions (polkit, linger, groups)
+#   ./scripts/pi/install.sh --admin    # only the system permissions (polkit, Chromium policy,
+#                                      # linger, groups)
+#
+# Day to day, scripts/pi/bmo.sh wraps it (install, update, admin) next to status, logs,
+# kiosk, maintenance and rollback (docs/production.md).
 #
 # --update never asks for sudo and never changes system permissions or the kiosk. When the
 # system part is out of date (a new polkit rule, linger off, a missing group) it says so and
@@ -22,8 +26,10 @@
 #   6. kiosk: Chromium full screen at login (labwc autostart), screen blanking off
 #   7. checks: the backend answers, the screen is built, then the diagnostics
 #
-# Never touches data/ (saves, photos, memories), the Spotify tokens or the API keys.
-# Ends with a summary; exits 1 if something BMO cannot work without failed.
+# Never touches data/ (saves, photos, memories), the Spotify tokens or the API keys. A system
+# or desktop file it changes is backed up first (<file>.bak-<date>). Never runs git.
+# Ends with a summary; exits 1 if something BMO cannot work without failed. A successful run
+# is noted in ~/.local/state/bmo/deployments.log (what scripts/pi/bmo.sh rollback goes back to).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -62,12 +68,40 @@ STAMP_DIR="$HOME/.config/bmo"
 RULE_STAMP="$STAMP_DIR/polkit-rule.sha256"
 rule_text() { sed "s#@USER@#$USER#g" "$ROOT/deploy/pi/50-bmo.rules"; }
 rule_hash() { rule_text | sha256sum | cut -d' ' -f1; }
+# The kiosk's microphone, camera and sound without a click, only for BMO's own address
+# (deploy/pi/chromium-policy.json), instead of kiosk.sh's broad flags. Machine-wide, but it
+# names nothing else: any other site in any profile still asks as usual. Chromium reads every
+# file in managed/, so a backup goes to the folder above it.
+POLICY_DIR=/etc/chromium/policies/managed
+POLICY="$POLICY_DIR/bmo-kiosk.json"
+POLICY_STAMP="$STAMP_DIR/chromium-policy.sha256"
+policy_text() { sed "s#@PORT@#$PORT#g" "$ROOT/deploy/pi/chromium-policy.json"; }
+policy_hash() { policy_text | sha256sum | cut -d' ' -f1; }
+STAMP_NOW="$(date +%Y%m%d-%H%M%S)"
+# Copy a system file aside before replacing it with different content (sudo: it may not be
+# readable). $1 the file, $2 where the copy goes, stdin the new content.
+backup_system_file() {
+  local new
+  new="$(cat)"
+  sudo test -f "$1" || return 0
+  printf '%s\n' "$new" | sudo cmp -s - "$1" && return 0
+  sudo cp -p "$1" "$2" && echo "backup: $1 -> $2"
+}
 admin_setup() {
-  if rule_text | sudo tee "$RULE.tmp" >/dev/null && sudo chmod 644 "$RULE.tmp" && sudo mv "$RULE.tmp" "$RULE"; then
+  if rule_text | backup_system_file "$RULE" "$RULE.bak-$STAMP_NOW" &&
+    rule_text | sudo tee "$RULE.tmp" >/dev/null && sudo chmod 644 "$RULE.tmp" && sudo mv "$RULE.tmp" "$RULE"; then
     mkdir -p "$STAMP_DIR" && rule_hash >"$RULE_STAMP"
     ok "polkit: Wi-Fi e desligar permitidos só para $USER"
   else
     optional "regra do polkit não instalada: Wi-Fi e desligar pela tela podem ser recusados"
+  fi
+  if sudo install -d -m 755 "$POLICY_DIR" &&
+    policy_text | backup_system_file "$POLICY" "${POLICY_DIR%/*}/bmo-kiosk.json.bak-$STAMP_NOW" &&
+    policy_text | sudo tee "$POLICY.tmp" >/dev/null && sudo chmod 644 "$POLICY.tmp" && sudo mv "$POLICY.tmp" "$POLICY"; then
+    mkdir -p "$STAMP_DIR" && policy_hash >"$POLICY_STAMP"
+    ok "Chromium: microfone, câmera e som liberados só para a tela do BMO (127.0.0.1:$PORT)"
+  else
+    optional "política do Chromium não instalada: o kiosk usa as flags amplas de antes"
   fi
   sudo loginctl enable-linger "$USER" || optional "linger não ligado: BMO só inicia depois do login"
   # The gpio group gives /dev/gpiochip* access without root (Pi OS adds the first user).
@@ -78,6 +112,7 @@ admin_setup() {
 # What the system part still needs (printed, one per line), checked without sudo.
 admin_needed() {
   [[ "$(cat "$RULE_STAMP" 2>/dev/null)" == "$(rule_hash)" ]] || echo "regra do polkit nova ou não instalada"
+  [[ "$(cat "$POLICY_STAMP" 2>/dev/null)" == "$(policy_hash)" ]] || echo "política do Chromium nova ou não instalada"
   [[ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" == "yes" ]] || echo "linger desligado"
   id -nG "$USER" | grep -qw gpio || echo "fora do grupo gpio"
 }
@@ -185,6 +220,13 @@ fi
 
 # --- 3. screen ----------------------------------------------------------------------------
 say "3/7 the screen (frontend/dist)"
+# Node from nvm is only on the PATH of interactive shells (~/.bashrc): load it here too.
+if ! command -v node >/dev/null && [[ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]]; then
+  set +u
+  # shellcheck disable=SC1091
+  . "${NVM_DIR:-$HOME/.nvm}/nvm.sh" >/dev/null 2>&1 || true
+  set -u
+fi
 NODE_MAJOR="$(node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || echo 0)"
 BUILD_FAILED=false
 if [[ "${NODE_MAJOR:-0}" -ge 22 ]]; then
@@ -267,10 +309,14 @@ if $UPDATE; then
   say "6/7 kiosk (skipped: --update)"
 else
   say "6/7 kiosk"
+  # Added to the user's labwc autostart (run in addition to the system's: Raspberry Pi OS
+  # starts labwc with --merge-config). The file is backed up before the line is added.
   AUTOSTART="$HOME/.config/labwc/autostart"
   mkdir -p "$(dirname "$AUTOSTART")"
-  touch "$AUTOSTART"
-  grep -qF "$ROOT/deploy/pi/kiosk.sh" "$AUTOSTART" || echo "$ROOT/deploy/pi/kiosk.sh &" >>"$AUTOSTART"
+  if ! grep -qsF "$ROOT/deploy/pi/kiosk.sh" "$AUTOSTART"; then
+    [[ -s "$AUTOSTART" ]] && cp -p "$AUTOSTART" "$AUTOSTART.bak-$STAMP_NOW"
+    echo "$ROOT/deploy/pi/kiosk.sh &" >>"$AUTOSTART"
+  fi
   if command -v raspi-config >/dev/null; then
     sudo raspi-config nonint do_blanking 1 || true   # 1 = screen blanking off
     # Desktop autologin, so the kiosk opens after a power cut (B4 = desktop autologin).
@@ -312,6 +358,14 @@ if $CRITICAL_FAILED; then
   echo "BMO ainda NÃO está pronto: corrija os ✘ e rode este script de novo (é seguro repetir)."
   exit 1
 fi
+# What is running now, for scripts/pi/bmo.sh status and rollback: date, action, the code's
+# commit (when this is a git checkout) and the screen's (from its manifest).
+HISTORY="$HOME/.local/state/bmo/deployments.log"
+mkdir -p "$(dirname "$HISTORY")"
+printf '%s\t%s\t%s\t%s\n' "$(date -Iseconds)" "$($UPDATE && echo update || echo install)" \
+  "$(git -C "$ROOT" rev-parse --short=12 HEAD 2>/dev/null || echo -)" \
+  "$(sed -nE 's/.*"commit": "([^"]+)".*/\1/p' frontend/dist/build-manifest.json 2>/dev/null | head -1)" \
+  >>"$HISTORY"
 echo
 if $UPDATE; then
   echo "BMO atualizado. Logs: journalctl --user -u bmo-backend -f"

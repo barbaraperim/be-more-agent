@@ -1,10 +1,15 @@
 # BMO's brain: the FastAPI backend, which also serves the built screen (one process).
 # Installed by scripts/pi/install.sh as a systemd *user* service (with linger, so it starts
-# at boot without a login). @REPO@ is replaced with the checkout's path.
+# at boot without a login). @REPO@ is replaced with the checkout's path. Manage it with
+# scripts/pi/bmo.sh (status, logs, restart...; docs/production.md).
 [Unit]
 Description=BMO backend (Be More Affection)
-After=network-online.target sound.target
-Wants=network-online.target
+# No wait for the network: BMO starts offline too (network-online.target does not exist in
+# a user manager anyway). The user's PipeWire first, when it is there (volume, wpctl).
+After=pipewire.service wireplumber.service
+# Never give up: a device has nobody to type "systemctl reset-failed". The delay grows
+# instead (RestartSteps below).
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -12,9 +17,19 @@ WorkingDirectory=@REPO@/backend
 Environment=BMO_ENV=production
 Environment=PYTHONUNBUFFERED=1
 ExecStart=@REPO@/backend/.venv/bin/python -m app
-Restart=on-failure
-RestartSec=3
-Nice=-2
+# Also after a clean exit: whatever stopped it, BMO comes back (systemctl stop still stops).
+Restart=always
+RestartSec=2
+# While it keeps failing: 2 s, then longer, up to 30 s between tries (systemd >= 254;
+# older versions ignore these two lines).
+RestartSteps=5
+RestartMaxDelaySec=30
+TimeoutStopSec=20
+# Hardening that changes nothing BMO needs: no privilege gain through setuid programs (it
+# uses none: Wi-Fi and power go through polkit over D-Bus), and private new files (saves,
+# photos, backups). A negative Nice= is not possible in a user service: it was dropped.
+NoNewPrivileges=yes
+UMask=0077
 
 [Install]
 WantedBy=default.target

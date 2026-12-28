@@ -1,0 +1,206 @@
+<!doctype html>
+<!--
+  BMO's screen while the backend is not answering yet, opened by deploy/pi/kiosk.sh as a
+  local file (no server needed). Two modes:
+
+    kiosk-start.html?app=<url>        waits for <url> (only http://127.0.0.1 or localhost),
+                                      retrying with a growing delay (1 s up to 10 s, forever)
+                                      and opens it as soon as it answers
+    kiosk-start.html?mode=maintenance "em manutenção" (scripts/pi/bmo.sh maintenance on)
+
+  Self-contained: no network besides the probe, no external fonts or scripts.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BMO</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #9fe3c9;
+        color: #10302b;
+        font-family: system-ui, sans-serif;
+        cursor: none;
+        user-select: none;
+      }
+      main {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        text-align: center;
+        padding: 0 32px;
+        box-sizing: border-box;
+      }
+      svg {
+        width: 260px;
+        height: auto;
+      }
+      .eye {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: blink 4s infinite;
+      }
+      @keyframes blink {
+        0%,
+        94%,
+        100% {
+          transform: scaleY(1);
+        }
+        97% {
+          transform: scaleY(0.1);
+        }
+      }
+      h1 {
+        margin: 0;
+        font-size: 30px;
+      }
+      p {
+        margin: 0;
+        font-size: 19px;
+        max-width: 640px;
+      }
+      .tech {
+        font-size: 13px;
+        opacity: 0.7;
+      }
+      button {
+        font: inherit;
+        font-size: 18px;
+        padding: 8px 22px;
+        border: 0;
+        border-radius: 10px;
+        background: #10302b;
+        color: #9fe3c9;
+        cursor: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 400 200" aria-hidden="true">
+        <ellipse class="eye" cx="125" cy="70" rx="16" ry="22" fill="#10302b" />
+        <ellipse class="eye" cx="275" cy="70" rx="16" ry="22" fill="#10302b" />
+        <path
+          id="mouth"
+          d="M 150 130 Q 200 170 250 130"
+          stroke="#10302b"
+          stroke-width="9"
+          stroke-linecap="round"
+          fill="none"
+        />
+      </svg>
+      <h1 id="title">Ligando…</h1>
+      <p id="detail">O BMO está acordando.</p>
+      <button id="retry" type="button" hidden>Tentar agora</button>
+      <p id="tech" class="tech" hidden></p>
+    </main>
+    <script>
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      const params = new URLSearchParams(location.search);
+      const SLOW_S = 30; // "ainda acordando"
+      const STUCK_S = 90; // "não conseguiu acordar" (still retrying)
+      const DELAYS_S = [1, 1, 2, 2, 3, 5, 5, 8, 10]; // then 10 s, forever
+
+      function show(title, detail, tech) {
+        $('title').textContent = title;
+        $('detail').textContent = detail;
+        $('tech').textContent = tech || '';
+        $('tech').hidden = !tech;
+      }
+      function worried() {
+        $('mouth').setAttribute('d', 'M 160 150 Q 200 125 240 150');
+      }
+
+      /** Only BMO's own backend on this device: never an arbitrary page. */
+      function appUrl(raw) {
+        if (!raw) return null;
+        let url;
+        try {
+          url = new URL(raw);
+        } catch {
+          return null;
+        }
+        const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+        return url.protocol === 'http:' && local && url.port !== '' ? url : null;
+      }
+
+      function maintenance() {
+        worried();
+        show(
+          'BMO em manutenção',
+          'Volto já! Estão cuidando de mim.',
+          'scripts/pi/bmo.sh maintenance off',
+        );
+      }
+
+      function waitFor(app) {
+        const health = new URL('/api/health', app).href;
+        const started = Date.now();
+        let attempt = 0;
+        let timer = null;
+
+        async function probe() {
+          timer = null;
+          attempt += 1;
+          try {
+            // Opaque (no CORS needed): it resolves as soon as the backend answers at all.
+            await fetch(health, { mode: 'no-cors', cache: 'no-store' });
+            show('Ligando…', 'Pronto!');
+            location.replace(app.href);
+            return;
+          } catch {
+            // Not answering yet: try again below.
+          }
+          const waited = (Date.now() - started) / 1000;
+          const delay = DELAYS_S[Math.min(attempt - 1, DELAYS_S.length - 1)];
+          if (waited >= STUCK_S) {
+            worried();
+            show(
+              'O BMO não conseguiu acordar',
+              `Ele continua tentando sozinho (de novo em ${delay} s). Se não passar, desligue e ligue o BMO de novo.`,
+              `bmo-backend sem resposta em ${app.host} há ${Math.round(waited)} s · scripts/pi/bmo.sh status`,
+            );
+            $('retry').hidden = false;
+          } else if (waited >= SLOW_S) {
+            show('Ainda acordando…', `Tentativa ${attempt}. Já vai!`);
+          }
+          timer = setTimeout(probe, delay * 1000);
+        }
+
+        $('retry').addEventListener('click', () => {
+          if (timer === null) return; // a probe is running
+          clearTimeout(timer);
+          probe();
+        });
+        probe();
+      }
+
+      if (params.get('mode') === 'maintenance') {
+        maintenance();
+      } else {
+        const app = appUrl(params.get('app'));
+        if (app) {
+          waitFor(app);
+        } else {
+          worried();
+          show(
+            'Endereço do BMO inválido',
+            'O kiosk só abre a tela do próprio BMO.',
+            'kiosk-start.html?app=http://127.0.0.1:8000/',
+          );
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -19,6 +19,11 @@ body,
     cursor: default;
   }
 }
+/* The device's kiosk (src/device/kiosk.ts): never a pointer, whatever the input devices. */
+html.kiosk,
+html.kiosk * {
+  cursor: none !important;
+}
 
 .screen {
   position: relative;
