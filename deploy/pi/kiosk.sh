@@ -115,10 +115,14 @@ if command -v flock >/dev/null; then
     exit 0
   fi
 fi
+# Only this shell holds the lock: the slow children get it closed (9>&-). Otherwise a sleep, the
+# journal pipe or Chromium outliving a killed loop kept it, and the next start said "already
+# running" (seen on the Pi with bmo.sh kiosk restart).
+nap() { sleep "$1" 9>&-; }
 # Everything below (and Chromium's own output) to the journal, which rotates by itself.
 trap '' PIPE
 if command -v systemd-cat >/dev/null; then
-  exec > >(systemd-cat -t bmo-kiosk) 2>&1
+  exec > >(exec systemd-cat -t bmo-kiosk 9>&-) 2>&1
 fi
 log "sessão $SESSION, $PERMISSIONS"
 
@@ -128,12 +132,12 @@ mode() {
   else echo app
   fi
 }
-health() { curl -fsS --max-time 2 "$HEALTH" 2>/dev/null; }
+health() { curl -fsS --max-time 2 "$HEALTH" 2>/dev/null 9>&-; }
 wait_health() {
   local i
   for ((i = 0; i < $1; i++)); do
     health >/dev/null && return 0
-    sleep 1
+    nap 1
   done
   health >/dev/null
 }
@@ -146,7 +150,7 @@ stop_browser() {
   kill -TERM "$pid" 2>/dev/null
   for ((i = 0; i < 10; i++)); do
     kill -0 "$pid" 2>/dev/null || return 0
-    sleep 0.5
+    nap 0.5
   done
   kill -KILL "$pid" 2>/dev/null
 }
@@ -171,7 +175,7 @@ watch_browser() {
   local pid=$1 m=$2 lonely=0 n
   REASON=""
   while kill -0 "$pid" 2>/dev/null; do
-    sleep "$TICK_S"
+    nap "$TICK_S"
     kill -0 "$pid" 2>/dev/null || return 0
     if [[ "$(mode)" != "$m" ]]; then
       REASON="modo $(mode)"
@@ -196,7 +200,7 @@ while true; do
   if [[ "$m" == off ]]; then
     [[ "$last" == off ]] || log "desligado ($OFF_FLAG): esperando 'scripts/pi/bmo.sh kiosk on'"
     last=off
-    sleep "$TICK_S"
+    nap "$TICK_S"
     continue
   fi
   if [[ "$m" == maintenance ]]; then
@@ -225,5 +229,5 @@ while true; do
     delay=$((fails <= 1 ? 2 : fails >= 5 ? 30 : 2 ** fails))
     log "Chromium saiu (código $code, depois de ${ran}s); reabrindo em ${delay}s"
   fi
-  sleep "$delay"
+  nap "$delay"
 done

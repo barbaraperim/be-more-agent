@@ -33,6 +33,8 @@ MAINT_FLAG="$CONF/maintenance"
 PROFILE="$HOME/.config/bmo-kiosk"
 AUTOSTART="$HOME/.config/labwc/autostart"
 RCXML="$HOME/.config/labwc/rc.xml"
+RUNTIME="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+START_WAIT_S="${BMO_KIOSK_START_WAIT_S:-6}"
 KIOSK="$ROOT/deploy/pi/kiosk.sh"
 HISTORY="$HOME/.local/state/bmo/deployments.log"
 POLICY="${BMO_CHROMIUM_POLICY:-/etc/chromium/policies/managed/bmo-kiosk.json}"
@@ -88,13 +90,17 @@ close_browser() {
   return 0
 }
 start_loop() {
+  local lock i
+  # A loop that was just stopped may still be letting go of its lock: wait for it (bounded).
+  for lock in "$RUNTIME/bmo-kiosk.lock" "/tmp/bmo-kiosk-$(id -u).lock"; do
+    [[ -e "$lock" ]] && flock -w 15 "$lock" true 2>/dev/null
+  done
   setsid -f "$KIOSK" </dev/null >/dev/null 2>&1
-  sleep 2
-  if [[ -n "$(loop_pids)" ]]; then
-    echo "kiosk iniciado"
-  else
-    warn "o kiosk não abriu (sem sessão gráfica?): ele abre no próximo login. scripts/pi/bmo.sh logs kiosk"
-  fi
+  for ((i = 0; i < START_WAIT_S; i++)); do
+    sleep 1
+    [[ -n "$(loop_pids)" ]] && { echo "kiosk iniciado"; return 0; }
+  done
+  warn "o kiosk não abriu (sem sessão gráfica?): ele abre no próximo login. scripts/pi/bmo.sh logs kiosk"
 }
 stop_loop() {
   local pids

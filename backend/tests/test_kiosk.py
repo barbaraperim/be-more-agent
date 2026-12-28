@@ -213,6 +213,19 @@ def test_switches_off_and_maintenance(kiosk: Start, fake: dict[str, str]) -> Non
     assert launches(fake)[1].split()[-1] == "http://127.0.0.1:8000/?kiosk"
 
 
+def test_a_killed_loop_never_blocks_the_next_one(kiosk: Start, fake: dict[str, str]) -> None:
+    """bmo.sh kiosk restart kills the loop and starts another at once. What the old loop started
+    (its sleep, the journal pipe, Chromium) must not keep the lock: on the Pi the new loop said
+    "already running" and the screen stayed on the desktop."""
+    first = kiosk(FAKE_HEALTH='{"clients":1}', BMO_KIOSK_TICK_S="5")
+    assert wait_until(lambda: launches(fake))
+    os.kill(first.pid, signal.SIGKILL)  # the loop only: its children live on for a while
+    first.wait(timeout=5)
+    second = kiosk(FAKE_HEALTH='{"clients":1}')
+    assert wait_until(lambda: len(launches(fake)) >= 2), second.stderr
+    assert second.poll() is None  # running, not "already running"
+
+
 def test_watchdog_reopens_a_screen_that_never_connects(kiosk: Start, fake: dict[str, str]) -> None:
     kiosk(FAKE_HEALTH='{"status":"ok","clients":0}', BMO_KIOSK_WATCHDOG_S="2")
     assert wait_until(lambda: len(launches(fake)) >= 2, timeout=12)

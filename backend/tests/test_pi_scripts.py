@@ -305,6 +305,7 @@ def bmo_env(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     bins = Path(env["PATH"].split(":")[0])
     stub(bins, "pgrep", "exit 1")  # nothing running
     stub(bins, "setsid")
+    env["BMO_KIOSK_START_WAIT_S"] = "1"
     return root, env
 
 
