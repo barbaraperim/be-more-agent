@@ -210,6 +210,108 @@ Useful afterwards (all of it in [production.md](production.md) §3):
 make diag                                    # diagnostics in the terminal
 ```
 
+### 3a. Optional: offline voice (whisper.cpp and Ollama)
+
+Without internet BMO hears with whisper.cpp and answers with a local model through Ollama
+([assistant.md](assistant.md) §3b–3d). `install.sh` installs neither. On this Pi
+(2026-12-28):
+
+- **whisper.cpp** is built in `~/.local/whisper/src` (`build/bin/whisper-cli`, model
+  `models/ggml-base.bin`), named in `.env` by `WHISPER_CPP_BIN` and `WHISPER_CPP_MODEL`, with
+  `BMO_STT_PROVIDER=whisper_cpp`; `bmo.sh diag` shows "Voz local ✔".
+- **Ollama** (0.40.26) runs for the user, without sudo, on the CPU only. The download is
+  1.8 GB (2.6 GB unpacked), but 2.5 GB of it are CUDA libraries for NVIDIA boards; what the Pi
+  needs is 75 MB:
+
+  ```bash
+  mkdir -p ~/.cache/ollama-dl ~/.local/ollama ~/.local/bin ~/.config/systemd/user
+  cd ~/.cache/ollama-dl
+  curl -fL -o ollama-linux-arm64.tar.zst https://ollama.com/download/ollama-linux-arm64.tar.zst
+  zstd -dc ollama-linux-arm64.tar.zst | tar -x -C ~/.local/ollama --exclude='lib/ollama/cuda_*'
+  ln -sfn ~/.local/ollama/bin/ollama ~/.local/bin/ollama
+  cd ~ && rm -r ~/.cache/ollama-dl
+  ```
+
+  The user service `~/.config/systemd/user/ollama.service` keeps it on this machine only, one
+  model and one request at a time, without Ollama's cloud features, and below the screen and
+  the backend when the CPU is busy:
+
+  ```ini
+  [Unit]
+  Description=Ollama: BMO's local model, used without internet (localhost only)
+  After=network.target
+
+  [Service]
+  ExecStart=%h/.local/ollama/bin/ollama serve
+  Environment=OLLAMA_HOST=127.0.0.1:11434
+  Environment=OLLAMA_NUM_PARALLEL=1
+  Environment=OLLAMA_MAX_LOADED_MODELS=1
+  Environment=OLLAMA_NO_CLOUD=1
+  # The screen and the backend come first when the CPU is busy.
+  Nice=10
+  Restart=on-failure
+  RestartSec=5
+
+  [Install]
+  WantedBy=default.target
+  ```
+
+  Then `systemctl --user daemon-reload && systemctl --user enable --now ollama`. With linger
+  (`install.sh --admin`) it starts at boot like `bmo-backend` (not yet seen after a reboot).
+
+- **The model** is `OLLAMA_MODEL` (`qwen2.5:1.5b`, ~1 GB in `~/.ollama/models`): normally
+  `ollama pull qwen2.5:1.5b`. On this home network IPv6 is announced but nothing answers over
+  it (2026-12-28: Groq, Google and Ollama's registry), and `ollama pull` stalls trying it
+  (connections stuck in `SYN-SENT`); programs that fall back to IPv4 (curl, Chromium, the
+  backend) are not affected. The model was fetched over IPv4 with curl instead: the manifest
+  from `https://registry.ollama.ai/v2/library/qwen2.5/manifests/1.5b` (header
+  `Accept: application/vnd.docker.distribution.manifest.v2+json`) into
+  `~/.ollama/models/manifests/registry.ollama.ai/library/qwen2.5/1.5b`, and each digest it
+  lists from `…/v2/library/qwen2.5/blobs/sha256:<hash>` into
+  `~/.ollama/models/blobs/sha256-<hash>`, each checked with `sha256sum`. `ollama list` then
+  shows the model.
+- **`.env`**: `OLLAMA_ENABLED=true` (already there). The backend finds Ollama by itself within
+  30 s: `curl -s http://127.0.0.1:8000/api/assistant/providers` then lists `ollama` with
+  `"usable": true` (`bmo.sh diag` does not show it).
+- **Removing it**: `systemctl --user disable --now ollama`, then
+  `rm -rf ~/.local/ollama ~/.local/bin/ollama ~/.ollama ~/.config/systemd/user/ollama.service`,
+  `OLLAMA_ENABLED=false` in `.env`, and `bmo.sh restart`.
+
+**Measured on this Pi** (2026-12-28, 20:32–20:44, the face on screen and Spotify playing in the
+kiosk throughout; questions sent straight to Ollama with BMO's compact prompt, 478 tokens;
+Ollama's defaults, 4 threads):
+
+| Situation                                        | CPU temperature               | Also                                                                                                       |
+| ------------------------------------------------ | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Without Ollama (3 min)                           | 54.8 °C mean                  | CPU 14 %; 6.9 GB of RAM available                                                                          |
+| Ollama running, no model loaded (2 min)          | 53.5 °C mean                  | Ollama: 50 MB of RAM, 0 % CPU                                                                              |
+| 8 questions, a few seconds apart                 | 63.1 °C mean, 67.2 °C max     | CPU 80 %; fan up to 4900 rpm                                                                               |
+| 5 min of questions back to back (58; worst case) | 68.6 °C mean, **72.2 °C max** | CPU 97 %; fan near its maximum (6950 rpm); 2400 MHz throughout; the model takes ~1.4 GB (5.5 GB available) |
+| 2.5 min later                                    | back to ~55 °C                | the model leaves memory 60 s after the last answer (`OLLAMA_KEEP_ALIVE`)                                   |
+
+- In every phase: no throttling (`get_throttled` 0x0), no swap, no PipeWire error (the music
+  never broke up), the screen kept its share of the CPU (Chromium ~30 % of a core, as without
+  Ollama) and the backend's `/api/health` answered in ~30 ms on average (67 ms at most during
+  the 5 minutes).
+- **Time to the first word** of an answer: ~0.4 s while the model is loaded (questions less
+  than 60 s apart; the first sentence ~2 s, median); **~12 s** when it has to be loaded from the
+  page cache (3 s) and the prompt read again (9 s); **~21 s** when it is read from the SD card
+  (after a boot: 12.4 s to load). Then **8–9 tokens/s**: the longest answers (160 tokens,
+  `LOCAL_MAX_TOKENS`) take ~21 s.
+- whisper.cpp (`ggml-base`, 4 threads) transcribed a 3 s phrase in 4.7 s; Piper says a short
+  sentence in 1.3 s (0.37 s of it BMO's voice effect). Adding these up (not measured end to
+  end), BMO would start talking ~8 s after a phrase when the model is loaded, ~18 s when it is
+  not, ~28 s for the first question after a boot.
+- `OLLAMA_NUM_THREAD=3`: 9.1 tokens/s against 8.4 over 8 questions, but the screen and the
+  backend were slower during that run (Chromium 46 % of a core, health 61 ms on average; not
+  explained). Left at 0 (Ollama uses 4).
+- The answers are short and in Portuguese, but often wrong or odd, and one drifted into
+  Chinese mid-sentence: a 1.5B model ([assistant.md](assistant.md) §3b).
+- The orchestrator's limit for a whole answer, `BMO_AI_TIMEOUT_S` (20 s), was too short for the
+  first answer after a boot and for the longest ones ("a resposta está demorando demais").
+  Since 2026-12-28 an answer the local model gives first may take `OLLAMA_TIMEOUT_S` (90 s); the
+  cloud keeps 20 s.
+
 ## 4. The screen (kiosk)
 
 `deploy/pi/kiosk.sh` opens Chromium full screen at `http://127.0.0.1:8000/?kiosk` once
@@ -366,13 +468,15 @@ open: `./scripts/pi/bmo.sh logs -f`. Commands below run on the Pi, from `~/be-mo
 
 - **Before:** H-01 passed; a router (or hotspot) whose internet can be cut.
 - **Procedure:** cut the internet (or switch the Wi-Fi network off); power-cycle BMO; use the
-  face, open the adventure and play 2 min, open the album, hold red and ask "que horas são?".
+  face, open the adventure and play 2 min, open the album, hold red and ask "que horas são?",
+  then "me conta uma curiosidade sobre o espaço" and, within a minute, one more question.
 - **Commands:** `scripts/pi/bmo.sh status`; `scripts/pi/bmo.sh diag` (Rede, Wi-Fi, Voz local).
 - **Expected:** the face comes up and shows it is offline; the game, its saves and the album
-  work; the voice answers locally or BMO says it is offline.
+  work; the voice answers locally (whisper.cpp and Ollama, §3a).
 - **Passes when:** face ≤ 60 s; the game saves and loads; no answer stays "pensando" more than
-  30 s; no backend restart in `bmo.sh logs`. Note whether offline voice works (production.md §9:
-  whisper.cpp and Ollama are not installed by the installer).
+  30 s (the first one from the local model after the boot takes ~25 s: it is read from the SD
+  card, §3a; the next one a few seconds); never "a resposta está demorando demais"; no backend
+  restart in `bmo.sh logs`.
 - **Observed:** —
 - **Date:** —
 

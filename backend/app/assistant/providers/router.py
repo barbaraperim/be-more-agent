@@ -311,6 +311,16 @@ class AIProviderRouter:
             (plan.candidates if ok else plan.skipped).append((name, reason if ok else why))
         return plan
 
+    def answer_timeout_s(self, request: LLMRequest) -> float | None:
+        """How long a whole answer may take when the local model answers first (offline,
+        local-only): on the Pi's CPU it can take ~20 s to load from the SD card and read the
+        prompt, and a long answer as much again (docs/raspberry-pi.md §3a). None: the
+        orchestrator's own limit (BMO_AI_TIMEOUT_S), which the cloud never needs to exceed."""
+        first = next((n for n, _ in self.plan(request).candidates if n != "commands"), None)
+        if first == "ollama" and self.local is not None:
+            return self.local.timeout_s
+        return None
+
     def _nothing_usable(self, plan: Plan) -> ProviderError:
         """Why nothing can answer, as the error kind BMO explains (offline, budget...)."""
         reasons = "; ".join(f"{n}: {r}" for n, r in plan.skipped) or "nenhum provedor"
