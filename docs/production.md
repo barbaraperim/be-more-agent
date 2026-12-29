@@ -418,8 +418,11 @@ Chromium 156.0.8078.159 and labwc 0.20.2, run over SSH, with screenshots of the 
 - **P11 ◐** Updates only: `git pull` + `bmo.sh update` to d091f1d (exit 0, 258 s) and to
   28db7c5 (exit 0, 118 s), then to 0693915 by another session (exit 0, 254 s), all on
   2026-12-28; `bmo.sh diag` healthy after each; the saves, memories and the Spotify login were
-  still there. No rollback yet.
-- **P13 ◐** `bmo.sh restart` without music: answering in 3 s, the screen back in 5 s.
+  still there. Then to c0fae96, this hardening, at 22:02 (exit 0, ~4 min; `.env: nada a mudar`,
+  `data/` made private): `bmo.sh diag` ok, with the adventure progress and the Spotify player
+  ready; the rollback target is 0693915. No rollback yet.
+- **P13 ◐** `bmo.sh restart` without music: answering in 3 s, the screen back in 5 s. On
+  c0fae96 (22:05): the screen back 4 s after `bmo.sh restart`.
 - Also: `bmo.sh kiosk restart` twice in a row after the lock fix, the screen back in 5 s and
   2 s. Spotify's Widevine module was in the kiosk profile a minute after the first boot.
 - Also: Ollama with the local model, measured with the music on (raspberry-pi.md §3a): no
