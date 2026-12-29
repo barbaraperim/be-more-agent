@@ -165,6 +165,12 @@ With `deploy.sh`, roll back from the development computer: check out the older c
   `~/.config/labwc/rc.xml` (backup first; `bmo.sh uninstall` takes it out). After that, the page
   hides it on `?kiosk` in production builds (`html.kiosk`): labwc turns touches into pointer
   events (`mouseEmulation="yes"`), and a USB mouse may be plugged in.
+- **Desktop.** It shows for a few seconds at boot and whenever the kiosk is off. `install.sh`
+  makes it BMO's face, the same as the waiting page (`deploy/pi/wallpaper.png`, 800×480, copied
+  to `~/.local/share/bmo/`), with no trash or drive icons. It sets only those keys in pcmanfm's
+  per-screen files `~/.config/pcmanfm/default/desktop-items-<output>.conf` (backup first) and
+  reloads a running desktop (`backend/app/device/desktop.py`). `bmo.sh uninstall` brings back
+  the system's wallpaper and icons.
 - **Touch.** No pinch zoom, no swipe back. The labwc touch mapping is the system's, untouched.
 - **Screen blanking.** The installer runs `raspi-config nonint do_blanking 1`. `make diag`
   warns if a `swayidle` is running. BMO's own rest mode dims the backlight on purpose

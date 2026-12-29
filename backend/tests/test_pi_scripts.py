@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from app.device import build, labwc
+from app.device import build, desktop, labwc
 from app.protocol import PROTOCOL_VERSION
 
 REPO = Path(__file__).resolve().parents[2]
@@ -82,6 +82,8 @@ def fake_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
         "deploy/pi/chromium-policy.json",
         "scripts/pi/bmo.sh",
         "backend/app/device/labwc.py",
+        "backend/app/device/desktop.py",
+        "deploy/pi/wallpaper.png",
     ):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / rel, root / rel)
@@ -488,3 +490,78 @@ def test_labwc_rule_is_added_and_removed_without_touching_the_rest() -> None:
     cleaned = labwc.remove_rule(messy + "</windowRules></labwc_config>")
     assert not labwc.has_rule(cleaned) and 'identifier="Kodi"' in cleaned
     assert labwc.is_valid(cleaned)
+
+
+# --- the desktop behind the kiosk (backend/app/device/desktop.py) ----------------------------
+
+# What Raspberry Pi OS wrote on the Pi 5 (2026-12-29), trimmed.
+PI_DESKTOP = """[*]
+wallpaper_mode=crop
+wallpaper_common=1
+wallpaper=/usr/share/rpd-wallpaper/sunrise.jpg
+desktop_bg=#d6d3de
+desktop_font=Nunito Sans Light 12
+show_documents=0
+show_home=0
+show_trash=1
+show_mounts=1
+tmargin=41
+"""
+
+
+def test_desktop_keys_are_set_and_taken_out_without_touching_the_rest() -> None:
+    wall = "/home/bmo/.local/share/bmo/wallpaper.png"
+    done = desktop.apply(PI_DESKTOP, wall)
+    assert f"wallpaper={wall}" in done and "sunrise" not in done
+    assert "show_trash=0" in done and "show_mounts=0" in done
+    assert "desktop_font=Nunito Sans Light 12" in done and "tmargin=41" in done
+    assert done.count("wallpaper_mode=") == 1
+    assert desktop.apply(done, wall) == done  # once
+    assert desktop.is_applied(done, wall) and not desktop.is_applied(PI_DESKTOP, wall)
+    back = desktop.remove(done, wall)
+    assert "wallpaper=" not in back and "show_trash" not in back
+    assert "desktop_font=Nunito Sans Light 12" in back and "tmargin=41" in back
+    assert desktop.remove(desktop.apply("", wall), wall) == ""  # only ours: the file goes
+    other = "[Desktop]\nfoo=1\n"
+    assert desktop.apply(other, wall).startswith(other)  # another section stays as it was
+
+
+def test_install_puts_bmo_on_the_desktop_and_uninstall_takes_it_out(tmp_path: Path) -> None:
+    root, env = fake_repo(tmp_path)
+    make_dist(root / "frontend" / "dist")
+    build.write(root / "frontend" / "dist", root)
+    home = Path(env["HOME"])
+    folder = home / ".config" / "pcmanfm" / "default"
+    folder.mkdir(parents=True)
+    dsi = folder / "desktop-items-DSI-2.conf"
+    dsi.write_text(PI_DESKTOP)
+    for _ in range(2):  # safe to repeat
+        out = run(root, env)
+        assert out.returncode == 0, out.stdout + out.stderr
+    wall = home / ".local" / "share" / "bmo" / "wallpaper.png"
+    assert wall.read_bytes() == (REPO / "deploy/pi/wallpaper.png").read_bytes()
+    assert desktop.is_applied(dsi.read_text(), str(wall))
+    assert "tmargin=41" in dsi.read_text()
+    assert (folder / "desktop-items-HDMI-A-1.conf").exists()  # a screen plugged in later
+    assert [b.read_text() for b in folder.glob("desktop-items-DSI-2.conf.bak-*")] == [PI_DESKTOP]
+
+    up = run(root, env, "--update")  # --update leaves the desktop alone
+    assert up.returncode == 0, up.stdout + up.stderr
+
+    bins = Path(env["PATH"].split(":")[0])
+    stub(bins, "pgrep", "exit 1")
+    stub(bins, "setsid")
+    assert "área de trabalho: fundo do BMO, sem ícones" in bmo(root, env, "status").stdout
+    gone = bmo(root, env, "uninstall", "-y")
+    assert gone.returncode == 0, gone.stderr
+    assert "sunrise" not in dsi.read_text() and "show_trash" not in dsi.read_text()
+    assert "tmargin=41" in dsi.read_text()
+    assert not (folder / "desktop-items-HDMI-A-1.conf").exists()
+
+
+def test_the_wallpaper_is_the_screen_size() -> None:
+    import struct
+
+    head = (REPO / "deploy/pi/wallpaper.png").read_bytes()[:24]
+    assert head[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", head[16:24]) == (800, 480)
