@@ -4,6 +4,7 @@ import asyncio
 import getpass
 import logging
 import os
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,10 +31,11 @@ from app.assistant.usage import AIUsageManager
 from app.assistant.web_search import WebSearchService, create_web_search
 from app.backup.archive import DataDirs
 from app.backup.service import BackupService, Locks
-from app.core.config import Settings
+from app.core.config import REPO_ROOT, Settings
 from app.core.hub import ConnectionHub
 from app.device.controller import DeviceController
 from app.device.rest import Backlight, RestPolicy
+from app.device.updates import Updates
 from app.device.volume import VolumeAdapter, create_volume
 from app.game.adventure import ACK_FACES, Acknowledger, AdventureLedger, acknowledgement
 from app.hardware import Hardware, MockHardware, create_hardware
@@ -410,6 +412,18 @@ class Runtime:
         self.backups.recover_on_start()
         # Resting (docs/rest-mode.md): the timer, the lines, the backlight.
         self.rest = RestPolicy(s.assistant_data_dir, default_after_min=s.rest_after_min)
+        # New versions from GitHub, offered on the screen (docs/updates.md).
+        self.updates = Updates(
+            REPO_ROOT,
+            s.assistant_data_dir / "updates.json",
+            Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+            / "bmo"
+            / "upgrade.json",
+            enabled=Updates.wanted(s.update_check, s.device_mode, REPO_ROOT),
+            can_install=Updates.installable(s.device_mode, REPO_ROOT),
+            remote=s.update_remote,
+            branch=s.update_branch,
+        )
         self.backlight = Backlight(s.backlight_dir)
         self._was_resting = False
         self.controller.on_activity = self.rest.activity
@@ -661,6 +675,8 @@ class Runtime:
         if self.settings.ollama_enabled:
             self.local_models.start()
         self._spawn(self._watch_rest())
+        if self.updates.enabled:
+            self._spawn(self._watch_updates())
         if self.network.adapter == "nmcli":
             # Notice a network change made outside the settings (a router reboot, a move).
             self._spawn(self._watch_network())
@@ -677,6 +693,68 @@ class Runtime:
             except Exception:  # pragma: no cover - never let the watcher die
                 log.debug("network watch failed", exc_info=True)
             await asyncio.sleep(every_s)
+
+    # --- updates from GitHub (docs/updates.md) ---------------------------------------------
+
+    async def _watch_updates(self, first_s: float = 60.0) -> None:
+        """How the last update went (said once), then a look at GitHub on start and every few
+        hours. A new version opens Configurações → Atualizar when BMO is free (on his face,
+        nothing going on); while he is busy, it waits."""
+        try:
+            await self._announce_update()
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # pragma: no cover - the checks go on without the message
+            log.exception("update announcement failed")
+        try:
+            await asyncio.sleep(first_s)  # the screen and the Wi-Fi come up first
+            while True:
+                await self.updates.check()
+                deadline = time.monotonic() + self.settings.update_every_h * 3600
+                while self.updates.should_offer() and time.monotonic() < deadline:
+                    if await self._offer_update():
+                        break
+                    await asyncio.sleep(30)
+                await asyncio.sleep(max(60.0, deadline - time.monotonic()))
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # pragma: no cover - never let the watcher die silently
+            log.exception("update watcher stopped")
+
+    async def _announce_update(self) -> None:
+        # upgrade.sh restarts this backend before it finishes: wait for its last word.
+        for _ in range(240):
+            if not self.updates.installing():
+                break
+            await asyncio.sleep(5)
+        line = self.updates.peek_announcement()
+        if line is None:
+            return
+        # The kiosk reopens after the restart: say it once a screen is there to show it.
+        for _ in range(120):
+            if self.hub.client_count:
+                break
+            await asyncio.sleep(1)
+        await asyncio.sleep(3)  # the face first, then the message
+        if not self.hub.client_count:
+            return  # nobody to tell: the next start tries again
+        self.updates.take_announcement()
+        done = "não conseguiu" not in line
+        await self.controller.set_expression("starry" if done else "worried")
+        await self.emit(ShowMessageEvent(text=line))
+
+    async def _offer_update(self) -> bool:
+        """Ask now if BMO is free: on his face, not talking, recording, backing up..."""
+        if self.controller.mode != "companion" or self.rest_blocked() is not None:
+            return False
+        # Marked first: the settings screen asks GET /api/update as it opens, and starts on
+        # the offer when it sees it.
+        self.updates.mark_offered()
+        if not await self.controller.open_overlay("settings"):
+            self.updates.unmark_offered()
+            return False
+        log.info("update offered on the screen")
+        return True
 
     async def stop(self) -> None:
         # A backup or restore under way finishes first (its own task, never cancelled here).

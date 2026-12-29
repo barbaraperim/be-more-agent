@@ -18,6 +18,7 @@ from app.api import (
     rest,
     routes,
     share,
+    update,
     video,
     volume,
     ws,
@@ -83,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(music.router)
     app.include_router(player.router)
     app.include_router(network.router)
+    app.include_router(update.router)
     app.include_router(power.router)
     app.include_router(data.router)
     app.include_router(rest.router)

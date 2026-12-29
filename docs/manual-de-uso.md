@@ -187,6 +187,19 @@ Se a senha estiver errada, o teclado volta vazio para tentar de novo, e o BMO co
 rede anterior. Na mesma tela dá para **Desconectar**, **Esquecer esta rede** ou entrar numa
 **Rede oculta** (pede o nome e depois a senha).
 
+### Novidades do BMO
+
+Com internet, o BMO procura sozinho versões novas dele (ao ligar e a cada 6 horas). Quando
+acha uma, ele espera estar livre e abre **Atualizar BMO**, com o que mudou e duas escolhas:
+
+- **Depois** (já vem marcado; o **verde** também é "depois"): nada muda. Ele não pergunta de
+  novo por essa versão, mas ela fica em ▶ (Configurações) → **Atualizar BMO**, com "nova!".
+- **Atualizar agora**: leva alguns minutos e o BMO reinicia sozinho. Não desligue enquanto
+  isso. Depois ele conta se deu certo. Se algo der errado, ele volta para a versão de antes
+  sozinho, sem perder nada.
+
+As aventuras, as fotos, as memórias e as contas conectadas não mudam numa atualização.
+
 ## 8. Backup: guardar as aventuras
 
 ▶ (Configurações) → **Meus dados** → **Criar backup**. Pode salvar no próprio cartão do BMO

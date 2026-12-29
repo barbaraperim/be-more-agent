@@ -10,13 +10,14 @@ import type { NetworkStatus, WifiNetwork } from './network';
 export const SSID_MAX = 32;
 export const PASSWORD_MAX = 64;
 
-export type MenuItem = 'wifi' | 'volume' | 'hey' | 'data' | 'rest' | 'power' | 'back';
+export type MenuItem = 'wifi' | 'volume' | 'hey' | 'data' | 'rest' | 'update' | 'power' | 'back';
 export const MENU: { id: MenuItem; label: string }[] = [
   { id: 'wifi', label: 'Wi-Fi' },
   { id: 'volume', label: 'Volume' },
   { id: 'hey', label: 'Hey BMO' },
   { id: 'data', label: 'Meus dados' },
   { id: 'rest', label: 'Descanso' },
+  { id: 'update', label: 'Atualizar BMO' },
   { id: 'power', label: 'Energia' },
   { id: 'back', label: 'Voltar' },
 ];
@@ -43,6 +44,8 @@ export type View =
   | { screen: 'data' }
   | { screen: 'rest'; index: number }
   | { screen: 'hey'; index: number }
+  // `auto`: BMO opened it himself to offer a new version (B / "Depois" goes back to his face).
+  | { screen: 'update'; index: number; auto: boolean }
   | { screen: 'volume' };
 
 export type Effect =
@@ -113,6 +116,7 @@ export function settingsButton(view: View, button: ButtonName, data: WifiData): 
       if (item === 'rest') return { view: { screen: 'rest', index: 0 } };
       if (item === 'hey') return { view: { screen: 'hey', index: 0 } };
       if (item === 'volume') return { view: { screen: 'volume' } };
+      if (item === 'update') return { view: { screen: 'update', index: 0, auto: false } };
       return { view, effect: { kind: 'leave' } };
     }
     case 'wifi': {
@@ -194,6 +198,7 @@ export function settingsButton(view: View, button: ButtonName, data: WifiData): 
     case 'rest':
     case 'hey':
     case 'volume':
+    case 'update':
       // These screens handle their own buttons (power.ts, data.ts...) and come back here.
       return button === 'b' ? { view: menuAt(view.screen) } : { view };
   }

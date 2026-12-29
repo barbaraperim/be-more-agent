@@ -65,6 +65,20 @@
   opacity: 0.75;
   font-weight: 600;
 }
+/* What a new version brings (Atualizar BMO): the pull requests' titles, one line each. */
+.settings-notes {
+  margin: 0;
+  padding-left: 0.6em;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+.settings-notes li {
+  /* inside: the clipped line would hide a marker outside it */
+  list-style: disc inside;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .settings-notice {
   margin: 0;
   padding: 0.3em 0.6em;
