@@ -279,3 +279,22 @@ def test_local_voice_commands() -> None:
     for text in ("você precisa descansar?", "o que é repouso absoluto"):
         call = match_command(text)
         assert call is None or call.name != "start_sleep_mode", text
+
+
+def test_rest_minutes_can_come_from_the_env_file(monkeypatch: Any, tmp_path: Any) -> None:
+    """The .env and the environment carry text: BMO_REST_AFTER_MIN=10 must start BMO (it used
+    to stop the backend from starting, in a restart loop), and a value outside the menu's
+    choices is still refused."""
+    import pydantic
+
+    from app.core.config import Settings
+
+    monkeypatch.setenv("BMO_REST_AFTER_MIN", "10")
+    assert Settings(_env_file=None).rest_after_min == 10  # type: ignore[call-arg]
+    env = tmp_path / ".env"
+    env.write_text("BMO_REST_AFTER_MIN=30\n")
+    monkeypatch.delenv("BMO_REST_AFTER_MIN")
+    assert Settings(_env_file=env).rest_after_min == 30  # type: ignore[call-arg]
+    monkeypatch.setenv("BMO_REST_AFTER_MIN", "7")
+    with pytest.raises(pydantic.ValidationError):
+        Settings(_env_file=None)  # type: ignore[call-arg]

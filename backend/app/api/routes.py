@@ -23,14 +23,25 @@ async def health(request: Request) -> dict[str, object]:
         "status": "ok",
         "protocolVersion": PROTOCOL_VERSION,
         "env": runtime.settings.env,
+        # BMO_HARDWARE, and what really runs: "mock" when the GPIO did not open (the reason is
+        # in the warnings and in /api/device/buttons).
         "hardware": runtime.settings.hardware,
+        "hardwareActive": runtime.hardware_info()["adapter"],
         "clients": runtime.hub.client_count,
         # Which screen build is served and whether it matches this backend (no checksums
         # here: that is the installer's job).
         "build": build_summary(runtime.settings.frontend_dist, PROTOCOL_VERSION),
         # Mocks or simulations left on in production (app/core/production.py).
-        "warnings": production_warnings(runtime.settings),
+        "warnings": production_warnings(runtime.settings, hardware_error=runtime.hardware_error),
     }
+
+
+@router.get("/device/buttons")
+async def device_buttons(request: Request) -> dict[str, object]:
+    """The physical buttons as the running backend sees them: the adapter in use (real GPIO or
+    the mock fallback, and why), the pins, what is held now and the last presses. Read-only, so
+    `scripts/pi/bmo.sh buttons` can test each button without opening a GPIO line itself."""
+    return _runtime(request).hardware_info()
 
 
 @router.get("/device/diagnostics")

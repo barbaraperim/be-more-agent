@@ -34,16 +34,17 @@ flowchart LR
    SPOTIFY_CLIENT_ID=...
    ```
 
-4. Reinicie o backend. No painel, a seção **Música (Spotify)** mostra **Conectar Spotify**.
-   Abra no **mesmo computador** do backend: o Spotify volta para `127.0.0.1`. No Pi, faça
-   pelo kiosk ou por um túnel (`ssh -L 8000:127.0.0.1:8000 pi`, depois abra o painel
-   localmente).
+4. Reinicie o backend. No painel (só no `make dev`), a seção **Música (Spotify)** mostra
+   **Conectar Spotify**. Abra no **mesmo computador** do backend: o Spotify volta para
+   `127.0.0.1`. No Pi não há painel: conecte pelo QR code (§1b) ou por um túnel
+   (`ssh -L 8000:127.0.0.1:8000 pi`, depois abra `http://127.0.0.1:8000/api/spotify/login`
+   no navegador do PC).
 
 ## 1b. Conectar pelo celular (QR code)
 
 É o jeito de quem ganhou o BMO conectar a **própria** conta, sem teclado. Basta dizer "BMO,
-conecta o Spotify" (ou "troca a conta do Spotify"), ou usar o botão no painel. A tela mostra
-um QR code:
+conecta o Spotify" (ou "troca a conta do Spotify"), ou usar o botão no painel (no `make dev`).
+A tela mostra um QR code:
 
 1. O celular, **no mesmo Wi-Fi**, escaneia e abre o login do Spotify. A tela de autorização
    sempre aparece (`show_dialog`), então dá para trocar de conta.
@@ -60,7 +61,9 @@ Segurança:
 - A porta 8765 só fica aberta na rede local **enquanto o QR está na tela**, por no máximo
   10 min. Ela só responde a esse único caminho, com o `state` daquele QR, e fecha logo
   depois.
-- O resto do backend continua em `127.0.0.1`.
+- O resto do backend continua fechado para a rede: em `127.0.0.1` ou, numa instalação nova
+  no Pi, em `0.0.0.0` com `BMO_LAN_ACCESS=share_only` (da rede, só as páginas de
+  compartilhar fotos).
 - O código sozinho não serve para nada: o verificador PKCE nunca sai do BMO.
 
 Configuração:
@@ -74,8 +77,8 @@ Configuração:
 - `SPOTIFY_PAIR_PORT` muda a porta (padrão 8765). `SPOTIFY_PAIR_HOST` fixa o IP se a detecção
   automática errar.
 
-Revogou o acesso? Na próxima chamada o backend apaga os tokens e o painel volta a mostrar
-"Conectar".
+Revogou o acesso? Na próxima chamada o backend apaga os tokens: no BMO, o modo música passa a
+pedir a conexão (A mostra o QR code); no `make dev`, o painel volta a mostrar "Conectar".
 
 ## 2. O alto-falante do BMO: o player na tela
 
@@ -86,7 +89,7 @@ na própria página do BMO. A página vira um aparelho Spotify Connect chamado `
 
 - **Permissões**: o login pede também `streaming`, `user-read-email` e `user-read-private`,
   que o SDK exige. Um login feito antes disso continua controlando outros aparelhos, mas não
-  toca na tela: o painel avisa, e o BMO pede para conectar de novo pelo QR code
+  toca na tela: o painel (no `make dev`) avisa, e o BMO pede para conectar de novo pelo QR code
   (`music_needs_reconnect`).
 - **Token**: `GET /api/spotify/player-token` (só a tela desta máquina, cabeçalho
   `X-BMO-Local`) devolve o token de acesso e quando ele expira, renovado pelo backend se
@@ -97,6 +100,13 @@ na própria página do BMO. A página vira um aparelho Spotify Connect chamado `
   backend esquece o player (página recarregada ou fechada).
 - **Começo**: o player só carrega o SDK quando o Spotify está conectado com essas
   permissões. Até lá, pergunta de novo a cada minuto; depois do QR code, começa na hora.
+- **Outro login**: depois de um QR code novo (talvez de outra conta), o player da tela sai e
+  começa de novo com o login novo, para nunca continuar tocando na conta de antes. Com o
+  Spotify desconectado (`POST /api/spotify/disconnect`), o player sai em até 15 s (ele
+  confere `GET /api/spotify/status`, local, a cada relato) e espera um login novo. Conectar de
+  novo a mesma conta também reinicia o player (a música que tocava no BMO para). Trocar de
+  conta pelo login do painel no navegador, sem QR, não é percebido: `bmo.sh kiosk restart`.
+  Testado só com testes automatizados (28/12/2026); no Pi, com contas reais, ainda não.
 - **Widevine**: o Spotify protege o áudio com DRM, então o Chromium precisa do Widevine. No
   Pi, o Chromium do Raspberry Pi baixa sozinho, alguns minutos depois de abrir com internet
   (no perfil `~/.config/bmo-kiosk`, em `WidevineCdm/`). Testado em 28/12/2026 num Pi 5
@@ -104,9 +114,11 @@ na própria página do BMO. A página vira um aparelho Spotify Connect chamado `
   `libwidevinecdm0` em `/opt/WidevineCdm` não é usado por um perfil novo. Sem Widevine, o
   SDK falha ao iniciar (`initialization_error`) e o player tenta de novo depois (1 min,
   2 min… até 10 min).
-- **Autoplay**: o kiosk já abre com `--autoplay-policy=no-user-gesture-required`, então a
-  música começa por voz, sem toque na tela. Num Chromium comum (`make dev`), basta ter
-  clicado na página uma vez.
+- **Autoplay**: no kiosk, a política do Chromium que o `install.sh --admin` instala
+  (`AutoplayAllowlist`, `deploy/pi/chromium-policy.json`) libera o som da página do BMO; sem
+  ela, o kiosk abre com `--autoplay-policy=no-user-gesture-required`. Então a música começa
+  por voz, sem toque na tela. Num Chromium comum (`make dev`), basta ter clicado na página
+  uma vez.
 - **Offline**: o SDK vem do CDN do Spotify. Sem internet ele não carrega e o player tenta de
   novo mais tarde; o resto do BMO não depende dele.
 - **Duas telas abertas** (o Pi e o navegador do PC, por exemplo) são dois aparelhos `BMO` na
@@ -130,7 +142,9 @@ número de geração. Pedir de novo fecha a anterior. O servidor local fecha em 
 caminhos (sucesso, erro, expirado, cancelado, falha ao abrir, troca de rede, desligamento).
 Um callback repetido responde 409 e não troca o código duas vezes; um callback de uma sessão
 antiga é recusado (`superseded`). PKCE e `state` continuam obrigatórios. Tokens nunca vão
-para os logs; para a tela, só o token de acesso do player (§2).
+para os logs; para a tela, só o token de acesso do player (§2). Uma tela que se reconecta
+descarta o QR code que mostrava (um backend que reiniciou nunca o cancela); se ele ainda
+vale, o backend o manda de novo na mesma conexão.
 
 ## 3. O que o BMO entende
 

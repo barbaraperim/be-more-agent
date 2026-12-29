@@ -22,7 +22,8 @@ export interface ButtonReader {
  * - red = A (confirm, interact; hold on the face to talk to BMO)
  * - green = B (back, cancel)
  * - triangle tap = SELECT (BMO's menu in the game; on the face, open the adventure)
- * - triangle held for TRIANGLE_HOLD_MS = START (the pause menu; on the face, sleep / wake)
+ * - triangle held for TRIANGLE_HOLD_MS = START (the pause menu; on the face, BMO's sleepy
+ *   face on / off, not rest mode; ignored while music, video or another overlay is open)
  */
 export type PhysicalButton = 'up' | 'down' | 'left' | 'right' | 'red' | 'green' | 'triangle';
 
@@ -94,6 +95,8 @@ export function isEditableTarget(target: EventTarget | null): boolean {
  */
 export class ButtonInput implements ButtonReader {
   private readonly down = new Set<ButtonName>();
+  /** Held through the backend (GPIO): their release travels on the same WebSocket. */
+  private readonly hardwareDown = new Set<ButtonName>();
   private readonly listeners = new Set<ButtonListener>();
   /** The triangle is down: its hold timer, or `held` once it became START. */
   private triangle: { timer: unknown; held: boolean; source: ButtonSource } | null = null;
@@ -112,7 +115,19 @@ export class ButtonInput implements ButtonReader {
   emit(button: ButtonName, action: ButtonAction, source: ButtonSource): void {
     if (action === 'press') this.down.add(button);
     else this.down.delete(button);
+    if (source === 'hardware') {
+      if (action === 'press') this.hardwareDown.add(button);
+      else this.hardwareDown.delete(button);
+    }
     for (const listener of this.listeners) listener(button, action, source);
+  }
+
+  /**
+   * The connection to the backend dropped: a GPIO button held at that moment would never get
+   * its release, and a game would keep walking. Let go of them here.
+   */
+  releaseHardware(): void {
+    for (const button of [...this.hardwareDown]) this.emit(button, 'release', 'hardware');
   }
 
   /** Forget a triangle press without treating it as a tap (focus lost). */

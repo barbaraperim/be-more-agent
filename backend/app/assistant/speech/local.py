@@ -178,10 +178,14 @@ async def _run(cmd: list[str], *, timeout: float, stdin: bytes | None = None) ->
         raise ProviderError("not_configured", f"{cmd[0]}: {exc}") from exc
     try:
         out, err = await asyncio.wait_for(proc.communicate(stdin), timeout)
-    except (asyncio.TimeoutError, asyncio.CancelledError):
+    except (asyncio.TimeoutError, asyncio.CancelledError) as exc:
         with contextlib.suppress(ProcessLookupError):
             proc.kill()
         await proc.wait()
+        if isinstance(exc, asyncio.TimeoutError):  # a cancellation stays a cancellation
+            raise ProviderError(
+                "timeout", f"{Path(cmd[0]).name}: no answer in {timeout:g} s"
+            ) from exc
         raise
     if proc.returncode != 0:
         raise ProviderError(

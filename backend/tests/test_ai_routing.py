@@ -3,6 +3,7 @@ router, local-only mode, resources, speech providers (docs/assistant.md §3)."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import stat
 from array import array
@@ -45,7 +46,7 @@ from app.assistant.types import (
     ToolSpec,
 )
 from app.assistant.usage import AIUsageManager
-from tests.assistant_helpers import make_orchestrator, run_to_completion
+from tests.assistant_helpers import Recorder, make_orchestrator, run_to_completion
 from tests.test_api import make_client
 
 pytestmark = pytest.mark.anyio
@@ -117,10 +118,24 @@ class Named:
         raise NotImplementedError
 
 
+class SlowNamed(Named):
+    """Answers like Named, after `delay` seconds (the local model on the Pi's CPU)."""
+
+    def __init__(self, name: str, delay: float) -> None:
+        super().__init__(name)
+        self.delay = delay
+
+    async def stream(self, request: LLMRequest):  # type: ignore[no-untyped-def]
+        await asyncio.sleep(self.delay)
+        async for event in super().stream(request):
+            yield event
+
+
 class FakeLocal:
-    def __init__(self, available: bool = True) -> None:
+    def __init__(self, available: bool = True, timeout_s: float = 90.0) -> None:
         self.available = available
         self.options = LocalModelOptions(enabled=True, model="qwen2.5:1.5b")
+        self.timeout_s = timeout_s
 
     def model_installed(self, model: str | None = None) -> bool:
         return True
@@ -270,6 +285,47 @@ async def test_offline_uses_the_local_model() -> None:
     text, _ = await collect(router, req())
     assert text == "resposta de ollama"
     assert events[0][1]["reason"].startswith("sem internet")
+
+
+def test_the_local_model_gets_a_longer_wait_only_when_it_answers_first() -> None:
+    question = req("me conta uma curiosidade sobre o espaço")
+    offline = Simulation(internet_loss=True)
+    assert make_router(sim=offline)[0].answer_timeout_s(question) == 90.0  # OLLAMA_TIMEOUT_S
+    router, _ = make_router(prefs=RoutingPreferences(reasoning=None, local_only=True))
+    assert router.answer_timeout_s(question) == 90.0
+    # A simple command answers at once; if it cannot, the local model behind it still can.
+    assert router.answer_timeout_s(req("BMO, que horas são?")) == 90.0
+    # Online the cloud answers first (the local model is only the last resort).
+    assert make_router()[0].answer_timeout_s(question) is None
+    # Offline with the game open the local model does not run.
+    policy = ResourcePolicy(ResourceMonitor(), ResourceThresholds(min_free_memory_mb=0))
+    router, _ = make_router(sim=offline, policy=policy)
+    assert router.answer_timeout_s(req(app_mode="game")) is None
+
+
+async def test_offline_a_slow_local_answer_is_not_cut_at_the_cloud_limit() -> None:
+    """On the Pi 5 the local model took ~21 s to the first word after a cold start, and as
+    long for a long answer: past BMO_AI_TIMEOUT_S (20 s, docs/raspberry-pi.md §3a). Scaled
+    down: 0.2 s answers, a 0.05 s limit, 1 s for the local model (OLLAMA_TIMEOUT_S)."""
+
+    async def ask(router: AIProviderRouter, timeout_s: float) -> Recorder:
+        orch, rec, _ = make_orchestrator(router, timeout_s=timeout_s, max_retries=0)
+        await orch.submit_text("me conta uma curiosidade sobre o espaço")
+        await run_to_completion(orch)
+        return rec
+
+    offline = Simulation(internet_loss=True)
+    slow_local = SlowNamed("ollama", 0.2)
+    router, _ = make_router(sim=offline, ollama=slow_local, local=FakeLocal(timeout_s=1.0))
+    rec = await ask(router, 0.05)
+    assert not rec.of("assistant_error")
+    assert rec.of("assistant_response_completed")[0].text == "resposta de ollama"
+    # The cloud keeps its limit: a stalled answer still ends in time.
+    router, _ = make_router(groq=SlowNamed("groq", 0.2), local=FakeLocal(timeout_s=1.0))
+    assert (await ask(router, 0.05)).of("assistant_error")[0].kind == "timeout"
+    # And the local model's limit never shortens BMO_AI_TIMEOUT_S.
+    router, _ = make_router(sim=offline, ollama=slow_local, local=FakeLocal(timeout_s=0.01))
+    assert not (await ask(router, 1.0)).of("assistant_error")
 
 
 async def test_local_only_never_touches_the_cloud() -> None:

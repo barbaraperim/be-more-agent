@@ -12,6 +12,7 @@ from app.api.assistant import BmoVoiceBody
 from app.assistant.speech import bmo_voice
 from app.assistant.speech.bmo_voice import BmoVoice
 from app.assistant.speech.local import PiperTTS
+from app.assistant.types import ProviderError
 from tests.test_api import make_client
 
 needs_pyworld = pytest.mark.skipif(not bmo_voice.AVAILABLE, reason='needs the "voice" extra')
@@ -133,6 +134,21 @@ async def test_a_failing_effect_falls_back_to_piper_voice(
     out = await piper.synthesize("Oi!")
     assert out == wav
     assert piper.last_effect_ms is None and piper.effect_failures == 1
+
+
+@pytest.mark.anyio
+async def test_a_piper_that_hangs_is_a_timeout_error(tmp_path: Path) -> None:
+    """Piper stuck (the Pi busy): a normal ProviderError, so the speech API answers 502 and the
+    screen uses its fallback voice, instead of an unhandled 500."""
+    model = tmp_path / "voice.onnx"
+    model.write_bytes(b"x")
+    script = tmp_path / "piper"
+    script.write_text("#!/bin/sh\nexec sleep 10\n")
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    piper = PiperTTS(str(script), model, timeout_s=0.2)
+    with pytest.raises(ProviderError) as exc:
+        await piper.synthesize("Oi!", {"enabled": False})
+    assert exc.value.kind == "timeout"
 
 
 def test_speech_api_reports_and_accepts_the_voice(tmp_path: Path) -> None:

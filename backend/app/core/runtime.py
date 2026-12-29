@@ -63,6 +63,16 @@ from app.video.youtube import YouTubeSearch
 
 log = logging.getLogger(__name__)
 
+
+def _log_button_failure(future: Any) -> None:
+    """A physical press that failed on the event loop is logged, never silently dropped."""
+    if future.cancelled():
+        return
+    exc = future.exception()
+    if exc is not None:
+        log.error("hardware button failed: %r", exc, exc_info=exc)
+
+
 WAKE_FACE_S = 6.0  # waking up: a face for a moment, the serene one most often (docs/faces.md)
 
 
@@ -684,10 +694,25 @@ class Runtime:
         await self.assistant.shutdown()
         self.hardware.stop()
 
+    def hardware_info(self) -> dict[str, Any]:
+        """The adapter really in use (``"mock"`` after a GPIO fallback), with what BMO_HARDWARE
+        asked for and why it fell back (GET /api/device/buttons, /api/health)."""
+        describe = getattr(self.hardware, "describe", None)
+        info: dict[str, Any] = describe() if describe else {"adapter": "unknown"}
+        return {"configured": self.settings.hardware, "error": self.hardware_error, **info}
+
     def _on_hardware_button(self, button: ButtonName, action: ButtonAction) -> None:
         # Hardware callbacks can come from any thread; hop onto the event loop.
-        assert self._loop is not None
-        asyncio.run_coroutine_threadsafe(self._handle_hardware_button(button, action), self._loop)
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return  # not started, or shutting down: nobody to deliver to
+        coro = self._handle_hardware_button(button, action)
+        try:
+            future = asyncio.run_coroutine_threadsafe(coro, loop)
+        except RuntimeError:  # the loop closed in between
+            coro.close()
+            return
+        future.add_done_callback(_log_button_failure)
 
     async def _handle_hardware_button(self, button: ButtonName, action: ButtonAction) -> None:
         # Forward to screens first so games get input with minimal latency.

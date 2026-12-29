@@ -4,7 +4,8 @@ Como usar, carregar e cuidar do BMO no dia a dia. Tudo se faz com os botões del
 voz: não precisa de teclado, mouse nem computador.
 
 > Para quem monta ou mantém o BMO: a instalação e o checklist técnico estão em
-> [raspberry-pi.md](raspberry-pi.md). Este manual é para quem usa.
+> [raspberry-pi.md](raspberry-pi.md), e o dia a dia do aparelho (atualizar, manutenção,
+> entrega) em [production.md](production.md). Este manual é para quem usa.
 
 ## 1. Os botões
 
@@ -13,10 +14,13 @@ voz: não precisa de teclado, mouse nem computador.
 | Cruz amarela (setas) | cima: música · baixo: fotos · ◀ vídeos · ▶ configurações | andar, escolher nos menus                            |
 | Vermelho (A)         | **segure e fale** com o BMO                              | conversar, ler, abrir portas, avançar, confirmar     |
 | Verde (B)            | interromper o BMO enquanto ele pensa ou fala             | cancelar; sem nada aberto, volta para o rosto do BMO |
-| Triângulo azul       | **toque**: abre o jogo · **segure**: dormir/acordar      | toque: menu do BMO · segure: pausa (salvar, opções)  |
+| Triângulo azul       | **toque**: abre o jogo · **segure**: carinha de sono     | toque: menu do BMO · segure: pausa (salvar, opções)  |
 
 Regra geral em todas as telas: **vermelho confirma, verde volta**. Quando a tela mostra
 "▲", é um toque no triângulo; "segure ▲" é segurar por meio segundo.
+
+Segurar o triângulo no rosto só liga e desliga a carinha de sono: para o BMO descansar de
+verdade, veja "Descansar não é desligar" (seção 2).
 
 ### Volume
 
@@ -31,7 +35,7 @@ rosto dele. Não precisa apertar nada.
 
 **Desligar:** ▶ (Configurações) → **Energia** → **Desligar**. O BMO pergunta se é para
 dormir; escolha **Boa noite, BMO** com ◀ ▶ e confirme com o vermelho. Ele guarda tudo antes
-de apagar. Também dá para dizer "BMO, desliga", mas ele só abre a pergunta: desligar sempre
+de apagar. Também dá para dizer "desliga o BMO", mas ele só abre a pergunta: desligar sempre
 precisa de um botão.
 
 - **Espere a tela apagar antes de tirar a energia.** Tirar o cabo com ele ligado
@@ -58,14 +62,15 @@ mais nada.
 
 Enquanto isso, o que já vale:
 
-- Use o carregador que veio com o BMO. Com um carregador fraco ele fica lento e a tela de
-  diagnóstico mostra "subtensão".
+- Use o carregador que veio com o BMO. Com um carregador fraco ele fica lento e o
+  diagnóstico (`bmo.sh diag`, para quem mantém o BMO) mostra "subtensão".
 - Não cubra as aberturas de ventilação enquanto ele estiver ligado.
 
 ## 4. Conversar com o BMO
 
 **Segure o botão vermelho**, fale, e solte. Um aviso vermelho **Ouvindo** aparece na tela
-enquanto o microfone está aberto; fora disso o BMO não escuta nada. Para falar sem segurar,
+enquanto o microfone está aberto; fora disso o BMO não grava nada (com o "Hey BMO" ligado, ele
+só fica atento a esse chamado, dentro dele mesmo: veja abaixo). Para falar sem segurar,
 dê **um toque** no vermelho: ele grava até você ficar em silêncio por um instante. O
 **verde** cancela a gravação ou interrompe o que ele está dizendo.
 
@@ -80,24 +85,25 @@ Coisas que ele entende (é só falar normalmente):
 | "BMO, olha isso" / "o que é isso?"     | olha pela câmera e responde (a foto não é guardada) |
 | "BMO, fica feliz"                      | muda a carinha                                      |
 | "BMO, vai descansar"                   | descansa                                            |
-| "BMO, desliga" / "reinicia"            | abre a pergunta de energia                          |
+| "desliga o BMO" / "reinicia o BMO"     | abre a pergunta de energia                          |
 | perguntas sobre o tempo, notícias etc. | procura na internet e responde                      |
 
-O BMO lembra de algumas coisas das conversas. Essas lembranças ficam guardadas **só dentro
-dele** e vão junto nos backups (seção 8).
+O BMO guarda o que você pedir para ele lembrar ("BMO, lembra que…") e esquece quando você
+pede. As lembranças ficam guardadas dentro dele e vão junto nos backups (seção 8). Para
+responder uma conversa, ele manda junto com a pergunta o seu nome e as lembranças ligadas a
+ela para o serviço de inteligência artificial que ele usa na internet.
 
-**"Hey BMO":** o BMO também pode acordar ouvindo "Hey BMO", sem botão. Quando isso está
-ligado, aparece uma bolinha verde **Hey BMO** no canto da tela.
-
-> **Pendente:** a palavra "Hey BMO" ainda está sendo treinada (BE-47) e não há opção para
-> ligá-la nas Configurações. Atualizar esta parte quando estiver pronta.
+**"Hey BMO":** o BMO também pode acordar ouvindo "Hey BMO", sem botão. Para ligar: ▶ →
+**Hey BMO** → **Ligado**; ali mesmo a **Sensibilidade** (Baixa, Média ou Alta) diz o quanto é
+fácil acordá-lo (Alta acorda mais fácil, mas também pode acordar sem ninguém chamar). Quando
+isso está ligado, aparece uma bolinha verde **Hey BMO** no canto da tela. O som é ouvido só
+dentro do BMO até ele acordar.
 
 ### Sem internet
 
-O BMO continua funcionando sem internet: o jogo, as fotos, a música que já estiver tocando
-num aparelho, os comandos simples ("tira uma foto", "vai descansar", "mostra as fotos") e as
-lembranças. Para conversas livres e perguntas ele precisa de internet; sem ela, aparece uma
-nuvenzinha no rosto dele e ele avisa que não consegue pensar nisso agora.
+O BMO continua funcionando sem internet: o jogo, as fotos e o álbum, os botões, o Wi-Fi e o
+descanso. Para conversar, para a música do Spotify e para os vídeos ele precisa de internet;
+sem ela, aparece uma nuvenzinha no rosto dele e ele avisa que não consegue pensar nisso agora.
 
 ## 5. Música e vídeos
 
@@ -187,7 +193,8 @@ rede anterior. Na mesma tela dá para **Desconectar**, **Esquecer esta rede** ou
 ou num **pendrive** colocado numa das portas USB da frente (formatado em FAT32 ou exFAT).
 
 O backup leva: as aventuras do jogo, as fotos, as lembranças do BMO e as preferências dele.
-Não leva senhas do Wi-Fi nem a conta do Spotify (depois de restaurar, é só conectar de novo).
+Não leva senhas do Wi-Fi nem as contas do Spotify e do YouTube (depois de restaurar, é só
+conectar de novo).
 
 - **Não tire o pendrive** enquanto o BMO estiver copiando.
 - O arquivo **não tem senha**: quem tiver o pendrive consegue ver as fotos e as lembranças.

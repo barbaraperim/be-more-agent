@@ -6,20 +6,36 @@ games.
 
 Inspired by [brenpoly/be-more-agent](https://github.com/brenpoly/be-more-agent) (MIT). That
 project runs the LLM locally. This one talks through a **provider router**: Groq by default,
-Google Gemini for images and as fallback, an optional local model (Ollama), and an offline mock
-for development. Games and predefined
+Google Gemini for images and as fallback, an optional local model (Ollama) for offline and
+local-only use, and a mock for tests (and `make dev-mock`). Games and predefined
 interactions stay **fully offline**. The original code is kept in
 [`legacy/`](legacy) for reference. See [docs/original-review.md](docs/original-review.md).
 
-> **Status:** the RPG is playable (see [docs/overworld.md](docs/overworld.md)), and the
-> **assistant's Milestones 1–4** are done: text and voice conversation with BMO's personality
-> (push-to-talk: hold A on BMO's face; BMO answers aloud, sentence by sentence), local
-> memory of what you ask BMO to remember, opening or continuing the RPG by voice,
-> sleep mode, "o que é isso?" with one webcam photo, hybrid AI routing (Groq, Gemini fallback
-> and vision, optional Ollama, whisper.cpp and Piper, local-only mode), usage limits, and a
-> browser dashboard with an 800 × 480 device preview. An opt-in **"Hey BMO" wake word** runs
-> locally on the screen (model from the upstream project; training your own:
-> [docs/wakeword-training.md](docs/wakeword-training.md)). Real GPIO is next.
+> **Status (2026-12-28).** What is left is tracked in
+> [docs/release-readiness.md](docs/release-readiness.md).
+>
+> - **Implemented:** the RPG (playable, see [docs/overworld.md](docs/overworld.md)) and the
+>   assistant: text and voice conversation with BMO's personality (push-to-talk: hold A on
+>   BMO's face; BMO answers aloud, sentence by sentence), local memory of what you ask BMO to
+>   remember, opening or continuing the RPG by voice, sleep mode, "o que é isso?" with one
+>   webcam photo, hybrid AI routing (Groq, Gemini fallback and vision, optional Ollama,
+>   whisper.cpp and Piper, local-only mode), usage limits, music (Spotify), videos (YouTube),
+>   the photo album, Wi-Fi, backups and power from BMO's screen, an opt-in **"Hey BMO" wake
+>   word** that runs locally on the screen (Configurações → Hey BMO; model from the upstream
+>   project, training your own: [docs/wakeword-training.md](docs/wakeword-training.md)), the
+>   GPIO buttons, the camera module, and a browser dashboard with an 800 × 480 device preview.
+> - **Covered by automated tests:** both apps (`make test`: pytest + vitest), the GPIO buttons
+>   and the camera module with fakes.
+> - **Validated on the real Pi:** in production since 2026-12-28 (systemd user service,
+>   Chromium kiosk, updates with `git pull` and `scripts/pi/bmo.sh update`:
+>   [docs/production.md](docs/production.md)); Spotify plays through the screen's player.
+>   Reported by the owner on the Pi (partial): the YouTube video mode, and the account login
+>   and lists. The login did not survive a reboot once (cause unknown).
+> - **Pending physical validation:** the 7 GPIO buttons (the adapter is implemented and opens
+>   its lines on the Pi; nothing is wired yet), the camera module (implemented, not bought
+>   yet), portable power and the case. The other features are not recorded as checked on the
+>   Pi yet.
+>
 > Architecture, privacy and setup: **[docs/assistant.md](docs/assistant.md)**.
 
 ## Architecture
@@ -40,7 +56,7 @@ flowchart LR
       Agent["Assistant<br/>(orchestrator, providers, tools)"]
     end
   end
-  Cloud["External LLM / STT / TTS APIs<br/>(keys stay on backend)"]
+  Cloud["External LLM / STT APIs<br/>(keys stay on backend)"]
 
   Sock <-->|"typed JSON events"| WS
   WS --> Ctrl
@@ -71,7 +87,8 @@ flowchart LR
   100 KB (gzip) and the Pi only spends Phaser's memory while a game is open.
 - **Tiled** for levels → [docs/tiled.md](docs/tiled.md).
 - **FastAPI + uvicorn** backend, **Pydantic** (strict) and **Zod** for runtime validation of the contract.
-- **gpiozero** for buttons (optional `pi` extra, not wired up yet). **SQLite** is planned for opt-in persistence.
+- **gpiozero** (with **lgpio** on the Pi 5, both from apt) for the buttons. **SQLite** holds the
+  assistant's memories (`data/assistant/assistant.db`).
 - No Docker, no microservices. In production the backend serves the built frontend: one process.
 
 ## Project layout
@@ -96,12 +113,12 @@ frontend/
     hooks/useBmo.ts    socket + state for React
     state.ts           reducer: server events → UI state
     components/        ConnectionBadge, MessageBubble, DevPanel (dev only)
-    features/face/     placeholder face
+    features/face/     BMO's face (SVG parts; docs/faces.md)
     features/games/    core/ (GameHost, Tiled helpers, Phaser config), scenes/, entities/,
                        overworld/ (map model, UI, debug view), registry.ts
 contracts/             protocol docs + examples.json shared by both test suites
 docs/                  overworld, Tiled workflow, review of the original project
-hardware/              STL files and wiring diagrams (later)
+hardware/              stl/ and diagrams/, for STL files and wiring diagrams (empty so far)
 legacy/                original be-more-agent code (reference only)
 scripts/dev.sh         starts both apps
 ```
@@ -157,15 +174,15 @@ Open http://localhost:5173. The dot in the top-right corner shows the connection
 
 **Keyboard = BMO's physical buttons** (development):
 
-| Key           | Button               | Face screen (handled by the backend) | In a game                     |
-| ------------- | -------------------- | ------------------------------------ | ----------------------------- |
-| Arrows / WASD | `up down left right` | –                                    | Move                          |
-| Z / Space     | `a`                  | Happy + "Oi, amigo!"                 | Interact / next line          |
-| X / Esc       | `b`                  | Interrupt BMO while it thinks/talks  | **Exit game** (works offline) |
-| Enter         | `start`              | Open the overworld                   | –                             |
-| Q             | `select`             | Toggle sleepy                        | Overworld: debug view         |
+| Key           | Button                                     | Face screen                                            | In a game                            |
+| ------------- | ------------------------------------------ | ------------------------------------------------------ | ------------------------------------ |
+| Arrows / WASD | D-pad: `up down left right`                | Up: music, down: photos, left: videos, right: settings | Move                                 |
+| Z / Space     | red: `a`                                   | Hold to talk to BMO (a tap: hands-free)                | Interact / next line                 |
+| X / Esc       | green: `b`                                 | Interrupt BMO while it thinks/talks                    | Back / **exit game** (works offline) |
+| Enter / Q / M | triangle: tap `select`, hold 0.6 s `start` | Tap: open the adventure; hold: sleepy face on/off      | Tap: BMO's menu; hold: pause         |
 
-Tap or click the face to surprise BMO.
+Tap or click the face and BMO dodges the finger ([docs/faces.md](docs/faces.md)). In the
+overworld, F3 toggles the debug view (dev builds, or with `?debug=1`).
 
 **Dev panel**: press <kbd>`</kbd> to send mock backend events (expressions, speaking,
 messages, animations, open/close game) and to simulate GPIO presses. It only exists in
@@ -248,30 +265,36 @@ The backend only talks to hardware through a small `Hardware` protocol
 
 Rules for games: read buttons only via `bridge.input` (never Phaser's keyboard, so GPIO works),
 end via `bridge.end()`, and don't import anything from the backend, the socket or the agent.
-B always exits.
+B exits (a game marked `handlesBackButton`, like the RPG, first uses B to close its own menus).
 
 ## Configuration & secrets
 
 - Settings come from env vars with the `BMO_` prefix or from `.env` (see `.env.example`).
 - **API keys live only in the backend's `.env`.** Never use `VITE_*` variables for secrets,
   because they are compiled into the public frontend bundle.
-- **Privacy**: nothing is persisted today. Conversation memory and audio will be in-memory
-  by default. Storing anything (SQLite) will be explicitly opt-in.
+- **Privacy**: what BMO keeps stays on the device, in `data/` (git-ignored): game saves, the
+  photos you ask BMO to take, the memories you ask BMO to keep (SQLite,
+  `data/assistant/assistant.db`), the Spotify and YouTube logins, settings and usage counters,
+  and backups ([docs/backup.md](docs/backup.md)). The conversation stays in memory and audio is
+  never stored. What leaves the device:
+  [docs/assistant.md §7](docs/assistant.md#7-privacy-and-what-leaves-the-device).
 
 ## Raspberry Pi deployment
 
-[docs/raspberry-pi.md](docs/raspberry-pi.md): parts, button wiring, `make pi-deploy` (builds the
-screen and installs everything on the Pi: apt packages, systemd user service, Chromium kiosk,
-USB audio), the camera module and the diagnostics (`make diag`). Written and tested with fakes;
-not run on a real Pi yet.
+[docs/raspberry-pi.md](docs/raspberry-pi.md): parts, button wiring, `make pi-deploy` or
+`scripts/pi/install.sh` on a git clone (builds the screen and installs everything on the Pi: apt
+packages, systemd user service, Chromium kiosk, USB audio), the camera module and the
+diagnostics (`make diag`). In production on the Pi since 2026-12-28 (a git clone, updated with
+`git pull` and `scripts/pi/bmo.sh update`); the buttons and the camera module are not validated
+yet.
 
 [docs/production.md](docs/production.md): BMO as an appliance. One backend process serves the
 API and the built screen on `http://127.0.0.1:8000`, and the Chromium kiosk waits for it,
 reopens itself and grants the microphone only to BMO's address. It covers the commands to run
-on the Pi (`scripts/pi/bmo.sh status | logs | restart | kiosk on|off | maintenance on|off |
-update | rollback | uninstall`, or `make status`, `make kiosk-off`...), updates without
-automatic `git pull`, rollback, recovery, the security handoff checklist and the production
-hardware checklist.
+on the Pi (`scripts/pi/bmo.sh status | logs | restart | diag | buttons | kiosk on|off |
+maintenance on|off | update | rollback | uninstall`, or `make status`, `make kiosk-off`...),
+updates without automatic `git pull`, rollback, recovery, the security handoff checklist and
+the production hardware checklist.
 
 For the person who uses BMO (in Portuguese): [docs/manual-de-uso.md](docs/manual-de-uso.md),
 buttons, voice, music, photos, Wi-Fi, backups and what to do when something goes wrong.
@@ -284,16 +307,21 @@ buttons, voice, music, photos, Wi-Fi, backups and what to do when something goes
 
 ## Limitations & next steps
 
-Not done yet, roughly in suggested order:
+Not done yet, roughly in suggested order (tracked in
+[docs/release-readiness.md](docs/release-readiness.md)):
 
-1. **First boot on a real Pi** ([checklist](docs/raspberry-pi.md#7-physical-checklist-raspberry-pi-5),
-   [production checklist](docs/production.md#11-hardware-checklist-for-production-on-the-pi)).
-2. **Assistant milestones 5, 7, 8** (the "Hey Bimo" model, measurements on the Pi, polish):
-   see the roadmap in [docs/assistant.md](docs/assistant.md).
+1. **Button bring-up**, one button at a time ([docs/raspberry-pi.md](docs/raspberry-pi.md) §2b).
+2. **The camera module** (implemented, not bought yet).
+3. **Portable power and the case.**
+4. **The pending checks on the Pi**, H-01…H-21 ([docs/raspberry-pi.md](docs/raspberry-pi.md) §7a).
+5. **Assistant milestones 7 and 8** (benchmarks on the Pi, polish): see the roadmap in
+   [docs/assistant.md](docs/assistant.md).
+6. **The security handoff** ([docs/production.md](docs/production.md) §8).
 
-Known limitations: the face and game art are placeholders. Multiple screens are supported
-but untested beyond tests. Reconnection is unit-tested but has not been tested against a
-flaky real network.
+Known limitations: the cooking minigame and the transit journeys still use placeholder art
+([docs/cooking.md](docs/cooking.md), [docs/transit.md](docs/transit.md)). Multiple screens
+are supported but untested beyond tests. Reconnection is unit-tested but has not been tested
+against a flaky real network.
 
 ## Credits
 

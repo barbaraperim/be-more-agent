@@ -294,10 +294,10 @@ class DeviceController:
         if self.state.overlay is not None:
             return  # the gallery, music, video or settings own the buttons (on the screen)
 
-        # A is push-to-talk on the face. It is handled where the microphone is: the screen in
-        # Browser Mode (it sends push_to_talk), the backend in Device Mode (milestone 6).
-        # The blue triangle: a tap (SELECT) opens the adventure, holding it (START) puts BMO
-        # to sleep or wakes him (services/input.ts, docs/assistant.md "Buttons").
+        # A is push-to-talk on the face. It is handled where the microphone is: the screen
+        # (it records and sends push_to_talk), for a GPIO press too, which reaches the screen
+        # as a button event. The blue triangle: a tap (SELECT) opens the adventure, holding it
+        # (START) turns BMO's sleepy face on or off; rest mode is separate (docs/rest-mode.md).
         if button == "select":
             await self.open_game(START_GAME_ID)
         elif button == "down":

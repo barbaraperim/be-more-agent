@@ -60,7 +60,8 @@ class LocalModelManager:
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.options = options
-        self._timeout = timeout_s
+        # OLLAMA_TIMEOUT_S: each request, and a whole answer when this model answers first.
+        self.timeout_s = timeout_s
         self._transport = transport
         self._clock = clock
         self._slots = asyncio.Semaphore(max_concurrent)
@@ -74,7 +75,7 @@ class LocalModelManager:
     def _client(self, timeout: float | None = None) -> httpx.AsyncClient:
         return httpx.AsyncClient(
             base_url=self.base_url,
-            timeout=httpx.Timeout(timeout or self._timeout, connect=3.0),
+            timeout=httpx.Timeout(timeout or self.timeout_s, connect=3.0),
             transport=self._transport,
         )
 

@@ -47,7 +47,7 @@ running (BMO only rests when he is not answering). What wakes him keeps running.
 - **Any button**: the first press only wakes BMO. It never reaches the screen that was
   open before, never opens a menu, never starts a recording (A included).
 - **A tap** on the screen.
-- **"Hey BMO"**, only if the person turned the wake word on (Configurações de voz). Resting
+- **"Hey BMO"**, only if the person turned the wake word on (Configurações → Hey BMO). Resting
   never changes that setting. BMO wakes straight into listening.
 
 Waking comes back to where BMO was: the face, or the **music mode** if it was open (the
@@ -96,4 +96,4 @@ local voice commands. `frontend/src/features/settings/rest.test.ts`: the Descans
 
 Pending physical validation: the backlight on the real display (and the udev rule), the
 dimmed image's look, waking by the GPIO buttons and by "Hey BMO" on the Pi, and that music
-through the receiver keeps playing for a long rest.
+on BMO's own player (the screen's Web Playback SDK) keeps playing for a long rest.

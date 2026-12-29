@@ -172,9 +172,16 @@ export class SpotifyWebPlayer {
     }
   }
 
-  /** Try now instead of at the next minute (the person just connected Spotify). */
+  /**
+   * The person just connected Spotify (QR code): try now instead of at the next minute. A
+   * player already here belongs to the login from before, maybe another account: it goes, so
+   * it never keeps playing for an old login, and the new one gets the new login's token.
+   */
   refresh(): void {
-    if (this.stopped || this.player) return;
+    if (this.stopped) return;
+    this.drop();
+    this.token = null;
+    this.pausedByFocus = false; // nothing is owed to a login that is gone
     if (this.timer !== null) this.deps.clearTimer(this.timer);
     this.timer = null;
     this.retryMs = CHECK_MS;
@@ -217,12 +224,19 @@ export class SpotifyWebPlayer {
     const player = new sdk.Player({
       name: status.deviceName,
       getOAuthToken: (done) => {
-        this.freshToken().then(done, () => this.deps.log('no token for the web player'));
+        // No token anymore (disconnected, or the backend away): this player cannot go on.
+        // It goes, and boot() tries again later (and waits for a login).
+        this.freshToken().then(done, (err: unknown) => {
+          if (this.player !== player) return;
+          this.failed('token', err instanceof Error ? err.message : String(err));
+        });
       },
       volume: INITIAL_VOLUME,
     });
     this.player = player;
+    // A player that was replaced (another login) or dropped: its news no longer counts.
     player.addListener('ready', ({ device_id }) => {
+      if (this.player !== player) return;
       this.deviceId = device_id;
       this.retryMs = CHECK_MS;
       this.deps.log('ready');
@@ -230,10 +244,12 @@ export class SpotifyWebPlayer {
       this.beat();
     });
     player.addListener('not_ready', () => {
+      if (this.player !== player) return;
       this.deviceId = null;
       void this.report();
     });
     player.addListener('player_state_changed', (state) => {
+      if (this.player !== player) return;
       const wasPaused = this.state?.paused ?? true;
       this.state = state;
       // From paused to playing while focus thinks it paused it: someone resumed it (the
@@ -243,21 +259,32 @@ export class SpotifyWebPlayer {
     });
     // Widevine missing (Chromium has not downloaded it yet), a login that cannot play, an
     // account without Premium: start over later.
-    player.addListener('initialization_error', ({ message }) => this.failed('init', message));
+    player.addListener('initialization_error', ({ message }) => {
+      if (this.player === player) this.failed('init', message);
+    });
     player.addListener('authentication_error', ({ message }) => {
+      if (this.player !== player) return;
       this.token = null;
       this.failed('auth', message);
     });
-    player.addListener('account_error', ({ message }) => this.failed('account', message));
+    player.addListener('account_error', ({ message }) => {
+      if (this.player === player) this.failed('account', message);
+    });
     player.addListener('playback_error', ({ message }) => this.deps.log(`playback: ${message}`));
     player.addListener('autoplay_failed', () => this.deps.log('autoplay blocked'));
-    if (!(await player.connect())) this.failed('connect', 'refused');
+    if (!(await player.connect()) && this.player === player) this.failed('connect', 'refused');
   }
 
   private failed(kind: string, message: string): void {
     this.deps.log(`${kind}: ${message}`);
+    if (this.drop()) this.retry();
+  }
+
+  /** The device "BMO" goes away: the SDK player disconnects and the backend is told. Returns
+   * whether there was a player. */
+  private drop(): boolean {
     const player = this.player;
-    if (!player) return;
+    if (!player) return false;
     this.player = null;
     this.deviceId = null;
     this.state = null;
@@ -265,7 +292,7 @@ export class SpotifyWebPlayer {
     this.heartbeat = null;
     player.disconnect();
     void this.report(null);
-    this.retry();
+    return true;
   }
 
   private retry(): void {
@@ -294,6 +321,15 @@ export class SpotifyWebPlayer {
   private async tick(): Promise<void> {
     const player = this.player;
     if (this.stopped || !player) return;
+    // Disconnected (the dashboard) or a login that cannot play here anymore: this player is
+    // the old login's, so it goes (refresh() then waits for a login). A backend that does not
+    // answer changes nothing.
+    const status = await this.deps.api.status().catch(() => null);
+    if (this.player !== player) return;
+    if (status && (!status.connected || !status.canStream)) {
+      this.refresh();
+      return;
+    }
     this.state = await player.getCurrentState().catch(() => this.state);
     await this.report();
     if (this.focusTarget !== this.focusApplied) this.setFocus(this.focusTarget);

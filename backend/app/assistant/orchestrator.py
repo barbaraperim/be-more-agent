@@ -152,7 +152,7 @@ class OrchestratorConfig:
     retry_max_s: float = 8.0
     max_model_iterations: int = 3
     max_tool_calls: int = 4
-    speech_safety_timeout_s: float = 45.0
+    speech_safety_timeout_s: float = 180.0  # like Settings: room for a long answer
     stt_language: str = "pt-BR"
     stt_max_seconds: float = 15.0
 
@@ -328,6 +328,11 @@ class ConversationOrchestrator:
         """The screen reports how the answer's presentation went."""
         if not self.sm.is_current(request_id) or status == "started":
             return
+        if status == "cancelled":
+            # The screen stopped BMO (to listen: A, the triangle or "Hey BMO"): an interrupted
+            # answer does not act. "failed" still does: the voice broke, and the screen shows
+            # the text.
+            self._after_speech.pop(request_id, None)
         await self._finish_speech(request_id)
 
     async def handle_button(self, button: str) -> bool:
@@ -732,6 +737,13 @@ class ConversationOrchestrator:
         (a local Ollama answer is free and never blocked by BMO_AI_DAILY_REQUEST_LIMIT)."""
         return getattr(self.provider, "metered", None) is self.usage
 
+    def _answer_timeout_s(self, request: LLMRequest) -> float:
+        """BMO_AI_TIMEOUT_S, or longer when the router says the local model answers first
+        (on the Pi it is much slower than the cloud); never shorter."""
+        hint = getattr(self.provider, "answer_timeout_s", None)
+        longer = hint(request) if callable(hint) else None
+        return max(self.config.timeout_s, longer or 0.0)
+
     async def _call_model(self, rid: str, request: LLMRequest, shown: list[str]) -> Message:
         cfg = self.config
         attempt = 0
@@ -739,12 +751,11 @@ class ConversationOrchestrator:
             await self.usage.throttle()
             shown_before = len(shown)
             start = time.monotonic()
+            timeout = self._answer_timeout_s(request)
             try:
-                completed = await asyncio.wait_for(
-                    self._consume(rid, request, shown), cfg.timeout_s
-                )
+                completed = await asyncio.wait_for(self._consume(rid, request, shown), timeout)
             except asyncio.TimeoutError:
-                err = ProviderError("timeout", f"no complete answer in {cfg.timeout_s:g}s")
+                err = ProviderError("timeout", f"no complete answer in {timeout:g}s")
             except ProviderError as exc:
                 err = exc
             else:

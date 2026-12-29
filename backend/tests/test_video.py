@@ -440,6 +440,18 @@ async def test_voice_controls_and_closing() -> None:
     assert not video.open and controller.mode == "companion"
 
 
+async def test_voice_controls_need_a_video_not_just_the_menu() -> None:
+    """Only the menu on screen (◀ on the face, or B on the player): nothing to pause, so BMO
+    must not say it paused. Same answer as with the mode closed."""
+    video, controller, sent = session()
+    assert await video.menu() and controller.mode == "video"
+    for name in ("pause_video", "resume_video", "next_video"):
+        out = await run(name, {}, ctx("pausa o vídeo", video), {"video", "screen"})
+        assert out.data["error"] == "video_not_open"
+        assert out.data["detail"] == "não tem nenhum vídeo aberto na tela"
+    assert not [e for e in sent if isinstance(e, VideoControlEvent)]
+
+
 # --- the local commands (no model) ----------------------------------------------------------
 
 

@@ -35,12 +35,15 @@ class FakeButton:
         self.when_pressed: Any = None
         self.when_released: Any = None
         self.closed = False
+        self.is_pressed = False
         FakeButton.made.append(self)
 
     def press(self) -> None:
+        self.is_pressed = True
         self.when_pressed(self)
 
     def release(self) -> None:
+        self.is_pressed = False
         self.when_released(self)
 
     def close(self) -> None:
@@ -114,6 +117,48 @@ def test_gpio_failure_closes_what_was_opened() -> None:
     assert all(b.closed for b in opened)
 
 
+def test_gpio_adapter_says_what_it_sees() -> None:
+    """GET /api/device/buttons and `bmo.sh buttons` rely on this: the pins, what is held now,
+    and the last edges (physical) and events (what BMO got), button names and times only."""
+    hw, got, by_pin = gpio()
+    by_pin[24].press()  # red, still held
+    info = hw.describe()
+    assert info["adapter"] == "gpio" and info["open"] is True
+    assert info["bounceMs"] == 20 and info["holdMs"] == 600
+    assert info["pressed"]["red"] is True and info["pressed"]["green"] is False
+    assert info["pinFactory"] is None  # the fake has no gpiozero pin factory
+    by_pin[24].release()
+    by_pin[5].press()  # triangle tap
+    by_pin[5].release()
+    recent = [(e["kind"], e["button"], e["action"]) for e in hw.describe()["recent"]]
+    assert recent == [
+        ("edge", "red", "press"),
+        ("event", "a", "press"),
+        ("edge", "red", "release"),
+        ("event", "a", "release"),
+        ("edge", "triangle", "press"),
+        ("edge", "triangle", "release"),
+        ("event", "select", "press"),
+        ("event", "select", "release"),
+    ]
+    seqs = [e["seq"] for e in hw.describe()["recent"]]
+    assert seqs == sorted(seqs) and len(set(seqs)) == len(seqs)
+    hw.stop()
+    assert hw.describe()["open"] is False and hw.describe()["pressed"] == {}
+
+
+def test_gpio_stop_cancels_a_triangle_hold() -> None:
+    """Stopping the adapter with the triangle down must not fire START afterwards (into a
+    runtime that is shutting down)."""
+    import time
+
+    hw, got, by_pin = gpio()
+    by_pin[5].press()
+    hw.stop()
+    time.sleep(TRIANGLE_HOLD_S + 0.15)
+    assert got == []
+
+
 def test_create_hardware_gpio_from_settings() -> None:
     settings = Settings(_env_file=None, hardware="gpio", gpio_pins=DEFAULT_PINS)  # type: ignore[call-arg]
     hw = create_hardware(settings)
@@ -132,6 +177,43 @@ def test_without_gpio_the_screen_still_comes_up() -> None:
             x for x in c.get("/api/device/diagnostics").json()["checks"] if x["id"] == "gpio"
         )
         assert gpio_check["status"] == "fail"
+
+
+def test_buttons_endpoint_follows_real_presses_through_the_runtime(monkeypatch: Any) -> None:
+    import time
+
+    FakeButton.made = []
+    monkeypatch.setattr(
+        "app.core.runtime.create_hardware",
+        lambda s: GpioHardware(parse_pins(DEFAULT_PINS), button_factory=FakeButton),
+    )
+    with make_client(hardware="gpio") as c:
+        assert c.get("/api/health").json()["hardwareActive"] == "gpio"
+        by_pin = {b.pin: b for b in FakeButton.made}
+        by_pin[25].press()  # green: B
+        by_pin[25].release()
+        body = c.get("/api/device/buttons").json()
+        assert body["adapter"] == "gpio" and body["configured"] == "gpio" and body["error"] is None
+        assert body["pins"]["green"] == 25 and body["open"] is True
+        kinds = [(e["kind"], e["button"], e["action"]) for e in body["recent"]]
+        assert kinds[:2] == [("edge", "green", "press"), ("event", "b", "press")]
+        # A press that fails on the event loop is logged, not silently lost.
+        rt = c.app.state.runtime  # type: ignore[attr-defined]
+        errors: list[str] = []
+
+        async def boom(button: str, action: str) -> None:
+            raise RuntimeError("controller broke")
+
+        monkeypatch.setattr(rt.controller, "handle_button", boom)
+        monkeypatch.setattr(
+            "app.core.runtime.log.error", lambda msg, *a, **kw: errors.append(msg % a)
+        )
+        by_pin[24].press()
+        deadline = time.monotonic() + 3
+        while not errors and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert errors and "controller broke" in errors[0]
+    assert all(b.closed for b in FakeButton.made)  # stopped with the backend
 
 
 # --- Camera module (Picamera2) ----------------------------------------------------------------
@@ -306,8 +388,29 @@ def diag(
     return {c["id"]: c for c in d.report()["checks"]}
 
 
+class GpioRuntime:
+    """What the diagnostics read from a running backend whose GPIO opened."""
+
+    hardware_error = None
+
+    class hardware:  # noqa: N801 (stands in for the adapter object)
+        @staticmethod
+        def describe() -> dict[str, Any]:
+            return {
+                "adapter": "gpio",
+                "pinFactory": "LGPIOFactory",
+                "pins": parse_pins(DEFAULT_PINS),
+                "open": True,
+            }
+
+
 def test_diagnostics_on_a_healthy_pi() -> None:
-    checks = diag(hardware="gpio", camera_source="picamera2", timezone="America/Sao_Paulo")
+    checks = diag(
+        runtime=GpioRuntime(),
+        hardware="gpio",
+        camera_source="picamera2",
+        timezone="America/Sao_Paulo",
+    )
     assert checks["board"]["status"] == "ok" and "8 GB" in checks["board"]["detail"]
     assert checks["temperature"]["detail"] == "52 °C"
     assert checks["camera"]["status"] == "ok" and "imx708" in checks["camera"]["detail"]
@@ -349,8 +452,14 @@ def test_diagnostics_gpio_permissions_and_simulated_fallback() -> None:
 
     checks = diag(runtime=Rt(), hardware="gpio")
     assert checks["gpio"]["status"] == "fail" and "SIMULADO" in checks["gpio"]["detail"]
+    checks = diag(runtime=GpioRuntime(), hardware="gpio")
+    assert checks["gpio"]["status"] == "ok"
+    assert checks["gpio"]["detail"].startswith("hardware real (LGPIOFactory)")
+    assert "red=24" in checks["gpio"]["detail"]
+    # BMO stopped (bmo.sh diag without the backend): the settings alone cannot say the pins
+    # opened, so it no longer claims "hardware real".
     checks = diag(hardware="gpio")
-    assert checks["gpio"]["detail"].startswith("hardware real")
+    assert checks["gpio"]["status"] == "info" and "não está rodando" in checks["gpio"]["detail"]
 
 
 def test_diagnostics_endpoint_is_available_in_production() -> None:

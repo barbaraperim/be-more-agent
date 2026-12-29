@@ -11,11 +11,21 @@ from the network anyway.
 from __future__ import annotations
 
 import ipaddress
+import re
 from typing import Any
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-SHARE_PREFIX = "/share/"
+# Exactly the share routes (app/api/share.py): /share/<token>, /share/<token>/<photo id> and
+# /share/<token>/<photo id>/thumb, with the token and id formats of app/photos/share.py and
+# app/photos/store.py (a test keeps them in sync). A prefix check is not enough: Starlette
+# decodes "%2e%2e" and the static files resolve "..", so "/share/a/../../assets/x.js" would
+# reach the screen's files (2026-12-28 audit).
+SHARE_PATH = re.compile(r"/share/[A-Za-z0-9_-]{16,64}(?:/\d{8}-\d{6}-[0-9a-f]{4}(?:/thumb)?)?/?")
+
+
+def is_share_path(path: str) -> bool:
+    return SHARE_PATH.fullmatch(path) is not None
 
 
 def is_local(client: tuple[str, int] | None) -> bool:
@@ -39,7 +49,7 @@ class LanGuard:
             self.mode == "all"
             or scope["type"] not in ("http", "websocket")
             or is_local(scope.get("client"))
-            or (scope["type"] == "http" and scope["path"].startswith(SHARE_PREFIX))
+            or (scope["type"] == "http" and is_share_path(scope["path"]))
         ):
             await self.app(scope, receive, send)
             return

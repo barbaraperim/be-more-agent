@@ -141,6 +141,7 @@ async def test_login_with_pkce_stores_tokens_privately(tmp_path: Path) -> None:
     assert sp.connected
     token_file = tmp_path / "spotify.json"
     assert token_file.stat().st_mode & 0o777 == 0o600
+    assert not (tmp_path / "spotify.tmp").exists()
     # A state works once.
     with pytest.raises(SpotifyError):
         await sp.finish_login("code", q["state"][0])
@@ -603,6 +604,29 @@ async def test_pairing_expired_session_does_not_notify_twice(tmp_path: Path) -> 
     assert await port_is_free(p.port)
 
 
+def test_a_screen_connecting_while_the_qr_code_is_up_gets_it_after_the_snapshot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The screen drops its QR code on every (re)connect, since a backend that restarted never
+    cancels it (state.ts), and relies on this: one still up comes after the snapshot."""
+    from tests.test_api import skip_snapshot
+
+    url = "https://accounts.spotify.com/authorize?state=x"
+    with make_client(env="development") as client:
+        rt: Any = client.app.state.runtime  # type: ignore[attr-defined]
+        monkeypatch.setattr(
+            rt.spotify_pairing, "view", lambda: {"active": True, "url": url, "expiresInS": 321}
+        )
+        with client.websocket_connect("/ws") as ws:
+            assert skip_snapshot(ws)["type"] == "state"
+            assert ws.receive_json() == {
+                "type": "spotify_pairing",
+                "status": "waiting",
+                "url": url,
+                "expiresInS": 321,
+            }
+
+
 async def test_connect_spotify_tool_and_command(tmp_path: Path) -> None:
     p, seen = pairing(tmp_path, FakeSpotify())
     reg = ToolRegistry(default_tools())
@@ -638,3 +662,23 @@ async def test_not_connected_suggests_the_qr_code(tmp_path: Path) -> None:
     assert out.data["error"] == "music_not_connected"
     line = tool_reply(ToolResult(call_id="c", name="play_music", ok=False, data=out.data))
     assert "conecta o Spotify" in line
+
+
+def test_the_login_is_on_disk_before_it_counts(tmp_path: Path, monkeypatch: Any) -> None:
+    """A portable BMO can lose power right after a login: the token file and the rename are
+    flushed (fsync of the file, then of the folder), like the game saves."""
+    import os
+
+    synced: list[int] = []
+    real = os.fsync
+
+    def fsync(fd: int) -> None:
+        synced.append(fd)
+        real(fd)
+
+    sp = service(tmp_path, FakeSpotify(), connected=True)
+    monkeypatch.setattr(os, "fsync", fsync)
+    sp._tokens = {**sp._tokens, "access_token": "new"}
+    sp._save()
+    assert len(synced) == 2  # the file, then its folder
+    assert json.loads((tmp_path / "spotify.json").read_text())["access_token"] == "new"

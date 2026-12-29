@@ -2,9 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import AliasChoices, Field, SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -276,6 +276,16 @@ class Settings(BaseSettings):
     # Minutes with nothing happening before BMO rests by himself, until the person picks
     # another option in Configurações → Descanso (0 = never; 5, 10, 15 or 30).
     rest_after_min: Literal[0, 5, 10, 15, 30] = 10
+
+    @field_validator("rest_after_min", mode="before")
+    @classmethod
+    def _rest_minutes_from_text(cls, value: Any) -> Any:
+        # .env and the environment give "10"; the Literal accepts only the number. Without this
+        # BMO_REST_AFTER_MIN=10 stopped the backend from starting (2026-12-28 audit).
+        if isinstance(value, str) and value.strip().isdigit():
+            return int(value.strip())
+        return value
+
     # While resting, the display's backlight at this percent (when this user may write it).
     rest_dim_percent: int = Field(default=20, ge=1, le=100)
     backlight_dir: Path = Path("/sys/class/backlight")
@@ -365,8 +375,10 @@ class Settings(BaseSettings):
         default=5.0, ge=2.5, le=20, validation_alias=_alias("BMO_VOICE_FRAME_MS")
     )
 
-    # Never leave BMO "speaking" longer than this if the screen never reports the end.
-    speech_safety_timeout_s: float = Field(default=45.0, gt=0)
+    # Never leave BMO "speaking" longer than this if the screen never reports the end. Each
+    # answer gets its own length's time under it (orchestrator.speech_time_s): a story at the
+    # output limit (~1600 characters) needs about 2.5 min, more than the old 45 s.
+    speech_safety_timeout_s: float = Field(default=180.0, gt=0)
     assistant_data_dir: Path = REPO_ROOT / "data" / "assistant"
 
     @model_validator(mode="after")

@@ -4,9 +4,11 @@ The screen listens for the wake word with [openWakeWord](https://github.com/dscr
 models running in the browser ([assistant.md §4g](assistant.md#4g-wake-word-m5-hey-bmo)).
 `make wakeword` already downloads a "Hey BMO" model: `wakeword.onnx` from
 [brenpoly/be-more-agent](https://github.com/brenpoly/be-more-agent) (MIT), the project this one
-was forked from, saved as `hey_bimo.onnx`. It woke for us in a live test (2026-12-28). With
-synthetic voices it reacted to "Hey Bimo" but not to every variant, so if it misses real people
-too often, lower the threshold in the dashboard first, then train your own model as below.
+was forked from, saved as `hey_bimo.onnx`. It woke for us in a live test (2026-12-28); no
+validation on the Pi is recorded yet. With synthetic voices it reacted to "Hey Bimo" but not to
+every variant, so if it misses real people too often, lower the threshold first (on BMO:
+Configurações → Hey BMO → Sensibilidade, Alta = 0.3; in development, the dashboard), then train
+your own model as below.
 Training needs a GPU, so it runs on Google Colab (free tier, about an hour), not on the Pi or
 the development machine. Your own `hey_bimo.onnx` replaces the downloaded one; `make wakeword`
 keeps it.
@@ -70,14 +72,16 @@ cp ~/Downloads/hey_beemo.onnx frontend/public/models/wakeword/hey_bimo.onnx
 The screen picks `hey_bimo.onnx` over Hey Jarvis on its own. Reload the page; the dashboard's
 _Voz → Palavra de ativação_ then shows **modelo: Hey BMO** and the indicator on BMO's face
 reads “Hey BMO”. The folder is not in git (models are downloaded, not committed). For the
-device, copy the file to the same folder before `make build`: the build includes it.
+device, copy the file to the same folder in the Pi's checkout and run `scripts/pi/bmo.sh update`:
+it rebuilds the screen with it (the model download keeps your own `hey_bimo.onnx`).
 
 ## 4. Tune and verify
 
-- **Threshold.** _Voz → Palavra de ativação_ shows the live score and the session's
-  maximum. Say "Hey BMO" a few times from where BMO will sit, then talk normally for a while
-  (and play some music or TV). Put the threshold between the two: the scores while talking
-  normally must stay well below it. 0.5 is openWakeWord's default.
+- **Threshold.** In development, _Voz → Palavra de ativação_ shows the live score and the
+  session's maximum. Say "Hey BMO" a few times from where BMO will sit, then talk normally for
+  a while (and play some music or TV). Put the threshold between the two: the scores while
+  talking normally must stay well below it. 0.5 is openWakeWord's default. On BMO itself,
+  Configurações → Hey BMO → Sensibilidade has three thresholds: Baixa 0.7, Média 0.5, Alta 0.3.
 - **Real voices.** Record the people who will use BMO (16 kHz, mono, 16-bit) and run the
   model test:
 

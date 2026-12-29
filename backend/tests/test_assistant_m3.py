@@ -223,6 +223,29 @@ async def test_open_game_waits_for_speech_and_is_dropped_on_interrupt() -> None:
     assert rec.of("assistant_tool_completed")[-1].name == "open_game"
 
 
+async def test_open_game_is_dropped_when_the_screen_stops_bmo_to_listen() -> None:
+    """A, the triangle or "Hey BMO" while BMO announces it: the screen stops the speech (speech
+    "cancelled") and only then says push_to_talk start. BMO never acts on what it did not
+    finish saying (docs/assistant.md §5.8). A broken voice (speech "failed") still acts: the
+    screen showed the answer as text."""
+    game = FakeGame()
+    svc, _ = services(game)
+    orch, _, device = make_orchestrator(MockLLMProvider(chunk_delay_s=0), services=svc)
+    device.extra_caps = {"game"}
+
+    rid = await orch.submit_text("abre o jogo")
+    await run_to_completion(orch)
+    await orch.speech_event(rid, "cancelled")  # in the screen's order
+    await orch.push_to_talk("start")
+    assert game.opened == [] and orch.state == "listening"
+
+    await orch.push_to_talk("cancel")
+    rid = await orch.submit_text("abre o jogo")
+    await run_to_completion(orch)
+    await orch.speech_event(rid, "failed")
+    assert game.opened == [False]
+
+
 async def test_sleep_tool_and_waking() -> None:
     svc, _ = services()
     orch, rec, _ = make_orchestrator(MockLLMProvider(chunk_delay_s=0), services=svc)

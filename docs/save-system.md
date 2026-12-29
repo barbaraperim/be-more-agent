@@ -133,7 +133,7 @@ green mark means saved and a red one means failed ("Salvando..." / "Progresso sa
 ## Title screen, pause menu and checkpoints
 
 - **Title screen** (`TitleScene`, first scene; `?map=` skips it): Continuar aventura (only
-  when a save exists), Nova aventura, Configurações, Voltar ao BMO.
+  when a save exists), Nova aventura, Trocar de aventura, Configurações, Voltar ao BMO.
   - The summary shows outfit, last place, play time, last saved and discovered places.
   - It never shows memories; a secret place is shown by its public parent.
 - **Nova aventura** with progress asks "Você já tem uma aventura em andamento. Deseja

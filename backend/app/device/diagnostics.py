@@ -358,9 +358,27 @@ class Diagnostics:
                 self._gpio_hint(),
             )
         describe = getattr(getattr(self._rt, "hardware", None), "describe", None)
-        pins = describe()["pins"] if describe else None
-        detail = ", ".join(f"{k}={v}" for k, v in pins.items()) if pins else self.s.gpio_pins
-        return Check("gpio", "Botões (GPIO)", "ok", "hardware real · " + detail)
+        info = describe() if describe else None
+        if not info or info.get("adapter") != "gpio":
+            # bmo.sh diag with BMO stopped: the settings say gpio, but only the running
+            # service knows whether the pins opened.
+            return Check(
+                "gpio",
+                "Botões (GPIO)",
+                "info",
+                "BMO_HARDWARE=gpio, mas o BMO não está rodando: não dá para saber se os "
+                "pinos abriram · " + self.s.gpio_pins,
+                "com o BMO ligado: bmo.sh diag (ou bmo.sh buttons, botão por botão)",
+            )
+        pins = info.get("pins") or {}
+        factory = info.get("pinFactory")
+        detail = ", ".join(f"{k}={v}" for k, v in pins.items()) or self.s.gpio_pins
+        return Check(
+            "gpio",
+            "Botões (GPIO)",
+            "ok",
+            "hardware real" + (f" ({factory})" if factory else "") + " · " + detail,
+        )
 
     def _gpio_hint(self) -> str:
         return (
@@ -495,7 +513,11 @@ class Diagnostics:
                 "info",
                 "desenvolvimento (BMO_ENV=development): ferramentas de teste ligadas",
             )
-        found = production_warnings(self.s, is_pi=self._is_pi)
+        found = production_warnings(
+            self.s,
+            is_pi=self._is_pi,
+            hardware_error=getattr(self._rt, "hardware_error", None) if self._rt else None,
+        )
         if found:
             return Check(
                 "production",

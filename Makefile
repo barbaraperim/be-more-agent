@@ -6,7 +6,7 @@ install: ## Create the backend venv and install all dependencies
 	cd backend && python3 -m venv .venv && .venv/bin/pip install -e ".[dev,gemini,voice]"
 	cd frontend && npm install
 
-wakeword: ## Download the "Hey BMO" wake word models (openWakeWord; Hey Jarvis as fallback)
+wakeword: ## Download the "Hey BMO" wake word models (openWakeWord; Hey Jarvis as fallback) and the Silero VAD
 	./scripts/fetch-wakeword-models.sh
 
 dev: ## Run backend + frontend with live reload (http://localhost:5173)
@@ -36,7 +36,7 @@ format: ## Auto-format everything
 	cd backend && .venv/bin/ruff format . && .venv/bin/ruff check --fix .
 	cd frontend && npm run format
 
-build: ## Build the frontend for production (served by the backend)
+build: ## Build the frontend for production (served by the backend; on the Pi use make update, which also writes the build manifest)
 	cd frontend && npm run build
 
 start: build ## Production-style single process (http://localhost:8000)
@@ -45,7 +45,7 @@ start: build ## Production-style single process (http://localhost:8000)
 diag: ## Device diagnostics (is this Raspberry Pi ready to be BMO?)
 	cd backend && .venv/bin/python -m app.device.diagnostics
 
-pi-deploy: ## Build the screen and copy BMO to the Pi (PI=user@host; first time: make pi-deploy ARGS=--install)
+pi-deploy: ## Build the screen and copy BMO to a Pi that is not a git clone (PI=user@host; first time: ARGS=--install). A git clone: git pull there, then make update
 	./scripts/pi/deploy.sh $(ARGS)
 
 # --- On the Raspberry Pi (scripts/pi/bmo.sh; docs/production.md) ------------------------
