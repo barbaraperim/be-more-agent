@@ -609,8 +609,9 @@ open: `./scripts/pi/bmo.sh logs -f`. Commands below run on the Pi, from `~/be-mo
 - **Passes when:** each step exits 0 and `bmo.sh status` is healthy; the rollback swaps
   `frontend/dist.prev` without Node or internet; the saves' hashes, the album and the memories are
   the same at the end.
-- **Observed:** updates only, 2026-12-28: three `git pull` + `bmo.sh update` runs, each exit 0 and
-  healthy, data files still present (production.md §11 P11). No rollback yet.
+- **Observed:** updates only, 2026-12-28: four `git pull` + `bmo.sh update` runs (the last to
+  c0fae96 at 22:02, ~4 min), each exit 0 and healthy, data files still present (production.md §11
+  P11). No rollback yet.
 - **Date:** 2026-12-28 (partial)
 
 #### H-15. Backup and restore ☐
@@ -630,7 +631,8 @@ open: `./scripts/pi/bmo.sh logs -f`. Commands below run on the Pi, from `~/be-mo
 - **Passes when:** each of the seven gives exactly one press and one release per press, on its
   pin; the triangle's tap is SELECT and its hold (≥ 0.6 s) START; §7b row 5 (every screen with
   the buttons alone) and row 15 (a full adventure) pass.
-- **Observed:** — (2026-12-28: the adapter opens its seven lines on the Pi, lgpio, pull-up; no
+- **Observed:** — (2026-12-28: the adapter opens its seven lines on the Pi, lgpio, pull-up;
+  `bmo.sh buttons` on c0fae96 shows them all released, debounce 30 ms, triangle hold 600 ms; no
   button wired)
 - **Date:** —
 
