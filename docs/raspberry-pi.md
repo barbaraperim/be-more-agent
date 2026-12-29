@@ -318,7 +318,8 @@ Ollama's defaults, 4 threads):
 `/api/health` answers. If the backend is late (more than 3 s), it shows a local waiting page
 (`deploy/pi/kiosk-start.html`), which keeps trying and opens BMO by itself. It reopens Chromium
 if it closes, and has a watchdog for a screen that never connects. labwc hides the pointer when
-the kiosk window opens (a window rule `install.sh` adds to `~/.config/labwc/rc.xml`). One loop
+the kiosk window opens (a window rule `install.sh` adds to `~/.config/labwc/rc.xml`). Behind it,
+the desktop shows BMO's face (`deploy/pi/wallpaper.png`) and no icons. One loop
 per session, logs in `journalctl -t bmo-kiosk`. Details, switches (`kiosk off`, `maintenance on`) and
 recovery: [production.md](production.md) §6–7.
 

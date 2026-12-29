@@ -23,7 +23,8 @@
 #   4. .env: created, or migrated (missing keys added, dev defaults switched to device values,
 #      personal values kept, a backup first). See backend/app/device/envmigrate.py.
 #   5. systemd user service bmo-backend + linger (starts at boot, no login needed)
-#   6. kiosk: Chromium full screen at login (labwc autostart), screen blanking off
+#   6. kiosk: Chromium full screen at login (labwc autostart), screen blanking off, and BMO's
+#      face as the desktop wallpaper behind it, without icons
 #   7. checks: the backend answers, the screen is built, then the diagnostics
 #
 # Never changes or deletes what is in data/ (saves, photos, memories), the Spotify and YouTube
@@ -137,6 +138,17 @@ MODEL="$(tr -d '\0' </proc/device-tree/model 2>/dev/null || true)"
 if [[ "$MODEL" != *"Raspberry Pi"* ]]; then
   warn "This does not look like a Raspberry Pi ($MODEL). Continuing anyway."
 fi
+
+# The desktop session's Wayland display, for commands run from SSH as well as from a terminal.
+in_session() {
+  XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}" "$@"
+}
+# The screens pcmanfm keeps one desktop file for: the ones labwc reports now, and the Pi 5's
+# usual outputs (the session may not be up yet, or the screen may change later).
+desktop_outputs() {
+  in_session wlr-randr 2>/dev/null | grep -o '^[^[:blank:]]\+' || true
+  printf '%s\n' DSI-1 DSI-2 HDMI-A-1 HDMI-A-2
+}
 
 # --- 1. apt -------------------------------------------------------------------------------
 if $UPDATE; then
@@ -337,6 +349,20 @@ else
   # BMO's block is added to the user's rc.xml, with a backup; see backend/app/device/labwc.py).
   "$SYS_PY" backend/app/device/labwc.py add "$HOME/.config/labwc/rc.xml" ||
     optional "cursor: o rc.xml do labwc tem um formato inesperado; o cursor só some no primeiro toque"
+  # The desktop behind the kiosk (seen at boot and while the kiosk is off): BMO's face as the
+  # wallpaper, no icons. Only BMO's keys change in pcmanfm's per-screen files, with backups
+  # (backend/app/device/desktop.py); a running desktop picks them up at once.
+  WALLPAPER="$HOME/.local/share/bmo/wallpaper.png"
+  mkdir -p "$(dirname "$WALLPAPER")"
+  cp "$ROOT/deploy/pi/wallpaper.png" "$WALLPAPER"
+  if "$SYS_PY" backend/app/device/desktop.py apply "$HOME/.config/pcmanfm/default" "$WALLPAPER" \
+    $(desktop_outputs); then
+    if pgrep -x pcmanfm >/dev/null 2>&1; then
+      in_session timeout 5 pcmanfm --reconfigure >/dev/null 2>&1 || true
+    fi
+  else
+    optional "área de trabalho: não deu para pôr o fundo do BMO (o kiosk não muda)"
+  fi
   if command -v raspi-config >/dev/null; then
     sudo raspi-config nonint do_blanking 1 || true   # 1 = screen blanking off
     # Desktop autologin, so the kiosk opens after a power cut (B4 = desktop autologin).
