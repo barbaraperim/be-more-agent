@@ -30,6 +30,8 @@ import {
   CATALOG,
   DUNGEON_AUDIO,
   DUNGEON_MAP,
+  BELLY_TALKS,
+  bellyLines,
   FORTIES_FRIENDS,
   LIBRARIAN_LINES,
   LIBRARY_AUDIO,
@@ -147,6 +149,20 @@ describe('As 40s and the mural (overworld)', () => {
     const [vic, belly] = FORTIES_FRIENDS;
     expect(belly.tile.x - vic.tile.x).toBe(1);
     expect([vic.facing, belly.facing]).toEqual(['right', 'left']);
+  });
+
+  it('gives Belly her greeting first, then a new talk each visit, round and round', () => {
+    expect(bellyLines(0)).toEqual(FORTIES_FRIENDS[1].line);
+    BELLY_TALKS.forEach((talk, i) => expect(bellyLines(i + 1)).toBe(talk));
+    expect(bellyLines(BELLY_TALKS.length + 1)).toBe(BELLY_TALKS[0]);
+    for (const talk of BELLY_TALKS) {
+      expect(talk.length).toBeGreaterThan(0);
+      for (const line of talk) {
+        // Belly's own lines, or Vic chiming in under the name her portrait knows.
+        if (typeof line !== 'string') expect(line.speaker).toBe(FORTIES_FRIENDS[0].name);
+      }
+    }
+    expect(JSON.stringify(BELLY_TALKS)).not.toMatch(/giig/i);
   });
 
   it('signs the mural "@aragaios", keeps the photo private and the hooks off', () => {
