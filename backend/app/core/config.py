@@ -276,6 +276,14 @@ class Settings(BaseSettings):
     # Minutes with nothing happening before BMO rests by himself, until the person picks
     # another option in Configurações → Descanso (0 = never; 5, 10, 15 or 30).
     rest_after_min: Literal[0, 5, 10, 15, 30] = 10
+    # --- Updates from GitHub (docs/updates.md) ---
+    # "auto": on in device mode when the code is a git clone; off on a development computer.
+    # BMO looks at this branch on start and every few hours and, when it has new commits,
+    # asks on the screen before updating. Nothing is installed without a button.
+    update_check: Literal["auto", "on", "off"] = "auto"
+    update_remote: str = "origin"
+    update_branch: str = "main"
+    update_every_h: float = Field(default=6.0, ge=0.5, le=168)
 
     @field_validator("rest_after_min", mode="before")
     @classmethod

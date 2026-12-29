@@ -136,7 +136,7 @@ describe('settings navigation', () => {
     });
     // Coming back selects the item the screen was opened from.
     expect(press({ screen: 'volume' }, 'b').view).toEqual({ screen: 'menu', index: 1 });
-    expect(press({ screen: 'power' }, 'b').view).toEqual({ screen: 'menu', index: 5 });
+    expect(press({ screen: 'power' }, 'b').view).toEqual({ screen: 'menu', index: 6 });
     expect(press({ screen: 'rest', index: 1 }, 'b').view).toEqual({ screen: 'menu', index: 4 });
     expect(press({ screen: 'data' }, 'b').view).toEqual({ screen: 'menu', index: 3 });
     expect(press({ screen: 'hey', index: 2 }, 'b').view).toEqual({ screen: 'menu', index: 2 });

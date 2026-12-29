@@ -68,13 +68,26 @@ import { voiceSettings, useVoiceSettings } from '../voice/settings';
 import { useVoiceStatus } from '../voice/useVoice';
 import { wakeChime } from '../voice/wakeword/chime';
 import { HEY_ITEMS, HEY_TEXT, heyButton, SENSITIVITY, sensitivityIndex } from './heyBmo';
+import {
+  installing,
+  statusLine,
+  UPDATE_TEXT,
+  updateApi,
+  updateButton,
+  updateItems,
+  versionLabel,
+  type UpdateEffect,
+  type UpdateStatus,
+} from './update';
 import './settings.css';
 
 /**
  * BMO's settings (docs/network.md, docs/backup.md, docs/power.md), all by the physical
  * buttons: Wi-Fi (status, networks, hidden network, disconnect, forget, the on-screen
  * keyboard), Volume (the speaker), Hey BMO (the wake word), "Meus dados" (backup, restore,
- * storage), Descanso (rest now, rest by himself) and power (restart, turn off). A typed password lives only in this component's state, goes in one
+ * storage), Descanso (rest now, rest by himself), Atualizar BMO (a new version from GitHub;
+ * BMO opens it himself to offer one) and power (restart, turn off). A typed password lives
+ * only in this component's state, goes in one
  * request to the backend and is dropped.
  */
 export function Settings({
@@ -100,6 +113,9 @@ export function Settings({
   const [networks, setNetworks] = useState<WifiNetwork[]>([]);
   const [busy, setBusy] = useState<'scanning' | 'connecting' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
+  const updateRef = useRef(update);
+  updateRef.current = update;
   const alive = useRef(true);
   const viewRef = useRef(view);
   const powerRef = useRef(power);
@@ -253,6 +269,76 @@ export function Settings({
       .then((r) => alive.current && setRest(r))
       .catch(() => alive.current && setNotice('BMO não conseguiu ver isso agora.'));
   }, [restOpen]);
+
+  // A new version: BMO opened the settings himself to offer it (docs/updates.md). Also what
+  // the menu shows beside "Atualizar BMO".
+  useEffect(() => {
+    void updateApi
+      .status()
+      .then((u) => {
+        if (!alive.current) return;
+        setUpdate(u);
+        if (u.offer) setView({ screen: 'update', index: 0, auto: true });
+      })
+      .catch(() => undefined);
+  }, []);
+
+  // While it installs: the progress, until BMO restarts (the screen reloads by itself).
+  const updating = installing(update);
+  useEffect(() => {
+    if (!updating) return;
+    const t = setInterval(() => {
+      void updateApi
+        .status()
+        .then((u) => {
+          if (!alive.current) return;
+          setUpdate(u);
+          // It stopped before BMO restarted (no internet, local changes): say so here.
+          if (u.upgrade?.phase === 'failed') setNotice(UPDATE_TEXT.failed);
+        })
+        .catch(() => undefined);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [updating]);
+
+  const runUpdate = useCallback(
+    (effect: UpdateEffect, auto: boolean) => {
+      const leave = () => (auto ? onLeave() : setView(menuAt('update')));
+      switch (effect.kind) {
+        case 'back':
+          leave();
+          return;
+        case 'later':
+          void updateApi
+            .dismiss()
+            .then((u) => alive.current && setUpdate(u))
+            .catch(() => undefined);
+          leave();
+          return;
+        case 'check':
+          setUpdate((u) => (u ? { ...u, state: 'checking' } : u));
+          void updateApi
+            .check()
+            .then((u) => alive.current && setUpdate(u))
+            .catch(() => alive.current && setNotice(UPDATE_TEXT.error));
+          return;
+        case 'start':
+          void updateApi
+            .start(effect.commit)
+            .then((out) => {
+              if (!alive.current) return;
+              if (!out.ok)
+                setNotice(
+                  out.error === 'not_allowed' ? UPDATE_TEXT.notAllowed : UPDATE_TEXT.failedToStart,
+                );
+              return updateApi.status().then((u) => alive.current && setUpdate(u));
+            })
+            .catch(() => alive.current && setNotice(UPDATE_TEXT.failedToStart));
+          return;
+      }
+    },
+    [onLeave],
+  );
 
   const dataExpiry = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(dataExpiry.current), []);
@@ -492,6 +578,15 @@ export function Settings({
               .catch(() => alive.current && setNotice('BMO não conseguiu guardar isso.'));
           return;
         }
+        if (current.screen === 'update') {
+          const step = updateButton(current.index, button, updateRef.current);
+          setView({ ...current, index: step.index });
+          if (step.effect) {
+            setNotice(null);
+            runUpdate(step.effect, current.auto);
+          }
+          return;
+        }
         if (current.screen === 'data') {
           const step = dataButton(dataViewRef.current, button, storageRef.current);
           setDataView(step.view);
@@ -504,12 +599,15 @@ export function Settings({
         if (step.view.screen !== current.screen) setNotice(null);
         if (step.effect) run(step.effect);
       }),
-    [requestPower, run, runData],
+    [requestPower, run, runData, runUpdate],
   );
 
   return (
     <div className="settings" role="region" aria-label="Configurações">
-      {view.screen === 'menu' && <Menu index={view.index} status={status} volume={volume} />}
+      {view.screen === 'menu' && (
+        <Menu index={view.index} status={status} volume={volume} update={update} />
+      )}
+      {view.screen === 'update' && <UpdateScreen index={view.index} status={update} />}
       {view.screen === 'volume' && <VolumeScreen status={volume} failed={volumeFailed} />}
       {view.screen === 'wifi' && (
         <WifiScreen index={view.index} data={{ status, networks, busy: busy !== null }} />
@@ -541,10 +639,12 @@ function Menu({
   index,
   status,
   volume,
+  update,
 }: {
   index: number;
   status: NetworkStatus | null;
   volume: VolumeStatus | null;
+  update: UpdateStatus | null;
 }) {
   const { wakeWord } = useVoiceSettings();
   return (
@@ -559,6 +659,9 @@ function Menu({
             )}
             {item.id === 'volume' && volume && (
               <span className="settings-aside">{volumeLabel(volume)}</span>
+            )}
+            {item.id === 'update' && update?.state === 'available' && (
+              <span className="settings-aside">nova!</span>
             )}
             {item.id === 'hey' && (
               <span className="settings-aside">{wakeWord ? HEY_TEXT.yes : HEY_TEXT.no}</span>
@@ -950,6 +1053,48 @@ function HeyScreen({ index }: { index: number }) {
         <p className="settings-help">{HEY_TEXT.sensitivityHelp}</p>
       )}
       <p className="settings-hint">{HEY_TEXT.hint}</p>
+    </>
+  );
+}
+
+function UpdateScreen({ index, status }: { index: number; status: UpdateStatus | null }) {
+  if (installing(status)) {
+    return (
+      <>
+        <h2 className="settings-title">{UPDATE_TEXT.title}</h2>
+        <p className="settings-status">{UPDATE_TEXT.installing}</p>
+        <p className="settings-help">{UPDATE_TEXT.installingDetail}</p>
+      </>
+    );
+  }
+  const items = updateItems(status);
+  const available = status?.state === 'available';
+  return (
+    <>
+      <h2 className="settings-title">{UPDATE_TEXT.title}</h2>
+      <p className="settings-status">{statusLine(status)}</p>
+      {status?.current && (
+        <p className="settings-help">
+          {available && status.latest
+            ? `Agora: ${versionLabel(status.current)} → nova: ${versionLabel(status.latest)}`
+            : `Versão: ${versionLabel(status.current)}`}
+        </p>
+      )}
+      {available && status.notes.length > 0 && (
+        <ul className="settings-notes">
+          {status.notes.slice(0, 4).map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+      <ul className="settings-list">
+        {items.map((item, i) => (
+          <li key={item} className={i === index ? 'selected' : undefined}>
+            {UPDATE_TEXT[item]}
+          </li>
+        ))}
+      </ul>
+      <p className="settings-hint">{UPDATE_TEXT.hint}</p>
     </>
   );
 }

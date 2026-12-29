@@ -100,11 +100,14 @@ From the development computer instead, onto a Pi **without** a clone:
 `bmo.sh` refuses to change anything off a Raspberry Pi, so a development computer never gets
 BMO's service, kiosk or permissions (`status`, `logs` and `diag` still work there). It never
 runs `git pull` or touches git credentials, and never uses sudo outside `install`, `admin` and
-`uninstall --admin`.
+`uninstall --admin`. Only `scripts/pi/upgrade.sh` moves the code, when the screen's "Atualizar
+agora" asks for it ([updates.md](updates.md)).
 
 ## 4. Updating
 
-**Git clone (the Pi today):** a person decides when.
+**Git clone (the Pi today):** BMO offers every new commit on `main` on his own screen and
+installs it only when someone presses "Atualizar agora" ([updates.md](updates.md)). By hand,
+a person decides when:
 
 ```bash
 cd ~/be-more-agent
