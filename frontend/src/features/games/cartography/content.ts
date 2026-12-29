@@ -765,7 +765,11 @@ export const NODES: readonly NodeDefinition[] = [
     category: 'pessoa',
     title: 'Belly',
     description: 'Amiga do Guerreiro Luís, das conversas na frente das 40s.',
-    bmo: ['Fica aqui fora com a gente.', 'BMO não vai contar para ninguém.'],
+    bmo: [
+      'Fica aqui fora com a gente.',
+      'BMO não vai contar para ninguém.',
+      'Na agenda dela, o Guerreiro Luís se chama Carlos Alberto. BMO aprova o disfarce.',
+    ],
     unlock: { kind: 'event', id: FRIEND_EVENTS.belly },
     at: { x: 100, y: 140 },
   },

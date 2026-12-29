@@ -1,4 +1,5 @@
 import type { TiledMapAsset } from '../core/tiled';
+import type { Line } from '../expression/model';
 
 /**
  * UNESP expansion: the "As 40s" classroom block and its mural (overworld), the Biblioteca da
@@ -87,6 +88,54 @@ export const FORTIES_FRIENDS = [
     line: ['Oi, Luís! Vai entrar na aula ou vai ficar aqui fora com a gente?'],
   },
 ] as const;
+
+/**
+ * Belly's talks, one per visit, in order, after her greeting (`FORTIES_FRIENDS`), then from the
+ * start again. Written from what Belly told the owner about her and Luís (owner-approved
+ * wording, 2026-12-29): the ear-pulling, his overthinking, the only non-smoker of the group,
+ * the after-class smoke, George's classes, her stories, hugs from afar, "Carlos Alberto".
+ * Plain strings are Belly's; Vic chimes in by name.
+ */
+export const BELLY_TALKS: readonly (readonly Line[])[] = [
+  [
+    'E aí, primo. Qual foi a de hoje?',
+    'Não, pera. Você fez o quê?',
+    'Luís. Senta aqui. Vamos conversar.',
+  ],
+  [
+    'Primo, você tá pensando demais de novo.',
+    'Já pensou em todas as versões dessa história, né? Inclusive as que não vão acontecer.',
+    'Respira. Não é tão grave quanto parece na sua cabeça.',
+  ],
+  [
+    'Intervalo de novo aqui fora, né?',
+    'Fumante passiva oficial do grupo. Quero meu crachá.',
+    { speaker: 'Vic (bleeh)', text: 'Fumante passiva com orgulho, prima.' },
+  ],
+  [
+    'Foi aula de psicanálise, né? Então já sei: você e a Vic vão debater até a gente ser expulso da calçada.',
+    'Eu vou ficar ouvindo. Vez ou outra dou um pitaco.',
+  ],
+  [
+    'Alguém entendeu alguma coisa do que o George falou?',
+    'Eu também não.',
+    'Ele e o Géllis de novo naquela disputa de ego... Que espetáculo.',
+  ],
+  [
+    'Primo, preciso te contar do meu último rolê em SP.',
+    'Ela voltou dos mortos. Depois de quatro anos!',
+    'É complicado. Depois eu te explico com calma.',
+    'Tá, eu sei. Eu adoro falar de mulher.',
+  ],
+  ['Oi primo, receba meus abraços de longe.', 'A gente se gosta de longe. É uma pira nossa.'],
+  ['Chegou o Carlos Alberto que tava me mandando mensagem', 'Não vou mudar. Já é sua identidade.'],
+];
+
+/** What Belly says on Luís's `visit`-th talk (0-based): her greeting first, then a talk each. */
+export function bellyLines(visit: number): readonly Line[] {
+  if (visit <= 0) return FORTIES_FRIENDS[1].line;
+  return BELLY_TALKS[(visit - 1) % BELLY_TALKS.length] ?? [];
+}
 
 // --- the library ----------------------------------------------------------------------------
 

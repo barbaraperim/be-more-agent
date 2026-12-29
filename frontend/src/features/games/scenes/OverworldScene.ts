@@ -22,7 +22,7 @@ import {
   startQuest,
 } from '../state/actions';
 import type { Companionable } from '../entities/Companionable';
-import { FORTIES, FORTIES_FRIENDS, MURAL } from '../unesp/content';
+import { bellyLines, FORTIES, FORTIES_FRIENDS, MURAL } from '../unesp/content';
 import { THEATRE_DOOR, THEATRE_SITE } from '../theatre/content';
 import { hasTicket } from '../theatre/model';
 import { MuralView } from '../unesp/views';
@@ -35,6 +35,9 @@ import { ExplorationScene, type Actor } from './ExplorationScene';
  * START opens the pause menu, SELECT opens BMO's menu (missions, the map), B exits.
  * Doors whose interior exists (e.g. Residencial Up Club) lead into it.
  */
+/** Belly's talks so far this session (unesp/content.ts BELLY_TALKS): a new one each visit. */
+let bellyVisits = 0;
+
 export class OverworldScene extends ExplorationScene {
   private muralView: MuralView | null = null;
   /** The ice cream song (only ever played at the cart). */
@@ -234,7 +237,8 @@ export class OverworldScene extends ExplorationScene {
     actor.sprite.stopAndFace(
       Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up',
     );
-    await this.say(friend.name, [...friend.line]);
+    if (friend.id === 'belly') await this.sayLines(friend.name, bellyLines(bellyVisits++));
+    else await this.say(friend.name, [...friend.line]);
     actor.sprite.stopAndFace(friend.facing);
     // Their nodes in the Rede de Afetos (cartography/content.ts FRIEND_EVENTS).
     const event = FRIEND_EVENTS[friend.id];
