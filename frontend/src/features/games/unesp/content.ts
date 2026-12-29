@@ -125,7 +125,7 @@ export const BELLY_TALKS: readonly (readonly Line[])[] = [
     'Primo, preciso te contar do meu último rolê em SP.',
     'Ela voltou dos mortos. Depois de quatro anos!',
     'É complicado. Depois eu te explico com calma.',
-    'Tá, eu sei. Eu tô adoro falar de mulher.',
+    'Tá, eu sei. Eu adoro falar de mulher.',
   ],
   ['Oi primo, receba meus abraços de longe.', 'A gente se gosta de longe. É uma pira nossa.'],
   ['Chegou o Carlos Alberto que tava me mandando mensagem', 'Não vou mudar. Já é sua identidade.'],

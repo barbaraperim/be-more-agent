@@ -250,7 +250,7 @@ export const EXPRESSION_LINES: {
       'Fumante passiva oficial do grupo. Quero meu crachá.',
       'Eu vou ficar ouvindo. Vez ou outra dou um pitaco.',
       'Primo, preciso te contar do meu último rolê em SP.',
-      'Tá, eu sei. Eu tô adoro falar de mulher.',
+      'Tá, eu sei. Eu adoro falar de mulher.',
       'A gente se gosta de longe. É uma pira nossa.',
       'Chegou o Carlos Alberto que tava me mandando mensagem',
     ],
